@@ -20,3 +20,7 @@ targets = ["x86_64-pc-windows-msvc"]
 ignore-build-dependencies = true
 ignore-dev-dependencies = true
 private = { ignore = true }
+
+# bzip2's own permissive licence, for the one crate that is a port of bzip2 (see deny.toml).
+[libbz2-rs-sys]
+accepted = ["bzip2-1.0.6"]

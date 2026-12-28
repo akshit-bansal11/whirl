@@ -39,7 +39,7 @@ jobs:
           has() { grep -qE "$1" <<<"$files" && echo true || echo false; }
           { echo "core=$(has '^(crates/|Cargo\.|deny\.toml|rust-toolchain|\.github/workflows/ci\.yml)')"
             echo "shell=$(has '^(src-tauri/|crates/|installer/|e2e/(shell-drive|tap|drag)|\.cargo/|Cargo\.|rust-toolchain|\.github/workflows/ci\.yml)')"
-            echo "convert=$(has '^(crates/convert/|media-build/|Cargo\.|rust-toolchain|\.github/workflows/(ci|media)\.yml)')"
+            echo "convert=$(has '^(crates/convert/|media-build/|src-tauri/src/icons\.rs|Cargo\.|rust-toolchain|\.github/workflows/(ci|media)\.yml)')"
           } >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 

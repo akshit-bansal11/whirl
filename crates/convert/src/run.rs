@@ -206,6 +206,22 @@ mod tests {
         assert_eq!(tools["items"][0]["id"], "format");
     }
 
+    /// Whirl draws only the icons it has.
+    #[test]
+    fn every_icon_offered_is_one_whirl_has() {
+        let have = include_str!("../../../src-tauri/src/icons.rs");
+        let kinds = "jpg png gif webp bmp tiff ico heic avif jxl svg pdf mp4 mkv mov webm avi mp3 \
+                     m4a wav flac ogg srt ass vtt docx odt rtf eml md html txt epub fb2 mobi azw3 \
+                     cbz pptx odp xlsx xls ods csv tsv json jsonl yaml toml xml zip 7z rar tar \
+                     tar.gz tar.bz2 gz bz2 iso cab ttf otf woff woff2 stl obj geojson gpx vcf ics";
+        for ext in kinds.split_whitespace() {
+            for (_, offer) in offers(&[Kind::new(ext), Kind::new(ext)], 2) {
+                let entry = format!("\"{}\",", offer.icon);
+                assert!(have.contains(&entry), "{ext}: no icon {}", offer.icon);
+            }
+        }
+    }
+
     #[test]
     fn nothing_for_an_unknown_kind() {
         assert_eq!(menu(&["nothing"], 1), r#"{"pages":[]}"#);
