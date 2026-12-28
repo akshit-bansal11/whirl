@@ -63,3 +63,17 @@ fn stderr_has_progress_and_file_events() {
         assert_eq!(lines.lines().count(), sources * 2);
     }
 }
+
+#[test]
+fn only_progress_events_are_read() {
+    let file = include_str!("fixtures/to-jpg.stderr.jsonl")
+        .lines()
+        .find(|line| line.contains(r#""event":"file""#))
+        .expect("a file event");
+    assert_eq!(parse_progress(file), None);
+    assert_eq!(
+        parse_progress(r#"{"event":"later","source":"a","fraction":1}"#),
+        None
+    );
+    assert_eq!(parse_progress(r#"{"event":"later"}"#), None);
+}
