@@ -1459,7 +1459,10 @@ fn layout_form(win: &Win, state: &mut State, width: i32, visible: i32) {
         let mut class = [0u16; 32];
         // SAFETY: the buffer is given with its length.
         let length = unsafe { GetClassNameW(window, &mut class) };
-        eprintln!("T place {}", String::from_utf16_lossy(&class[..length as usize]));
+        eprintln!(
+            "T place {}",
+            String::from_utf16_lossy(&class[..length as usize])
+        );
         place(window, x, y - state.scroll, w, h);
     }
     // SAFETY: our own window.
