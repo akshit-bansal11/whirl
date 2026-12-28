@@ -458,7 +458,10 @@ mod video {
         let ts = make(dir.path(), "a.ts", 30.0, "160x120", MPEG2);
         for to in ["mp4", "mp3", "gif", "webp"] {
             assert!(!incomplete("a.mkv", &mkv, to), "whole MKV to {to}");
-            assert!(incomplete("a.mkv", &mkv[..mkv.len() / 2], to), "cut MKV to {to}");
+            assert!(
+                incomplete("a.mkv", &mkv[..mkv.len() / 2], to),
+                "cut MKV to {to}"
+            );
         }
         // A TS says nothing about its whole length, so a cut one is just shorter.
         assert!(!incomplete("a.ts", &ts, "mp4"));

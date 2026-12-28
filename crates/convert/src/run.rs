@@ -1,7 +1,7 @@
 //! `menu`, `settings` and `run`: what the command line does.
 
 use std::cell::Cell;
-use std::io::{BufRead, Read};
+use std::io::BufRead;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 

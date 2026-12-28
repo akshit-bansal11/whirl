@@ -251,15 +251,7 @@ mod tests {
         assert_eq!(
             run_args(&op, &files, Path::new("o")),
             [
-                "run",
-                "--to",
-                "jpg",
-                "--option",
-                "small",
-                "--out",
-                "o",
-                "--",
-                "--a.png"
+                "run", "--to", "jpg", "--option", "small", "--out", "o", "--", "--a.png"
             ]
         );
     }

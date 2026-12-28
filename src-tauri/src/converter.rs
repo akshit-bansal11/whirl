@@ -708,7 +708,9 @@ fn sweep(records: &Path) -> usize {
         let forget = match (pid, fs::symlink_metadata(&folder)) {
             (None, _) => true,
             (Some(pid), _) if running(pid) => false,
-            (Some(_), Ok(found)) if found.is_dir() && found.file_attributes() & REPARSE_POINT == 0 => {
+            (Some(_), Ok(found))
+                if found.is_dir() && found.file_attributes() & REPARSE_POINT == 0 =>
+            {
                 let gone = recycle_folder(&folder).is_ok() && !folder.exists();
                 recycled += usize::from(gone);
                 gone
@@ -1229,7 +1231,11 @@ pub(crate) mod tests {
         let said = dir.path().join("said");
         let exe = fake(
             &dir,
-            &format!("echo %settings%> \"{}\"\r\n{}", said.display(), done_line("a.jpg")),
+            &format!(
+                "echo %settings%> \"{}\"\r\n{}",
+                said.display(),
+                done_line("a.jpg")
+            ),
         );
         let source = dir.file("a.png", b"source");
         let mut values = Map::new();
@@ -1289,7 +1295,10 @@ pub(crate) mod tests {
     #[test]
     fn an_incomplete_source_is_passed_on() {
         let dir = Temp::new("short");
-        let line = done_line("a.jpg").replace("\"state\":\"done\",", "\"state\":\"done\",\"incomplete\":true,");
+        let line = done_line("a.jpg").replace(
+            "\"state\":\"done\",",
+            "\"state\":\"done\",\"incomplete\":true,",
+        );
         let exe = fake(&dir, &line);
         let outcome = run(&dir, &exe, &AtomicBool::new(false));
         assert!(outcome.incomplete);
@@ -1304,14 +1313,24 @@ pub(crate) mod tests {
         let dir = PathBuf::from(dir);
         let go = AtomicBool::new(false);
         let source = [dir.join("a.png")];
-        run_conversion(&dir.join("fake.cmd"), &to_jpg(), &source, &Map::new(), &go, &mut |_| {});
+        run_conversion(
+            &dir.join("fake.cmd"),
+            &to_jpg(),
+            &source,
+            &Map::new(),
+            &go,
+            &mut |_| {},
+        );
     }
 
     #[test]
     fn what_a_killed_whirl_left_is_recycled_at_the_next_start() {
         let dir = Temp::new("killed");
         let records = dir.path().join("records");
-        fake(&dir, "echo part> \"%~5\\half.jpg\"\r\nping -n 60 127.0.0.1 >nul");
+        fake(
+            &dir,
+            "echo part> \"%~5\\half.jpg\"\r\nping -n 60 127.0.0.1 >nul",
+        );
         let source = dir.file("a.png", b"source");
         let this = std::env::current_exe().expect("test program");
         let mut whirl = Command::new(this)
@@ -1345,7 +1364,12 @@ pub(crate) mod tests {
     #[test]
     fn only_a_dead_runs_own_folder_is_recycled() {
         assert_eq!(owner(".whirl-tmp-12-3"), Some(12));
-        for name in [".whirl-tmp-12", ".whirl-tmp-12-3 (2)", ".whirl-tmp--3", "x.whirl-tmp-1-2"] {
+        for name in [
+            ".whirl-tmp-12",
+            ".whirl-tmp-12-3 (2)",
+            ".whirl-tmp--3",
+            "x.whirl-tmp-1-2",
+        ] {
             assert_eq!(owner(name), None, "{name}");
         }
         assert!(running(std::process::id()));
@@ -1355,7 +1379,9 @@ pub(crate) mod tests {
         // No process has this id: ids are multiples of four.
         let dead = format!("{STAGING_PREFIX}4294967291");
         let named = dir.path().join("keep-me");
-        let live = dir.path().join(format!("{STAGING_PREFIX}{}-9", std::process::id()));
+        let live = dir
+            .path()
+            .join(format!("{STAGING_PREFIX}{}-9", std::process::id()));
         let target = dir.path().join("target");
         for folder in [&named, &live, &target] {
             fs::create_dir(folder).expect("folder");
