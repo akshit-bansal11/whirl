@@ -127,29 +127,30 @@ fn packed(id: &'static str) -> Offer {
     Offer::format(id, label, "Archive")
 }
 
-fn archive_offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
-    if inputs.iter().all(|k| k.is_any(archive::ARCHIVES)) {
-        let mut offers = vec![Offer::format("extract", "Extract", "FolderOpen")];
-        offers.extend(
-            PACKED
-                .iter()
-                .filter(|id| !inputs.iter().all(|k| k.ext() == **id))
-                .map(|id| packed(id)),
-        );
-        offers
-    } else if count > 1 {
-        // Any files together.
-        ["zip", "7z"]
-            .into_iter()
-            .map(|id| Offer {
-                tool: true,
-                join: true,
-                ..packed(id)
-            })
-            .collect()
-    } else {
-        Vec::new()
+fn archive_offers(inputs: &[Kind]) -> Vec<Offer> {
+    let mut offers = vec![Offer::format("extract", "Extract", "FolderOpen")];
+    offers.extend(
+        PACKED
+            .iter()
+            .filter(|id| !inputs.iter().all(|k| k.ext() == **id))
+            .map(|id| packed(id)),
+    );
+    offers
+}
+
+/// Any files together, whatever they are.
+fn together(count: usize) -> Vec<Offer> {
+    if count < 2 {
+        return Vec::new();
     }
+    ["zip", "7z"]
+        .into_iter()
+        .map(|id| Offer {
+            tool: true,
+            join: true,
+            ..packed(id)
+        })
+        .collect()
 }
 
 /// Extract, repack, or put any files together.
@@ -157,7 +158,7 @@ fn archives(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
     let level = job.settings.text("archive.level");
     let source = &job.inputs[0];
     let kind = Kind::of(source);
-    let repack = job.inputs.len() == 1 && kind.is_any(archive::ARCHIVES);
+    let repack = kind.is_any(archive::ARCHIVES) && job.inputs.len() == 1;
     if job.to != "extract" && !repack {
         let target = ctx.output(source, job.to);
         archive::create(job.inputs, job.to, level, &target).inspect_err(|_| {
@@ -199,13 +200,8 @@ fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
     let Some(first) = inputs.first() else {
         return Vec::new();
     };
-    if targets(first.ext()).is_empty() || inputs.iter().any(|k| targets(k.ext()).is_empty()) {
-        let documents = docs::offers(inputs);
-        return if documents.is_empty() {
-            archive_offers(inputs, count)
-        } else {
-            documents
-        };
+    if inputs.iter().all(|k| k.is_any(archive::ARCHIVES)) {
+        return archive_offers(inputs);
     }
     let mut offers: Vec<Offer> = targets(first.ext())
         .iter()
@@ -213,10 +209,12 @@ fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
         .filter(|id| !inputs.iter().all(|k| k.ext() == **id))
         .map(|id| offer(id))
         .collect();
+    offers.extend(docs::offers(inputs));
     // JSON has its own family for this.
     if inputs.iter().all(|k| k.is_any(&["yaml", "toml", "xml"])) {
         offers.push(Offer::tool("format", "Format", "FileText"));
     }
+    offers.extend(together(count));
     offers
 }
 
