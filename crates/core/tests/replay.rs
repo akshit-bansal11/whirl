@@ -360,13 +360,8 @@ fn step_matches_the_recording() {
             let seen = observe(&state, &intent);
             if hash.as_u64() != Some(fnv(&seen)) {
                 // What follows a difference differs too.
-                println!(
-                    "FIX {q} {i} {} {} {}",
-                    fnv(&seen),
-                    seen.contains('🎉'),
-                    seen
-                );
-                bad.push(format!("{q}.{i}"));
+                bad.push(format!("sequence {q} step {i} {row} got {seen}"));
+                break;
             }
         }
     }
