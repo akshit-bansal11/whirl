@@ -230,7 +230,7 @@ pub fn convert(
         result: Err("Could not start Filee".to_string()),
         done: Vec::new(),
     };
-    let Ok(mut child) = command(cli) = command(cli)
+    let Ok(mut child) = command(cli)
         .args(args(op, files, staging))
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
