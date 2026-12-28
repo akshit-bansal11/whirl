@@ -254,7 +254,8 @@ mod tests {
         mpeg mpg ts m2ts mts 3gp ogv vob mxf mp3 m4a aac wav flac ogg opus wma aiff aif amr ape \
         wv tta dsf ac3 dts m4r srt ass ssa vtt smi sami lrc ttml dfxp docx docm odt rtf eml md \
         html txt epub fb2 pptx odp xlsx xlsm xls xlsb ods csv tsv json jsonl yaml toml xml zip 7z \
-        rar tar tar.gz tar.bz2 tar.xz tar.zst gz bz2 xz zst iso cab";
+        rar tar tar.gz tar.bz2 tar.xz tar.zst gz bz2 xz zst iso cab mobi azw3 azw cbz ttf otf woff \
+        woff2 stl obj ply glb gltf 3mf geojson kml kmz gpx dxf vcf ics";
 
     fn pages(extensions: &[&str], count: usize) -> Vec<(String, Vec<String>)> {
         let menu: Value = serde_json::from_str(&menu(extensions, count)).expect("JSON");
@@ -288,8 +289,13 @@ mod tests {
             let claims: Vec<_> = FAMILIES
                 .iter()
                 .enumerate()
-                // A picture can also be packed into a comic book, as anything can into a ZIP.
-                .filter(|(_, f)| (f.offers)(&[Kind::new(ext)], 1).iter().any(|o| o.id != "cbz"))
+                // Two families add one target of their own to a kind another family reads: pictures
+                // packed into a comic book, and a CSV made into contacts.
+                .filter(|(_, f)| {
+                    (f.offers)(&[Kind::new(ext)], 1)
+                        .iter()
+                        .any(|o| o.id != "cbz" && !(ext == "csv" && o.id == "vcf"))
+                })
                 .map(|(i, _)| i)
                 .collect();
             assert!(claims.len() <= 1, "{ext} is claimed by families {claims:?}");

@@ -173,8 +173,20 @@ function Set-WebpQuality($value) {
   } while ($hwnd -eq [IntPtr]::Zero -and (Get-Date) -lt $until)
   $window = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
   [W.U]::SetForegroundWindow($hwnd) | Out-Null
-  $tab = & $named $window ([System.Windows.Automation.AutomationElement]::NameProperty) 'Converter'
-  $tab.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+  $until = (Get-Date).AddSeconds(15)
+  do {
+    Start-Sleep -Milliseconds 300
+    $tabs = & $named $window ([System.Windows.Automation.AutomationElement]::ClassNameProperty) 'SysTabControl32'
+  } while (-not $tabs -and (Get-Date) -lt $until)
+  if (-not $tabs) { throw 'the settings window has no tabs' }
+  # Converter is the third tab. The arrow key is posted to the tabs, as the settings test does it.
+  Add-Type -Namespace W -Name P -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessageW(System.IntPtr hwnd, uint msg, System.IntPtr w, System.IntPtr l);'
+  foreach ($press in 1, 2) {
+    [W.P]::PostMessageW([IntPtr]$tabs.Current.NativeWindowHandle, 0x100, [IntPtr]0x27, [IntPtr]0x014d0001) | Out-Null
+    Start-Sleep -Milliseconds 700
+  }
+  Start-Sleep -Milliseconds 500
+  Send-Keys 'right'
   $edit = $null
   $until = (Get-Date).AddSeconds(15)
   do {
@@ -184,9 +196,7 @@ function Set-WebpQuality($value) {
   } while (-not $edit -and (Get-Date) -lt $until)
   if (-not $edit) { throw 'the Converter tab has no WEBP quality' }
   Save-Screen 'converter-tab.png'
-  $edit.SetFocus()
   $edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue("$value")
-  Send-Keys 'tab'
   $until = (Get-Date).AddSeconds(10)
   do { Start-Sleep -Milliseconds 200 } while ((Get-Content -LiteralPath $config -Raw) -notmatch 'webp\.quality' -and (Get-Date) -lt $until)
   Assert-Equal 'settings saved' $true ((Get-Content -LiteralPath $config -Raw) -match "`"webp\.quality`":\s*`"?$value\b")
