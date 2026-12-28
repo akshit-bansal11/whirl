@@ -175,7 +175,12 @@ fn shot(bytes: &[u8], name: &str) {
     let (_, _, pixels) = picture::decode(&png, 100_000_000)
         .expect("decodes")
         .expect("size");
-    let dark = pixels.as_chunks::<4>().0.iter().filter(|p| p[0] < 128).count();
+    let dark = pixels
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|p| p[1] < 128)
+        .count();
     assert!(dark > 50, "{name} is an empty page");
     if let Some(folder) = std::env::var_os("WHIRL_PDF_SHOTS") {
         let folder = std::path::PathBuf::from(folder);

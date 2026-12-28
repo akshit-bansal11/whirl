@@ -119,10 +119,7 @@ pub fn image(
         return Ok(None);
     };
     let pixels = pixels.as_chunks::<4>().0;
-    let rgb: Vec<u8> = pixels
-        .iter()
-        .flat_map(|p| [p[2], p[1], p[0]])
-        .collect();
+    let rgb: Vec<u8> = pixels.iter().flat_map(|p| [p[2], p[1], p[0]]).collect();
     let mut entries = dictionary(w, h, "DeviceRGB");
     if pixels.iter().any(|p| p[3] != 255) {
         let alpha: Vec<u8> = pixels.iter().map(|p| p[3]).collect();
