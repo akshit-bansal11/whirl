@@ -691,7 +691,19 @@ fn an_open_list_changes_nothing_until_accepted() {
     key(list, 0x26);
     until("the row", || row() != was);
     key(list, 0xd);
-    until("the choice", || app.config().sets[0].slots[0].is_none());
+    sleep(Duration::from_secs(2));
+    let shows: Vec<String> = children(window)
+        .into_iter()
+        .filter(|c| shown(*c))
+        .map(text)
+        .collect();
+    assert!(
+        app.config().sets[0].slots[0].is_none(),
+        "row {} of {was}, open {}, focused {}, shows {shows:?}",
+        row(),
+        send(list, 0x157, 0, 0),
+        focused(window) == list,
+    );
     discard();
 }
 
