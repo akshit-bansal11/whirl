@@ -237,6 +237,7 @@ pub fn outer_label(a0: f64, a1: f64, chars: usize) -> Label {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::wheel_state::{clip, label_width};
 
     #[test]
     fn measures_angles_clockwise_from_up() {
@@ -276,24 +277,25 @@ mod tests {
         }
     }
 
+    // Samples along the edges of a box, each checked in polar terms with a margin of 3.
+    fn fits(x: f64, y: f64, w: f64, h: f64, mid: f64, half: f64) -> bool {
+        [0.0, 0.25, 0.5, 0.75, 1.0].iter().all(|i| {
+            [0.0, 0.5, 1.0].iter().all(|j| {
+                let dx = x - w / 2.0 + w * i - C;
+                let dy = y + h * j - C;
+                let r = dx.hypot(dy);
+                let a = (dx.atan2(-dy) * 180.0) / std::f64::consts::PI;
+                let off = (((a - mid + 540.0) % 360.0) - 180.0).abs();
+                // 2.5 is half the drawn gap between two children.
+                let edge = r * (((half - off) * std::f64::consts::PI) / 180.0).sin() - 2.5;
+                (G + 3.0..=OUTER - 3.0).contains(&r) && edge >= 3.0
+            })
+        })
+    }
+
     #[test]
     fn fits_every_outer_label_and_icon_inside_its_slot() {
         let mut bad = Vec::new();
-        // Samples along the edges of a box, each checked in polar terms with a margin of 3.
-        let fits = |x: f64, y: f64, w: f64, h: f64, mid: f64, half: f64| {
-            [0.0, 0.25, 0.5, 0.75, 1.0].iter().all(|i| {
-                [0.0, 0.5, 1.0].iter().all(|j| {
-                    let dx = x - w / 2.0 + w * i - C;
-                    let dy = y + h * j - C;
-                    let r = dx.hypot(dy);
-                    let a = (dx.atan2(-dy) * 180.0) / std::f64::consts::PI;
-                    let off = (((a - mid + 540.0) % 360.0) - 180.0).abs();
-                    // 2.5 is half the drawn gap between two children.
-                    let edge = r * (((half - off) * std::f64::consts::PI) / 180.0).sin() - 2.5;
-                    (G + 3.0..=OUTER - 3.0).contains(&r) && edge >= 3.0
-                })
-            })
-        };
         for slots in 1..=8 {
             for slot in 0..slots {
                 for n in 1..=8 {
@@ -318,6 +320,40 @@ mod tests {
             }
         }
         assert_eq!(bad, Vec::<String>::new());
+    }
+
+    #[test]
+    fn every_clipped_label_fits_its_slot_wide_text_too() {
+        let labels = [
+            "a",
+            "Calculator",
+            "Windows Terminal",
+            "日",
+            "日本語のとても長いラベルです",
+            "a日本語のとても長い",
+            "🎉🎉🎉🎉🎉🎉",
+            "abcdefgh🎉jk",
+        ];
+        for label in labels {
+            let chars = label_width(&clip(label, LABEL_MAX));
+            assert!((1..=LABEL_MAX).contains(&chars), "{label}: {chars}");
+            for slot in 0..8 {
+                for n in 1..=8 {
+                    let arc = child_arc(slot, 8, n);
+                    let half = arc.width / 2.0;
+                    for i in 0..n {
+                        let mid = arc.start + i as f64 * arc.width;
+                        let end = mid + half - if n > 1 { 0.0 } else { 0.05 };
+                        let at = outer_label(mid - half, end, chars);
+                        let wide = chars as f64 * CHAR * at.font;
+                        assert!(
+                            fits(at.x, at.text_top, wide, at.font, mid, half),
+                            "{label} {slot} {n}/{i}"
+                        );
+                    }
+                }
+            }
+        }
     }
 
     #[test]
