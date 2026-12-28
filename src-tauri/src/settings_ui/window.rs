@@ -512,8 +512,11 @@ fn classes() {
                     // The icon the exe carries, if any.
                     hIcon: if icon {
                         // Resource 1, as `resources/app.rc` numbers it.
-                        LoadIconW(Some(instance.into()), PCWSTR(std::ptr::without_provenance(1)))
-                            .unwrap_or_default()
+                        LoadIconW(
+                            Some(instance.into()),
+                            PCWSTR(std::ptr::without_provenance(1)),
+                        )
+                        .unwrap_or_default()
                     } else {
                         Default::default()
                     },
