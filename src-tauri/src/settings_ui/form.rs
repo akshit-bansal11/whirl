@@ -1,7 +1,7 @@
 //! What the window shows for a state and what each edit does to it. No window code.
 
 use whirl_core::config::{Action, Body, Config, Slot};
-use whirl_core::editor::{self, ActionAt, Editor, Kind, SlotType};
+use whirl_core::editor::{self, ActionAt, Editor};
 use whirl_core::validate::{EDITING, is_editing_shortcut};
 
 use crate::settings::{AppChoice, FileeStatus};
@@ -102,7 +102,6 @@ pub enum Tab {
 pub enum Value {
     Text(String),
     Index(usize),
-    On(bool),
 }
 
 /// Everything the window shows.
@@ -475,7 +474,7 @@ pub fn items(model: &Model) -> Vec<Item> {
 pub fn change(model: &mut Model, field: Field, value: Value) {
     let (wheel, index) = (model.wheel.clone(), model.slot);
     let tag = match (&field, &value) {
-        (_, Value::Index(_) | Value::On(_)) => None,
+        (_, Value::Index(_)) => None,
         _ => Some(format!("{wheel}:{index}:{field:?}")),
     };
     let apps = &model.apps;
@@ -623,6 +622,7 @@ pub fn record_shortcut(model: &mut Model, [ctrl, alt, shift, win]: [bool; 4], co
 #[cfg(test)]
 mod tests {
     use whirl_core::defaults::defaults;
+    use whirl_core::editor::Kind;
 
     use super::*;
 
@@ -667,7 +667,8 @@ mod tests {
                 Field::Kind(ActionAt::default()),
                 Value::Index(i),
             );
-            let labels = values(&items(&model));
+            let shown = items(&model);
+            let labels = values(&shown);
             assert_eq!(labels[..4], ["Type", "Label", "Icon", "Action"], "{kind:?}");
             assert_eq!(labels[4..], *fields, "{kind:?}");
         }
