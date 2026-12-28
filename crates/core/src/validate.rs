@@ -47,6 +47,14 @@ pub fn validate(c: &Config) -> Result<(), Vec<String>> {
         check_set(e, &format!("{path}.set"), &app.set, &mut set_ids);
     }
 
+    // Which keys exist is the converter's business; it reads a value that does not fit as its default.
+    let scalar = |v: &serde_json::Value| {
+        v.is_boolean() || v.is_number() || v.as_str().is_some_and(|s| s.chars().count() <= 500)
+    };
+    if c.convert.len() > 500 || !c.convert.iter().all(|(k, v)| k.len() <= 64 && scalar(v)) {
+        e.push("convert: must hold at most 500 short yes-or-no, number or text values".to_string());
+    }
+
     if errors.is_empty() {
         Ok(())
     } else {
@@ -226,6 +234,19 @@ mod tests {
         Action::Open {
             target: target.to_string(),
         }
+    }
+
+    #[test]
+    fn convert_holds_only_short_single_values() {
+        let with = |value: serde_json::Value| {
+            errors(|c| {
+                c.convert.insert("jpg.quality".to_string(), value);
+            })
+        };
+        assert!(with(80.into()).is_empty());
+        assert!(with("kept, though unknown".into()).is_empty());
+        assert_eq!(with(serde_json::json!([1])).len(), 1);
+        assert_eq!(with("x".repeat(501).into()).len(), 1);
     }
 
     #[test]

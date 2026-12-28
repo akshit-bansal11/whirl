@@ -10,7 +10,7 @@ mod autostart;
 mod context;
 mod drag;
 mod drop_target;
-pub mod filee;
+pub mod converter;
 mod icons;
 mod input;
 mod logfile;

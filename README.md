@@ -42,7 +42,7 @@ Some programs can have their own wheel. One for VS Code is included.
 
 ### Drag to convert
 
-This needs [Filee](https://github.com/KnifeLemon/Filee).
+Whirl has its own converter: there is nothing else to install. It starts only while it is needed.
 
 1. Start dragging one or more files in File Explorer and keep the mouse button down.
 2. Press Alt+Q. The wheel shows the formats these files can become.
@@ -50,13 +50,13 @@ This needs [Filee](https://github.com/KnifeLemon/Filee).
 
 The new files are saved next to the originals. The originals are not changed and nothing is overwritten. "Undo last conversion" in the tray menu sends the new files to the Recycle Bin. "Cancel conversion" there stops a running one, and Quit cancels it and waits for finished files before it closes.
 
-### What needs Filee
+### Converter options
 
-Only converting needs Filee. Everything else works without it. Whirl does not include it. If it is missing, Whirl offers to install it with winget, which runs only when you click that offer or the button in Settings.
+The Converter tab in Settings holds the defaults, such as the folder and name of the new files.
 
 ## Settings
 
-Right-click the tray icon and choose Settings. There you can edit the wheels, change the shortcut, turn on "Start with Windows" and see whether Filee is installed.
+Right-click the tray icon and choose Settings. There you can edit the wheels, change the shortcut, turn on "Start with Windows" and set the converter's options.
 
 ## Where your files are
 
@@ -69,7 +69,6 @@ Open Windows Settings, then Apps, then Installed apps, find Whirl and choose Uni
 
 ## Credits
 
-- [Filee](https://github.com/KnifeLemon/Filee) (MIT, by KnifeLemon) does the file converting. It is a separate program and is not included with Whirl.
 - Icons by [Lucide](https://lucide.dev) (ISC).
 - Whirl is inspired by Kando and Arc. It is not affiliated with or endorsed by either of them, or by Microsoft.
 

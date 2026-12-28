@@ -14,7 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - A round menu that opens at the mouse pointer with Alt+Q, used by mouse or keyboard.
 - Wheels for apps, folders, commands, open windows, clipboard history and system actions.
 - A wheel for selected text and one for VS Code.
-- Converting dragged, copied or picked files through Filee, with progress, cancel and undo.
+- Converting dragged, copied or picked files with a built-in converter, with progress, cancel and undo.
 - A settings window for the wheels, the shortcut and starting with Windows.
 - Support for Windows contrast themes.
 - An installer for 64-bit Windows, with the third-party licence notices.
