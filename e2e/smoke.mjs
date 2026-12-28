@@ -361,7 +361,7 @@ async function checkCloseSaves() {
     "powershell",
     [
       ...["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", CLOSE_PS1],
-      ...["-Flag", flag, "-Config", CONFIG_PATH, "-Text", "Closed-at-once"],
+      ...["-Flag", flag, "-Config", CONFIG_PATH, "-Text", "AtClose"],
     ],
     { stdio: ["ignore", "pipe", "inherit"] },
   );
@@ -375,7 +375,7 @@ async function checkCloseSaves() {
     `(() => {
       const input = document.querySelector(".slot-fieldset input[type=text]");
       const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
-      set.call(input, "Closed-at-once");
+      set.call(input, "AtClose");
       input.dispatchEvent(new Event("input", { bubbles: true }));
     })()`,
     true,
@@ -386,7 +386,7 @@ async function checkCloseSaves() {
     throw new Error(`The close did not come before the autosave: ${said}`);
   }
   await until(
-    () => fs.readFileSync(CONFIG_PATH, "utf8").includes('"Closed-at-once"'),
+    () => fs.readFileSync(CONFIG_PATH, "utf8").includes('"AtClose"'),
     "the edit made just before the close",
   );
   await until(async () => {
