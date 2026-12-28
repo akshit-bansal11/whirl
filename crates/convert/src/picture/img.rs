@@ -28,7 +28,7 @@ impl Img {
     }
 
     pub fn opaque(&self) -> bool {
-        self.px.chunks_exact(4).all(|p| p[3] == 255)
+        self.px.as_chunks::<4>().0.iter().all(|p| p[3] == 255)
     }
 
     fn map(&self, w: u32, h: u32, from: impl Fn(u32, u32) -> (u32, u32)) -> Self {
@@ -62,7 +62,7 @@ impl Img {
     }
 
     pub fn greyscale(&mut self) {
-        for p in self.px.chunks_exact_mut(4) {
+        for p in self.px.as_chunks_mut::<4>().0 {
             let l =
                 (u32::from(p[0]) * 2126 + u32::from(p[1]) * 7152 + u32::from(p[2]) * 722) / 10000;
             p[..3].fill(l as u8);
@@ -71,7 +71,7 @@ impl Img {
 
     /// Puts the picture on an opaque background.
     pub fn flatten(&mut self, bg: [u8; 3]) {
-        for p in self.px.chunks_exact_mut(4) {
+        for p in self.px.as_chunks_mut::<4>().0 {
             let a = u32::from(p[3]);
             for (c, b) in p[..3].iter_mut().zip(bg) {
                 *c = ((u32::from(*c) * a + u32::from(b) * (255 - a) + 127) / 255) as u8;

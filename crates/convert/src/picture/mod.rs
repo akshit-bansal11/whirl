@@ -307,7 +307,7 @@ fn read_webp(file: &[u8], max_pixels: u64) -> Option<Picture> {
     decoder.read_image(&mut data).ok()?;
     if !decoder.has_alpha() {
         data = data
-            .chunks_exact(3)
+            .as_chunks::<3>().0.iter()
             .flat_map(|p| [p[0], p[1], p[2], 255])
             .collect();
     }

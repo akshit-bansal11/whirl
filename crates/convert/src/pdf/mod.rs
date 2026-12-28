@@ -162,10 +162,10 @@ fn page_picture(source: &Path, job: &Job, ctx: &Ctx) -> Result<write::Picture, E
         icc: decoded.icc,
         orientation: 1,
         data: write::Data::Rgb {
-            alpha: (!img.opaque()).then(|| img.px.chunks_exact(4).map(|p| p[3]).collect()),
+            alpha: (!img.opaque()).then(|| img.px.as_chunks::<4>().0.iter().map(|p| p[3]).collect()),
             rgb: img
                 .px
-                .chunks_exact(4)
+                .as_chunks::<4>().0.iter()
                 .flat_map(|p| [p[0], p[1], p[2]])
                 .collect(),
         },

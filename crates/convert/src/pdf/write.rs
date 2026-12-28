@@ -75,12 +75,12 @@ struct Out {
 impl Out {
     fn begin(&mut self, id: usize) {
         self.offsets[id - 1] = self.bytes.len();
-        let _ = write!(self.bytes, "{id} 0 obj\n");
+        let _ = writeln!(self.bytes, "{id} 0 obj");
     }
 
     fn object(&mut self, id: usize, body: &str) {
         self.begin(id);
-        let _ = write!(self.bytes, "{body}\nendobj\n");
+        let _ = writeln!(self.bytes, "{body}\nendobj");
     }
 
     fn stream(&mut self, id: usize, dict: &str, data: &[u8]) {
@@ -192,7 +192,7 @@ pub fn pdf(pictures: &[Picture], paper: Paper, margin: f32) -> Vec<u8> {
     let xref = out.bytes.len();
     let _ = write!(out.bytes, "xref\n0 {}\n0000000000 65535 f \n", count + 1);
     for offset in &out.offsets {
-        let _ = write!(out.bytes, "{offset:010} 00000 n \n");
+        let _ = writeln!(out.bytes, "{offset:010} 00000 n ");
     }
     let _ = write!(
         out.bytes,

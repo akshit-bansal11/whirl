@@ -12,7 +12,9 @@ pub struct Jpeg {
 }
 
 /// The marker segments before the picture data as (marker, whole segment), and the rest.
-fn segments(file: &[u8]) -> Option<(Vec<(u8, &[u8])>, &[u8])> {
+type Segments<'a> = (Vec<(u8, &'a [u8])>, &'a [u8]);
+
+fn segments(file: &[u8]) -> Option<Segments<'_>> {
     let mut rest = file.strip_prefix(b"\xff\xd8")?;
     let mut out = Vec::new();
     loop {
