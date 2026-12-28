@@ -56,7 +56,7 @@ pub struct Shared {
     /// An action is being carried out.
     running: Arc<AtomicBool>,
     queue: Mutex<Vec<Task>>,
-    host: Box<dyn Host>,
+    pub(crate) host: Box<dyn Host>,
 }
 
 impl std::ops::Deref for AppState {
