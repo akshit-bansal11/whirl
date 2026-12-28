@@ -1,4 +1,6 @@
 # A drag source holding two files, and a second window that accepts drops. Run with -STA.
+# -Files (separated by ';') replaces the two text files the source holds.
+param([string]$Files)
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing
 
 $out = Join-Path $PSScriptRoot 'out'
@@ -8,6 +10,7 @@ $script:a = Join-Path $out 'drag-a.txt'
 $script:b = Join-Path $out 'drag-b.txt'
 Set-Content -LiteralPath $script:a 'a'
 Set-Content -LiteralPath $script:b 'b'
+$script:held = if ($Files) { $Files -split ';' } else { $script:a, $script:b }
 
 function Write-Line($text) {
   [System.IO.File]::AppendAllText($script:log, "$text`r`n")
@@ -31,7 +34,7 @@ $other.AllowDrop = $true
 
 $src.Add_MouseDown({
   $data = New-Object System.Windows.Forms.DataObject
-  $data.SetData([System.Windows.Forms.DataFormats]::FileDrop, [string[]]@($script:a, $script:b))
+  $data.SetData([System.Windows.Forms.DataFormats]::FileDrop, [string[]]@($script:held))
   Write-Line 'drag start'
   $effect = $src.DoDragDrop($data, [System.Windows.Forms.DragDropEffects]'Copy,Move,Link')
   Write-Line "effect=$effect"
