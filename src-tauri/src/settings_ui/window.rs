@@ -159,6 +159,8 @@ const TCN_SELCHANGE: u32 = -551i32 as u32;
 const PLAIN: isize = 0;
 const HINT: isize = 1;
 const ERROR: isize = 2;
+/// Added to the control and drawn by `tabs_procedure`, so both read this.
+const TABS: [&str; 3] = ["Wheels", "General", "Converter"];
 
 /// Results of the threads that do the slow things.
 enum Work {
@@ -659,7 +661,7 @@ fn build(look: &Look, window: HWND) -> Result<Top> {
         ID_TABS,
         0,
     )?;
-    for (i, name) in ["Wheels", "General", "Converter"].into_iter().enumerate() {
+    for (i, name) in TABS.into_iter().enumerate() {
         let mut wide: Vec<u16> = name.encode_utf16().chain([0]).collect();
         let item = TCITEMW {
             mask: TCIF_TEXT,
@@ -819,7 +821,7 @@ unsafe extern "system" fn tabs_procedure(
                 let old = SelectObject(dc, win.look.fonts().body.into());
                 SetBkMode(dc, TRANSPARENT);
                 let selected = send(tabs, TCM_GETCURSEL, 0, 0);
-                for (i, name) in ["Wheels", "General"].into_iter().enumerate() {
+                for (i, name) in TABS.into_iter().enumerate() {
                     let mut rect = RECT::default();
                     send(tabs, TCM_GETITEMRECT, i, (&raw mut rect) as isize);
                     let on = selected == i as isize;
