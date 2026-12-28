@@ -95,7 +95,7 @@ try {
   Assert-Line '1' $whirlLog $from 'drag drop files=2'
   Start-Sleep -Milliseconds 800
   Save-Screen '2-pdf-ring.png'
-  Invoke-Cdp click 'document.querySelector(''[aria-label="One PDF"] text'')' (Join-Path $pictures '3-progress.png')
+  Invoke-Cdp click 'document.querySelector(''[aria-label^=One] text'')' (Join-Path $pictures '3-progress.png')
   Assert-Line '1' $whirlLog $from 'convert done converted=2 failed=0' 120000
   Start-Sleep -Milliseconds 700
   Save-Screen '4-finished.png'
