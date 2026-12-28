@@ -13,10 +13,11 @@ use whirl_core::store::CHANGED;
 use whirl_core::view::{Context, Mode, config_session};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    AlphaBlend, BLENDFUNCTION, BeginPaint, CreateSolidBrush, DRAW_TEXT_FORMAT, DT_CALCRECT, DT_CENTER, DT_END_ELLIPSIS,
-    DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, DT_WORDBREAK, DeleteObject, DrawFocusRect, DrawTextW,
-    EndPaint, FillRect, GetDC, HDC, HFONT, InvalidateRect, MapWindowPoints, PAINTSTRUCT, ReleaseDC,
-    SelectObject, SetBkColor, SetBkMode, SetTextColor, TRANSPARENT,
+    AlphaBlend, BLENDFUNCTION, BeginPaint, CreateSolidBrush, DRAW_TEXT_FORMAT, DT_CALCRECT,
+    DT_CENTER, DT_END_ELLIPSIS, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, DT_WORDBREAK, DeleteObject,
+    DrawFocusRect, DrawTextW, EndPaint, FillRect, GetDC, HDC, HFONT, InvalidateRect,
+    MapWindowPoints, PAINTSTRUCT, ReleaseDC, SelectObject, SetBkColor, SetBkMode, SetTextColor,
+    TRANSPARENT,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Controls::{DRAWITEMSTRUCT, NMHDR, TCIF_TEXT, TCITEMW};
@@ -29,7 +30,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetClassNameW, GetClientRect, GetNextDlgTabItem, GetParent, GetWindowLongPtrW, GetWindowRect,
     GetWindowTextLengthW, GetWindowTextW, IDC_ARROW, IsChild, IsIconic, KillTimer, LoadCursorW,
     LoadIconW, MINMAXINFO, MSG, MoveWindow, PostMessageW, PostQuitMessage, RegisterClassExW,
-    SPI_GETWORKAREA, SW_HIDE, SW_RESTORE, SW_SHOW, SWP_NOACTIVATE,  SWP_NOZORDER,
+    SPI_GETWORKAREA, SW_HIDE, SW_RESTORE, SW_SHOW, SWP_NOACTIVATE, SWP_NOZORDER,
     SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SendMessageW, SetForegroundWindow, SetTimer,
     SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow, SystemParametersInfoW,
     WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN, WM_CTLCOLOREDIT,

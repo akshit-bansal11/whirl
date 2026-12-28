@@ -163,7 +163,10 @@ impl App for Shell {
     }
 
     fn autostart(&self) -> Result<bool, String> {
-        self.app.autolaunch().is_enabled().map_err(|e| e.to_string())
+        self.app
+            .autolaunch()
+            .is_enabled()
+            .map_err(|e| e.to_string())
     }
 
     fn set_autostart(&self, on: bool) -> Result<(), String> {
