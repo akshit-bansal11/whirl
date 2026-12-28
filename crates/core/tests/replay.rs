@@ -111,7 +111,10 @@ fn outer_label_matches_the_recording() {
                 at.x, at.icon_y, at.text_top, at.text_y, at.font
             );
             if got != text(expected) {
-                bad.push(format!("{} {} {chars}: {expected} got {got}", row[0], row[1]));
+                bad.push(format!(
+                    "{} {} {chars}: {expected} got {got}",
+                    row[0], row[1]
+                ));
             }
         }
     }
