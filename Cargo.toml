@@ -1,0 +1,27 @@
+[workspace]
+resolver = "3"
+members = ["crates/core", "src-tauri"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["fmt"] }
+tempfile = "3.27"
+url = "2.5.9"
+windows = "0.101"
+win = { git = "https://github.com/akshit-bansal11/flick", tag = "v1.0.2" }
+index-apps = { git = "https://github.com/akshit-bansal11/flick", tag = "v1.0.2" }
+whirl-core = { path = "crates/core" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+opt-level = 3
+panic = "unwind"

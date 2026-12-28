@@ -1,0 +1,103 @@
+//! The wheel window. It is shown and hidden with Win32 so that showing never activates it.
+
+use std::ffi::c_void;
+
+use tauri::{AppHandle, Manager};
+use whirl_core::layout::{Bounds, Rect, region_radius, wheel_bounds};
+use windows::Win32::Foundation::HWND;
+use windows::Win32::Graphics::Gdi::{CreateEllipticRgn, SetWindowRgn};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetForegroundWindow, HWND_TOPMOST, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    SWP_NOZORDER, SWP_SHOWWINDOW, SetForegroundWindow, SetWindowPos,
+};
+
+pub const LABEL: &str = "wheel";
+
+fn raw(hwnd: isize) -> HWND {
+    HWND(hwnd as *mut c_void)
+}
+
+pub fn handle(app: &AppHandle) -> Option<isize> {
+    let win = app.get_webview_window(LABEL)?;
+    Some(win.hwnd().ok()?.0 as isize)
+}
+
+/// Bounds for a wheel at the cursor, inside the work area of the monitor under it.
+pub fn place(app: &AppHandle) -> Option<Bounds> {
+    let cursor = app.cursor_position().ok()?;
+    let monitor = app
+        .monitor_from_point(cursor.x, cursor.y)
+        .ok()
+        .flatten()
+        .or_else(|| app.primary_monitor().ok().flatten())?;
+    let area = monitor.work_area();
+    let work = Rect {
+        x: area.position.x,
+        y: area.position.y,
+        w: area.size.width,
+        h: area.size.height,
+    };
+    let point = (cursor.x as i32, cursor.y as i32);
+    Some(wheel_bounds(point, work, monitor.scale_factor()))
+}
+
+pub fn show_noactivate(hwnd: isize, b: Bounds) {
+    let size = b.size as i32;
+    // Twice: moving to a monitor with another DPI rescales the window after the first call.
+    for _ in 0..2 {
+        // SAFETY: plain window call; a stale hwnd makes it return an error.
+        let shown = unsafe {
+            SetWindowPos(
+                raw(hwnd),
+                Some(HWND_TOPMOST),
+                b.x,
+                b.y,
+                size,
+                size,
+                SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            )
+        };
+        if let Err(e) = shown {
+            tracing::warn!("show failed: {e}");
+        }
+    }
+}
+
+/// Clips the window to a circle so clicks and drops outside it go to Windows.
+pub fn set_region(hwnd: isize, size: u32, ring_open: bool) {
+    let c = size as i32 / 2;
+    let r = region_radius(size, ring_open);
+    // SAFETY: the system owns the region after SetWindowRgn succeeds; nothing else uses it.
+    unsafe {
+        let region = CreateEllipticRgn(c - r, c - r, c + r + 1, c + r + 1);
+        SetWindowRgn(raw(hwnd), Some(region), true);
+    }
+}
+
+pub fn hide(hwnd: isize) {
+    // SAFETY: plain window call; a stale hwnd makes it return an error.
+    let hidden = unsafe {
+        SetWindowPos(
+            raw(hwnd),
+            None,
+            0,
+            0,
+            0,
+            0,
+            SWP_HIDEWINDOW | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER,
+        )
+    };
+    if let Err(e) = hidden {
+        tracing::warn!("hide failed: {e}");
+    }
+}
+
+pub fn foreground() -> isize {
+    // SAFETY: takes no arguments and only reads system state.
+    unsafe { GetForegroundWindow() }.0 as isize
+}
+
+pub fn set_foreground(hwnd: isize) {
+    // SAFETY: a stale hwnd makes the call fail, which leaves focus where it is.
+    let _ = unsafe { SetForegroundWindow(raw(hwnd)) };
+}

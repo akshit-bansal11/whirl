@@ -1,0 +1,13 @@
+:root {
+  color-scheme: dark;
+  --disc: #1d1d1f;
+  --hub: #060607;
+  --text: #f4f4f5;
+  --sub: #a5a5ab;
+  --groove: #ffffff0f;
+  --rim: #ffffff24;
+  --font-wheel: "Cascadia Mono", Consolas, monospace;
+  --font-ui: "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  --reveal: 160ms;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
