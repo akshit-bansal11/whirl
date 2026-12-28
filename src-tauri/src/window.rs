@@ -4,12 +4,13 @@ use std::ffi::c_void;
 
 use tauri::{AppHandle, Manager};
 use whirl_core::layout::{Bounds, Rect, region_radius, wheel_bounds};
-use windows::Win32::Foundation::{HWND, RECT};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{CreateEllipticRgn, SetWindowRgn};
+use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
     GWL_STYLE, GetClientRect, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, HWND_TOPMOST,
     SWP_FRAMECHANGED, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-    SWP_SHOWWINDOW, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, WS_CAPTION,
+    STYLESTRUCT, SWP_SHOWWINDOW, SetForegroundWindow, WM_NCACTIVATE, WM_NCPAINT, WM_STYLECHANGING, SetWindowLongPtrW, SetWindowPos, WS_CAPTION,
     WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
 };
 
@@ -24,15 +25,48 @@ pub fn handle(app: &AppHandle) -> Option<isize> {
     Some(win.hwnd().ok()?.0 as isize)
 }
 
+const FRAME: u32 = WS_CAPTION.0 | WS_THICKFRAME.0 | WS_SYSMENU.0 | WS_MINIMIZEBOX.0 | WS_MAXIMIZEBOX.0;
+
+/// Keeps the frame from coming back and from being painted.
+unsafe extern "system" fn frameless(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    _id: usize,
+    _data: usize,
+) -> LRESULT {
+    match msg {
+        WM_NCPAINT => return LRESULT(0),
+        // -1 passes the activation on but tells Windows not to repaint the frame.
+        // SAFETY: the arguments are the ones this message arrived with, apart from that value.
+        WM_NCACTIVATE => return unsafe { DefSubclassProc(hwnd, msg, wparam, LPARAM(-1)) },
+        WM_STYLECHANGING if wparam.0 as i32 == GWL_STYLE.0 => {
+            // SAFETY: for this message `lparam` points to a STYLESTRUCT that may be changed.
+            let style = unsafe { &mut *(lparam.0 as *mut STYLESTRUCT) };
+            if style.styleNew & FRAME != 0 {
+                style.styleNew = (style.styleNew & !FRAME) | WS_POPUP.0;
+                tracing::info!("wheel frame style kept off");
+            }
+        }
+        _ => {}
+    }
+    // SAFETY: the arguments are the ones this message arrived with.
+    unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
+}
+
 /// Takes the frame styles off the window. It draws no frame of its own, but with a window region
 /// set Windows painted the hidden title bar over the wheel on activation.
 pub fn strip_frame(hwnd: isize) {
-    let frame = WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
+    // SAFETY: our own window, called on its thread; the callback lives as long as the program.
+    if !unsafe { SetWindowSubclass(raw(hwnd), Some(frameless), 1, 0) }.as_bool() {
+        tracing::warn!("frame not guarded");
+    }
     let (mut client, mut outer) = (RECT::default(), RECT::default());
     // SAFETY: plain window calls on our own window; both rects outlive the calls.
     let (before, after, done) = unsafe {
         let before = GetWindowLongPtrW(raw(hwnd), GWL_STYLE) as u32;
-        let after = (before & !frame.0) | WS_POPUP.0;
+        let after = (before & !FRAME) | WS_POPUP.0;
         SetWindowLongPtrW(raw(hwnd), GWL_STYLE, after as isize);
         let done = SetWindowPos(
             raw(hwnd),
