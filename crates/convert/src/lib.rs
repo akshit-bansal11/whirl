@@ -3,7 +3,6 @@
 
 pub mod contract;
 pub mod docs;
-mod json;
 pub mod media;
 pub mod pdf;
 pub mod picture;
@@ -32,5 +31,4 @@ pub const FAMILIES: &[Family] = &[
     pdf::FAMILY,
     media::FAMILY,
     docs::FAMILY,
-    json::FAMILY,
 ];

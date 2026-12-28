@@ -7,6 +7,7 @@ mod csv;
 mod data;
 mod doc;
 mod docs;
+mod layout;
 mod markup;
 mod pack;
 mod read;
@@ -94,15 +95,15 @@ fn targets(kind: &str) -> &'static [&'static str] {
 
 fn offer(id: &'static str) -> Offer {
     match id {
-        "xlsx" => Offer::format(id, "XLSX", "FileSpreadsheet"),
-        "ods" => Offer::format(id, "ODS", "FileSpreadsheet"),
-        "csv" => Offer::format(id, "CSV", "FileSpreadsheet").options(&[
+        "xlsx" => Offer::format(id, "XLSX", "FileText"),
+        "ods" => Offer::format(id, "ODS", "FileText"),
+        "csv" => Offer::format(id, "CSV", "FileText").options(&[
             ("comma", "Comma"),
             ("semicolon", "Semicolon"),
             ("tab", "Tab"),
             ("pipe", "Pipe"),
         ]),
-        "tsv" => Offer::format(id, "TSV", "FileSpreadsheet"),
+        "tsv" => Offer::format(id, "TSV", "FileText"),
         "json" => Offer::format(id, "JSON", "FileText")
             .options(&[("format", "Formatted"), ("minify", "Minified")]),
         "jsonl" => Offer::format(id, "JSONL", "FileText"),
@@ -124,7 +125,7 @@ fn packed(id: &'static str) -> Offer {
         "tar.xz" => "TAR.XZ",
         _ => "TAR.ZST",
     };
-    Offer::format(id, label, "Archive")
+    Offer::format(id, label, "Files")
 }
 
 fn archive_offers(inputs: &[Kind]) -> Vec<Offer> {
@@ -210,9 +211,11 @@ fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
         .map(|id| offer(id))
         .collect();
     offers.extend(docs::offers(inputs));
-    // JSON has its own family for this.
-    if inputs.iter().all(|k| k.is_any(&["yaml", "toml", "xml"])) {
+    if inputs.iter().all(|k| k.is_any(&["json", "yaml", "toml", "xml"])) {
         offers.push(Offer::tool("format", "Format", "FileText"));
+    }
+    if inputs.iter().all(|k| k.ext() == "json") {
+        offers.push(Offer::tool("minify", "Minify", "Minimize2"));
     }
     offers.extend(together(count));
     offers
@@ -258,6 +261,14 @@ fn convert(job: &Job, ctx: &Ctx, source: &Path, bytes: Vec<u8>) -> Result<Vec<Pa
     let from = Kind::of(source);
     let from = from.ext();
     let to = if job.to == "format" { from } else { job.to };
+    if from == "json" && (job.to == "format" || job.to == "minify") {
+        let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
+        // Refuses nesting deeper than 128, so the layout cannot grow without bound.
+        serde_json::from_slice::<serde::de::IgnoredAny>(bytes)
+            .map_err(|_| Error::new("This is not valid JSON"))?;
+        let out = layout::lay_out(bytes, job.to == "format");
+        return Ok(vec![save(ctx, source, "json", &out)?]);
+    }
     let minify = job.option == Some("minify");
     let tabular = matches!(to, "xlsx" | "ods" | "csv" | "tsv" | "html");
     let is_book = BOOKS.contains(&from);

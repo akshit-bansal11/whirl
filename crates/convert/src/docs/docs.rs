@@ -36,7 +36,7 @@ pub fn offers(inputs: &[Kind]) -> Vec<Offer> {
             "odt" => Offer::format(id, "ODT", "FileText"),
             "html" => Offer::format(id, "HTML", "FileText"),
             "md" => Offer::format(id, "Markdown", "FileText"),
-            "epub" => Offer::format(id, "EPUB", "BookOpen"),
+            "epub" => Offer::format(id, "EPUB", "FileText"),
             "rtf" => Offer::format(id, "RTF", "FileText"),
             "pictures" => Offer::tool(id, "Pictures out", "Image"),
             _ => Offer::format("txt", "TXT", "FileText"),
