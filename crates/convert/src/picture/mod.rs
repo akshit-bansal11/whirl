@@ -2,8 +2,8 @@
 
 mod anim;
 pub(crate) mod icons;
-mod jxl;
 pub(crate) mod img;
+mod jxl;
 mod media;
 pub(crate) mod meta;
 mod svg;
