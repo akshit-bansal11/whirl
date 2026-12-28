@@ -55,8 +55,13 @@ export function Wheel() {
     return null;
   }
   return (
-    <svg key={model.session} className="wheel" viewBox={`0 0 ${SIZE} ${SIZE}`}>
-      <title>{model.title}</title>
+    <svg
+      key={model.session}
+      className="wheel"
+      viewBox={`0 0 ${SIZE} ${SIZE}`}
+      role="img"
+      aria-label={model.title}
+    >
       <circle className="disc" cx={C} cy={C} r={R} />
       {SECTORS.map((sector) => (
         <g key={sector.hue}>

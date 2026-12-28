@@ -44,11 +44,13 @@ pub fn open(app: &AppHandle) {
     };
     window::set_region(hwnd, bounds.size, false);
     window::show_noactivate(hwnd, bounds);
-    if let Some(win) = app.get_webview_window(window::LABEL)
-        && let Err(e) = win.set_focus()
-    {
-        tracing::warn!("focus failed: {e}");
+    if let Some(win) = app.get_webview_window(window::LABEL) {
+        // The window first, then the webview inside it, so key presses reach the page.
+        if let Err(e) = win.set_focus().and_then(|()| win.as_ref().set_focus()) {
+            tracing::warn!("focus failed: {e}");
+        }
     }
+    tracing::info!("focus foreground={}", window::foreground() == hwnd);
     let session = state.next.fetch_add(1, Ordering::Relaxed) + 1;
     *lock(&state.session) = Some((session, Mode::Hotkey));
     let model = WheelModel {
