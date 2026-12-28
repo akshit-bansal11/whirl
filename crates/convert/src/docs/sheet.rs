@@ -201,10 +201,7 @@ fn format(bytes: &[u8]) -> Result<Format, String> {
 }
 
 fn attr(e: &quick_xml::events::BytesStart, name: &str) -> Option<String> {
-    let found = e
-        .attributes()
-        .flatten()
-        .find(|a| a.key.as_ref() == name)?;
+    let found = e.attributes().flatten().find(|a| a.key.as_ref() == name)?;
     Some(found.value.into_owned())
 }
 
@@ -232,7 +229,8 @@ fn scan_ods(bytes: &[u8]) -> Result<bool, String> {
             Event::Empty(e) => (Some(e), true),
             _ => (None, false),
         };
-        let mut row_ends = matches!(&event, Event::End(e) if e.name().as_ref() == "table:table-row");
+        let mut row_ends =
+            matches!(&event, Event::End(e) if e.name().as_ref() == "table:table-row");
         if let Some(e) = start {
             match e.name().as_ref() {
                 "table:table" => (row, first, last, width) = (0, None, 0, 0),
@@ -389,9 +387,7 @@ pub fn has_formulas(bytes: &[u8]) -> Result<bool, String> {
 }
 
 /// The sheets of a book whose size `calamine` itself already holds.
-fn ranges(
-    mut book: impl Reader<Cursor<Vec<u8>>>,
-) -> Result<Vec<Sheet>, String> {
+fn ranges(mut book: impl Reader<Cursor<Vec<u8>>>) -> Result<Vec<Sheet>, String> {
     let mut sheets = Vec::new();
     let mut used = 0;
     for name in book.sheet_names() {
@@ -531,11 +527,12 @@ pub fn to_xlsx(sheets: &[Sheet]) -> Result<Vec<u8>, String> {
     const MAIN: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     const PKG: &str = "http://schemas.openxmlformats.org/package/2006";
-    let too_big = |s: &Sheet| {
-        s.rows.len() > XLSX_ROWS || s.rows.iter().any(|r| r.len() > XLSX_COLUMNS)
-    };
+    let too_big =
+        |s: &Sheet| s.rows.len() > XLSX_ROWS || s.rows.iter().any(|r| r.len() > XLSX_COLUMNS);
     if sheets.iter().any(too_big) {
-        return Err("the table is larger than XLSX can hold (1,048,576 rows, 16,384 columns)".into());
+        return Err(
+            "the table is larger than XLSX can hold (1,048,576 rows, 16,384 columns)".into(),
+        );
     }
     let names = sheet_names(sheets);
     let mut types = format!(
@@ -663,12 +660,15 @@ mod tests {
         assert_eq!(column(27), "AB");
     }
 
+    const ROOT: &[u8] = b"<Relationships><Relationship Id=\"r\" Type=\"x/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>";
+
     #[test]
     fn a_1904_book_and_long_durations_read_right() {
         let style = "<styleSheet><numFmts count=\"1\"><numFmt numFmtId=\"164\" formatCode=\"[h]:mm:ss\"/></numFmts><cellXfs count=\"3\"><xf numFmtId=\"0\"/><xf numFmtId=\"14\"/><xf numFmtId=\"164\"/></cellXfs></styleSheet>";
         let book = |props: &str| {
             pack::pack(&[
                 ("[Content_Types].xml", b"<Types/>".as_slice()),
+                ("_rels/.rels", ROOT),
                 ("xl/workbook.xml", format!("<workbook xmlns:r=\"r\">{props}<sheets><sheet name=\"a\" sheetId=\"1\" r:id=\"r1\"/></sheets></workbook>").as_bytes()),
                 ("xl/_rels/workbook.xml.rels", b"<Relationships><Relationship Id=\"r1\" Type=\"x/worksheet\" Target=\"worksheets/sheet1.xml\"/></Relationships>"),
                 ("xl/styles.xml", style.as_bytes()),
@@ -688,6 +688,7 @@ mod tests {
     #[test]
     fn sizes_are_checked_before_anything_is_made() {
         let xlsx = pack::pack(&[
+            ("_rels/.rels", ROOT),
             ("xl/workbook.xml", b"<workbook xmlns:r=\"r\"><sheets><sheet name=\"a\" sheetId=\"1\" r:id=\"r1\"/></sheets></workbook>".as_slice()),
             ("xl/_rels/workbook.xml.rels", b"<Relationships><Relationship Id=\"r1\" Type=\"x/worksheet\" Target=\"worksheets/sheet1.xml\"/></Relationships>"),
             ("xl/worksheets/sheet1.xml", b"<worksheet><sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c></row><row r=\"1048576\"><c r=\"XFD1048576\"><v>1</v></c></row></sheetData></worksheet>"),

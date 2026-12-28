@@ -452,7 +452,12 @@ mod tests {
 
     #[test]
     fn only_json_is_offered_format() {
-        let ids = |ext| offers(&[Kind::new(ext)], 1).into_iter().map(|o| o.id).collect::<Vec<_>>();
+        let ids = |ext| {
+            offers(&[Kind::new(ext)], 1)
+                .into_iter()
+                .map(|o| o.id)
+                .collect::<Vec<_>>()
+        };
         assert!(ids("json").contains(&"format"));
         for ext in ["xml", "yaml", "toml"] {
             assert!(!ids(ext).contains(&"format"), "{ext}");

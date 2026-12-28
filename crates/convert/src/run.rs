@@ -182,7 +182,8 @@ pub fn run(
         match result {
             Ok(outputs) => {
                 let outputs: Vec<_> = outputs.iter().map(|o| o.to_string_lossy()).collect();
-                let mut done = json!({"event": "file", "source": source, "state": "done", "outputs": outputs});
+                let mut done =
+                    json!({"event": "file", "source": source, "state": "done", "outputs": outputs});
                 let notes = notes.borrow().join(", ");
                 if !notes.is_empty() {
                     done["note"] = notes.into();

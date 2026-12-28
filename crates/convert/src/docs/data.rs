@@ -47,7 +47,10 @@ pub fn read(bytes: &[u8], ext: &str) -> Result<Value, String> {
 
 /// A number that would not be written back letter for letter.
 fn exact(token: &str) -> Option<Number> {
-    token.parse::<Number>().ok().filter(|n| n.to_string() == token)
+    token
+        .parse::<Number>()
+        .ok()
+        .filter(|n| n.to_string() == token)
 }
 
 /// Puts quotes around the numbers of valid JSON that are not `exact`, so they stay as text.

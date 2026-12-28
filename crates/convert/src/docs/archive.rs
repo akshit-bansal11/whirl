@@ -384,16 +384,16 @@ fn signed(source: &Path, kind: &str) -> Result<File, Error> {
         .take(ISO_SYSTEM_AREA as u64 + 6)
         .read_to_end(&mut head)?;
     let good = match kind {
-        "rar" => {
-            head.starts_with(b"Rar!\x1a\x07\0") || head.starts_with(b"Rar!\x1a\x07\x01\0")
-        }
+        "rar" => head.starts_with(b"Rar!\x1a\x07\0") || head.starts_with(b"Rar!\x1a\x07\x01\0"),
         "7z" => head.starts_with(b"7z\xbc\xaf\x27\x1c"),
         "cab" => head.starts_with(b"MSCF\0\0\0\0"),
         "iso" => head.get(ISO_SYSTEM_AREA + 1..) == Some(b"CD001"),
         _ => false,
     };
     if !good {
-        return Err(Error::new("The file is damaged or is not what its name says"));
+        return Err(Error::new(
+            "The file is damaged or is not what its name says",
+        ));
     }
     file.seek(SeekFrom::Start(0))?;
     Ok(file)
@@ -588,6 +588,18 @@ pub fn create(inputs: &[PathBuf], to: &str, level: &str, target: &Path) -> Resul
     Ok(list.len())
 }
 
+/// The files of a TAR stream, read to the end of what carries it.
+fn count_entries(from: impl Read) -> Result<usize, Error> {
+    let mut archive = tar::Archive::new(from);
+    let mut found = 0;
+    for entry in archive.entries()? {
+        io::copy(&mut entry?, &mut io::sink())?;
+        found += 1;
+    }
+    io::copy(&mut archive.into_inner(), &mut io::sink())?;
+    Ok(found)
+}
+
 /// Opens a written archive again and reads it through.
 pub fn verify(target: &Path, to: &str, files: usize) -> Result<(), Error> {
     let failed = || Error::new("The archive could not be written");
@@ -600,13 +612,23 @@ pub fn verify(target: &Path, to: &str, files: usize) -> Result<(), Error> {
             }
             zip.len()
         }
+        // `tar -tf` passes a cut 7z, so it is unpacked to a stream and counted.
         "7z" => {
-            let status = tar_exe()?
-                .args(["-tf", "-"])
+            let mut child = tar_exe()?
+                .args(["--format=pax", "-cf", "-", "@-"])
                 .stdin(signed(target, "7z")?)
-                .stdout(Stdio::null())
-                .status()?;
-            if status.success() { files } else { 0 }
+                .stdout(Stdio::piped())
+                .spawn()?;
+            let out = child.stdout.take().ok_or_else(failed)?;
+            let found = count_entries(out);
+            if found.is_err() {
+                let _ = child.kill();
+            }
+            if child.wait()?.success() {
+                found?
+            } else {
+                return Err(failed());
+            }
         }
         _ => {
             let from: Box<dyn Read> = if to == "tar" {
@@ -614,17 +636,14 @@ pub fn verify(target: &Path, to: &str, files: usize) -> Result<(), Error> {
             } else {
                 unzipped(target, to)?
             };
-            let mut archive = tar::Archive::new(from);
-            let mut found = 0;
-            for entry in archive.entries()? {
-                io::copy(&mut entry?, &mut io::sink())?;
-                found += 1;
-            }
-            io::copy(&mut archive.into_inner(), &mut io::sink())?;
-            found
+            count_entries(from)?
         }
     };
-    if found == files { Ok(()) } else { Err(failed()) }
+    if found == files {
+        Ok(())
+    } else {
+        Err(failed())
+    }
 }
 
 #[cfg(test)]
@@ -812,7 +831,8 @@ mod tests {
         // A long name of a usual size still works.
         let name = "n".repeat(150);
         let mut tar = tar::Builder::new(Vec::new());
-        tar.append_pax_extensions([("path", name.as_bytes())]).unwrap();
+        tar.append_pax_extensions([("path", name.as_bytes())])
+            .unwrap();
         tarred(tar::EntryType::Regular, "short", Some(&mut tar));
         let (_bench, out) = extracted("b.tar", &tar.into_inner().unwrap());
         assert!(out.unwrap()[0].join(&name).is_file());
