@@ -55,11 +55,12 @@ function Set-Button([bool]$down) {
 function Send-Keys($keys) { & (Join-Path $PSScriptRoot 'tap.ps1') $keys }
 
 # Presses at a source, carries what it holds to the middle of the screen and taps Alt+Q.
-function Start-FileDrag($scenario, $whirlFrom, $sourceFrom, $x = 100, $y = 80, $startLine = 'drag start') {
+function Start-FileDrag($scenario, $whirlFrom, $sourceFrom, $x = 100, $y = 80, $startLine = 'drag start', $before = '') {
   Move-Mouse $x $y
   Set-Button $true
   Assert-Line $scenario $sourceLog $sourceFrom $startLine
   Move-Mouse 400 380
+  if ($before) { & (Join-Path $PSScriptRoot 'screen.ps1') -Out $before }
   Send-Keys 'alt+q'
   Assert-Line $scenario $whirlLog $whirlFrom 'open mode=drag'
   Start-Sleep -Milliseconds 500

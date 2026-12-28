@@ -4,11 +4,13 @@ use std::ffi::c_void;
 
 use tauri::{AppHandle, Manager};
 use whirl_core::layout::{Bounds, Rect, region_radius, wheel_bounds};
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Gdi::{CreateEllipticRgn, SetWindowRgn};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetForegroundWindow, HWND_TOPMOST, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SWP_NOZORDER, SWP_SHOWWINDOW, SetForegroundWindow, SetWindowPos,
+    GWL_STYLE, GetClientRect, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, HWND_TOPMOST,
+    SWP_FRAMECHANGED, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+    SWP_SHOWWINDOW, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, WS_CAPTION,
+    WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
 };
 
 pub const LABEL: &str = "wheel";
@@ -20,6 +22,41 @@ fn raw(hwnd: isize) -> HWND {
 pub fn handle(app: &AppHandle) -> Option<isize> {
     let win = app.get_webview_window(LABEL)?;
     Some(win.hwnd().ok()?.0 as isize)
+}
+
+/// Takes the frame styles off the window. It draws no frame of its own, but with a window region
+/// set Windows painted the hidden title bar over the wheel on activation.
+pub fn strip_frame(hwnd: isize) {
+    let frame = WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
+    let (mut client, mut outer) = (RECT::default(), RECT::default());
+    // SAFETY: plain window calls on our own window; both rects outlive the calls.
+    let (before, after, done) = unsafe {
+        let before = GetWindowLongPtrW(raw(hwnd), GWL_STYLE) as u32;
+        let after = (before & !frame.0) | WS_POPUP.0;
+        SetWindowLongPtrW(raw(hwnd), GWL_STYLE, after as isize);
+        let done = SetWindowPos(
+            raw(hwnd),
+            None,
+            0,
+            0,
+            0,
+            0,
+            SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER,
+        )
+        .and_then(|()| GetClientRect(raw(hwnd), &mut client))
+        .and_then(|()| GetWindowRect(raw(hwnd), &mut outer));
+        (before, after, done)
+    };
+    if let Err(e) = done {
+        tracing::warn!("frame not removed: {e}");
+    }
+    tracing::info!(
+        "wheel frame style={before:#010x}->{after:#010x} client={}x{} window={}x{}",
+        client.right - client.left,
+        client.bottom - client.top,
+        outer.right - outer.left,
+        outer.bottom - outer.top,
+    );
 }
 
 /// Bounds for a wheel at the cursor, inside the work area of the monitor under it.

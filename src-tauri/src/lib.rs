@@ -95,6 +95,9 @@ pub fn run() {
             let loaded = load_config();
             let hotkey = loaded.config.hotkey.clone();
             app.manage(wheel::AppState::new(loaded));
+            if let Some(hwnd) = window::handle(app.handle()) {
+                window::strip_frame(hwnd);
+            }
             tray::setup(app)?;
             hotkey::register(app.handle(), &hotkey);
             #[cfg(feature = "e2e")]

@@ -52,6 +52,24 @@ function Save-Screen($name) {
   & (Join-Path $PSScriptRoot 'screen.ps1') -Out (Join-Path $pictures $name)
 }
 
+# Points inside the large window circle but outside every drawn slot must show what was there
+# before the wheel opened. Each is a radius and an angle (clockwise from up) around (400, 380).
+function Assert-Unchanged($what, $before, $after, $points) {
+  $a = [System.Drawing.Bitmap]::new((Join-Path $pictures $before))
+  $b = [System.Drawing.Bitmap]::new((Join-Path $pictures $after))
+  $changed = foreach ($point in $points) {
+    $radius, $degrees = $point
+    $x = [int](400 + $radius * [Math]::Sin($degrees * [Math]::PI / 180))
+    $y = [int](380 - $radius * [Math]::Cos($degrees * [Math]::PI / 180))
+    $p = $a.GetPixel($x, $y)
+    $q = $b.GetPixel($x, $y)
+    if ([Math]::Abs($p.R - $q.R) + [Math]::Abs($p.G - $q.G) + [Math]::Abs($p.B - $q.B) -gt 12) { "($x,$y) $($p.Name) -> $($q.Name)" }
+  }
+  $a.Dispose()
+  $b.Dispose()
+  Assert-Equal "$what pixels outside the slots" '' (@($changed) -join '; ')
+}
+
 function Invoke-Cdp {
   node $cdp @args
   if ($LASTEXITCODE -ne 0) { $failures.Add("cdp $($args[0]) $($args[1])") }
@@ -76,6 +94,23 @@ $whirl = $null
 $source = $null
 try {
   $whirl = Start-Whirl
+  Assert-Line '0' $whirlLog 0 'wheel frame .* client=(\d+x\d+) window=\1\b'
+
+  # 0: the everyday wheel with the Apps ring, which lies from -90 to 90 degrees.
+  Move-Mouse 400 380
+  Save-Screen '0-before.png'
+  $from = (Read-Log $whirlLog).Length
+  Send-Keys 'alt+q'
+  Assert-Line '0' $whirlLog $from 'open mode=hotkey'
+  Start-Sleep -Milliseconds 500
+  Send-Keys 'right'
+  Send-Keys 'up'
+  Start-Sleep -Milliseconds 500
+  Save-Screen '0-apps-ring.png'
+  Assert-Unchanged '0' '0-before.png' '0-apps-ring.png' @((215, 135), (240, 135), (215, 180), (240, 180), (215, 225), (240, 225), (240, 250))
+  Send-Keys 'esc'
+  Send-Keys 'esc'
+  Assert-Line '0' $whirlLog $from 'close reason=esc'
 
   # 1
   $one = New-Folder 'run1' 'a.png', 'b.png'
@@ -83,7 +118,7 @@ try {
   Write-Host "1 before $before"
   $source = Start-Source (Join-Path $one 'a.png'), (Join-Path $one 'b.png')
   $from = (Read-Log $whirlLog).Length
-  Start-FileDrag '1' $from (Read-Log $sourceLog).Length
+  Start-FileDrag '1' $from (Read-Log $sourceLog).Length -before (Join-Path $pictures '1-before.png')
   Move-Mouse 400 390
   Assert-Line '1' $whirlLog $from 'menu items=8' 30000
   Start-Sleep -Milliseconds 500
@@ -95,6 +130,8 @@ try {
   Assert-Line '1' $whirlLog $from 'drag drop files=2'
   Start-Sleep -Milliseconds 800
   Save-Screen '2-pdf-ring.png'
+  # The PDF ring lies from 54 to 126 degrees. The strip showed between radius 230 and 250 at the top.
+  Assert-Unchanged '1' '1-before.png' '2-pdf-ring.png' @((245, 345), (245, 0), (245, 15), (240, 345), (210, 0), (240, 180), (230, 225), (230, 315))
   Invoke-Cdp click 'document.querySelector(''[aria-label^=One] text'')' (Join-Path $pictures '3-progress.png')
   Assert-Line '1' $whirlLog $from 'convert done converted=2 failed=0' 120000
   Start-Sleep -Milliseconds 700
