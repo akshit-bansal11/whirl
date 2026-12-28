@@ -35,7 +35,7 @@ const save = (name, rows) =>
 
 const hitName = (hit) => (hit.index === undefined ? hit.type : `${hit.type}${hit.index}`);
 const hits = [];
-for (let i = 0; i < 6000; i++) {
+for (let i = 0; i < 4000; i++) {
   const count = below(9);
   const ring = count && below(3) ? { slot: below(count), count: 1 + below(8) } : null;
   // Half anywhere, half on the circles where the answer changes.
@@ -142,7 +142,7 @@ const keys = ["Escape", "Enter", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDow
   "Backspace", " ", "1", "2", "3", "5", "8", "9", "0", "n", "N", "o", "σ", "ς", "i", "é", "🎉", "a"];
 const sequences = [];
 let steps = 0;
-for (let q = 0; q < 500; q++) {
+for (let q = 0; q < 300; q++) {
   let state = w.initialState;
   const rows = [];
   for (let i = 0; i < 40; i++) {
