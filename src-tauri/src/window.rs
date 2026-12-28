@@ -126,8 +126,18 @@ pub fn place() -> Option<Bounds> {
     ))
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How many of the next calls of `present` fail.
+    pub static FAILS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
 /// Replaces what the window shows with the bitmap in `dc`, at `bounds`, faded to `alpha`.
 pub fn present(dc: HDC, bounds: Bounds, alpha: u8) -> Result<()> {
+    #[cfg(test)]
+    if FAILS.with(|left| left.replace(left.get().saturating_sub(1))) > 0 {
+        return Err(windows::core::Error::from_hresult(windows::Win32::Foundation::E_FAIL));
+    }
     let Some(hwnd) = handle() else {
         return Ok(());
     };

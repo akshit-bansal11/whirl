@@ -354,11 +354,30 @@ impl Ui {
             undo_focused: self.undo_focused,
             focused: self.focused,
         };
-        let drawn = painter
-            .draw(surface, &self.state, frame, &colours())
-            .and_then(|()| window::present(surface.dc, bounds, (eased * 255.0).round() as u8));
+        let alpha = (eased * 255.0).round() as u8;
+        let colours = colours();
+        let mut paint = |surface: &Surface| {
+            painter
+                .draw(surface, &self.state, frame, &colours)
+                .and_then(|()| window::present(surface.dc, bounds, alpha))
+        };
+        let drawn = paint(surface).or_else(|e| {
+            tracing::warn!("draw failed, trying a new surface: {e}");
+            let new = painter.surface(bounds.size)?;
+            paint(&new)?;
+            self.surface = Some(new);
+            Ok::<_, windows::core::Error>(())
+        });
         if let Err(e) = drawn {
+            // An invisible wheel must not keep the keyboard. Closing has to wait: the state is
+            // borrowed here.
             tracing::warn!("draw failed: {e}");
+            self.surface = None;
+            stop(ANIMATE);
+            if let Some(app) = app() {
+                app.post(|app| wheel::close(app, "draw"));
+            }
+            return;
         }
         if enter < 1.0 || spin.is_some() || (self.held_since.is_some() && hold < 1.0) {
             timer(ANIMATE, FRAME_MS);
@@ -905,6 +924,33 @@ mod tests {
         let answer = send(WM_SYSKEYUP, usize::from(VK_RETURN.0), 0);
         assert_eq!(answer, Some(LRESULT(0)));
         assert!(!holding());
+    }
+
+    #[test]
+    fn a_wheel_that_cannot_be_drawn_closes() {
+        let app = open();
+        let _ = with(|ui| {
+            let painter = Painter::new().expect("painter");
+            ui.surface = Some(painter.surface(520).expect("surface"));
+            ui.painter = Some(painter);
+            ui.bounds = Some(Bounds {
+                x: 0,
+                y: 0,
+                size: 520,
+            });
+        });
+        let painted = || with(|ui| ui.painted).flatten();
+        window::FAILS.set(2);
+        let _ = with(Ui::draw);
+        assert_eq!(painted(), None);
+        app.run_queued();
+        assert!(!fake::is_open(&app));
+
+        // One failure is mended by a new surface.
+        let _ = with(|ui| ui.surface = ui.painter.as_ref().and_then(|p| p.surface(520).ok()));
+        window::FAILS.set(1);
+        let _ = with(Ui::draw);
+        assert!(painted().is_some());
     }
 
     #[test]
