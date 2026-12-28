@@ -166,6 +166,10 @@ async function captureMenu(offset) {
   await captureWheelScreenshot(path.join(OUT_DIR, "hold.png"));
   await released;
 
+  // System (8) has the most slots and the longest labels.
+  await tap("esc", "8");
+  await shot("system-ring.png");
+
   await tap("esc", "esc");
   const closed = await waitForMatch(opened, CLOSE_RE, 3000, "close reason= (menu)");
   if (readLog().slice(offset).includes("run kind=")) {
