@@ -185,8 +185,6 @@ function Set-WebpQuality($value) {
     [W.P]::PostMessageW([IntPtr]$tabs.Current.NativeWindowHandle, 0x100, [IntPtr]0x27, [IntPtr]0x014d0001) | Out-Null
     Start-Sleep -Milliseconds 700
   }
-  Start-Sleep -Milliseconds 500
-  Send-Keys 'right'
   $edit = $null
   $until = (Get-Date).AddSeconds(15)
   do {
