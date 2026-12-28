@@ -186,6 +186,28 @@ fn timed_blocks(text: &str) -> Vec<Cue> {
     cues
 }
 
+/// Removes the `{...}` override blocks of ASS; italics, bold and underline become markup.
+fn overrides(body: &str) -> String {
+    let mut plain = String::new();
+    let mut rest = body;
+    while let Some((before, after)) = rest.split_once('{') {
+        let Some((block, after)) = after.split_once('}') else {
+            break;
+        };
+        plain += before;
+        for code in block.split('\\') {
+            if let [tag @ ('i' | 'b' | 'u'), on @ ('0' | '1')] =
+                code.chars().collect::<Vec<_>>()[..]
+            {
+                let slash = if on == '0' { "/" } else { "" };
+                let _ = write!(plain, "<{slash}{tag}>");
+            }
+        }
+        rest = after;
+    }
+    plain + rest
+}
+
 /// ASS and SSA: the `Dialogue` lines of the events, in the field order their `Format` names.
 fn ass(text: &str) -> Vec<Cue> {
     let mut fields: Vec<String> = [
@@ -221,16 +243,7 @@ fn ass(text: &str) -> Vec<Cue> {
             ) else {
                 continue;
             };
-            let mut plain = String::new();
-            let mut hidden = false;
-            for c in body.chars() {
-                match c {
-                    '{' => hidden = true,
-                    '}' => hidden = false,
-                    c if !hidden => plain.push(c),
-                    _ => {}
-                }
-            }
+            let plain = overrides(body);
             let text = tidy(
                 &plain
                     .replace("\\N", "\n")

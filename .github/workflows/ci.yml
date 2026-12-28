@@ -125,10 +125,14 @@ jobs:
           name: whirl-media
           path: media-out
 
-      # The tests look for it beside their own program.
+      # The tests look for it beside their own program, wherever cargo puts that.
       - name: Put it beside the test program
         shell: bash
-        run: mkdir -p target/debug/deps && cp media-out/whirl-media.exe target/debug/deps/
+        run: |
+          cargo test --locked -p whirl-convert --lib --no-run
+          find target/debug -name 'whirl_convert-*.exe' -printf '%h\n' | while read -r dir; do
+            cp media-out/whirl-media.exe "$dir/"
+          done
 
       - name: Clippy
         if: matrix.family == 'subtitles'
