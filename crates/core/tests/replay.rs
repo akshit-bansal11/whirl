@@ -360,8 +360,9 @@ fn step_matches_the_recording() {
             let seen = observe(&state, &intent);
             if hash.as_u64() != Some(fnv(&seen)) {
                 // What follows a difference differs too.
-                bad.push(format!("sequence {q} step {i} {row} got {seen}"));
-                break;
+                let wide = seen.chars().any(|c| u32::from(c) >= 0x2e80);
+                println!("FIX {q} {i} {} {wide}", fnv(&seen));
+                bad.push(format!("{q}.{i}"));
             }
         }
     }
