@@ -49,10 +49,13 @@ enum Call {
     Paste(String),
     Keys(String),
     Snip,
-    /// Note which window is in front, before a launch.
+    /// Note which windows there are, before a launch.
     Front,
-    /// Wait for a window other than this one to come to the front.
-    Await(isize),
+    /// Wait for a new window to come to the front. `front` was in front before the launch.
+    Await {
+        front: isize,
+        open: Vec<isize>,
+    },
     Unavailable,
 }
 
@@ -64,6 +67,8 @@ enum Outcome {
     Cancelled,
     /// Done, and this window is now the one to type into. 0 is none.
     Window(isize),
+    /// The window in front, 0 for none or Whirl's, and every window there is.
+    Before(isize, Vec<isize>),
 }
 
 fn call(action: &Action) -> Call {
@@ -229,23 +234,41 @@ fn focus(hwnd: isize, failed: &str) -> Result<Outcome, String> {
     Ok(Outcome::Window(hwnd))
 }
 
-/// True when `now` is a window that appeared: real, not Whirl's and not the one from before.
-fn is_newcomer(before: isize, now: isize, ours: bool) -> bool {
-    now != 0 && !ours && now != before
+/// What the window now in front means while a launch is waited for.
+#[derive(Debug, PartialEq)]
+enum Seen {
+    Wait,
+    /// A new window: type into this one.
+    Take,
+    /// The user went to a window that was already open, so nothing is typed.
+    Stop,
 }
 
-fn await_window(before: isize) -> Result<Outcome, String> {
+/// `front` was in front before the launch and `open` holds every window from then.
+fn judge(front: isize, open: &[isize], now: isize, ours: bool, visible: bool) -> Seen {
+    if now == 0 || ours || now == front {
+        Seen::Wait
+    } else if open.contains(&now) {
+        Seen::Stop
+    } else if visible {
+        Seen::Take
+    } else {
+        Seen::Wait
+    }
+}
+
+fn await_window(front: isize, open: &[isize]) -> Result<Outcome, String> {
     let end = Instant::now() + APP_WAIT;
     loop {
         let (now, ours) = input::foreground();
-        if is_newcomer(before, now, ours) {
-            thread::sleep(FOCUS_SETTLE);
-            return Ok(Outcome::Window(now));
+        match judge(front, open, now, ours, input::is_visible(now)) {
+            Seen::Take => {
+                thread::sleep(FOCUS_SETTLE);
+                return Ok(Outcome::Window(now));
+            }
+            Seen::Wait if Instant::now() < end => thread::sleep(APP_POLL),
+            Seen::Wait | Seen::Stop => return Err(NOT_FRONT.to_owned()),
         }
-        if Instant::now() >= end {
-            return Err(NOT_FRONT.to_owned());
-        }
-        thread::sleep(APP_POLL);
     }
 }
 
@@ -268,9 +291,10 @@ fn perform(call: Call, expected: isize) -> Result<Outcome, String> {
         Call::Keys(written) => input::send_chords(&chords(&written)?, expected).map(done),
         Call::Front => {
             let (now, ours) = input::foreground();
-            Ok(Outcome::Window(if ours { 0 } else { now }))
+            let front = if ours { 0 } else { now };
+            Ok(Outcome::Before(front, input::top_level_windows()?))
         }
-        Call::Await(before) => await_window(before),
+        Call::Await { front, open } => await_window(front, &open),
         Call::Unavailable => Err(NOT_YET.to_owned()),
     }
 }
@@ -310,19 +334,24 @@ fn carry_out(
             let awaits = matches!(call, Call::Open(_) | Call::Run(_))
                 && types_later(steps.get(i + 1..).unwrap_or_default());
             let mut before = previous;
-            if awaits {
+            let mut open = Vec::new();
+            if awaits && let Outcome::Before(front, windows) = make(Call::Front, expected)? {
                 // The hidden wheel may still be in front; the user's window is then `previous`.
-                match make(Call::Front, expected)? {
-                    Outcome::Window(front) if front != 0 => before = front,
-                    _ => {}
+                if front != 0 {
+                    before = front;
                 }
+                open = windows;
             }
             match make(call.clone(), expected)? {
                 Outcome::Cancelled => return Ok(()),
                 Outcome::Window(hwnd) => expected = hwnd,
-                Outcome::Done => {}
+                Outcome::Done | Outcome::Before(..) => {}
             }
-            if awaits && let Outcome::Window(hwnd) = make(Call::Await(before), expected)? {
+            let wait = Call::Await {
+                front: before,
+                open,
+            };
+            if awaits && let Outcome::Window(hwnd) = make(wait, expected)? {
                 expected = hwnd;
             }
         }
@@ -454,8 +483,8 @@ mod tests {
         Ok(match call {
             Call::Return(hwnd) => Outcome::Window(*hwnd),
             Call::Switch(_) => Outcome::Window(7),
-            Call::Front => Outcome::Window(0),
-            Call::Await(_) => Outcome::Window(8),
+            Call::Front => Outcome::Before(0, vec![PREVIOUS, 9]),
+            Call::Await { .. } => Outcome::Window(8),
             _ => Outcome::Done,
         })
     }
@@ -496,12 +525,28 @@ mod tests {
     fn a_launch_waits_for_the_window_it_brings_forward() {
         assert_eq!(typed_into(vec![run_action(), keys_action()]), 8);
         let (_, made) = drive(vec![run_action(), keys_action()], desktop);
-        // With only the wheel in front, the previous window does not count as new.
-        assert_eq!(made[2].0, Call::Await(PREVIOUS));
-        assert!(!is_newcomer(PREVIOUS, PREVIOUS, false));
-        assert!(!is_newcomer(PREVIOUS, 0, false));
-        assert!(!is_newcomer(PREVIOUS, 9, true));
-        assert!(is_newcomer(PREVIOUS, 9, false));
+        // With only the wheel in front, the previous window is the one from before.
+        let wait = Call::Await {
+            front: PREVIOUS,
+            open: vec![PREVIOUS, 9],
+        };
+        assert_eq!(made[2].0, wait);
+    }
+
+    #[test]
+    fn only_a_new_visible_window_is_typed_into() {
+        let open = [PREVIOUS, 9];
+        for (now, ours, visible, want) in [
+            (PREVIOUS, false, true, Seen::Wait),
+            (0, false, false, Seen::Wait),
+            (10, true, true, Seen::Wait),
+            (10, false, false, Seen::Wait),
+            (10, false, true, Seen::Take),
+            // Such as a chat window the user clicks while the app is still starting.
+            (9, false, true, Seen::Stop),
+        ] {
+            assert_eq!(judge(PREVIOUS, &open, now, ours, visible), want, "{now}");
+        }
     }
 
     #[test]
@@ -513,11 +558,11 @@ mod tests {
     #[test]
     fn an_app_that_never_comes_forward_stops_the_combo() {
         let (got, made) = drive(vec![run_action(), keys_action()], |call| match call {
-            Call::Await(_) => Err(NOT_FRONT.to_owned()),
+            Call::Await { .. } => Err(NOT_FRONT.to_owned()),
             call => desktop(call),
         });
         assert_eq!(got, Err(format!("Step 1 failed: {NOT_FRONT}")));
-        assert!(matches!(made.last(), Some((Call::Await(_), _))));
+        assert!(matches!(made.last(), Some((Call::Await { .. }, _))));
     }
 
     #[test]

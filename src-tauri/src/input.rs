@@ -6,11 +6,15 @@ use std::time::Duration;
 
 use whirl_core::keys::{Chord, is_extended};
 use win::clipboard;
+use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
     KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY,
 };
-use windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
+use windows::Win32::UI::WindowsAndMessaging::{
+    EnumWindows, GetWindowThreadProcessId, IsWindowVisible,
+};
+use windows::core::BOOL;
 
 use crate::window;
 
@@ -28,6 +32,26 @@ struct Key {
     up: bool,
 }
 
+unsafe extern "system" fn collect(hwnd: HWND, list: LPARAM) -> BOOL {
+    // SAFETY: `list` is the `Vec` that `top_level_windows` passes in; the calls are synchronous.
+    unsafe { &mut *(list.0 as *mut Vec<isize>) }.push(hwnd.0 as isize);
+    BOOL(1)
+}
+
+/// Every top-level window there is now, hidden ones too.
+pub fn top_level_windows() -> Result<Vec<isize>, String> {
+    let mut found: Vec<isize> = Vec::new();
+    // SAFETY: `collect` matches the callback type and `found` outlives the call.
+    unsafe { EnumWindows(Some(collect), LPARAM((&raw mut found) as isize)) }
+        .map_err(|_| "Could not list the windows".to_owned())?;
+    Ok(found)
+}
+
+pub fn is_visible(hwnd: isize) -> bool {
+    // SAFETY: any handle value is accepted.
+    unsafe { IsWindowVisible(HWND(hwnd as *mut _)) }.as_bool()
+}
+
 /// The window in front, and whether it is one of Whirl's.
 pub fn foreground() -> (isize, bool) {
     let hwnd = window::foreground();
@@ -39,7 +63,7 @@ pub fn is_ours(hwnd: isize) -> bool {
     // SAFETY: any handle value is accepted, and `pid` outlives the call.
     unsafe {
         GetWindowThreadProcessId(
-            windows::Win32::Foundation::HWND(hwnd as *mut _),
+            HWND(hwnd as *mut _),
             Some(&mut pid),
         )
     };
