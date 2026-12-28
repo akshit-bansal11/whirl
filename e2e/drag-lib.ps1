@@ -6,6 +6,13 @@ Add-Type -Namespace W -Name U -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool MoveWindow(System.IntPtr hwnd, int x, int y, int w, int h, bool repaint);
 [DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr hwnd);
 [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int dx, int dy, uint data, System.UIntPtr extra);
+[StructLayout(LayoutKind.Sequential)] public struct PT { public int x; public int y; }
+[StructLayout(LayoutKind.Sequential)] public struct RC { public int l; public int t; public int r; public int b; }
+[DllImport("user32.dll")] public static extern System.IntPtr WindowFromPoint(PT p);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassNameW(System.IntPtr hwnd, System.Text.StringBuilder name, int max);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern System.IntPtr FindWindowW(string cls, string name);
+[DllImport("user32.dll")] public static extern bool IsWindowVisible(System.IntPtr hwnd);
+[DllImport("user32.dll")] public static extern bool GetWindowRect(System.IntPtr hwnd, out RC r);
 '@
 
 $out = Join-Path $PSScriptRoot 'out'
@@ -13,6 +20,16 @@ New-Item -ItemType Directory -Force $out | Out-Null
 $whirlLog = Join-Path $env:APPDATA 'Whirl/logs/whirl.log'
 $sourceLog = Join-Path $out 'source.log'
 $failures = New-Object System.Collections.Generic.List[string]
+
+# What is under a point and where the wheel is: says why a drag never reached it.
+function Show-Wheel($x, $y) {
+  $p = New-Object W.U+PT; $p.x = $x; $p.y = $y
+  $name = New-Object System.Text.StringBuilder 128
+  [W.U]::GetClassNameW([W.U]::WindowFromPoint($p), $name, 128) | Out-Null
+  $wheel = [W.U]::FindWindowW('WhirlWheel', [NullString]::Value)
+  $r = New-Object W.U+RC; [W.U]::GetWindowRect($wheel, [ref]$r) | Out-Null
+  Write-Host "under ${x},${y}: $name; wheel visible=$([W.U]::IsWindowVisible($wheel)) at $($r.l),$($r.t) to $($r.r),$($r.b)"
+}
 
 function Read-Log($path) {
   if (Test-Path -LiteralPath $path) { [string](Get-Content -LiteralPath $path -Raw) } else { '' }

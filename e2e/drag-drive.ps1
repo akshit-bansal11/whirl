@@ -56,6 +56,7 @@ try {
   Start-FileDrag 'A' $from $sourceFrom
   Move-Mouse 500 380
   Start-Sleep -Milliseconds 300
+  Show-Wheel 500 380
   & (Join-Path $PSScriptRoot 'screen.ps1') -Out (Join-Path $out 'drag.png')
   Set-Button $false
   Assert-Line 'A' $whirlLog $from 'drag enter files=2'
