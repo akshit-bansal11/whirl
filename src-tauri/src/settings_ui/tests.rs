@@ -713,6 +713,29 @@ fn a_panic_closes_the_window_and_no_more() {
 }
 
 #[test]
+fn a_file_that_cannot_be_read_is_shown_with_retry() {
+    let _serial = lock(&SERIAL);
+    let app = fake("unreadable");
+    // A folder where the file should be cannot be read.
+    let file = app.dir.join("config.json");
+    fs::remove_file(&file).expect("remove");
+    fs::create_dir(&file).expect("folder");
+    let shared = super::open_at(app.clone(), None).expect("thread");
+    until("the window", || shared.window.load(Ordering::SeqCst) != 0);
+    let window = h(shared.window.load(Ordering::SeqCst));
+    until("Retry", || named(window, "Retry").is_some());
+    assert!(named(window, "Undo").is_none(), "defaults are shown");
+    fs::remove_dir(&file).expect("remove");
+    let mut config = defaults();
+    config.sets[0].name = "Mine".to_owned();
+    store::save(&app.dir, &config).expect("config");
+    click(window, "Retry");
+    until("the file", || named(window, "Undo").is_some());
+    assert_eq!(text(labelled(window, "Wheel name")), "Mine");
+    super::close();
+}
+
+#[test]
 fn the_window() {
     let _serial = lock(&SERIAL);
     let app = fake("window");

@@ -75,7 +75,11 @@ pub struct FileeStatus {
 pub fn load(app: &dyn App, seen: &mut Seen) -> Result<ConfigView, String> {
     let dir = app.data_dir().ok_or("No settings folder")?;
     let loaded = store::load(&dir);
-    *seen = store::snapshot(&dir).ok();
+    // Not shown as defaults: an edit would replace a file nobody has read.
+    let Some(bytes) = loaded.bytes else {
+        return Err("config.json could not be read. Your file is unchanged.".to_owned());
+    };
+    *seen = Some(bytes);
     let wanted = &loaded.config.hotkey;
     let old = app.registered();
     // A hand-edited shortcut takes over only when it can be registered.
@@ -121,22 +125,24 @@ pub fn save(
     };
     // Nothing seen yet means the file was never loaded.
     let before = seen.clone().unwrap_or_default();
-    if let Err(errors) = store::save_unchanged(&dir, config, &before) {
-        let mut errors = errors;
-        if app.registered() != old {
-            // The old one is held again and the new one is not.
-            if let Err(e) = app.release(&config.hotkey) {
-                errors.push(e.to_owned());
+    match store::save_unchanged(&dir, config, &before) {
+        Ok(written) => *seen = Some(Some(written)),
+        Err(errors) => {
+            let mut errors = errors;
+            if app.registered() != old {
+                // The old one is held again and the new one is not.
+                if let Err(e) = app.release(&config.hotkey) {
+                    errors.push(e.to_owned());
+                }
+                if let Some(old) = &old
+                    && let Err(e) = app.claim(old)
+                {
+                    errors.push(e.to_owned());
+                }
             }
-            if let Some(old) = &old
-                && let Err(e) = app.claim(old)
-            {
-                errors.push(e.to_owned());
-            }
+            return Err(errors);
         }
-        return Err(errors);
     }
-    *seen = store::snapshot(&dir).ok();
     *app.config() = config.clone();
     let mut warning = None;
     if claimed && let Some(old) = old {

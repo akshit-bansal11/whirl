@@ -46,6 +46,7 @@ fn load_config() -> Loaded {
         || Loaded {
             config: defaults(),
             problem: None,
+            bytes: None,
         },
         |dir| store::load(&dir),
     );

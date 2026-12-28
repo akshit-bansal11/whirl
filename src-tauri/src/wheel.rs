@@ -597,6 +597,7 @@ pub(crate) mod fake {
         let loaded = whirl_core::store::Loaded {
             config: cfg.clone(),
             problem: None,
+            bytes: None,
         };
         let app = AppState::new(loaded, Box::new(NoHost));
         *lock(&app.session) = Some(whirl_core::view::config_session(
