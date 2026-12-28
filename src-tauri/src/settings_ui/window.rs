@@ -1432,7 +1432,11 @@ fn layout_form(win: &Win, state: &mut State, width: i32, visible: i32) {
                 y += px(38);
             }
             Item::Check { .. } => {
-                places.push((window, pad, y, px(18), px(22)));
+                // Only as wide as the box, which the theme draws at the monitor's own scale.
+                // SAFETY: a plain query.
+                let dpi = unsafe { GetDpiForWindow(win.window) };
+                let side = i32::try_from(14 * dpi / 96).unwrap_or(14);
+                places.push((window, pad, y, side, px(22)));
                 if let Some(text) = control.text {
                     places.push((text, pad + px(26), y + px(1), inner - px(26), px(22)));
                 }
