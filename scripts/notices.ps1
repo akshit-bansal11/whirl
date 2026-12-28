@@ -86,10 +86,11 @@ $sources = (Get-Content media-build/urls.txt | ForEach-Object { '  ' + ($_ -spli
 $configure = (Get-Content media-build/configure.txt) -join ' '
 $out += New-Section 'FFmpeg and its libraries (whirl-media.exe)' @"
 whirl-media.exe is a separate program: FFmpeg, unmodified, under the GNU Lesser General Public License
-version 2.1 or later, built without GPL or nonfree parts. It links LAME (LGPL), libopus, libvpx, libwebp
+version 2.1 or later, built without GPL or nonfree parts. It links LAME (LGPL), libopus, libvorbis, libogg,
+libvpx, libwebp
 and dav1d (BSD), zlib, and the mingw-w64 runtime. H.264, HEVC and AV1 are encoded by Windows.
 
-The exact source of every part is at:
+Each Whirl release carries these sources as whirl-media-sources.zip. They come from:
 $sources
 
 The build scripts, which let you rebuild and replace the program, are in the media-build folder of

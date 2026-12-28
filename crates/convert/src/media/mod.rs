@@ -196,19 +196,24 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
     }
     let mut offers = Vec::new();
     if video {
-        offers.push(format("mp4", "MP4", "Video").options(&[
-            ("h264", "H.264"),
-            ("hevc", "HEVC"),
-            ("av1", "AV1"),
-        ]));
+        let h264 = [("h264", "H.264"), ("hevc", "HEVC"), ("av1", "AV1")];
+        // An MP4 is not made an MP4 again: the first slot makes it smaller, the codecs are a tool.
+        offers.push(if all(inputs, &["mp4"]) {
+            let smaller = Offer::format("compress", "MP4 smaller", "Minimize2");
+            smaller.options(LEVELS)
+        } else {
+            format("mp4", "MP4", "Video").options(&h264)
+        });
+        offers.push(format("gif", "GIF", "Image"));
+        offers.push(format("mp3", "MP3", "Music"));
         offers.extend([
             format("mkv", "MKV", "Video"),
             format("webm", "WEBM", "Video"),
             format("mov", "MOV", "Video"),
-            format("gif", "GIF", "Image"),
         ]);
+    } else {
+        offers.push(format("mp3", "MP3", "Music"));
     }
-    offers.push(format("mp3", "MP3", "Music"));
     offers.push(format("m4a", "M4A", "Music").options(&[("aac", "AAC"), ("alac", "Lossless")]));
     offers.push(format("wav", "WAV", "Music"));
     if video {
@@ -217,7 +222,15 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
             format("webp", "WEBP", "Image"),
             format("audio", "Sound as it is", "Music"),
         ]);
-        offers.push(tool("compress", "Compress", "Minimize2").options(LEVELS));
+        if all(inputs, &["mp4"]) {
+            offers.push(tool("mp4", "Codec", "Video").options(&[
+                ("h264", "H.264"),
+                ("hevc", "HEVC"),
+                ("av1", "AV1"),
+            ]));
+        } else {
+            offers.push(tool("compress", "Compress", "Minimize2").options(LEVELS));
+        }
         offers.push(needs_choice(
             tool("share", "For sharing", "Mail")
                 .options(&[("email", "E-mail"), ("discord", "Discord")]),

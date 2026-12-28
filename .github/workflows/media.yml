@@ -41,7 +41,15 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: whirl-media
-          path: media-out
+          path: |
+            media-out
+            !media-out/whirl-media-sources.zip
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: whirl-media-sources
+          path: media-out/whirl-media-sources.zip
+          if-no-files-found: error
 
   # The program itself is asked what it can open, also when it came from the cache.
   check:

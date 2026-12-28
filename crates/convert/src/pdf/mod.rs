@@ -81,11 +81,11 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
         return Vec::new();
     }
     let mut all = vec![
-        Offer::format("png", "PNG", "Image"),
         Offer::format("jpg", "JPG", "Image"),
+        Offer::format("docx", "DOCX", "FileText"),
+        Offer::format("png", "PNG", "Image"),
         Offer::format("tiff", "TIFF", "Image"),
         Offer::format("txt", "TXT", "FileText"),
-        Offer::format("docx", "DOCX", "FileText"),
         Offer::format("html", "HTML", "Code"),
     ];
     if count > 1 {
