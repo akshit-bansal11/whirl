@@ -127,7 +127,16 @@ mod tests {
             let bytes = store(&wanted, kind, "t").unwrap();
             let back = load(bytes, kind).unwrap_or_else(|e| panic!("{kind}: {e}"));
             let text = all_text(&back);
-            for piece in ["Title Ω", "bold", "slanted", "a link", "two", "ü", "مرحبا", "漢字"] {
+            for piece in [
+                "Title Ω",
+                "bold",
+                "slanted",
+                "a link",
+                "two",
+                "ü",
+                "مرحبا",
+                "漢字",
+            ] {
                 assert!(text.contains(piece), "{kind} lost {piece}: {text}");
             }
             // Markdown escapes and plain text drops pictures by design.
@@ -170,7 +179,8 @@ mod tests {
 
     #[test]
     fn hostile_documents_load_nothing_from_outside() {
-        let html = "<img src=\"file:///c:/x.png\"><a href=\"file:///c:/x\">l</a><script>no()</script>";
+        let html =
+            "<img src=\"file:///c:/x.png\"><a href=\"file:///c:/x\">l</a><script>no()</script>";
         let out = write::html(&markup::html(html));
         assert!(!out.contains("file:") && !out.contains("no()"), "{out}");
         for name in ["a.docx", "a.odt", "a.pptx", "a.epub", "a.rtf", "a.eml"] {

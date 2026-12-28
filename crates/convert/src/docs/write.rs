@@ -267,10 +267,8 @@ pub fn docx(blocks: &[Block]) -> Result<Vec<u8>, String> {
                 if span.bold { "<w:b/>" } else { "" },
                 if span.italic { "<w:i/>" } else { "" }
             );
-            let text = xml::escape(&span.text).replace(
-                '\n',
-                "</w:t><w:br/><w:t xml:space=\"preserve\">",
-            );
+            let text =
+                xml::escape(&span.text).replace('\n', "</w:t><w:br/><w:t xml:space=\"preserve\">");
             let run = format!(
                 "<w:r><w:rPr>{style}</w:rPr><w:t xml:space=\"preserve\">{text}</w:t></w:r>"
             );
@@ -314,7 +312,9 @@ pub fn docx(blocks: &[Block]) -> Result<Vec<u8>, String> {
             }
             Block::Table(rows) => {
                 let width = rows.iter().map(Vec::len).max().unwrap_or(1);
-                body.push_str("<w:tbl><w:tblPr><w:tblW w:w=\"5000\" w:type=\"pct\"/><w:tblBorders>");
+                body.push_str(
+                    "<w:tbl><w:tblPr><w:tblW w:w=\"5000\" w:type=\"pct\"/><w:tblBorders>",
+                );
                 for side in ["top", "left", "bottom", "right", "insideH", "insideV"] {
                     body.push_str(&format!("<w:{side} w:val=\"single\" w:sz=\"4\"/>"));
                 }
@@ -335,7 +335,9 @@ pub fn docx(blocks: &[Block]) -> Result<Vec<u8>, String> {
                 let Some(kind) = p.kind() else { continue };
                 let n = media.len() + 1;
                 let name = format!("image{n}.{kind}");
-                rels.push(format!("<Relationship Id=\"rImg{n}\" Type=\"{R}/image\" Target=\"media/{name}\"/>"));
+                rels.push(format!(
+                    "<Relationship Id=\"rImg{n}\" Type=\"{R}/image\" Target=\"media/{name}\"/>"
+                ));
                 media.push((format!("word/media/{name}"), p.bytes.clone()));
                 let (cx, cy) = emu(p);
                 let alt = xml::escape(&p.alt);
@@ -428,7 +430,8 @@ fn odt_spans(spans: &[Span]) -> String {
 
 pub fn odt(blocks: &[Block]) -> Result<Vec<u8>, String> {
     const MIME: &str = "application/vnd.oasis.opendocument.text";
-    let ns = |name: &str| format!("xmlns:{name}=\"urn:oasis:names:tc:opendocument:xmlns:{name}:1.0\"");
+    let ns =
+        |name: &str| format!("xmlns:{name}=\"urn:oasis:names:tc:opendocument:xmlns:{name}:1.0\"");
     let mut media: Vec<(String, Vec<u8>)> = Vec::new();
     let mut body = String::new();
     let mut depth = 0usize;
@@ -453,7 +456,9 @@ pub fn odt(blocks: &[Block]) -> Result<Vec<u8>, String> {
                 }
                 while depth < wanted {
                     let style = if *ordered { "Num" } else { "Bul" };
-                    body.push_str(&format!("<text:list text:style-name=\"{style}\"><text:list-item>"));
+                    body.push_str(&format!(
+                        "<text:list text:style-name=\"{style}\"><text:list-item>"
+                    ));
                     depth += 1;
                 }
                 body.push_str(&format!("<text:p>{}</text:p>", odt_spans(spans)));
@@ -488,7 +493,9 @@ pub fn odt(blocks: &[Block]) -> Result<Vec<u8>, String> {
     }
     body.push_str(&"</text:list-item></text:list>".repeat(depth));
     let text_style = |name: &str, props: &str| {
-        format!("<style:style style:name=\"{name}\" style:family=\"text\"><style:text-properties {props}/></style:style>")
+        format!(
+            "<style:style style:name=\"{name}\" style:family=\"text\"><style:text-properties {props}/></style:style>"
+        )
     };
     let mut styles = text_style("B", "fo:font-weight=\"bold\"")
         + &text_style("I", "fo:font-style=\"italic\"")
@@ -511,7 +518,10 @@ pub fn odt(blocks: &[Block]) -> Result<Vec<u8>, String> {
             format!("<manifest:file-entry manifest:full-path=\"{n}\" manifest:media-type=\"\"/>")
         })
         .collect();
-    let manifest = format!("{XML}<manifest:manifest {} manifest:version=\"1.2\"><manifest:file-entry manifest:full-path=\"/\" manifest:media-type=\"{MIME}\"/><manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/>{entries}</manifest:manifest>", ns("manifest"));
+    let manifest = format!(
+        "{XML}<manifest:manifest {} manifest:version=\"1.2\"><manifest:file-entry manifest:full-path=\"/\" manifest:media-type=\"{MIME}\"/><manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/>{entries}</manifest:manifest>",
+        ns("manifest")
+    );
     let mut parts: Vec<(&str, &[u8])> = vec![
         ("mimetype", MIME.as_bytes()),
         ("content.xml", content.as_bytes()),

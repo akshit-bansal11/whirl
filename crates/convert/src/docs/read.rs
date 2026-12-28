@@ -290,9 +290,8 @@ impl Odf {
                 "frame" => self.blocks(child, 0, false),
                 "note" | "annotation" => {}
                 _ => {
-                    if let Some(&(bold, italic, _)) = child
-                        .attr("style-name")
-                        .and_then(|s| self.styles.get(s))
+                    if let Some(&(bold, italic, _)) =
+                        child.attr("style-name").and_then(|s| self.styles.get(s))
                     {
                         style.bold |= bold;
                         style.italic |= italic;
@@ -623,13 +622,7 @@ pub fn fb2(bytes: &[u8]) -> Result<Vec<Block>, String> {
     Ok(b.blocks)
 }
 
-fn fiction(
-    e: &Elem,
-    depth: u8,
-    style: &Span,
-    pictures: &HashMap<&str, Vec<u8>>,
-    b: &mut Builder,
-) {
+fn fiction(e: &Elem, depth: u8, style: &Span, pictures: &HashMap<&str, Vec<u8>>, b: &mut Builder) {
     for node in &e.children {
         let child = match node {
             Node::Text(t) => {
@@ -646,10 +639,7 @@ fn fiction(
             "title" | "subtitle" => {
                 fiction(child, depth, &style, pictures, b);
                 let level = depth.clamp(1, 6);
-                let lines = b
-                    .blocks
-                    .last_mut()
-                    .filter(|x| matches!(x, Block::Para(_)));
+                let lines = b.blocks.last_mut().filter(|x| matches!(x, Block::Para(_)));
                 if let Some(last) = lines {
                     if let Block::Para(s) = last {
                         *last = Block::Heading(level, std::mem::take(s));
@@ -752,9 +742,7 @@ pub fn rtf(bytes: &[u8]) -> Result<Vec<Block>, String> {
                     let _ = depth;
                     let bytes: Vec<u8> = hex
                         .chunks_exact(2)
-                        .filter_map(|h| {
-                            u8::from_str_radix(std::str::from_utf8(h).ok()?, 16).ok()
-                        })
+                        .filter_map(|h| u8::from_str_radix(std::str::from_utf8(h).ok()?, 16).ok())
                         .collect();
                     let found = Picture {
                         bytes,
@@ -1078,7 +1066,12 @@ pub fn eml(bytes: &[u8]) -> Result<Vec<Block>, String> {
     if let Some(subject) = headers.get("subject") {
         blocks.push(Block::Heading(1, plain(header_words(subject))));
     }
-    for (key, label) in [("from", "From"), ("to", "To"), ("cc", "Cc"), ("date", "Date")] {
+    for (key, label) in [
+        ("from", "From"),
+        ("to", "To"),
+        ("cc", "Cc"),
+        ("date", "Date"),
+    ] {
         if let Some(value) = headers.get(key) {
             let mut spans = plain(format!("{label}: "));
             spans[0].bold = true;

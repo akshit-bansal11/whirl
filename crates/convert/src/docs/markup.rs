@@ -275,9 +275,7 @@ fn attr(tag: &str, wanted: &str) -> Option<String> {
         let value = value.trim_start();
         let (value, next) = match value.chars().next() {
             Some(q @ ('"' | '\'')) => value[1..].split_once(q).unwrap_or((&value[1..], "")),
-            _ => value
-                .split_once(char::is_whitespace)
-                .unwrap_or((value, "")),
+            _ => value.split_once(char::is_whitespace).unwrap_or((value, "")),
         };
         if name.eq_ignore_ascii_case(wanted) {
             return Some(unescape(value));
