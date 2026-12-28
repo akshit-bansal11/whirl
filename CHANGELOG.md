@@ -6,7 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
-- The settings window uses Windows' own controls instead of a web page.
+- Whirl is written in Rust alone and needs no web engine: the wheel and the settings window are drawn with Windows itself.
+- A left click on the tray icon opens the wheel; the menu is on the right button.
+- A shortcut with the Windows key written as `Win` can be registered.
 
 ## [0.1.0]
 

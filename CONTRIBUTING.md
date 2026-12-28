@@ -4,17 +4,17 @@ Issues and pull requests are welcome. Please open an issue first for anything la
 
 ## Setup
 
-You need Windows, stable Rust, Node 26 and pnpm (the version in `package.json`).
+You need Windows and stable Rust.
 
 ```sh
-pnpm install --frozen-lockfile
-pnpm tauri dev
+cargo run -p whirl
 ```
+
+`crates/core` holds what needs no Windows and is tested on any system. `src-tauri` is the program. `crates/shell-test` runs the tray, shortcut and shutdown code on its own for CI. `installer` holds the NSIS script.
 
 ## Checks
 
 ```sh
-pnpm check:js
 cargo fmt --all --check
 cargo clippy --all-targets -- -D warnings
 cargo test

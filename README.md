@@ -10,10 +10,12 @@ Version 0.1.0 has not been published yet, and it has not been checked by hand on
 ## Install
 
 1. Get `Whirl-0.1.0-x64-setup.exe` from the [releases page](https://github.com/akshit-bansal11/whirl/releases). It is for 64-bit Windows.
-2. Run it. The installer is not code-signed, so Windows may show "Windows protected your PC". This means Windows does not know the publisher. If you trust where you got the file, choose "More info", then "Run anyway".
+2. Run it. The installer is not code-signed, so Windows may show "Windows protected your PC". This means Windows does not know the publisher. If you trust where you got the file, choose "More info", then "Run anyway". If an older build of Whirl is running, quit it from its tray icon first.
 3. To check the file first, run `Get-FileHash .\Whirl-0.1.0-x64-setup.exe` in PowerShell and compare the result with `SHA256SUMS` from the same release.
 
-It installs for your user only. Whirl then sits in the notification area (the tray).
+It installs for your user only. Whirl then sits in the notification area (the tray): click its icon to open the wheel, right-click it for the menu.
+
+Whirl is written in Rust and draws with Windows itself. There is no web engine inside, so nothing else has to be installed.
 
 ## Use
 
