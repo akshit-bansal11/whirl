@@ -387,6 +387,13 @@ fn note_text(report: &Report, saved: &[String], cancelled: bool) -> String {
     text
 }
 
+/// A run that made nothing leaves the one before it undoable.
+fn remember(last: &mut Option<Last>, created: Vec<Created>, sources: Vec<PathBuf>) {
+    if !created.is_empty() {
+        *last = Some(Last { created, sources });
+    }
+}
+
 fn done(app: &AppHandle, outcome: Option<filee::Outcome>, sources: Vec<PathBuf>) {
     let Some(state) = app.try_state::<AppState>() else {
         return;
@@ -415,11 +422,9 @@ fn done(app: &AppHandle, outcome: Option<filee::Outcome>, sources: Vec<PathBuf>)
                 text = format!("{text}. {leftover}");
             }
             let undo = !outcome.created.is_empty();
-            *lock(&state.last) = undo.then_some(Last {
-                created: outcome.created,
-                sources,
-            });
-            tray::set_undo(app, undo);
+            let mut last = lock(&state.last);
+            remember(&mut last, outcome.created, sources);
+            tray::set_undo(app, last.is_some());
             (text, undo)
         }
     };
@@ -592,6 +597,22 @@ mod tests {
             String::from_utf8_lossy(&output.stdout).trim(),
             "ran install --id KnifeLemon.Filee -e"
         );
+    }
+
+    #[test]
+    fn a_run_that_made_nothing_keeps_the_earlier_undo() {
+        let file = std::env::temp_dir().join(format!("whirl-undo-{}", std::process::id()));
+        fs::write(&file, b"x").expect("write");
+        let made = Created {
+            print: whirl_core::undo::fingerprint(&file).expect("fingerprint"),
+            path: file.clone(),
+        };
+        let mut last = None;
+        remember(&mut last, vec![made], vec![PathBuf::from("first")]);
+        remember(&mut last, Vec::new(), vec![PathBuf::from("second")]);
+        let _ = fs::remove_file(&file);
+        let kept = last.map(|l| l.sources);
+        assert_eq!(kept, Some(vec![PathBuf::from("first")]));
     }
 
     #[test]
