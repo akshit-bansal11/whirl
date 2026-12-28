@@ -384,3 +384,14 @@ fn an_opaque_square_makes_icons_windows_opens() {
         again.run("png", None).expect(to);
     }
 }
+
+#[test]
+fn a_moving_jxl_keeps_its_frames() {
+    let file: &[u8] = include_bytes!("testdata/animation_spline.jxl");
+    let bench = Bench::new(&[("a.jxl", file)]);
+    let out = bench.run("gif", None).expect("gif");
+    let out = std::fs::read(&out[0]).expect("output");
+    let frames = super::anim::read_gif(&out, 1 << 24).expect("GIF");
+    assert!(frames.len() > 1);
+    bench.run("jpg", None).expect("jpg");
+}

@@ -2,6 +2,7 @@
 
 mod anim;
 pub(crate) mod icons;
+mod jxl;
 pub(crate) mod img;
 mod media;
 pub(crate) mod meta;
@@ -21,7 +22,7 @@ const RAW: &[&str] = &[
 ];
 const NATIVE: &[&str] = &[
     "jpg", "png", "apng", "webp", "gif", "bmp", "dib", "tiff", "ico", "cur", "icns", "heic",
-    "heif", "avif", "jxr", "wdp", "dds", "svg", "svgz",
+    "heif", "avif", "jxl", "jxr", "wdp", "dds", "svg", "svgz",
 ];
 /// Read through `whirl-media.exe`.
 const RARE: &[&str] = &[
@@ -284,6 +285,10 @@ pub(crate) fn decode(source: &Path, ctx: &Ctx) -> Result<Picture, Error> {
     if kind.is_any(&["svg", "svgz"]) {
         let img = svg::draw(&file, 1024, max, ctx.limits.unpacked)?;
         return Ok(Picture::still(img, Vec::new()));
+    }
+    if kind.ext() == "jxl" {
+        let (frames, icc) = jxl::decode(&file, max)?;
+        return Ok(Picture { frames, icc });
     }
     if kind.is_any(RARE) {
         let (img, icc) = wic::decode(&media::to_png(source, ctx)?, false, max)?;

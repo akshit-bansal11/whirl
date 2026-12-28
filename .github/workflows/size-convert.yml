@@ -1,0 +1,34 @@
+name: Size
+
+# One-off: bytes of whirl-convert.exe with and without SVG text and JXL.
+on:
+  push:
+    branches: [convert-image]
+    paths: [".github/workflows/size-convert.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  size:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+      - name: Sizes
+        shell: bash
+        run: |
+          size() { cargo build --release -p whirl-convert && stat -c "$1 %s" target/release/whirl-convert.exe; }
+          size final
+          sed -i 's/"text", "system-fonts"\]/"text", "system-fonts", "memmap-fonts"]/' crates/convert/Cargo.toml
+          size with-memmap
+          sed -i 's/let (frames, icc) = jxl::decode(&file, max)?;/let (frames, icc): (Vec<Frame>, Vec<u8>) = return Err(Error::new("x"));/' crates/convert/src/picture/mod.rs
+          size without-jxl
+          sed -i 's/, "text", "system-fonts", "memmap-fonts"//' crates/convert/Cargo.toml
+          sed -i '/load_system_fonts/d' crates/convert/src/picture/svg.rs
+          size without-jxl-and-text
