@@ -1,6 +1,7 @@
 //! Whirl shell: one tray process with one pre-created, hidden wheel window.
 
 mod hotkey;
+mod input;
 mod run;
 mod tray;
 mod wheel;
@@ -105,6 +106,7 @@ pub fn run() {
             wheel::set_ring,
             wheel::begin_hold,
             wheel::cancel_hold,
+            wheel::ring_children,
             wheel::activate
         ])
         .run(context);

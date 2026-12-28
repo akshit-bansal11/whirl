@@ -12,6 +12,7 @@
     "allow-set-ring",
     "allow-begin-hold",
     "allow-cancel-hold",
+    "allow-ring-children",
     "allow-activate"
   ]
 }

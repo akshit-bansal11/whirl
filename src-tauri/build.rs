@@ -6,6 +6,7 @@ fn main() {
         "set_ring",
         "begin_hold",
         "cancel_hold",
+        "ring_children",
         "activate",
     ];
     let attrs = tauri_build::Attributes::new()

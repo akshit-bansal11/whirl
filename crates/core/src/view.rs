@@ -63,6 +63,8 @@ pub struct ItemRef {
 #[derive(Clone, Debug, PartialEq)]
 pub enum SessionAction {
     Config(Action),
+    /// Brings a window from the open-windows ring to the front.
+    Focus(isize),
 }
 
 /// Which wheel to build.
@@ -80,8 +82,7 @@ pub struct Session {
 
 /// Actions that destroy work or data are confirmed by holding.
 pub fn needs_hold(action: &SessionAction) -> bool {
-    let SessionAction::Config(action) = action;
-    is_destructive(action)
+    matches!(action, SessionAction::Config(action) if is_destructive(action))
 }
 
 fn is_destructive(action: &Action) -> bool {
@@ -93,6 +94,79 @@ fn is_destructive(action: &Action) -> bool {
         Action::Combo { steps } => steps.iter().any(is_destructive),
         _ => false,
     }
+}
+
+/// The action behind `item` in the open session, if both are real.
+pub fn lookup<'a>(
+    open: Option<&'a Session>,
+    session: u32,
+    item: &ItemRef,
+) -> Result<&'a SessionAction, String> {
+    let open = open
+        .filter(|s| s.model.session == session)
+        .ok_or("Stale session")?;
+    Ok(open.actions.get(item).ok_or("Unknown item")?)
+}
+
+/// Ends the session and hands out what `item` runs. An action that needs a hold is refused, and the
+/// session kept, unless `hold` confirms it.
+pub fn take_action(
+    open: &mut Option<Session>,
+    hold: &mut Hold,
+    session: u32,
+    item: &ItemRef,
+    now_ms: u64,
+) -> Result<(SessionAction, Session), String> {
+    let action = lookup(open.as_ref(), session, item)?.clone();
+    if needs_hold(&action) && !hold.confirm(item, now_ms) {
+        return Err("Hold to confirm".to_owned());
+    }
+    Ok((action, open.take().ok_or("Stale session")?))
+}
+
+/// The most windows the ring shows, and the longest label of one.
+const MAX_WINDOWS: usize = 8;
+const LABEL_CHARS: usize = 10;
+
+/// Fills the open-windows ring at `item` with `windows` (handle and title), replacing what an
+/// earlier call put there. Windows without a title are left out.
+pub fn add_windows(
+    open: &mut Session,
+    item: &ItemRef,
+    windows: &[(isize, String)],
+) -> Result<Vec<ViewItem>, String> {
+    let lazy = item.child.is_none()
+        && open
+            .model
+            .sets
+            .iter()
+            .find(|set| set.id == item.set)
+            .and_then(|set| set.slots.get(usize::from(item.slot))?.as_ref())
+            .is_some_and(|slot| slot.lazy);
+    if !lazy {
+        return Err("Unknown item".to_owned());
+    }
+    open.actions
+        .retain(|at, _| at.set != item.set || at.slot != item.slot);
+    let titled = windows.iter().filter(|(_, title)| !title.trim().is_empty());
+    Ok((0u8..)
+        .zip(titled.take(MAX_WINDOWS))
+        .map(|(index, (hwnd, title))| {
+            let at = ItemRef {
+                child: Some(index),
+                ..item.clone()
+            };
+            open.actions.insert(at, SessionAction::Focus(*hwnd));
+            ViewItem {
+                label: title.trim().chars().take(LABEL_CHARS).collect(),
+                icon: "AppWindow".to_owned(),
+                hold: false,
+                lazy: false,
+                children: None,
+                default_child: None,
+            }
+        })
+        .collect())
 }
 
 pub fn config_session(cfg: &Config, ctx: Context, session: u32, mode: Mode) -> Session {
@@ -275,6 +349,96 @@ mod tests {
         };
         assert!(needs_hold(&combo(SystemCommand::ShutDown)));
         assert!(!needs_hold(&combo(SystemCommand::Lock)));
+    }
+
+    /// A session whose only item runs `action`.
+    fn holding(action: Action) -> (Option<Session>, ItemRef) {
+        let item = at("everyday", 0, None);
+        let mut session = everyday(&defaults());
+        session.actions = HashMap::from([(item.clone(), SessionAction::Config(action))]);
+        (Some(session), item)
+    }
+
+    /// The command alone and inside a combo: nothing comes out without a full hold.
+    fn assert_only_a_full_hold_runs(command: SystemCommand) {
+        let combo = Action::Combo {
+            steps: vec![Action::Snip, system(command)],
+        };
+        for action in [system(command), combo] {
+            let (mut open, item) = holding(action.clone());
+            let mut hold = Hold::default();
+            let refused = Err("Hold to confirm".to_owned());
+            assert_eq!(take_action(&mut open, &mut hold, 7, &item, 9_000), refused);
+
+            hold.begin(item.clone(), 0);
+            let early = HOLD_CONFIRM_MS - 1;
+            assert_eq!(take_action(&mut open, &mut hold, 7, &item, early), refused);
+            assert!(open.is_some());
+
+            hold.begin(item.clone(), 0);
+            let (taken, _) =
+                take_action(&mut open, &mut hold, 7, &item, HOLD_CONFIRM_MS).unwrap();
+            assert_eq!(taken, SessionAction::Config(action));
+            assert!(open.is_none());
+        }
+    }
+
+    #[test]
+    fn restart_needs_a_confirmed_hold() {
+        assert_only_a_full_hold_runs(SystemCommand::Restart);
+    }
+
+    #[test]
+    fn shut_down_needs_a_confirmed_hold() {
+        assert_only_a_full_hold_runs(SystemCommand::ShutDown);
+    }
+
+    #[test]
+    fn clearing_clipboard_history_needs_a_confirmed_hold() {
+        assert_only_a_full_hold_runs(SystemCommand::ClearClipboardHistory);
+    }
+
+    #[test]
+    fn a_stale_or_unknown_ref_runs_nothing() {
+        let (mut open, item) = holding(Action::Snip);
+        let mut hold = Hold::default();
+        assert!(take_action(&mut open, &mut hold, 6, &item, 0).is_err());
+        assert!(take_action(&mut open, &mut hold, 7, &at("everyday", 1, None), 0).is_err());
+        assert!(open.is_some());
+    }
+
+    #[test]
+    fn open_windows_fill_the_lazy_ring() {
+        let mut session = everyday(&defaults());
+        let ring = at("everyday", 5, None);
+        let mut windows = vec![(1, " ".to_owned()), (2, "Ünïcödé window".to_owned())];
+        windows.extend((3..20).map(|n| (n, format!("w{n}"))));
+
+        let items = add_windows(&mut session, &ring, &windows).unwrap();
+        assert_eq!(items.len(), MAX_WINDOWS);
+        assert_eq!(items[0].label, "Ünïcödé wi");
+        assert_eq!(
+            session.actions.get(&at("everyday", 5, Some(0))),
+            Some(&SessionAction::Focus(2))
+        );
+
+        assert!(add_windows(&mut session, &ring, &[]).unwrap().is_empty());
+        assert_eq!(session.actions.get(&at("everyday", 5, Some(0))), None);
+    }
+
+    #[test]
+    fn only_the_open_windows_ring_takes_windows() {
+        let mut session = everyday(&defaults());
+        let windows = [(1, "a".to_owned())];
+        for item in [
+            at("everyday", 0, None),
+            at("everyday", 4, None),
+            at("everyday", 5, Some(0)),
+            at("more", 6, None),
+            at("nope", 5, None),
+        ] {
+            assert!(add_windows(&mut session, &item, &windows).is_err(), "{item:?}");
+        }
     }
 
     #[test]

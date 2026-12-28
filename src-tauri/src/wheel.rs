@@ -5,11 +5,11 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use tauri::{AppHandle, Emitter, Manager, State};
-use whirl_core::config::{Action, Config};
+use whirl_core::config::Config;
 use whirl_core::store::Loaded;
 use whirl_core::view::{
-    Context, Hold, ItemRef, Mode, Note, Session, SessionAction, WheelModel, config_session,
-    needs_hold,
+    Context, Hold, ItemRef, Mode, Note, Session, ViewItem, WheelModel, add_windows,
+    config_session, lookup, take_action,
 };
 
 use crate::{run, window};
@@ -211,19 +211,6 @@ pub fn close_wheel(app: AppHandle, state: State<'_, AppState>, session: u32) {
     }
 }
 
-/// The action behind `item` in the open session, if both are real.
-fn lookup<'a>(
-    open: &'a Option<Session>,
-    session: u32,
-    item: &ItemRef,
-) -> Result<&'a SessionAction, String> {
-    let open = open
-        .as_ref()
-        .filter(|s| s.model.session == session)
-        .ok_or("Stale session")?;
-    Ok(open.actions.get(item).ok_or("Unknown item")?)
-}
-
 #[tauri::command]
 pub fn set_ring(
     app: AppHandle,
@@ -241,7 +228,7 @@ pub fn set_ring(
 
 #[tauri::command]
 pub fn begin_hold(state: State<'_, AppState>, session: u32, item: ItemRef) -> Result<(), String> {
-    lookup(&lock(&state.session), session, &item)?;
+    lookup(lock(&state.session).as_ref(), session, &item)?;
     lock(&state.hold).begin(item, state.now_ms());
     Ok(())
 }
@@ -249,6 +236,27 @@ pub fn begin_hold(state: State<'_, AppState>, session: u32, item: ItemRef) -> Re
 #[tauri::command]
 pub fn cancel_hold(state: State<'_, AppState>) {
     lock(&state.hold).cancel();
+}
+
+/// The open windows as the children of the open-windows slot at `item`.
+#[tauri::command]
+pub fn ring_children(
+    state: State<'_, AppState>,
+    session: u32,
+    item: ItemRef,
+) -> Result<Vec<ViewItem>, String> {
+    let windows: Vec<(isize, String)> = win::windows::list_windows()
+        .map_err(|_| "Could not list the windows")?
+        .into_iter()
+        .filter(|w| !w.exe.eq_ignore_ascii_case("whirl.exe"))
+        .map(|w| (w.hwnd, w.title))
+        .collect();
+    let mut open = lock(&state.session);
+    let open = open
+        .as_mut()
+        .filter(|s| s.model.session == session)
+        .ok_or("Stale session")?;
+    add_windows(open, &item, &windows)
 }
 
 #[tauri::command]
@@ -259,21 +267,20 @@ pub fn activate(
     item: ItemRef,
 ) -> Result<(), String> {
     // Checked and taken under one lock, so an action cannot run twice.
-    let (action, taken) = {
-        let mut open = lock(&state.session);
-        let action = lookup(&open, session, &item)?.clone();
-        if needs_hold(&action) && !lock(&state.hold).confirm(&item, state.now_ms()) {
-            return Err("Hold to confirm".to_owned());
-        }
-        (action, open.take().ok_or("Stale session")?)
-    };
+    let (action, taken) = take_action(
+        &mut lock(&state.session),
+        &mut lock(&state.hold),
+        session,
+        &item,
+        state.now_ms(),
+    )?;
     let kind = run::kind(&action);
     // Something being launched can only come to the front if focus was not handed back first.
-    let launches = matches!(action, SessionAction::Config(Action::Open { .. }));
-    finish(&app, &state, "run", !launches);
+    finish(&app, &state, "run", !run::launches(&action));
+    let previous = state.previous.load(Ordering::Relaxed);
     tracing::info!("run kind={kind}");
     tauri::async_runtime::spawn_blocking(move || {
-        if let Err(text) = run::run(&app, action, taken) {
+        if let Err(text) = run::run(&app, action, taken, previous) {
             tracing::warn!("run failed kind={kind}");
             let handle = app.clone();
             if let Err(e) = app.run_on_main_thread(move || notify(&handle, text)) {
