@@ -186,7 +186,7 @@ pub fn extract(ctx: &Ctx, source: &Path, kind: &str, root: &Path) -> Result<(), 
         }
         _ => {
             let mut child = tar_exe()?
-                .args(["--format=pax", "-cf", "-", "@-"])
+                .args(["--format=pax", "--options=pax:hdrcharset=UTF-8", "-cf", "-", "@-"])
                 .stdin(File::open(source)?)
                 .stdout(Stdio::piped())
                 .spawn()?;
@@ -352,7 +352,9 @@ mod tests {
         let kept = bench.out.join("unpacked");
         fs::create_dir_all(&kept).unwrap();
         for name in ["a.txt", "ü Ω.txt"] {
-            fs::copy(out[0].join(name), kept.join(name)).expect(name);
+            let found: Vec<_> = fs::read_dir(&out[0]).unwrap().flatten().map(|e| e.file_name()).collect();
+            fs::copy(out[0].join(name), kept.join(name))
+                .unwrap_or_else(|_| panic!("{name} from {source:?}: {found:?}"));
         }
         kept
     }
