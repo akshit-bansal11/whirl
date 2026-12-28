@@ -118,9 +118,7 @@ pub fn save(
     // False when nothing new was registered.
     let claimed = match hotkey::needed(old.as_deref(), &stored, &config.hotkey) {
         hotkey::Claim::Keep => false,
-        hotkey::Claim::Must => app
-            .claim(&config.hotkey)
-            .map_err(|e| vec![e.to_owned()])?,
+        hotkey::Claim::Must => app.claim(&config.hotkey).map_err(|e| vec![e.to_owned()])?,
         hotkey::Claim::Try => app.claim(&config.hotkey).unwrap_or(false),
     };
     // Nothing seen yet means the file was never loaded.

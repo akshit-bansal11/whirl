@@ -15,11 +15,11 @@ use whirl_core::validate::validate;
 use whirl_core::view::{Context, Mode, config_session};
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    AlphaBlend, BLENDFUNCTION, BeginPaint, CreatePen, FrameRect, LineTo, MoveToEx, PS_SOLID, CreateSolidBrush, DRAW_TEXT_FORMAT, DT_CALCRECT,
-    DT_CENTER, DT_END_ELLIPSIS, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, DT_WORDBREAK, DeleteObject,
-    DrawFocusRect, DrawTextW, EndPaint, FillRect, GetDC, HDC, HFONT, InvalidateRect,
-    MapWindowPoints, PAINTSTRUCT, ReleaseDC, SelectObject, SetBkColor, SetBkMode, SetTextColor,
-    TRANSPARENT,
+    AlphaBlend, BLENDFUNCTION, BeginPaint, CreatePen, CreateSolidBrush, DRAW_TEXT_FORMAT,
+    DT_CALCRECT, DT_CENTER, DT_END_ELLIPSIS, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, DT_WORDBREAK,
+    DeleteObject, DrawFocusRect, DrawTextW, EndPaint, FillRect, FrameRect, GetDC, HDC, HFONT,
+    InvalidateRect, LineTo, MapWindowPoints, MoveToEx, PAINTSTRUCT, PS_SOLID, ReleaseDC,
+    SelectObject, SetBkColor, SetBkMode, SetTextColor, TRANSPARENT,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Controls::{
@@ -31,25 +31,25 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     EnableWindow, GetFocus, GetKeyState, IsWindowEnabled, SetFocus,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallWindowProcW, CreateWindowExW, GA_ROOT, GetAncestor, DefWindowProcW, DestroyWindow, GWLP_USERDATA, GWLP_WNDPROC,
-    GetClassNameW, GetClientRect, GetNextDlgTabItem, GetParent, GetWindowLongPtrW, GetWindowRect,
-    GetWindowTextLengthW, GetWindowTextW, IDC_ARROW, IsChild, IsIconic, KillTimer, LoadCursorW,
-    LoadIconW, MINMAXINFO, MSG, MoveWindow, PostMessageW, PostQuitMessage, RegisterClassExW,
-    SPI_GETWORKAREA, SW_HIDE, SW_RESTORE, SW_SHOW, SWP_NOACTIVATE, SWP_NOZORDER,
-    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SendMessageW, SetForegroundWindow, SetTimer,
-    SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow, SystemParametersInfoW,
-    WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN, WM_CTLCOLOREDIT,
-    WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC, WM_DESTROY, WM_DPICHANGED, WM_DRAWITEM, WM_ERASEBKGND,
-    WM_GETDLGCODE, WM_GETMINMAXINFO, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEWHEEL,
-    WM_NCDESTROY, WM_NOTIFY, WM_PAINT, WM_QUERYENDSESSION, WM_SIZE, WM_SYSKEYDOWN, WM_TIMER,
-    WM_VSCROLL, WNDCLASSEXW, WNDPROC,
+    CallWindowProcW, CreateWindowExW, DefWindowProcW, DestroyWindow, GA_ROOT, GWLP_USERDATA,
+    GWLP_WNDPROC, GetAncestor, GetClassNameW, GetClientRect, GetNextDlgTabItem, GetParent,
+    GetWindowLongPtrW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW, IDC_ARROW, IsChild,
+    IsIconic, KillTimer, LoadCursorW, LoadIconW, MINMAXINFO, MSG, MoveWindow, PostMessageW,
+    PostQuitMessage, RegisterClassExW, SPI_GETWORKAREA, SW_HIDE, SW_RESTORE, SW_SHOW,
+    SWP_NOACTIVATE, SWP_NOZORDER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SendMessageW,
+    SetForegroundWindow, SetTimer, SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow,
+    SystemParametersInfoW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN,
+    WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC, WM_DESTROY, WM_DPICHANGED, WM_DRAWITEM,
+    WM_ERASEBKGND, WM_GETDLGCODE, WM_GETMINMAXINFO, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    WM_MOUSEWHEEL, WM_NCDESTROY, WM_NOTIFY, WM_PAINT, WM_QUERYENDSESSION, WM_SIZE, WM_SYSKEYDOWN,
+    WM_TIMER, WM_VSCROLL, WNDCLASSEXW, WNDPROC,
 };
 use windows::core::{HSTRING, PCWSTR, PWSTR, Result, w};
 
+use super::Shared;
 use super::form::{self, Cmd, Field, Item, Model, Tab, Value};
 use super::look::Look;
 use crate::paint::{Colours, Painter, Surface};
-use super::Shared;
 use crate::settings::{self, App, AppChoice, FileeStatus, Seen};
 
 // Messages of our own, from WM_APP.
@@ -546,11 +546,7 @@ pub fn outer_size(width: i32, height: i32, dpi: u32) -> (i32, i32) {
     (rect.right - rect.left, rect.bottom - rect.top)
 }
 
-pub fn create(
-    app: Arc<dyn App>,
-    forced_dpi: Option<u32>,
-    shared: Arc<Shared>,
-) -> Result<HWND> {
+pub fn create(app: Arc<dyn App>, forced_dpi: Option<u32>, shared: Arc<Shared>) -> Result<HWND> {
     classes();
     // SAFETY: our own class.
     let window = unsafe {
@@ -1075,7 +1071,9 @@ fn follow_move(state: &mut State) {
             .iter()
             .map(|c| (c.key, c.window))
             // SAFETY: a plain query.
-            .find(|(key, window)| key.2 == Some(cmd) && unsafe { IsWindowEnabled(*window) }.as_bool())
+            .find(|(key, window)| {
+                key.2 == Some(cmd) && unsafe { IsWindowEnabled(*window) }.as_bool()
+            })
             .map(|(_, window)| window)
     });
     if let Some(window) = target {
@@ -1498,7 +1496,11 @@ fn layout(win: &Win, state: &mut State) {
     if !banner.is_empty() {
         let room = width - 2 * margin - px(100);
         let asking = state.asking;
-        let room = if asking { width - 2 * margin - px(300) } else { room };
+        let room = if asking {
+            width - 2 * margin - px(300)
+        } else {
+            room
+        };
         let (_, h) = measure(win.window, look.fonts().body, &banner, room);
         let h = h.min(px(64));
         place(top.banner, margin, y + px(4), room, h);
@@ -1878,8 +1880,7 @@ fn edit_model(win: &Win, change: impl FnOnce(&mut Model)) {
 
 /// Whether this tells of a row that was chosen, not only passed over in an open list.
 fn chosen(code: u32, control: HWND) -> bool {
-    code == CBN_SELENDOK
-        || (code == CBN_SELCHANGE && send(control, CB_GETDROPPEDSTATE, 0, 0) == 0)
+    code == CBN_SELENDOK || (code == CBN_SELCHANGE && send(control, CB_GETDROPPEDSTATE, 0, 0) == 0)
 }
 
 fn command(win: &Win, id: usize, code: u32, control: HWND) {

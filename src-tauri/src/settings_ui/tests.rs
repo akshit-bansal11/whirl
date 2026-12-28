@@ -460,7 +460,9 @@ fn opening_never_waits_for_the_window() {
 fn a_refused_save_holds_the_old_shortcut_only() {
     let app = fake("claim");
     let mut seen = None;
-    let mut config = crate::settings::load(&*app, &mut seen).expect("load").config;
+    let mut config = crate::settings::load(&*app, &mut seen)
+        .expect("load")
+        .config;
     let old = config.hotkey.clone();
     assert_eq!(*lock(&app.held), [old.clone()]);
     // The file changes outside, so the save is refused after the new shortcut was claimed.
@@ -560,7 +562,9 @@ fn an_edit_that_cannot_be_saved_is_asked_about() {
     assert_eq!(focused(window), keep);
     click(window, "Keep editing");
     assert!(!quit.join().expect("quit"));
-    until("the question to go", || named(window, "Keep editing").is_none());
+    until("the question to go", || {
+        named(window, "Keep editing").is_none()
+    });
 
     // Windows shutting down: nothing is asked, and the last valid edit is written.
     type_in(labelled(window, "Label"), "Good");
@@ -604,7 +608,9 @@ fn a_held_key_and_a_second_click_do_nothing() {
     until("Enter", || app.config().sets.len() == 3);
 
     general(window);
-    until("the status", || named(window, "Filee: not installed").is_some());
+    until("the status", || {
+        named(window, "Filee: not installed").is_some()
+    });
     app.slow.store(true, Ordering::SeqCst);
     click(window, "Install Filee");
     let install = named(window, "Install Filee").expect("install");
@@ -775,11 +781,46 @@ fn every_action_is_filled_and_read_back() {
     };
     // The row of each kind, its field, what is typed, and what must be in the file.
     let typed: [(usize, &str, &str, Action); 5] = [
-        (0, "Target", "calc.exe", Action::Open { target: "calc.exe".into() }),
-        (1, "Command", "echo hi", Action::Run { command: "echo hi".into() }),
-        (3, "Program", "code.exe", Action::Switch { exe: "code.exe".into() }),
-        (4, "Text", "hello", Action::Paste { text: "hello".into() }),
-        (6, "Keys", "Ctrl+Shift+Esc", Action::Keys { keys: "Ctrl+Shift+Esc".into() }),
+        (
+            0,
+            "Target",
+            "calc.exe",
+            Action::Open {
+                target: "calc.exe".into(),
+            },
+        ),
+        (
+            1,
+            "Command",
+            "echo hi",
+            Action::Run {
+                command: "echo hi".into(),
+            },
+        ),
+        (
+            3,
+            "Program",
+            "code.exe",
+            Action::Switch {
+                exe: "code.exe".into(),
+            },
+        ),
+        (
+            4,
+            "Text",
+            "hello",
+            Action::Paste {
+                text: "hello".into(),
+            },
+        ),
+        (
+            6,
+            "Keys",
+            "Ctrl+Shift+Esc",
+            Action::Keys {
+                keys: "Ctrl+Shift+Esc".into(),
+            },
+        ),
     ];
     for (kind, field, value, expected) in typed {
         pick(labelled(window, "Action"), kind);
