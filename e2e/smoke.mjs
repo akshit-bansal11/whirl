@@ -219,6 +219,11 @@ async function openTextBox() {
     front = foregroundName();
   }
   console.log(`text box foreground=${front}`);
+  // Away from the screen edge, so the wheel opens centred on the pointer and no item is under it:
+  // a hovered item would open its ring, and the first Escape would only close that.
+  powershell(
+    `Add-Type -Namespace W -Name M -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);'; [void][W.M]::SetCursorPos(512, 384)`,
+  );
   await tap("ctrl+a");
 }
 
