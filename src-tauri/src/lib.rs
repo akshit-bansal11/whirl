@@ -2,9 +2,11 @@
 
 mod drag;
 mod drop_target;
+pub mod filee;
 mod hotkey;
 mod input;
 mod run;
+pub mod shell;
 mod tray;
 mod wheel;
 mod window;

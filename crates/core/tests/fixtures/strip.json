@@ -1,0 +1,16 @@
+{
+  "preset": "Remove metadata",
+  "target": "*",
+  "converted": 1,
+  "skipped": 0,
+  "failed": 0,
+  "files": [
+    {
+      "source": "C:\\t\\a.png",
+      "state": "done",
+      "outputs": [
+        "C:\\t\\s\\a_clean.png"
+      ]
+    }
+  ]
+}
