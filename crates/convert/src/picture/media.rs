@@ -5,7 +5,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use super::Picture;
-use crate::{Ctx, Error};
+use crate::{Ctx, Error, Kind};
 
 /// A file as an argument that is always a plain local file.
 fn file(path: &Path) -> Result<OsString, Error> {
@@ -14,15 +14,61 @@ fn file(path: &Path) -> Result<OsString, Error> {
     Ok(arg)
 }
 
+const PNG: &[&str] = &["-f", "png_pipe"];
+const APNG: &[&str] = &["-f", "apng"];
+
+/// The demuxer for a file the person gave: chosen by its extension and checked against its first
+/// bytes, so FFmpeg never guesses what a file is.
+fn demuxer(ext: &str, head: &[u8]) -> Result<&'static [&'static str], Error> {
+    let starts = |signatures: &[&[u8]]| signatures.iter().any(|s| head.starts_with(s));
+    let (ok, format): (bool, &'static [&'static str]) = match ext {
+        "psd" => (starts(&[b"8BPS"]), &["-f", "psd_pipe"]),
+        "jp2" | "j2k" => (
+            starts(&[b"\0\0\0\x0cjP  ", b"\xff\x4f\xff\x51"]),
+            &["-f", "j2k_pipe"],
+        ),
+        "exr" => (starts(&[b"\x76\x2f\x31\x01"]), &["-f", "exr_pipe"]),
+        "dpx" => (starts(&[b"SDPX", b"XPDS"]), &["-f", "dpx_pipe"]),
+        "pcx" => (
+            matches!(head, [0x0a, 0..=5, 1, ..]),
+            &["-f", "pcx_pipe"],
+        ),
+        "dds" => (starts(&[b"DDS "]), &["-f", "dds_pipe"]),
+        "hdr" => (starts(&[b"#?"]), &["-f", "hdr_pipe"]),
+        "qoi" => (starts(&[b"qoif"]), &["-f", "qoi_pipe"]),
+        "ppm" | "pgm" | "pbm" | "pnm" => match head {
+            [b'P', b'1' | b'4', ..] => (true, &["-f", "pbm_pipe"]),
+            [b'P', b'2' | b'5', ..] => (true, &["-f", "pgm_pipe"]),
+            [b'P', b'3' | b'6', ..] => (true, &["-f", "ppm_pipe"]),
+            _ => (false, &[]),
+        },
+        // No signature: the header has to make sense, and `%` in the name must stay a letter.
+        "tga" => (
+            matches!(head, [_, 0 | 1, 1..=3 | 9..=11, ..])
+                && matches!(head.get(16), Some(8 | 15 | 16 | 24 | 32)),
+            &["-f", "image2", "-pattern_type", "none"],
+        ),
+        _ => (false, &[]),
+    };
+    ok.then_some(format)
+        .ok_or_else(|| Error::new("This picture is damaged or not in this format"))
+}
+
 /// Runs one conversion of `source` to a file with this extension and returns that file.
-fn run(ctx: &Ctx, source: &Path, extra: &[&str], ext: &str) -> Result<Vec<u8>, Error> {
+fn run(
+    ctx: &Ctx,
+    source: &Path,
+    format: &[&str],
+    extra: &[&str],
+    ext: &str,
+) -> Result<Vec<u8>, Error> {
     let out = ctx.output(Path::new("temporary"), ext);
     let mut args: Vec<OsString> = vec![
         "-max_pixels".into(),
         ctx.limits.pixels.to_string().into(),
-        "-i".into(),
-        file(source)?,
     ];
+    args.extend(format.iter().map(OsString::from));
+    args.extend(["-i".into(), file(source)?]);
     args.extend(extra.iter().map(OsString::from));
     args.push(file(&out)?);
     let result = ctx.media(&args, &mut |_| {}).and_then(|_| ctx.read(&out));
@@ -32,7 +78,9 @@ fn run(ctx: &Ctx, source: &Path, extra: &[&str], ext: &str) -> Result<Vec<u8>, E
 
 /// What FFmpeg reads, as a PNG file.
 pub fn to_png(source: &Path, ctx: &Ctx) -> Result<Vec<u8>, Error> {
-    run(ctx, source, &["-frames:v", "1", "-update", "1"], "png")
+    let format = demuxer(Kind::of(source).ext(), &ctx.read(source)?)?;
+    let extra = ["-frames:v", "1", "-update", "1"];
+    run(ctx, source, format, &extra, "png")
 }
 
 fn temporary(ctx: &Ctx, png: &[u8]) -> Result<PathBuf, Error> {
@@ -50,7 +98,7 @@ pub fn from_png(ctx: &Ctx, png: &[u8], ext: &str) -> Result<Vec<u8>, Error> {
     };
     let source = temporary(ctx, png)?;
     let extra = ["-frames:v", "1", "-c:v", codec, "-update", "1"];
-    let result = run(ctx, &source, &extra, ext);
+    let result = run(ctx, &source, PNG, &extra, ext);
     let _ = std::fs::remove_file(&source);
     result
 }
@@ -79,7 +127,8 @@ pub fn webp(
     } else {
         extra.extend(["-frames:v", "1"]);
     }
-    let result = run(ctx, &source, &extra, "webp");
+    let format = if animated { APNG } else { PNG };
+    let result = run(ctx, &source, format, &extra, "webp");
     let _ = std::fs::remove_file(&source);
     let bytes = result?;
     if picture.icc.is_empty() || animated {
