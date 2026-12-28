@@ -311,14 +311,18 @@ pub fn create(inputs: &[PathBuf], to: &str, level: &str, target: &Path) -> Resul
             }
             let mut command = tar_exe()?;
             command.args(format);
+            // One `--options` only: a second one replaces the first.
+            let mut options = Vec::new();
+            if to != "7z" {
+                options.push("pax:hdrcharset=UTF-8".to_string());
+            }
             match level {
-                "best" => {
-                    command.arg(format!("--options={option}:compression-level=9"));
-                }
-                "store" if to == "7z" => {
-                    command.arg("--options=7zip:compression=store");
-                }
+                "best" => options.push(format!("{option}:compression-level=9")),
+                "store" if to == "7z" => options.push("7zip:compression=store".into()),
                 _ => {}
+            }
+            if !options.is_empty() {
+                command.arg(format!("--options={}", options.join(",")));
             }
             // Names and paths go through pipes: as arguments, tar.exe loses letters outside ANSI.
             let mut child = command
