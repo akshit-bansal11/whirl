@@ -65,9 +65,21 @@ mapfile -t flags < <(tr -d '\r' < "$here/configure.txt")
 ./configure "${flags[@]}" --cross-prefix=$host- --pkg-config=pkg-config --pkg-config-flags=--static \
   --extra-cflags="-I$prefix/include -ffunction-sections -fdata-sections" \
   --extra-ldflags="-L$prefix/lib -static -Wl,--gc-sections" \
-  --extra-ldexeflags="-Wl,-Map,$work/link.map" 2>&1 | tee "$work/configure.log" || { tail -60 ffbuild/config.log; exit 1; }
-# A misspelt component is only a warning to configure.
-if grep 'did not match anything' "$work/configure.log"; then exit 1; fi
+  --extra-ldexeflags="-Wl,-Map,$work/link.map" || { tail -60 ffbuild/config.log; exit 1; }
+
+# configure passes over a misspelt component in silence, so each one asked for is looked up.
+missing=0
+for flag in "${flags[@]}"; do
+  [[ $flag =~ ^--enable-(demuxer|muxer|parser|decoder|encoder|bsf|filter|protocol)=(.*)$ ]] || continue
+  kind=${BASH_REMATCH[1]^^}
+  IFS=, read -ra names <<<"${BASH_REMATCH[2]}"
+  for name in "${names[@]}"; do
+    grep -qx "#define CONFIG_${name^^}_${kind} 1" config_components.h ||
+      { echo "not built: $kind $name"; missing=1; }
+  done
+done
+[ "$missing" = 0 ]
+
 make -j"$jobs"
 cp ffmpeg.exe "$out/whirl-media.exe"
 $host-strip --strip-all "$out/whirl-media.exe"

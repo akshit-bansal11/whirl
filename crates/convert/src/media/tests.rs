@@ -121,7 +121,7 @@ mod video {
                 assert_eq!(got_sound, [sound], "{name} to {to}");
             }
             if matches!(to, "mp4" | "mkv" | "mov" | "webm" | "avi" | "gif") {
-                let v = info.video().expect("picture");
+                let v = info.video().unwrap_or_else(|| panic!("{name} to {to}: {info:?}"));
                 assert_eq!((v.width, v.height), (320, 240), "{name} to {to}");
             }
         }
@@ -159,7 +159,19 @@ mod video {
     #[test]
     fn h264_by_windows_and_copied_after() {
         let dir = folder();
-        let sample = make(dir.path(), "a.avi", 2.0, "321x241", &["-c:v", "mpeg4"]);
+        // RGB keeps the odd sides; most encoders would round them.
+        let path = dir.path().join("a.avi");
+        let (ok, log) = ffmpeg(&[
+            "-filter_complex",
+            "testsrc2=s=321x241:d=2,format=rgb24[v]",
+            "-map",
+            "[v]",
+            "-c:v",
+            "png",
+            path.to_str().expect("path"),
+        ]);
+        assert!(ok, "{log}");
+        let sample = std::fs::read(path).expect("sample");
         let bench = Bench::new(&[("a.avi", &sample)]);
         let made = one(&bench, "mp4", Some("h264"));
         let info = look(&made);
