@@ -121,13 +121,11 @@ mod video {
                 assert_eq!(got_sound, [sound], "{name} to {to}");
             }
             if matches!(to, "mp4" | "mkv" | "mov" | "webm" | "avi" | "gif") {
-                let v = info
-                    .video()
-                    .unwrap_or_else(|| {
-                        let out = one(&bench, to, None);
-                        let out = out.to_str().expect("path");
-                        panic!("{name} to {to}: {}", ffmpeg(&["-i", out]).1)
-                    });
+                let v = info.video().unwrap_or_else(|| {
+                    let out = one(&bench, to, None);
+                    let out = out.to_str().expect("path");
+                    panic!("{name} to {to}: {}", ffmpeg(&["-i", out]).1)
+                });
                 assert_eq!((v.width, v.height), (320, 240), "{name} to {to}");
             }
         }
@@ -320,6 +318,90 @@ mod video {
             }
             assert_eq!(std::fs::read_dir(&bench.out).expect("out").count(), 0);
         }
+    }
+
+    #[test]
+    fn scripts_and_playlists_named_as_videos_are_refused() {
+        let dir = folder();
+        make(dir.path(), "other.mp4", 1.0, "160x120", MPEG4);
+        let other = dir.path().join("other.mp4");
+        let other = other.to_str().expect("path").replace('\\', "/");
+        for text in [
+            format!("ffconcat version 1.0\nfile '{other}'\n"),
+            format!("#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXTINF:1,\nfile:{other}\n#EXT-X-ENDLIST\n"),
+            format!("v=0\no=- 0 0 IN IP4 127.0.0.1\ns={other}\nc=IN IP4 127.0.0.1\nt=0 0\nm=video 5004 RTP/AVP 96\n"),
+        ] {
+            let bench = Bench::new(&[("bad.mp4", text.as_bytes())]);
+            assert!(bench.run("mkv", None).is_err(), "{text}");
+            assert_eq!(std::fs::read_dir(&bench.out).expect("out").count(), 0);
+        }
+    }
+
+    /// Makes every track of a MOV point at another file, as an old "alias" reference does.
+    fn point_elsewhere(data: &[u8], alias: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut rest = data;
+        while rest.len() >= 8 {
+            let size = u32::from_be_bytes(rest[..4].try_into().expect("size")) as usize;
+            assert!((8..=rest.len()).contains(&size), "a plain box");
+            let (one, after) = rest.split_at(size);
+            let name = &one[4..8];
+            let body = match name {
+                b"moov" | b"trak" | b"mdia" | b"minf" | b"dinf" => {
+                    point_elsewhere(&one[8..], alias)
+                }
+                // Version, flags and a count of one, then the entry.
+                b"dref" => [&[0, 0, 0, 0, 0, 0, 0, 1][..], alias].concat(),
+                _ => one[8..].to_vec(),
+            };
+            out.extend((body.len() as u32 + 8).to_be_bytes());
+            out.extend(name);
+            out.extend(body);
+            rest = after;
+        }
+        out
+    }
+
+    #[test]
+    fn an_external_reference_in_a_mov_is_not_followed() {
+        let dir = folder();
+        let sample = make(dir.path(), "a.mov", 1.0, "160x120", MPEG4);
+        make(dir.path(), "other.mov", 3.0, "64x48", MPEG4);
+        let other = dir.path().join("other.mov");
+        let other = other.to_str().expect("path").as_bytes();
+        // Fixed fields, then record 2 (a full path) and the end record.
+        let mut body = vec![0u8; 150];
+        body.extend([0, 2]);
+        body.extend((other.len() as u16).to_be_bytes());
+        body.extend(other);
+        body.resize(body.len() + other.len() % 2, 0);
+        body.extend([0xff, 0xff, 0, 0]);
+        let mut alias = (body.len() as u32 + 12).to_be_bytes().to_vec();
+        alias.extend(b"alis\0\0\0\0");
+        alias.extend(body);
+        let pointing = point_elsewhere(&sample, &alias);
+
+        let path = dir.path().join("p.mov");
+        std::fs::write(&path, &pointing).expect("sample");
+        let (_, log) = ffmpeg(&["-i", path.to_str().expect("path")]);
+        assert!(log.contains("Skipped opening external track"), "{log}");
+        let bench = Bench::new(&[("p.mov", &pointing)]);
+        let info = look(&one(&bench, "mkv", None));
+        close(&info, 1.0);
+        assert_eq!(info.video().expect("picture").width, 160);
+    }
+
+    #[test]
+    fn a_percent_name_is_one_file_not_a_series() {
+        let dir = folder();
+        let short = make(dir.path(), "s.mp4", 1.0, "160x120", MPEG4);
+        let long = make(dir.path(), "l.mp4", 3.0, "160x120", MPEG4);
+        let bench = Bench::new(&[("a%03d.mp4", &short)]);
+        let beside = bench.inputs[0].parent().expect("folder");
+        for name in ["a000.mp4", "a001.mp4"] {
+            std::fs::write(beside.join(name), &long).expect("sibling");
+        }
+        close(&look(&one(&bench, "mkv", None)), 1.0);
     }
 
     #[test]

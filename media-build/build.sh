@@ -87,4 +87,19 @@ $host-strip --strip-all "$out/whirl-media.exe"
 # Nothing but Windows' own DLLs may be needed.
 $host-objdump -p "$out/whirl-media.exe" | grep 'DLL Name' | tee "$out/dlls.txt"
 if grep -qiE 'libwinpthread|libgcc|libstdc|zlib1|libz\b' "$out/dlls.txt"; then echo "not static"; exit 1; fi
+# The program itself is asked what it can open: no reader that opens other files, no device, and
+# no protocol but local files and pipes.
+export WINEDEBUG=-all WINEPREFIX=$work/wine
+wine=$(command -v wine64 || command -v wine || echo /usr/lib/wine/wine64)
+ask() { "$wine" "$out/whirl-media.exe" -hide_banner "$1" 2>/dev/null | tr -d '\r'; }
+demuxers=$(ask -demuxers | awk 'on { print $2 } /---/ { on = 1 }' | tr ',' '\n')
+devices=$(ask -devices | awk 'on { print $2 } /---/ { on = 1 }')
+protocols=$(ask -protocols | sed -n 's/^  //p' | sort -u)
+# An empty answer would prove nothing.
+grep -qx matroska <<<"$demuxers"
+grep -qx file <<<"$protocols"
+if grep -xE 'concat|concatf|hls|dash|imf|sdp|rtsp|tee|lavfi' <<<"$demuxers"; then exit 1; fi
+if [ -n "$devices" ]; then echo "devices: $devices"; exit 1; fi
+if grep -vxE 'file|pipe' <<<"$protocols"; then exit 1; fi
+
 python3 -I "$here/sizes.py" "$work/link.map" "$out/whirl-media.exe" | tee "$out/sizes.txt"

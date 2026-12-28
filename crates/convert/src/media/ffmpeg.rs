@@ -22,11 +22,17 @@ pub(super) fn push<const N: usize>(to: &mut Vec<OsString>, list: [&str; N]) {
     to.extend(list.into_iter().map(OsString::from));
 }
 
+/// The containers a video or sound file may really be. FFmpeg guesses from the content, so without
+/// this a script or playlist with a video's name could make it open other files. No picture
+/// readers, and nothing that follows references. MOV's `enable_drefs` and `use_absolute_path`
+/// stay off, as they are by default.
+const CONTAINERS: &str = "aac,ac3,aiff,amr,ape,asf,avi,dsf,dts,dtshd,eac3,flac,flv,h264,hevc,matroska,mov,mp3,mpeg,mpegts,mpegvideo,mxf,ogg,tta,w64,wav,wv";
+
 /// `-i file:...` with the limits every input gets.
 pub(super) fn input(to: &mut Vec<OsString>, ctx: &Ctx, path: &Path) -> Result<(), Error> {
     push(to, ["-max_pixels"]);
     to.push(ctx.limits.pixels.to_string().into());
-    push(to, ["-i"]);
+    push(to, ["-format_whitelist", CONTAINERS, "-i"]);
     to.push(file(path)?);
     Ok(())
 }
@@ -227,7 +233,8 @@ mod tests {
         let info = parse(log);
         assert_eq!(info.duration, 62.5);
         assert_eq!(info.streams.len(), 3);
-        let grouped = parse("  Stream group #0:0: Track Reference:\n    Stream #0:0: Video: h264, 8x8\n");
+        let grouped =
+            parse("  Stream group #0:0: Track Reference:\n    Stream #0:0: Video: h264, 8x8\n");
         assert_eq!(grouped.streams.len(), 1);
         let video = info.video().expect("video");
         assert_eq!(
