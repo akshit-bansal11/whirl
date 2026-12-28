@@ -468,7 +468,7 @@ describe("Settings", () => {
     expect(asInput(screen.getByLabelText("Shortcut")).value).toBe("Ctrl+Space");
 
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-    expect(asInput(screen.getByLabelText("Shortcut")).value).toBe("Alt+KeyQ");
+    expect(asInput(screen.getByLabelText("Shortcut")).value).toBe("Alt+Q");
   });
 
   it("records shortcuts, toggles autostart, installs Filee, and handles Ctrl+Z", async () => {
@@ -487,10 +487,10 @@ describe("Settings", () => {
     shortcut.focus();
 
     fireEvent.keyDown(shortcut, { key: "q", code: "KeyQ" });
-    expect(shortcut.value).toBe("Alt+KeyQ");
+    expect(shortcut.value).toBe("Alt+Q");
 
     fireEvent.keyDown(shortcut, { key: "Shift", code: "ShiftLeft", shiftKey: true });
-    expect(shortcut.value).toBe("Alt+KeyQ");
+    expect(shortcut.value).toBe("Alt+Q");
 
     fireEvent.keyDown(shortcut, {
       key: " ",
@@ -500,7 +500,7 @@ describe("Settings", () => {
       shiftKey: true,
       metaKey: true,
     });
-    expect(shortcut.value).toBe("Ctrl+Alt+Shift+Super+Space");
+    expect(shortcut.value).toBe("Ctrl+Alt+Shift+Win+Space");
 
     const tabEvent = new KeyboardEvent("keydown", {
       key: "Tab",
@@ -519,7 +519,7 @@ describe("Settings", () => {
       window.dispatchEvent(undoEvent);
     });
     expect(undoEvent.defaultPrevented).toBe(true);
-    expect(asInput(screen.getByLabelText("Shortcut")).value).toBe("Alt+KeyQ");
+    expect(asInput(screen.getByLabelText("Shortcut")).value).toBe("Alt+Q");
 
     const autostart = asInput(screen.getByLabelText("Start with Windows"));
     await act(async () => {
