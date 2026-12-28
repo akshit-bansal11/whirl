@@ -798,7 +798,12 @@ impl Painter {
         colours: &Colours,
     ) -> Result<Surface> {
         let mut state = step(State::default(), Event::Model(model)).0;
-        state.set = set.min(state.model.as_ref().map_or(0, |m| m.sets.len().saturating_sub(1)));
+        state.set = set.min(
+            state
+                .model
+                .as_ref()
+                .map_or(0, |m| m.sets.len().saturating_sub(1)),
+        );
         let surface = self.surface(size)?;
         self.draw(&surface, &state, Frame::default(), colours)?;
         Ok(surface)
