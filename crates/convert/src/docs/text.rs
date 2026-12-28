@@ -1,12 +1,38 @@
 //! Reading text files of unknown encoding, and writing them in a chosen one.
 
 use encoding_rs::{Encoding, UTF_8, UTF_16BE, UTF_16LE, WINDOWS_1252};
+use windows::Win32::Globalization::GetACP;
 
-/// A byte order mark decides first, then valid UTF-8, then Windows-1252, which maps every byte.
+/// The encoding of a Windows code page number.
+pub fn codepage(page: u32) -> Option<&'static Encoding> {
+    let label = match page {
+        874 => "windows-874",
+        932 => "shift_jis",
+        936 => "gbk",
+        949 => "euc-kr",
+        950 => "big5",
+        1250..=1258 => return Encoding::for_label(format!("windows-{page}").as_bytes()),
+        65001 => "utf-8",
+        _ => return None,
+    };
+    Encoding::for_label(label.as_bytes())
+}
+
+/// What this computer takes text of no stated encoding to be.
+pub fn system_page() -> &'static Encoding {
+    // SAFETY: a plain getter.
+    codepage(unsafe { GetACP() }).unwrap_or(WINDOWS_1252)
+}
+
+/// A byte order mark decides first, then valid UTF-8, then the system's code page.
 pub fn decode(bytes: &[u8]) -> String {
+    decode_or(bytes, system_page())
+}
+
+fn decode_or(bytes: &[u8], fallback: &'static Encoding) -> String {
     let (encoding, skip) = Encoding::for_bom(bytes).unwrap_or_else(|| {
         let utf8 = std::str::from_utf8(bytes).is_ok();
-        (if utf8 { UTF_8 } else { WINDOWS_1252 }, 0)
+        (if utf8 { UTF_8 } else { fallback }, 0)
     });
     encoding
         .decode_without_bom_handling(&bytes[skip..])
@@ -23,7 +49,7 @@ pub fn encode(text: &str, id: &str) -> Result<Vec<u8>, String> {
             .flat_map(u16::to_le_bytes)
             .collect(),
         "ansi" => {
-            let (bytes, _, lost) = WINDOWS_1252.encode(text);
+            let (bytes, _, lost) = system_page().encode(text);
             if lost {
                 return Err("the text has letters that ANSI cannot hold".into());
             }
@@ -41,7 +67,7 @@ pub fn decode_as(bytes: &[u8], id: &str) -> String {
             let e = if be { UTF_16BE } else { UTF_16LE };
             e.decode(bytes).0.into_owned()
         }
-        "ansi" => WINDOWS_1252.decode(bytes).0.into_owned(),
+        "ansi" => system_page().decode(bytes).0.into_owned(),
         _ => decode(bytes),
     }
 }
@@ -68,6 +94,13 @@ mod tests {
         for id in ["utf8", "utf8bom", "utf16", "ansi"] {
             assert_eq!(decode(&encode("café", id).unwrap()), "café", "{id}");
         }
-        assert!(encode("Ω", "ansi").is_err());
+        assert!(encode("漢Ω\u{e000}", "ansi").is_err());
+    }
+
+    #[test]
+    fn other_text_is_read_in_the_given_code_page() {
+        let cyrillic = codepage(1251).expect("known");
+        assert_eq!(decode_or(&[0xcf, 0xf0], cyrillic), "Пр");
+        assert_eq!(decode_or("é".as_bytes(), cyrillic), "é");
     }
 }

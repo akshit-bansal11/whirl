@@ -233,7 +233,7 @@ const PIECES: &[&str] = &[
 
 #[test]
 fn every_document_kind_becomes_a_pdf_with_its_text() {
-    let blocks = markup::md(SAMPLE);
+    let blocks = markup::md(SAMPLE).expect("markdown");
     let docx = write::docx(&blocks).expect("docx");
     let inputs: Vec<(&str, Vec<u8>)> = vec![
         ("a.docx", docx.clone()),
@@ -424,7 +424,7 @@ fn the_text_of_every_script_is_the_text_of_the_source() {
 
 #[test]
 fn a_word_document_has_its_table_picture_link_and_bookmarks() {
-    let mut blocks = markup::md(SAMPLE);
+    let mut blocks = markup::md(SAMPLE).expect("markdown");
     blocks.push(super::super::doc::Block::Picture(
         super::super::doc::Picture {
             bytes: png(400, 240),

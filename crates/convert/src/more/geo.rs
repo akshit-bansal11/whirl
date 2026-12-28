@@ -617,7 +617,7 @@ fn write_csv(all: &Collection) -> Result<Vec<u8>, Error> {
         .features
         .iter()
         .any(|f| !matches!(f.geometry, Geometry::Point(_)));
-    let mut head: Vec<String> = keys.iter().map(|k| (*k).to_string()).collect();
+    let mut head: Vec<String> = keys.iter().map(|k| super::inert(k)).collect();
     head.extend(["longitude", "latitude", "elevation"].map(String::from));
     if shapes {
         head.push("wkt".into());
@@ -630,7 +630,7 @@ fn write_csv(all: &Collection) -> Result<Vec<u8>, Error> {
         }
         let mut row: Vec<String> = keys
             .iter()
-            .map(|k| values.get(k).copied().unwrap_or("").to_string())
+            .map(|k| super::inert(values.get(k).copied().unwrap_or("")))
             .collect();
         match &f.geometry {
             Geometry::Point(p) => {
@@ -740,5 +740,13 @@ mod tests {
                 "{text}"
             );
         }
+    }
+
+    #[test]
+    fn no_property_reaches_a_table_as_a_formula() {
+        let source = br#"{"type":"Feature","properties":{"=k":"@v"},"geometry":{"type":"Point","coordinates":[-13.4,52.5]}}"#;
+        let all = load(source.to_vec(), "geojson").expect("map");
+        let csv = String::from_utf8(write_csv(&all).expect("table")).expect("text");
+        assert!(csv.contains("'=k") && csv.contains("'@v,-13.4"), "{csv}");
     }
 }

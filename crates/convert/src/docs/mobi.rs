@@ -370,7 +370,7 @@ pub fn read(data: &[u8], unpacked: u64) -> Result<Vec<Block>, String> {
         text::decode(&bytes)
     };
     if !source.contains('<') {
-        return Ok(markup::txt(&source));
+        return markup::txt(&source);
     }
     if kf8 {
         // ponytail: a KF8 part is a shell followed by the pieces that belong inside it, in
@@ -384,7 +384,7 @@ pub fn read(data: &[u8], unpacked: u64) -> Result<Vec<Block>, String> {
         field(108).unwrap_or(NONE),
         PICTURES_MAX.min(budget * 2),
     )?;
-    Ok(markup::html(&source))
+    markup::html(&source)
 }
 
 #[cfg(test)]

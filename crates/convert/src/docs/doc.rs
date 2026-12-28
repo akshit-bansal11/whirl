@@ -77,11 +77,19 @@ impl Picture {
 
 /// A link a reader may keep: to the web, to mail, or inside the document. Never to a file.
 pub fn safe_link(url: &str) -> Option<String> {
-    let lower = url.trim().to_ascii_lowercase();
+    let url = url.trim();
+    // Nothing that could end a link early in a written file and start a tag.
+    if url
+        .chars()
+        .any(|c| c.is_whitespace() || c.is_control() || c == '<' || c == '>')
+    {
+        return None;
+    }
+    let lower = url.to_ascii_lowercase();
     ["http://", "https://", "mailto:", "#"]
         .iter()
         .any(|p| lower.starts_with(p))
-        .then(|| url.trim().to_string())
+        .then(|| url.to_string())
 }
 
 pub fn plain(text: impl Into<String>) -> Vec<Span> {

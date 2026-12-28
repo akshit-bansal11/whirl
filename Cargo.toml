@@ -24,3 +24,7 @@ codegen-units = 1
 strip = true
 opt-level = "z"
 panic = "unwind"
+
+# The converter's tests time 16 MB inputs.
+[profile.dev.package.whirl-convert]
+opt-level = 2
