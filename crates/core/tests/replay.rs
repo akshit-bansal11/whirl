@@ -89,7 +89,7 @@ fn child_arc_matches_the_recording() {
     let rows = rows(include_str!("fixtures/ts/child_arc.jsonl"));
     let mut bad = Vec::new();
     for row in &rows {
-        let arc = geometry::child_arc(number(&row[1]), number(&row[0]), number(&row[2]));
+        let arc = geometry::child_arc(number(&row[0]), number(&row[1]), number(&row[2]));
         if (arc.width, arc.start) != (float(&row[3]), float(&row[4])) {
             bad.push(format!("{row} got {arc:?}"));
         }
