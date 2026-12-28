@@ -1,6 +1,7 @@
-//! The rarer formats: 3D models, maps, contacts and calendars.
+//! The rarer formats: 3D models, maps, contacts, calendars and CAD drawings.
 
 mod contacts;
+mod dxf;
 mod geo;
 mod gltf;
 mod mesh;
@@ -27,6 +28,9 @@ fn offers(inputs: &[Kind], _count: usize) -> Vec<Offer> {
     if inputs.iter().all(|k| k.is_any(geo::KINDS)) {
         return geo::offers(inputs);
     }
+    if inputs.iter().all(|k| k.ext() == "dxf") {
+        return dxf::offers(inputs);
+    }
     contacts::offers(inputs)
 }
 
@@ -40,6 +44,7 @@ fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
             k if contacts::KINDS.contains(&k) || k == "csv" => {
                 contacts::convert(job, ctx, source, k)?
             }
+            "dxf" => dxf::convert(job, ctx, source)?,
             _ => return Err(Error::new("These files cannot be converted like that")),
         });
         ctx.progress(1.0);

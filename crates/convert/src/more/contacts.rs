@@ -16,12 +16,34 @@ const MAX_ENTRIES: usize = 100_000;
 
 /// The columns of the tables, in order. An entry only uses those of its kind.
 const CARD: &[&str] = &[
-    "Name", "Given Name", "Family Name", "Nickname", "Organization", "Job Title", "Email", "Phone",
-    "Address", "Birthday", "Website", "Note",
+    "Name",
+    "Given Name",
+    "Family Name",
+    "Nickname",
+    "Organization",
+    "Job Title",
+    "Email",
+    "Phone",
+    "Address",
+    "Birthday",
+    "Website",
+    "Note",
 ];
 const EVENT: &[&str] = &[
-    "Type", "Summary", "Start", "End", "Due", "Location", "Description", "Status", "Organizer",
-    "Attendees", "Categories", "Repeats", "Website", "UID",
+    "Type",
+    "Summary",
+    "Start",
+    "End",
+    "Due",
+    "Location",
+    "Description",
+    "Status",
+    "Organizer",
+    "Attendees",
+    "Categories",
+    "Repeats",
+    "Website",
+    "UID",
 ];
 
 type Entry = Vec<(&'static str, String)>;
@@ -39,7 +61,12 @@ pub(super) fn offers(inputs: &[Kind]) -> Vec<Offer> {
     }
 }
 
-pub(super) fn convert(job: &Job, ctx: &Ctx, source: &Path, kind: &str) -> Result<Vec<PathBuf>, Error> {
+pub(super) fn convert(
+    job: &Job,
+    ctx: &Ctx,
+    source: &Path,
+    kind: &str,
+) -> Result<Vec<PathBuf>, Error> {
     let bytes = super::read(ctx, source, MAX_INPUT)?;
     let out = if job.to == "vcf" {
         let out = from_csv(&text::decode(&bytes))?;
@@ -150,7 +177,11 @@ impl Line {
 
     /// The value with the old quoted-printable form and its character set taken off.
     fn decoded(&self) -> String {
-        if !self.params.to_ascii_uppercase().contains("QUOTED-PRINTABLE") {
+        if !self
+            .params
+            .to_ascii_uppercase()
+            .contains("QUOTED-PRINTABLE")
+        {
             return self.value.clone();
         }
         let raw = self.value.as_bytes();
@@ -224,10 +255,8 @@ fn put(entry: &mut Entry, column: &'static str, value: String) {
 /// `20261231T235959Z` as `2026-12-31 23:59:59 UTC`; anything else stays as it is.
 fn date(line: &Line) -> String {
     let v = line.value.trim();
-    let digits = |r: std::ops::Range<usize>| {
-        v.get(r)
-            .filter(|p| p.bytes().all(|b| b.is_ascii_digit()))
-    };
+    let digits =
+        |r: std::ops::Range<usize>| v.get(r).filter(|p| p.bytes().all(|b| b.is_ascii_digit()));
     let (Some(y), Some(m), Some(d)) = (digits(0..4), digits(4..6), digits(6..8)) else {
         return v.to_string();
     };
@@ -258,7 +287,11 @@ fn card(line: &Line, entry: &mut Entry) {
         "ORG" => put(entry, "Organization", joined(&value, ';', ", ")),
         "TITLE" => put(entry, "Job Title", plain(&value)),
         "EMAIL" => put(entry, "Email", plain(&value)),
-        "TEL" => put(entry, "Phone", plain(value.strip_prefix("tel:").unwrap_or(&value))),
+        "TEL" => put(
+            entry,
+            "Phone",
+            plain(value.strip_prefix("tel:").unwrap_or(&value)),
+        ),
         "ADR" => put(entry, "Address", joined(&value, ';', ", ")),
         "BDAY" => put(entry, "Birthday", plain(&value)),
         "URL" => put(entry, "Website", plain(&value)),
@@ -270,7 +303,9 @@ fn card(line: &Line, entry: &mut Entry) {
 fn event(line: &Line, entry: &mut Entry) {
     let value = line.decoded();
     let who = || {
-        let address = value.strip_prefix("mailto:").or_else(|| value.strip_prefix("MAILTO:"));
+        let address = value
+            .strip_prefix("mailto:")
+            .or_else(|| value.strip_prefix("MAILTO:"));
         match (line.param("CN"), address) {
             (Some(name), Some(address)) => format!("{name} <{address}>"),
             (name, address) => name.or(address).unwrap_or(&value).to_string(),
@@ -422,16 +457,30 @@ fn from_csv(source: &str) -> Result<String, Error> {
         if cells.is_empty() {
             continue;
         }
-        let get = |name: &str| cells.iter().find(|(c, _)| *c == name).map_or("", |(_, v)| *v);
+        let get = |name: &str| {
+            cells
+                .iter()
+                .find(|(c, _)| *c == name)
+                .map_or("", |(_, v)| *v)
+        };
         let (given, family) = (get("Given Name"), get("Family Name"));
         let whole = [given, family].join(" ").trim().to_string();
-        let name = [get("Name"), &whole, get("Organization"), get("Email"), get("Phone")]
-            .into_iter()
-            .find(|v| !v.is_empty())
-            .unwrap_or("");
+        let name = [
+            get("Name"),
+            &whole,
+            get("Organization"),
+            get("Email"),
+            get("Phone"),
+        ]
+        .into_iter()
+        .find(|v| !v.is_empty())
+        .unwrap_or("");
         out.push_str("BEGIN:VCARD\r\nVERSION:3.0\r\n");
         fold(&mut out, &format!("FN:{}", escape(name)));
-        fold(&mut out, &format!("N:{};{};;;", escape(family), escape(given)));
+        fold(
+            &mut out,
+            &format!("N:{};{};;;", escape(family), escape(given)),
+        );
         for &(column, value) in &cells {
             let line = match column {
                 "Nickname" => "NICKNAME:",
@@ -470,12 +519,18 @@ mod tests {
         let vcf = "BEGIN:VCARD\r\nVERSION:2.1\r\nN;CHARSET=ISO-8859-1;ENCODING=QUOTED-PRINTABLE:M=FCller;J=\r\n=FCrgen\r\nFN:J M\r\nitem1.TEL;TYPE=CELL:+49 1\r\nTEL:2\r\nNOTE:a long\r\n  folded\\, note\r\nPHOTO;ENCODING=BASE64:AAAA\r\nEND:VCARD\r\n";
         let out = made("a.vcf", vcf.as_bytes(), "csv");
         assert!(out.contains("Müller") && out.contains("Jürgen"), "{out}");
-        assert!(out.contains("+49 1; 2") && out.contains("\"a long folded, note\""), "{out}");
+        assert!(
+            out.contains("+49 1; 2") && out.contains("\"a long folded, note\""),
+            "{out}"
+        );
         assert!(!out.contains("AAAA"), "{out}");
         let ics = "BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:Meet\nDTSTART:20261231T090000Z\nATTENDEE;CN=\"A: B\":mailto:a@example.com\nBEGIN:VALARM\nDESCRIPTION:alarm\nEND:VALARM\nEND:VEVENT\nEND:VCALENDAR\n";
         let out = made("a.ics", ics.as_bytes(), "json");
         assert!(out.contains("2026-12-31 09:00:00 UTC"), "{out}");
-        assert!(out.contains("A: B <a@example.com>") && !out.contains("alarm"), "{out}");
+        assert!(
+            out.contains("A: B <a@example.com>") && !out.contains("alarm"),
+            "{out}"
+        );
         assert!(made("a.ics", ics.as_bytes(), "csv").contains("Meet"));
         assert!(made("a.vcf", vcf.as_bytes(), "json").contains("Müller"));
     }
@@ -483,7 +538,9 @@ mod tests {
     #[test]
     fn a_table_becomes_cards_and_comes_back() {
         let long = "é".repeat(100);
-        let table = format!("First Name;Last Name;E-mail Address;Notes\nAda;Lovelace;ada@example.com;{long}\n");
+        let table = format!(
+            "First Name;Last Name;E-mail Address;Notes\nAda;Lovelace;ada@example.com;{long}\n"
+        );
         let out = made("a.csv", table.as_bytes(), "vcf");
         assert!(out.lines().all(|l| l.len() <= 75), "{out}");
         let back = made("b.vcf", out.as_bytes(), "csv");
