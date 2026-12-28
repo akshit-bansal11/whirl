@@ -2,10 +2,7 @@
   "id": "png",
   "name": "PNG",
   "category": "image",
-  "extensions": [
-    "png",
-    "png_large"
-  ],
+  "extensions": ["png", "png_large"],
   "writable": true,
   "targets": [
     "jpg",
@@ -107,122 +104,44 @@
     "mxf"
   ],
   "needsEngines": {
-    "heic": [
-      "ffmpeg"
-    ],
-    "eps": [
-      "ghostscript"
-    ],
-    "ps": [
-      "ghostscript"
-    ],
-    "emf": [
-      "libreoffice"
-    ],
-    "wmf": [
-      "libreoffice"
-    ],
-    "odg": [
-      "libreoffice"
-    ],
-    "doc": [
-      "libreoffice"
-    ],
-    "odt": [
-      "libreoffice"
-    ],
-    "fodt": [
-      "libreoffice"
-    ],
-    "ott": [
-      "libreoffice"
-    ],
-    "rtf": [
-      "libreoffice"
-    ],
-    "rst": [
-      "pandoc"
-    ],
-    "tex": [
-      "pandoc"
-    ],
-    "org": [
-      "pandoc"
-    ],
-    "adoc": [
-      "pandoc"
-    ],
-    "typ": [
-      "pandoc"
-    ],
-    "mediawiki": [
-      "pandoc"
-    ],
-    "dbk": [
-      "pandoc"
-    ],
-    "ipynb": [
-      "pandoc"
-    ],
-    "textile": [
-      "pandoc"
-    ],
-    "man": [
-      "pandoc"
-    ],
-    "opml": [
-      "pandoc"
-    ],
-    "mp4": [
-      "ffmpeg"
-    ],
-    "m4v": [
-      "ffmpeg"
-    ],
-    "mov": [
-      "ffmpeg"
-    ],
-    "mkv": [
-      "ffmpeg"
-    ],
-    "webm": [
-      "ffmpeg"
-    ],
-    "avi": [
-      "ffmpeg"
-    ],
-    "wmv": [
-      "ffmpeg"
-    ],
-    "flv": [
-      "ffmpeg"
-    ],
-    "mpg": [
-      "ffmpeg"
-    ],
-    "ts": [
-      "ffmpeg"
-    ],
-    "m2ts": [
-      "ffmpeg"
-    ],
-    "3gp": [
-      "ffmpeg"
-    ],
-    "3g2": [
-      "ffmpeg"
-    ],
-    "ogv": [
-      "ffmpeg"
-    ],
-    "vob": [
-      "ffmpeg"
-    ],
-    "dv": [
-      "ffmpeg"
-    ],
-    "mxf": [
-      "ffmpeg"
-    ]
+    "heic": ["ffmpeg"],
+    "eps": ["ghostscript"],
+    "ps": ["ghostscript"],
+    "emf": ["libreoffice"],
+    "wmf": ["libreoffice"],
+    "odg": ["libreoffice"],
+    "doc": ["libreoffice"],
+    "odt": ["libreoffice"],
+    "fodt": ["libreoffice"],
+    "ott": ["libreoffice"],
+    "rtf": ["libreoffice"],
+    "rst": ["pandoc"],
+    "tex": ["pandoc"],
+    "org": ["pandoc"],
+    "adoc": ["pandoc"],
+    "typ": ["pandoc"],
+    "mediawiki": ["pandoc"],
+    "dbk": ["pandoc"],
+    "ipynb": ["pandoc"],
+    "textile": ["pandoc"],
+    "man": ["pandoc"],
+    "opml": ["pandoc"],
+    "mp4": ["ffmpeg"],
+    "m4v": ["ffmpeg"],
+    "mov": ["ffmpeg"],
+    "mkv": ["ffmpeg"],
+    "webm": ["ffmpeg"],
+    "avi": ["ffmpeg"],
+    "wmv": ["ffmpeg"],
+    "flv": ["ffmpeg"],
+    "mpg": ["ffmpeg"],
+    "ts": ["ffmpeg"],
+    "m2ts": ["ffmpeg"],
+    "3gp": ["ffmpeg"],
+    "3g2": ["ffmpeg"],
+    "ogv": ["ffmpeg"],
+    "vob": ["ffmpeg"],
+    "dv": ["ffmpeg"],
+    "mxf": ["ffmpeg"]
   }
 }

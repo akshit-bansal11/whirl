@@ -4,6 +4,7 @@
 use std::ffi::{OsString, c_void};
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::path::{Component, Path, PathBuf, Prefix};
+use std::process::Command;
 
 use whirl_core::convert::candidate;
 use win::ComGuard;
@@ -15,13 +16,14 @@ use windows::Win32::System::DataExchange::{
     CloseClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard,
 };
 use windows::Win32::System::Ole::CF_HDROP;
+use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
 use windows::Win32::UI::Shell::{
     DragQueryFileW, FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_SILENT, FOF_WANTNUKEWARNING,
     FOLDERID_Downloads, FOS_ALLOWMULTISELECT, FOS_FORCEFILESYSTEM, FileOpenDialog, HDROP,
     IFileOpenDialog, IShellItem, KF_FLAG_DEFAULT, SHFILEOPSTRUCTW, SHFileOperationW,
     SHGetKnownFolderPath, SIGDN_FILESYSPATH,
 };
-use windows::core::{PCWSTR, PWSTR};
+use windows::core::{GUID, PCWSTR, PWSTR};
 
 const NO_UNDO: &str = "Can't undo on this drive";
 const MAX_NAMES: u32 = 999;
@@ -73,13 +75,40 @@ pub fn pick_files() -> Result<Vec<PathBuf>, String> {
     }
 }
 
-pub fn downloads() -> Result<PathBuf, String> {
-    // SAFETY: the GUID is a static and the returned string is taken exactly once.
+/// A folder as Windows knows it, whatever the environment variables say.
+pub fn known_folder(id: &GUID) -> Option<PathBuf> {
+    // SAFETY: the GUID outlives the call and the returned string is taken exactly once.
     unsafe {
-        SHGetKnownFolderPath(&FOLDERID_Downloads, KF_FLAG_DEFAULT, None)
+        SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None)
+            .ok()
             .map(|p| take_path(p))
-            .map_err(|_| "Could not find the Downloads folder".to_string())
     }
+}
+
+pub fn downloads() -> Result<PathBuf, String> {
+    known_folder(&FOLDERID_Downloads)
+        .ok_or_else(|| "Could not find the Downloads folder".to_string())
+}
+
+/// The Windows system folder, asked of Windows, not read from a variable.
+fn system_dir() -> Option<PathBuf> {
+    let mut buffer = [0u16; 260];
+    // SAFETY: the buffer is writable for its whole length.
+    let length = unsafe { GetSystemDirectoryW(Some(&mut buffer)) } as usize;
+    (1..buffer.len())
+        .contains(&length)
+        .then(|| PathBuf::from(OsString::from_wide(&buffer[..length])))
+}
+
+/// A program of Windows itself, by absolute path. Its working folder is the system folder and it
+/// does not search that folder first, so a file planted next to Whirl is never run.
+pub fn system_command(name: &str) -> Option<Command> {
+    let system = system_dir()?;
+    let mut command = Command::new(system.join(name));
+    command
+        .current_dir(system)
+        .env("NoDefaultCurrentDirectoryInExePath", "1");
+    Some(command)
 }
 
 /// Closes the clipboard on every way out.
@@ -194,6 +223,14 @@ mod tests {
         assert_eq!(fs::read(&moved).expect("read"), b"new");
         assert!(!new.exists());
         println!("never overwrite: name.ext kept byte for byte, new file is name (2).ext");
+    }
+
+    #[test]
+    fn system_programs_are_absolute_and_exist() {
+        let command = system_command("cmd.exe").expect("system folder");
+        let program = Path::new(command.get_program());
+        assert!(program.is_absolute() && program.is_file());
+        assert_eq!(command.get_current_dir(), program.parent());
     }
 
     #[test]

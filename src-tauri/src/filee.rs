@@ -17,9 +17,10 @@ use whirl_core::undo::{Created, fingerprint};
 use windows::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW,
 };
+use windows::Win32::UI::Shell::{FOLDERID_LocalAppData, FOLDERID_ProgramFiles};
 use windows::core::HSTRING;
 
-use crate::shell::move_new;
+use crate::shell::{known_folder, move_new, system_command};
 
 const CLI: &str = "filee-cli.exe";
 const UNINSTALL: &str =
@@ -81,12 +82,10 @@ pub fn find() -> Option<PathBuf> {
         // Pointing it at nothing hides Filee.
         return Some(PathBuf::from(cli)).filter(|cli| cli.is_file());
     }
-    let folder = |variable, rest: &str| {
-        std::env::var_os(variable).map(|base| PathBuf::from(base).join(rest))
-    };
+    let folder = |id, rest: &str| known_folder(id).map(|base| base.join(rest));
     let usual = [
-        folder("ProgramFiles", "Filee"),
-        folder("LOCALAPPDATA", r"Programs\Filee"),
+        folder(&FOLDERID_ProgramFiles, "Filee"),
+        folder(&FOLDERID_LocalAppData, r"Programs\Filee"),
     ];
     let registered = [
         (HKEY_CURRENT_USER, format!(r"Software\{UNINSTALL}")),
@@ -100,13 +99,23 @@ pub fn find() -> Option<PathBuf> {
     .filter_map(|(root, key)| registry_string(root, &key, "InstallLocation"))
     .map(PathBuf::from);
     let path = std::env::var_os("PATH").unwrap_or_default();
-    usual
-        .into_iter()
-        .flatten()
-        .chain(registered)
-        .chain(std::env::split_paths(&path))
-        // A relative entry would run whatever sits in the current folder.
-        .filter(|dir| dir.is_absolute())
+    let own = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(Path::to_path_buf));
+    let excluded: Vec<PathBuf> = own.into_iter().chain(std::env::current_dir()).collect();
+    first_cli(usual.into_iter().flatten().chain(registered), &[])
+        .or_else(|| first_cli(std::env::split_paths(&path), &excluded))
+}
+
+/// The CLI in the first of `dirs` that has it. An empty or relative entry would run whatever sits
+/// in the current folder, and so would the folders in `excluded`.
+fn first_cli(dirs: impl Iterator<Item = PathBuf>, excluded: &[PathBuf]) -> Option<PathBuf> {
+    let excluded: Vec<PathBuf> = excluded
+        .iter()
+        .filter_map(|dir| fs::canonicalize(dir).ok())
+        .collect();
+    dirs.filter(|dir| dir.is_absolute())
+        .filter(|dir| fs::canonicalize(dir).is_ok_and(|real| !excluded.contains(&real)))
         .map(|dir| dir.join(CLI))
         .find(|cli| cli.is_file())
 }
@@ -143,9 +152,14 @@ pub fn formats(cli: &Path, ext: &str) -> Result<FormatInfo, String> {
 
 /// Ends a running conversion, with the engine processes it started.
 pub fn cancel(pid: u32) {
+    let Some(mut taskkill) = system_command("taskkill.exe") else {
+        return;
+    };
     // A failure means the process has already ended.
-    let _ = command(Path::new("taskkill"))
+    let _ = taskkill
         .args(["/PID", &pid.to_string(), "/T", "/F"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status();
@@ -396,6 +410,20 @@ pub(crate) mod tests {
             // Left for the runner to clear if something still holds it.
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn path_never_finds_the_current_or_own_folder() {
+        let own = Temp::new("own");
+        own.file(CLI, b"planted");
+        let dirs = || {
+            ["", ".", "relative"]
+                .into_iter()
+                .map(PathBuf::from)
+                .chain([own.path().to_path_buf()])
+        };
+        assert_eq!(first_cli(dirs(), &[own.path().to_path_buf()]), None);
+        assert_eq!(first_cli(dirs(), &[]), Some(own.path().join(CLI)));
     }
 
     fn to_jpg() -> ConvertOp {

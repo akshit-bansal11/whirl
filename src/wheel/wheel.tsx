@@ -121,7 +121,10 @@ export function Wheel() {
     idle.current = null;
     const { model, dropped } = latest.current;
     if (!model || !dropped) return;
-    idle.current = window.setTimeout(() => ipc.closeWheel(model.session, true).catch(ignore), IDLE_MS);
+    idle.current = window.setTimeout(
+      () => ipc.closeWheel(model.session, true).catch(ignore),
+      IDLE_MS,
+    );
   }, []);
 
   const dispatch = useCallback((event: WheelEvent) => {

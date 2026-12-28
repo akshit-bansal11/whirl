@@ -1,9 +1,9 @@
 //! Tray icon with "Open wheel", "Settings" and "Quit".
 
-use tauri::{AppHandle, Manager};
 use tauri::Wry;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
+use tauri::{AppHandle, Manager};
 
 use crate::{settings, wheel};
 
