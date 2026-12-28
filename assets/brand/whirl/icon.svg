@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Whirl</title>
   <circle cx="256" cy="256" r="240" fill="#1d1d1f"/>
   <circle cx="256" cy="256" r="196" fill="none" stroke-width="56" stroke-dasharray="138 1093.5" stroke="#f2b632" transform="rotate(0 256 256)"/>
   <circle cx="256" cy="256" r="196" fill="none" stroke-width="56" stroke-dasharray="138 1093.5" stroke="#35c3cf" transform="rotate(45 256 256)"/>

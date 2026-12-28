@@ -56,7 +56,10 @@ mod tests {
     fn centres_and_clamps() {
         assert_eq!(wheel_bounds((960, 500), WORK, 1.0), bounds(700, 240, 520));
         assert_eq!(wheel_bounds((0, 0), WORK, 1.0), bounds(0, 0, 520));
-        assert_eq!(wheel_bounds((1919, 1039), WORK, 1.0), bounds(1400, 520, 520));
+        assert_eq!(
+            wheel_bounds((1919, 1039), WORK, 1.0),
+            bounds(1400, 520, 520)
+        );
     }
 
     #[test]
