@@ -273,7 +273,11 @@ mod tests {
         assert_eq!(recycle(std::slice::from_ref(&moved)), Ok(1));
         assert_eq!(fs::read(&moved).expect("read"), b"new");
         let share = PathBuf::from(format!(r"\\server\share\{}", "a".repeat(260)));
-        assert!(long(&share).to_string_lossy().starts_with(r"\\?\UNC\server\share"));
+        assert!(
+            long(&share)
+                .to_string_lossy()
+                .starts_with(r"\\?\UNC\server\share")
+        );
     }
 
     #[test]

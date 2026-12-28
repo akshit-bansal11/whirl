@@ -286,8 +286,7 @@ pub fn convert(
     lines.try_iter().for_each(&mut read);
     let stdout = stdout.and_then(|t| t.join().ok()).unwrap_or_default();
 
-    let result =
-        serde_json::from_str(stdout.trim()).map_err(|_| failure(op, &stdout, last_line));
+    let result = serde_json::from_str(stdout.trim()).map_err(|_| failure(op, &stdout, last_line));
     Run { result, done }
 }
 
