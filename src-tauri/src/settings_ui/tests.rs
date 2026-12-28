@@ -677,6 +677,26 @@ fn saved_and_errors_are_announced() {
 }
 
 #[test]
+fn the_keyboard_follows_a_moved_item() {
+    let _serial = lock(&SERIAL);
+    let app = fake("move");
+    let window = open(&app, None);
+    let on = |name: &str| named(window, name) == Some(focused(window));
+    click(window, "Move Notepad down");
+    until("the ring item", || on("Move Notepad down"));
+    // At the top, "up" is off, so "down" of the same item takes the keyboard.
+    click(window, "Move Notepad up");
+    until("the top", || on("Move Notepad down"));
+    action(window, 9);
+    until("the steps", || named(window, "Add step").is_some());
+    click(window, "Add step");
+    until("three steps", || named(window, "Move step 3 up").is_some());
+    click(window, "Move step 1 down");
+    until("the step", || on("Move step 2 down"));
+    super::close();
+}
+
+#[test]
 fn the_window() {
     let _serial = lock(&SERIAL);
     let app = fake("window");

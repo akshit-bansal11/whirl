@@ -254,6 +254,8 @@ struct State {
     /// The height of the form, to scroll it.
     height: i32,
     focused: HWND,
+    /// The button of an item that was moved, to take the keyboard after the form is drawn.
+    refocus: Option<Cmd>,
     send: mpsc::Sender<Work>,
     receive: mpsc::Receiver<Work>,
 }
@@ -591,6 +593,7 @@ pub fn create(
         scroll: 0,
         height: 0,
         focused: HWND::default(),
+        refocus: None,
         send,
         receive,
     };
@@ -1011,6 +1014,7 @@ fn refresh(win: &Win) {
         ],
     };
     sync_form(win, state, items);
+    follow_move(state);
     say(win, state);
     layout(win, state);
     pictures(win, state);
@@ -1030,6 +1034,47 @@ fn refresh(win: &Win) {
         }
         let _ = InvalidateRect(Some(win.window), None, true);
         let _ = InvalidateRect(Some(state.top.list), None, true);
+    }
+}
+
+/// Where the button just pressed is now that its item moved, and the one to take when that item
+/// is at an end.
+fn after_move(cmd: Cmd) -> Option<(Cmd, Cmd)> {
+    let at = |at: editor::ActionAt, step: usize| editor::ActionAt {
+        step: Some(step),
+        ..at
+    };
+    Some(match cmd {
+        Cmd::ChildUp(i) => (Cmd::ChildUp(i.checked_sub(1)?), Cmd::ChildDown(i - 1)),
+        Cmd::ChildDown(i) => (Cmd::ChildDown(i + 1), Cmd::ChildUp(i + 1)),
+        Cmd::StepUp(here) => {
+            let step = here.step?.checked_sub(1)?;
+            (Cmd::StepUp(at(here, step)), Cmd::StepDown(at(here, step)))
+        }
+        Cmd::StepDown(here) => {
+            let step = here.step? + 1;
+            (Cmd::StepDown(at(here, step)), Cmd::StepUp(at(here, step)))
+        }
+        _ => return None,
+    })
+}
+
+fn follow_move(state: &mut State) {
+    let Some((wanted, other)) = state.refocus.take().and_then(after_move) else {
+        return;
+    };
+    let target = [wanted, other].into_iter().find_map(|cmd| {
+        state
+            .controls
+            .iter()
+            .map(|c| (c.key, c.window))
+            // SAFETY: a plain query.
+            .find(|(key, window)| key.2 == Some(cmd) && unsafe { IsWindowEnabled(*window) }.as_bool())
+            .map(|(_, window)| window)
+    });
+    if let Some(window) = target {
+        // SAFETY: our own control.
+        let _ = unsafe { SetFocus(Some(window)) };
     }
 }
 
@@ -2009,7 +2054,14 @@ fn press(win: &Win, cmd: Cmd) {
             m.editor
                 .apply(None, |c| *c = whirl_core::defaults::defaults());
         }),
-        _ => edit_model(win, |m| form::command(m, cmd)),
+        _ => {
+            if after_move(cmd).is_some()
+                && let Ok(mut state) = win.state.try_borrow_mut()
+            {
+                state.refocus = Some(cmd);
+            }
+            edit_model(win, |m| form::command(m, cmd));
+        }
     }
 }
 
