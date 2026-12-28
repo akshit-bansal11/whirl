@@ -173,9 +173,10 @@ pub(super) fn read(bytes: Vec<u8>) -> Result<Mesh, Error> {
         parts: HashMap::new(),
     };
     for name in names {
-        model
-            .parts
-            .insert(name.trim_start_matches('/').to_string(), pack.xml(&name).map_err(Error)?);
+        model.parts.insert(
+            name.trim_start_matches('/').to_string(),
+            pack.xml(&name).map_err(Error)?,
+        );
     }
     // The root part is the one that has something to build.
     let (root, top) = model
@@ -229,7 +230,11 @@ pub(super) fn write(mesh: &Mesh) -> Result<Vec<u8>, Error> {
         }
         xml.push_str("</m:colorgroup>");
     }
-    let pid = if coloured { " pid=\"2\" pindex=\"0\"" } else { "" };
+    let pid = if coloured {
+        " pid=\"2\" pindex=\"0\""
+    } else {
+        ""
+    };
     let _ = write!(xml, "<object id=\"1\" type=\"model\"{pid}><mesh><vertices>");
     for &p in &mesh.positions {
         let [x, y, z] = match mesh.up {
@@ -251,7 +256,9 @@ pub(super) fn write(mesh: &Mesh) -> Result<Vec<u8>, Error> {
         }
         xml.push_str("/>");
     }
-    xml.push_str("</triangles></mesh></object></resources><build><item objectid=\"1\"/></build></model>");
+    xml.push_str(
+        "</triangles></mesh></object></resources><build><item objectid=\"1\"/></build></model>",
+    );
     let types = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"model\" ContentType=\"application/vnd.ms-package.3dmanufacturing-3dmodel+xml\"/></Types>";
     let rels = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Target=\"/3D/3dmodel.model\" Id=\"rel0\" Type=\"http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel\"/></Relationships>";
     pack::pack(&[

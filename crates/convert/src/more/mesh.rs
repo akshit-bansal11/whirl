@@ -134,12 +134,16 @@ impl Builder {
 pub(super) fn offers(inputs: &[Kind]) -> Vec<Offer> {
     let all = [
         Offer::format("glb", "GLB", "FileText").options(&[("model", "No textures, no motion")]),
-        Offer::format("stl", "STL", "FileText")
-            .options(&[("binary", "Binary, shape only"), ("text", "Text, shape only")]),
+        Offer::format("stl", "STL", "FileText").options(&[
+            ("binary", "Binary, shape only"),
+            ("text", "Text, shape only"),
+        ]),
         Offer::format("obj", "OBJ", "FileText").options(&[("model", "Colours, no textures")]),
         Offer::format("3mf", "3MF", "FileText").options(&[("model", "Colours, no textures")]),
-        Offer::format("ply", "PLY", "FileText")
-            .options(&[("binary", "Binary, no textures"), ("text", "Text, no textures")]),
+        Offer::format("ply", "PLY", "FileText").options(&[
+            ("binary", "Binary, no textures"),
+            ("text", "Text, no textures"),
+        ]),
         Offer::format("gltf", "GLTF", "FileText").options(&[("model", "No textures, no motion")]),
         Offer::format("png", "PNG preview", "Image"),
     ];
@@ -163,7 +167,12 @@ fn parse(bytes: &[u8], source: &Path, kind: &str) -> Result<Mesh, Error> {
     }
 }
 
-pub(super) fn convert(job: &Job, ctx: &Ctx, source: &Path, kind: &str) -> Result<Vec<PathBuf>, Error> {
+pub(super) fn convert(
+    job: &Job,
+    ctx: &Ctx,
+    source: &Path,
+    kind: &str,
+) -> Result<Vec<PathBuf>, Error> {
     let mesh = load(ctx, source, kind)?;
     ctx.progress(0.5);
     let text = job.option == Some("text");
@@ -687,7 +696,11 @@ fn ply(bytes: &[u8]) -> Result<Mesh, Error> {
 
 fn write_ply(mesh: &Mesh, text: bool) -> Vec<u8> {
     let (normals, colors) = (!mesh.normals.is_empty(), !mesh.colors.is_empty());
-    let format = if text { "ascii" } else { "binary_little_endian" };
+    let format = if text {
+        "ascii"
+    } else {
+        "binary_little_endian"
+    };
     let mut head = format!(
         "ply\nformat {format} 1.0\nelement vertex {}\n",
         mesh.positions.len()
@@ -774,7 +787,8 @@ mod tests {
                 if first == "obj" {
                     samples.push(("c.mtl", mtl.as_deref().unwrap_or(MTL)));
                 }
-                let out = only_first(Bench::new(&samples)).run(to, None).expect(to);
+                let again = only_first(Bench::new(&samples));
+                let out = again.run(to, None).expect(to);
                 assert_eq!(open(&out[0]).triangles.len(), 4, "{first} to {to}");
             }
         }
@@ -783,10 +797,12 @@ mod tests {
     #[test]
     fn text_forms_and_a_preview() {
         for to in ["stl", "ply"] {
-            let out = only_first(tetra()).run(to, Some("text")).expect(to);
+            let bench = only_first(tetra());
+            let out = bench.run(to, Some("text")).expect(to);
             assert_eq!(open(&out[0]).triangles.len(), 4);
         }
-        let out = only_first(tetra()).run("png", None).expect("png");
+        let bench = only_first(tetra());
+        let out = bench.run("png", None).expect("png");
         let png = std::fs::read(&out[0]).expect("png");
         assert!(png.starts_with(b"\x89PNG") && png.ends_with(b"IEND\xae\x42\x60\x82"));
     }
@@ -808,14 +824,24 @@ mod tests {
         ];
         for (name, bytes) in bad {
             let to = if name == "a.stl" { "ply" } else { "stl" };
-            assert!(Bench::new(&[(name, bytes)]).run(to, None).is_err(), "{name}");
+            assert!(
+                Bench::new(&[(name, bytes)]).run(to, None).is_err(),
+                "{name}"
+            );
         }
     }
 
     #[test]
     fn files_elsewhere_are_never_opened() {
         let source = Path::new("x/a.obj");
-        for name in ["../a.mtl", "c:\\a.mtl", "http://a/b.mtl", "\\\\host\\a", "..", ""] {
+        for name in [
+            "../a.mtl",
+            "c:\\a.mtl",
+            "http://a/b.mtl",
+            "\\\\host\\a",
+            "..",
+            "",
+        ] {
             assert!(super::super::beside(source, name, 100).is_none(), "{name}");
         }
     }

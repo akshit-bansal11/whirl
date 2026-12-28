@@ -36,7 +36,9 @@ pub(super) fn png(mesh: &Mesh, ctx: &Ctx) -> Result<Vec<u8>, Error> {
     }
     let span = (high[0] - low[0]).max(high[1] - low[1]);
     if !(span > 0.0 && span.is_finite()) {
-        return Err(Error::new("This model is too flat or too large for a picture"));
+        return Err(Error::new(
+            "This model is too flat or too large for a picture",
+        ));
     }
     let scale = (SIZE - 40) as f32 / span;
     let half = SIZE as f32 / 2.0;

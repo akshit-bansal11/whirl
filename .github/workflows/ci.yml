@@ -98,6 +98,7 @@ jobs:
           - { family: media, tests: 'media::' }
           - { family: docs, tests: 'docs::' }
           - { family: 3d, tests: 'more::mesh::' }
+          - { family: maps, tests: 'more::geo::' }
     runs-on: windows-latest
     timeout-minutes: 45
     steps:

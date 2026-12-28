@@ -139,7 +139,10 @@ impl Doc {
             0 => 0,
             n => (n - 1) * step + width * size,
         };
-        if offset.checked_add(needed).is_none_or(|end| end > data.len()) {
+        if offset
+            .checked_add(needed)
+            .is_none_or(|end| end > data.len())
+        {
             return Err(damaged());
         }
         let normalized = a["normalized"].as_bool().unwrap_or(false);
@@ -285,11 +288,8 @@ pub(super) fn read(bytes: &[u8], source: &Path) -> Result<Mesh, Error> {
                 let (_, data) = uri.split_once(";base64,").ok_or_else(damaged)?;
                 base64::decode(data.as_bytes())
             }
-            Some(uri) => {
-                super::beside(source, &uri.replace("%20", " "), MAX_BUFFERS).ok_or_else(|| {
-                    Error::new("The data of the model has to be a file next to it")
-                })?
-            }
+            Some(uri) => super::beside(source, &uri.replace("%20", " "), MAX_BUFFERS)
+                .ok_or_else(|| Error::new("The data of the model has to be a file next to it"))?,
         };
         total += data.len() as u64;
         if total > MAX_BUFFERS {

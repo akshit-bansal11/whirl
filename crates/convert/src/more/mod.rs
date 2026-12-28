@@ -1,5 +1,6 @@
-//! The rarer formats: 3D models.
+//! The rarer formats: 3D models and maps.
 
+mod geo;
 mod gltf;
 mod mesh;
 mod render;
@@ -22,6 +23,9 @@ fn offers(inputs: &[Kind], _count: usize) -> Vec<Offer> {
     if inputs.iter().all(|k| k.is_any(mesh::KINDS)) {
         return mesh::offers(inputs);
     }
+    if inputs.iter().all(|k| k.is_any(geo::KINDS)) {
+        return geo::offers(inputs);
+    }
     Vec::new()
 }
 
@@ -31,6 +35,7 @@ fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
         let kind = Kind::of(source);
         outputs.extend(match kind.ext() {
             k if mesh::KINDS.contains(&k) => mesh::convert(job, ctx, source, k)?,
+            k if geo::KINDS.contains(&k) => geo::convert(job, ctx, source, k)?,
             _ => return Err(Error::new("These files cannot be converted like that")),
         });
         ctx.progress(1.0);
