@@ -198,10 +198,13 @@ async function captureWindows(offset) {
   await waitForMatch(opened, CLOSE_RE, 3000, "close reason= (windows)");
 }
 
+// Stopped in main's `finally`: left running, it would keep a failed test from ending.
+let textBox = null;
+
 // A window of its own with a text box: the runner's Notepad shows UI Automation no selection.
 // A click brings it to the front, then everything in the box is selected.
 async function openTextBox() {
-  const box = spawn(
+  textBox = spawn(
     "powershell",
     ["-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-File", SELECTION_PS1],
     { stdio: "ignore" },
@@ -217,13 +220,12 @@ async function openTextBox() {
   }
   console.log(`text box foreground=${front}`);
   await tap("ctrl+a");
-  return box;
 }
 
 // Times the wheel over selected made-up text.
 async function measureSelection() {
   const offset = readLog().length;
-  const box = await openTextBox();
+  await openTextBox();
   // The first read of a new window is printed and not counted: the app may still be building
   // what UI Automation asks it for.
   const warm = readLog().length;
@@ -258,7 +260,6 @@ async function measureSelection() {
   }
   report("speed-selection.txt", samples);
   console.log(`selection read in ${text} of ${REPEATS + 1} opens`);
-  stopChild(box);
   if (readLog().slice(offset).includes("qqqq")) {
     throw new Error("The selected text reached the log");
   }
@@ -382,7 +383,12 @@ async function main() {
 
     await openNotepad(await captureMenu(offset));
     await measureSelection();
+  } catch (err) {
+    console.log(readLog().slice(initialOffset).split("\n").slice(-12).join("\n"));
+    runPs1(SCREEN_PS1, [path.join(OUT_DIR, "desktop-failed.png")]);
+    throw err;
   } finally {
+    stopChild(textBox);
     stopChild(child);
   }
 }
