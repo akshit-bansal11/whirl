@@ -7,7 +7,7 @@ use std::time::Instant;
 use tauri::{AppHandle, Emitter, Manager, State};
 use whirl_core::view::{Mode, WheelModel};
 
-use crate::window;
+use crate::{drag, window};
 
 #[derive(Default)]
 pub struct AppState {
@@ -31,7 +31,10 @@ pub fn open(app: &AppHandle) {
         return;
     };
     if current(&state).is_some() {
-        close(app, "toggle");
+        // A drag wheel stays: the shortcut may repeat while the file is still held.
+        if !drag::active() {
+            close(app, "toggle");
+        }
         return;
     }
     *lock(&state.t0) = Some(Instant::now());
@@ -42,20 +45,29 @@ pub fn open(app: &AppHandle) {
         tracing::warn!("open failed: no window or monitor");
         return;
     };
+    let dragging = drag::primary_button_down();
     window::set_region(hwnd, bounds.size, false);
     window::show_noactivate(hwnd, bounds);
-    // Tauri's set_focus does nothing here: it never saw the window being shown.
-    window::set_foreground(hwnd);
-    if window::foreground() != hwnd {
-        tracing::warn!("focus refused");
+    // A drag wheel never takes focus: the drag belongs to the other program.
+    if !dragging {
+        // Tauri's set_focus does nothing here: it never saw the window being shown.
+        window::set_foreground(hwnd);
+        if window::foreground() != hwnd {
+            tracing::warn!("focus refused");
+        }
     }
+    let (mode, title) = if dragging {
+        (Mode::Drag, "Waiting")
+    } else {
+        (Mode::Hotkey, "Whirl")
+    };
     let session = state.next.fetch_add(1, Ordering::Relaxed) + 1;
-    *lock(&state.session) = Some((session, Mode::Hotkey));
+    *lock(&state.session) = Some((session, mode));
     let model = WheelModel {
         session,
-        mode: Mode::Hotkey,
-        title: "Whirl".to_owned(),
-        waiting: false,
+        mode,
+        title: title.to_owned(),
+        waiting: dragging,
         sets: Vec::new(),
         active_set: 0,
         note: None,
@@ -63,7 +75,12 @@ pub fn open(app: &AppHandle) {
     if let Err(e) = app.emit_to(window::LABEL, "wheel://model", model) {
         tracing::warn!("emit failed: {e}");
     }
-    tracing::info!("open mode=hotkey session={session}");
+    if dragging {
+        tracing::info!("open mode=drag session={session}");
+        drag::watch(app, session);
+    } else {
+        tracing::info!("open mode=hotkey session={session}");
+    }
 }
 
 /// Ends the session, if any. Focus goes back only when the wheel still holds it.
@@ -75,6 +92,7 @@ pub fn close(app: &AppHandle, reason: &str) {
     if taken.is_none() {
         return;
     }
+    drag::end();
     if let Some(hwnd) = window::handle(app) {
         let had_focus = window::foreground() == hwnd;
         window::hide(hwnd);

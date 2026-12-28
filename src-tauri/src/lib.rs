@@ -1,5 +1,6 @@
 //! Whirl shell: one tray process with one pre-created, hidden wheel window.
 
+mod drag;
 mod hotkey;
 mod tray;
 mod wheel;
@@ -71,6 +72,7 @@ pub fn run() {
                     api.prevent_close();
                     wheel::close(window.app_handle(), "request");
                 }
+                WindowEvent::DragDrop(event) => drag::on_event(window.app_handle(), event),
                 _ => {}
             }
         })
