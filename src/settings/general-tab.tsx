@@ -1,5 +1,6 @@
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import type { FileeStatus } from "../lib/settings-ipc";
+import { shortcutLabel } from "./config-helpers";
 
 type GeneralTabProps = {
   hotkey: string;
@@ -109,7 +110,7 @@ export function GeneralTab({
             id={shortcutId}
             type="text"
             readOnly={true}
-            value={hotkey}
+            value={shortcutLabel(hotkey)}
             onKeyDown={handleShortcutKeyDown}
           />
           <p className="hint">Press a modifier with a key to set it, or Escape to leave.</p>

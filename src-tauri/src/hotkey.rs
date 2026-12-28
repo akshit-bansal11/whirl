@@ -56,7 +56,7 @@ pub fn release(app: &AppHandle, hotkey: &str) {
 pub fn register(app: &AppHandle, hotkey: &str) {
     if let Err(e) = app.global_shortcut().register(hotkey) {
         tracing::warn!("hotkey unavailable: {e}");
-        let name = hotkey.replace("Key", "");
+        let name = hotkey.replace("Key", "").replace("Digit", "");
         tray::set_tooltip(app, &format!("Whirl: shortcut {name} is not available"));
     }
 }

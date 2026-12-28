@@ -6,13 +6,14 @@ import type { Action, Child, Config, Slot } from "../lib/types";
 import { HUE } from "../wheel/geometry";
 import { ActionForm } from "./action-form";
 import {
+  SLOT_INDICES,
+  SLOT_TYPE_OPTIONS,
   canRemoveWheel,
   findByValue,
   findWheel,
+  iconLabel,
   isAppWheel,
   renameWheelInConfig,
-  SLOT_INDICES,
-  SLOT_TYPE_OPTIONS,
   slotTypeOf,
   wheelDisplayName,
 } from "./config-helpers";
@@ -57,7 +58,7 @@ function IconSelect({ id, value, onChange }: IconSelectProps) {
       <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
         {options.map((iconName) => (
           <option key={iconName} value={iconName}>
-            {iconName}
+            {iconLabel(iconName)}
           </option>
         ))}
       </select>
@@ -385,11 +386,12 @@ export function WheelsTab({
         </div>
 
         <div className="toolbar-group">
-          <label htmlFor={appExeId}>App exe</label>
+          <label htmlFor={appExeId}>App</label>
           <input
             id={appExeId}
             type="text"
             placeholder="notepad.exe"
+            aria-describedby={`${appExeId}-hint`}
             value={exeInput}
             onChange={(e) => setExeInput(e.target.value)}
             onKeyDown={(e) => {
@@ -402,6 +404,9 @@ export function WheelsTab({
           <button type="button" disabled={!canAddApp} onClick={handleAddAppWheel}>
             Add app wheel
           </button>
+          <p className="hint" id={`${appExeId}-hint`}>
+            Program name, for example notepad.exe
+          </p>
         </div>
       </div>
 

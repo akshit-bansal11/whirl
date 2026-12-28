@@ -69,6 +69,42 @@ export const SLOT_TYPE_OPTIONS: readonly OptionItem<SlotType>[] = [
   { value: "openWindows", label: "Open windows" },
 ];
 
+const KEY_CAPS: Record<string, string> = {
+  Super: "Win",
+  Backquote: "`",
+  Minus: "-",
+  Equal: "=",
+  BracketLeft: "[",
+  BracketRight: "]",
+  Backslash: "\\",
+  Semicolon: ";",
+  Quote: "'",
+  Comma: ",",
+  Period: ".",
+  Slash: "/",
+  ArrowUp: "Up",
+  ArrowDown: "Down",
+  ArrowLeft: "Left",
+  ArrowRight: "Right",
+};
+
+/** The stored shortcut ("Alt+KeyQ") as printed on the keys ("Alt+Q"). Display only. */
+export function shortcutLabel(stored: string): string {
+  return stored
+    .split("+")
+    .map((part) => KEY_CAPS[part] ?? part.replace(/^(Key|Digit)(?=.$)/, ""))
+    .join("+");
+}
+
+/** An icon's stored name ("LayoutGrid") in plain words ("Layout grid"). Display only. */
+export function iconLabel(name: string): string {
+  const words = name
+    .replace(/\d+$/, "")
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 export function findByValue<T extends string>(
   options: readonly OptionItem<T>[],
   raw: string,

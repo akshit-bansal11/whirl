@@ -215,6 +215,19 @@ describe("Settings", () => {
     expect(screen.getByRole("tablist")).not.toBeNull();
   });
 
+  it("shows the shortcut, icon names and app field in plain words", async () => {
+    ipcMocks.getConfig.mockResolvedValue({ config: makeConfig(), problem: null });
+    render(<Settings />);
+    await screen.findByRole("heading", { name: "Whirl settings" });
+
+    const option = screen.getAllByRole("option", { name: "Layout grid" })[0];
+    expect(option?.getAttribute("value")).toBe("LayoutGrid");
+    expect(screen.getByText("Program name, for example notepad.exe")).not.toBeNull();
+
+    fireEvent.click(screen.getByRole("tab", { name: "General" }));
+    expect(asInput(screen.getByLabelText("Shortcut")).value).toBe("Alt+Q");
+  });
+
   it("shows load problem in an alert banner", async () => {
     ipcMocks.getConfig.mockResolvedValue({
       config: makeConfig(),
@@ -554,7 +567,7 @@ describe("Settings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add set" }));
     expect(asInput(screen.getByLabelText("Wheel name")).value).toBe("New set");
 
-    fireEvent.change(asInput(screen.getByLabelText("App exe")), {
+    fireEvent.change(asInput(screen.getByRole("textbox", { name: "App" })), {
       target: { value: "OBS64.EXE" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Add app wheel" }));
