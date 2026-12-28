@@ -21,11 +21,10 @@ use windows::Win32::Graphics::Direct2D::{
     D2D1_ARC_SEGMENT, D2D1_ARC_SIZE_LARGE, D2D1_ARC_SIZE_SMALL, D2D1_CAP_STYLE_ROUND,
     D2D1_DRAW_TEXT_OPTIONS_NONE, D2D1_ELLIPSE, D2D1_FACTORY_TYPE_SINGLE_THREADED,
     D2D1_FEATURE_LEVEL_DEFAULT, D2D1_LAYER_PARAMETERS, D2D1_LINE_JOIN_ROUND,
-    D2D1_RENDER_TARGET_PROPERTIES, D2D1_RENDER_TARGET_TYPE_SOFTWARE,
-    D2D1_RENDER_TARGET_USAGE_NONE, D2D1_ROUNDED_RECT, D2D1_STROKE_STYLE_PROPERTIES,
-    D2D1_SWEEP_DIRECTION_CLOCKWISE, D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE,
-    D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateFactory, ID2D1DCRenderTarget, ID2D1Factory,
-    ID2D1PathGeometry, ID2D1SolidColorBrush, ID2D1StrokeStyle,
+    D2D1_RENDER_TARGET_PROPERTIES, D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1_RENDER_TARGET_USAGE_NONE,
+    D2D1_ROUNDED_RECT, D2D1_STROKE_STYLE_PROPERTIES, D2D1_SWEEP_DIRECTION_CLOCKWISE,
+    D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateFactory,
+    ID2D1DCRenderTarget, ID2D1Factory, ID2D1PathGeometry, ID2D1SolidColorBrush, ID2D1StrokeStyle,
 };
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
@@ -37,8 +36,8 @@ use windows::Win32::Graphics::DirectWrite::{
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_WINDOW,
-    COLOR_WINDOWTEXT, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC,
-    DeleteObject, GdiFlush, GetSysColor, HBITMAP, HDC, HGDIOBJ, SYS_COLOR_INDEX, SelectObject,
+    COLOR_WINDOWTEXT, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject,
+    GdiFlush, GetSysColor, HBITMAP, HDC, HGDIOBJ, SYS_COLOR_INDEX, SelectObject,
 };
 use windows::core::{BOOL, HSTRING, PCWSTR, Result, w};
 
@@ -468,10 +467,7 @@ impl Canvas<'_> {
                         radiusY: corner,
                     };
                     // SAFETY: drawing on our own target.
-                    unsafe {
-                        self.target
-                            .DrawRoundedRectangle(&rect, brush, 2.0, round)
-                    };
+                    unsafe { self.target.DrawRoundedRectangle(&rect, brush, 2.0, round) };
                 }
                 Shape::Path(d) => {
                     let path = self.path(|sink| trace(sink, &svg::parse(d)))?;
@@ -822,14 +818,14 @@ impl Painter {
             let target = self.d2d.CreateDCRenderTarget(&properties)?;
             let dc = CreateCompatibleDC(None);
             let mut bits: *mut c_void = std::ptr::null_mut();
-            let bitmap =
-                match CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0) {
-                    Ok(bitmap) => bitmap,
-                    Err(e) => {
-                        let _ = DeleteDC(dc);
-                        return Err(e);
-                    }
-                };
+            let bitmap = match CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0)
+            {
+                Ok(bitmap) => bitmap,
+                Err(e) => {
+                    let _ = DeleteDC(dc);
+                    return Err(e);
+                }
+            };
             let surface = Surface {
                 old: SelectObject(dc, bitmap.into()),
                 dc,
@@ -1341,7 +1337,10 @@ mod tests {
             }
             let mean = sum as f64 / (520.0 * 520.0);
             let share = f64::from(far) / (520.0 * 520.0);
-            println!("{name}: mean difference {mean:.2}, far pixels {:.2} %", share * 100.0);
+            println!(
+                "{name}: mean difference {mean:.2}, far pixels {:.2} %",
+                share * 100.0
+            );
             if mean > 4.0 || share > 0.025 {
                 bad.push(format!("{name}: {mean:.2} {share:.4}"));
             }

@@ -196,7 +196,10 @@ mod tests {
             for shape in *shapes {
                 let Shape::Path(d) = shape else { continue };
                 let segments = parse(d);
-                assert!(matches!(segments.first(), Some(Segment::Move(..))), "{name}");
+                assert!(
+                    matches!(segments.first(), Some(Segment::Move(..))),
+                    "{name}"
+                );
                 for segment in &segments {
                     let end = match segment {
                         Segment::Move(x, y) | Segment::Line(x, y) => (*x, *y),

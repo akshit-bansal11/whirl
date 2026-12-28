@@ -159,10 +159,7 @@ fn offer(app: &AppState, id: u32, infos: Result<Vec<FormatInfo>, String>) {
     match items {
         Ok(items) if !items.is_empty() => {
             tracing::info!("menu items={}", items.len());
-            replace(&state,
-                id,
-                convert_session(&items, title(&files), id, mode),
-            );
+            replace(&state, id, convert_session(&items, title(&files), id, mode));
         }
         other => {
             drag::end();
