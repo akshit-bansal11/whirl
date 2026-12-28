@@ -86,7 +86,10 @@ function hubLines(state: State) {
   const titled = model.mode === "drag" || set?.id === "convert";
   const top = query ? "Find" : titled ? model.title : (set?.name ?? "");
   const found = items.length ? query : "No match";
-  const middle = picked?.label ?? (query ? found : "Whirl");
+  const open = state.ring === null ? null : items[state.ring]?.item;
+  const empty = open?.lazy && open.children?.length === 0;
+  const idle = query ? found : "Whirl";
+  const middle = empty ? "No windows" : (picked?.label ?? idle);
   const pages = !query && model.sets.length > 1;
   const low = picked?.hold
     ? "hold"
@@ -239,6 +242,18 @@ export function Wheel() {
     }, HOLD_MS);
     return () => window.clearTimeout(timer);
   }, [session, holding]);
+
+  // A lazy ring is asked for each time it opens, so the list is current.
+  const lazy = ring !== null && shown(state)[ring]?.item.lazy;
+  useEffect(() => {
+    if (session === undefined || ring === null || !lazy) return;
+    const ref = shown(latest.current)[ring]?.ref;
+    if (!ref) return;
+    ipc
+      .ringChildren(session, ref)
+      .then((items) => dispatch({ type: "children", session, ref, items }))
+      .catch(ignore);
+  }, [session, ring, lazy, dispatch]);
 
   const closing = expires(state);
   useEffect(() => {

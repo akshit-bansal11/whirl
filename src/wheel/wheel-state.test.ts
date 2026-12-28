@@ -187,6 +187,42 @@ describe("wheel state", () => {
   });
 });
 
+describe("lazy ring", () => {
+  const lazy: WheelModel = {
+    ...model,
+    sets: [{ id: "a", name: "Everything", slots: [item("Windows", { lazy: true })] }],
+  };
+  const start = step(initialState, { type: "model", model: lazy }).state;
+  const load = (items: ViewItem[], session = 1): WheelEvent => ({
+    type: "children",
+    session,
+    ref: ref("a", 0),
+    items,
+  });
+
+  it("opens by key, digit, press or dwell", () => {
+    for (const event of [key("1"), { type: "press", hit: slot(0) } as const]) {
+      expect(run(start, event).state.ring).toBe(0);
+    }
+    expect(run(start, { type: "dwell", slot: 0 }).state.ring).toBe(0);
+    expect(run(start, ...keys("ArrowRight", "ArrowUp")).state).toMatchObject({ ring: 0, kid: 0 });
+  });
+
+  it("Enter does nothing while loading, then picks a loaded child", () => {
+    const loading = run(start, ...keys("1", "Enter"));
+    expect(loading.intent).toEqual({ type: "none" });
+    expect(run(loading.state, load([item("Notes")]), key("Enter")).intent).toEqual({
+      type: "activate",
+      ref: ref("a", 0, 0),
+    });
+  });
+
+  it("an empty list highlights no child, and another session is ignored", () => {
+    expect(run(start, key("1"), load([])).state).toMatchObject({ ring: 0, kid: null });
+    expect(run(start, key("1"), load([item("Notes")], 2)).state.model).toBe(lazy);
+  });
+});
+
 describe("file drop", () => {
   const drop = (state: State, at: number) => step(state, { type: "drop", hit: slot(at) });
 

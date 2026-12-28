@@ -34,6 +34,8 @@ export type WheelEvent =
   | { type: "keyup"; key: string }
   | { type: "spin"; delta: number }
   | { type: "progress"; fraction: number }
+  /** What a lazy ring holds, fetched after it opened. */
+  | { type: "children"; session: number; ref: ItemRef; items: ViewItem[] }
   /** The note timer ran out. */
   | { type: "expire" };
 export type Step = { state: State; intent: Intent };
@@ -52,6 +54,9 @@ export const initialState: State = {
 };
 
 const MATCHES = 8;
+
+/** Picking it opens a ring. A lazy ring gets its children after it opens. */
+const opens = (item: ViewItem) => item.lazy || item.children !== null;
 
 /** The note on screen, if any. */
 export function noteOf(state: State) {
@@ -78,13 +83,13 @@ export function shown(state: State): Shown[] {
   const needle = query.toLowerCase();
   const found: Shown[] = [];
   const add = (item: ViewItem, ref: ItemRef) => {
-    if (found.length < MATCHES && !item.lazy && item.label.toLowerCase().includes(needle)) {
+    if (found.length < MATCHES && item.label.toLowerCase().includes(needle)) {
       found.push({ item, ref });
     }
   };
   for (const set of model.sets) {
     set.slots.forEach((item, slot) => {
-      if (!item) return;
+      if (!item || item.lazy) return;
       if (!item.children) {
         add(item, { set: set.id, slot, child: null });
       } else {
@@ -144,9 +149,11 @@ function commit(state: State, picked: NonNullable<Shown>): Step {
 /** Keyboard pick of whatever is highlighted. */
 function pick(state: State): Step {
   const picked = current(state);
-  // A lazy ring has nothing to run until its children load.
-  if (!picked || picked.item.lazy) return stay(state);
-  if (picked.item.children) return stay({ ...state, ring: state.on, kid: 0 });
+  if (!picked) return stay(state);
+  if (opens(picked.item)) {
+    const empty = picked.item.children?.length === 0;
+    return stay({ ...state, ring: state.on, kid: empty ? null : 0 });
+  }
   return commit(state, picked);
 }
 
@@ -159,10 +166,10 @@ function press(state: State, hit: Hit): Step {
   if (hit.type === "hub") return state.ring === null ? close(state) : closeRing(state);
   if (hit.type === "outside") return close(state);
   const picked = target(state, hit);
-  if (!picked || picked.item.lazy) return stay(state);
+  if (!picked) return stay(state);
   if (hit.type === "slot") {
     const at = { ...state, on: hit.index, kid: null };
-    return picked.item.children ? stay({ ...at, ring: hit.index }) : commit(at, picked);
+    return opens(picked.item) ? stay({ ...at, ring: hit.index }) : commit(at, picked);
   }
   return commit({ ...state, on: null, kid: picked.ref.child }, picked);
 }
@@ -240,6 +247,8 @@ function key(state: State, name: string, repeat: boolean): Step {
       return state.ring === null ? close(state) : closeRing(state);
     case "Enter": {
       if (repeat) return stay(state);
+      // A ring that is still loading has no child yet, and nothing else is meant.
+      if (state.kid !== null && !current(state)) return stay(state);
       if (current(state)) return pick(state);
       const first = shown(state).findIndex((s) => s !== null);
       return first < 0 ? stay(state) : pick({ ...state, on: first, kid: null });
@@ -250,9 +259,8 @@ function key(state: State, name: string, repeat: boolean): Step {
       return arrow(state, 1);
     case "ArrowUp": {
       if (state.kid !== null || state.on === null) return stay(state);
-      return shown(state)[state.on]?.item.children
-        ? stay({ ...state, ring: state.on, kid: 0 })
-        : stay(state);
+      const item = shown(state)[state.on]?.item;
+      return item && opens(item) ? pick(state) : stay(state);
     }
     case "ArrowDown":
       return state.ring === null ? stay(state) : closeRing(state);
@@ -269,6 +277,22 @@ function key(state: State, name: string, repeat: boolean): Step {
   return search(state, state.query + name);
 }
 
+function load(state: State, ref: ItemRef, items: ViewItem[]): Step {
+  if (!state.model) return stay(state);
+  const sets = state.model.sets.map((set) =>
+    set.id === ref.set
+      ? {
+          ...set,
+          slots: set.slots.map((item, i) =>
+            item && i === ref.slot ? { ...item, children: items } : item,
+          ),
+        }
+      : set,
+  );
+  const kid = items.length ? state.kid : null;
+  return stay({ ...state, model: { ...state.model, sets }, kid });
+}
+
 export function step(state: State, event: WheelEvent): Step {
   if (event.type === "model") {
     return stay({ ...initialState, model: event.model, set: event.model.activeSet });
@@ -280,7 +304,8 @@ export function step(state: State, event: WheelEvent): Step {
       return hover(state, event.hit);
     case "dwell": {
       if (state.holding || state.progress !== null) return stay(state);
-      const ring = shown(state)[event.slot]?.item.children ? event.slot : null;
+      const item = shown(state)[event.slot]?.item;
+      const ring = item && opens(item) ? event.slot : null;
       return stay(ring === state.ring ? state : { ...state, ring, kid: null });
     }
     case "press":
@@ -297,6 +322,10 @@ export function step(state: State, event: WheelEvent): Step {
       return spin(state, event.delta);
     case "progress":
       return stay({ ...state, holding: null, progress: event.fraction });
+    case "children":
+      return event.session === state.model.session
+        ? load(state, event.ref, event.items)
+        : stay(state);
     case "expire":
       return expires(state) ? close(state) : stay(state);
   }
