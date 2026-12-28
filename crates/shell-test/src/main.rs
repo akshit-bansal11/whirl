@@ -1,5 +1,6 @@
 //! The shell alone, for CI: it logs what the real app would do.
-//! `--busy` and `--stuck` pretend a conversion runs, ending or not ending when cancelled.
+//! `--busy` and `--stuck` pretend a conversion runs, ending or not ending when cancelled,
+//! for the tests of a shutdown.
 //! `--cycle` starts and quits the shell repeatedly and fails if handles pile up.
 //! `--autostart on|off|status` drives "Start with Windows".
 

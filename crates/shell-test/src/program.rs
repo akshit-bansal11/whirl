@@ -8,7 +8,6 @@ use windows::Win32::System::Threading::{
 };
 
 use crate::shell_tray::Command;
-use crate::shell_window::Event;
 use crate::{logfile, shell_autostart, shell_hotkey, shell_instance, shell_tray, shell_window};
 
 const HOTKEY: &str = "Alt+KeyQ";
@@ -50,18 +49,18 @@ fn run(busy: bool, stuck: bool) -> ExitCode {
     shell_tray::set_converting(busy || stuck);
     shell_tray::set_undo(false);
     let result = shell_window::run(
-        move |event| match event {
-            Event::FinishingUp => tracing::info!("finishing up"),
-            Event::Command(Command::Cancel) => {
-                tracing::info!("event cancel");
-                if !stuck {
+        move |command| {
+            tracing::info!("event {command:?}");
+            match command {
+                Command::Cancel if !stuck => {
                     thread::spawn(|| {
                         thread::sleep(Duration::from_secs(1));
                         shell_tray::set_converting(false);
                     });
                 }
+                Command::Quit => shell_window::exit(),
+                _ => {}
             }
-            Event::Command(command) => tracing::info!("event {command:?}"),
         },
         || {
             // A second shortcut taken and given back first: the last claim is the one remembered.
@@ -110,7 +109,7 @@ fn once() -> bool {
         |_| {},
         || {
             shell_hotkey::register(HOTKEY);
-            shell_window::quit();
+            shell_window::exit();
         },
     );
     done.is_ok()

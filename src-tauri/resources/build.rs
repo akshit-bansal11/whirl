@@ -10,8 +10,12 @@ fn embed_resources(rc: &str) {
         part("CARGO_PKG_VERSION_MINOR"),
         part("CARGO_PKG_VERSION_PATCH"),
     );
-    println!("cargo:rerun-if-changed=../../src-tauri/resources");
-    println!("cargo:rerun-if-changed=../../src-tauri/icons/icon.ico");
+    let folder = std::path::Path::new(rc).with_file_name("");
+    println!("cargo:rerun-if-changed={}", folder.display());
+    println!(
+        "cargo:rerun-if-changed={}",
+        folder.join("../icons/icon.ico").display()
+    );
     let macros = [
         format!("VER_NUMBERS={major},{minor},{patch},0"),
         format!("VER_TEXT=\"{major}.{minor}.{patch}\""),

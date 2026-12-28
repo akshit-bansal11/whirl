@@ -34,180 +34,55 @@ jobs:
           shared-key: smoke-release
           cache-on-failure: true
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26.15.1
-          cache: pnpm
-
-      - name: Install JS dependencies
-        run: pnpm install --frozen-lockfile
-
       - name: Install cargo-about
         uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
           tool: cargo-about@0.9.3
 
       - name: Generate the third-party notices
-        shell: bash
+        shell: pwsh
         run: |
-          mkdir -p .tmp
+          New-Item -ItemType Directory -Force .tmp | Out-Null
           cargo about generate --fail --locked -m src-tauri/Cargo.toml -o .tmp/rust-notices.txt about.hbs
-          node scripts/js-notices.mjs .tmp/rust-notices.txt
-
-      - name: JS checks
-        run: pnpm check:js
+          if ($LASTEXITCODE -ne 0) { throw 'cargo about failed' }
+          ./scripts/notices.ps1 -Rust .tmp/rust-notices.txt
 
       - name: Clippy
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets -- -D warnings
 
       - name: Tests
-        run: cargo test
+        run: cargo test --locked
 
-      # The real release profile, and never the e2e feature: that one opens a debugging port.
-      - name: Build the installer
-        run: pnpm tauri build --bundles nsis
+      # The real release profile, and never the e2e feature.
+      - name: Build
+        run: cargo build --locked --release -p whirl
 
-      - name: Fail if the exe can open a debugging port
+      - name: Build the installer, name it and write its checksum
         shell: pwsh
         run: |
-          $bytes = [System.IO.File]::ReadAllBytes('target/release/whirl.exe')
-          $text = [System.Text.Encoding]::GetEncoding(28591).GetString($bytes)
-          if ($text.Contains('remote-debugging-port')) { throw 'whirl.exe contains remote-debugging-port' }
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "Tag $env:GITHUB_REF_NAME does not match version $version."
+          }
+          New-Item -ItemType Directory -Force .tmp/stage, dist-installer | Out-Null
+          Copy-Item target/release/whirl.exe, LICENSE, THIRD-PARTY-NOTICES.txt .tmp/stage
+          $makensis = ./installer/get-nsis.ps1 -To .tmp/nsis
+          $out = Join-Path (Resolve-Path dist-installer) "Whirl-$version-x64-setup.exe"
+          & $makensis /V2 /WX "/DVERSION=$version" "/DSTAGE=$(Resolve-Path .tmp/stage)" "/DOUTFILE=$out" installer/whirl.nsi
+          if ($LASTEXITCODE -ne 0) { throw 'makensis failed' }
+          $hash = (Get-FileHash $out -Algorithm SHA256).Hash.ToLower()
+          Set-Content dist-installer/SHA256SUMS "$hash  $(Split-Path $out -Leaf)"
+          Get-Content dist-installer/SHA256SUMS
 
-      - name: Name the installer and write its checksum
-        shell: bash
-        run: |
-          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
-          if [[ $GITHUB_REF_TYPE == tag && $GITHUB_REF_NAME != "v$version" ]]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match version $version."
-            exit 1
-          fi
-          mkdir -p dist-installer
-          cp target/release/bundle/nsis/*-setup.exe "dist-installer/Whirl-$version-x64-setup.exe"
-          cd dist-installer
-          sha256sum *.exe > SHA256SUMS
-          cat SHA256SUMS
-          ls -l
-
-      - name: Install, start and uninstall
+      - name: No WebView2 and no Visual C++ runtime in the exe
         shell: pwsh
         run: |
-          $setup = (Get-Item dist-installer/*-setup.exe).FullName
-          Start-Process $setup -ArgumentList '/S' -Wait
-          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Whirl'
-          $dir = (Get-ItemProperty $key).InstallLocation.Trim('"')
-          if (-not $dir.StartsWith($env:LOCALAPPDATA)) { throw "Not a per-user install: $dir" }
-          Write-Host "installed to $dir"
-          foreach ($name in 'whirl.exe', 'LICENSE', 'THIRD-PARTY-NOTICES.txt', 'uninstall.exe') {
-            if (-not (Test-Path (Join-Path $dir $name))) { throw "$name is not in the install folder" }
-            Write-Host "present: $name"
-          }
-          if ((Get-FileHash (Join-Path $dir 'THIRD-PARTY-NOTICES.txt')).Hash -ne (Get-FileHash THIRD-PARTY-NOTICES.txt).Hash) {
-            throw 'The installed notices are not the generated file'
-          }
+          $text = [System.Text.Encoding]::GetEncoding(28591).GetString([System.IO.File]::ReadAllBytes('target/release/whirl.exe'))
+          if ($text -match '(?i)webview2loader|embeddedbrowserwebview|vcruntime\d+\.dll|msvcp\d+\.dll|api-ms-win-crt') { throw "the exe names $($Matches[0])" }
 
-          $data = Join-Path $env:APPDATA 'Whirl'
-          $log = Join-Path $data 'logs/whirl.log'
-          $app = Start-Process (Join-Path $dir 'whirl.exe') -PassThru
-          $ready = $null
-          for ($i = 0; $i -lt 150 -and -not $ready; $i++) {
-            Start-Sleep -Milliseconds 200
-            if (Test-Path $log) { $ready = Select-String -Path $log -Pattern '\bready\b' | Select-Object -First 1 }
-          }
-          if (-not $ready) { throw 'The installed app did not log ready' }
-          Write-Host "started: $($ready.Line)"
-
-          # For the record only: nothing here can fail the job.
-          Add-Type -Namespace W -Name G -MemberDefinition '[DllImport("user32.dll")] public static extern uint GetGuiResources(System.IntPtr process, uint flags);'
-          function Show-Footprint($when) {
-            try {
-              $all = @(Get-CimInstance Win32_Process)
-              $tree = @($all | Where-Object ProcessId -eq $app.Id)
-              for ($n = 0; $n -lt $tree.Count; $n++) {
-                $parent = $tree[$n]
-                $tree += @($all | Where-Object { $_.ParentProcessId -eq $parent.ProcessId -and $_.CreationDate -ge $parent.CreationDate })
-              }
-              $perf = @{}
-              Get-CimInstance Win32_PerfRawData_PerfProc_Process | ForEach-Object { $perf[[int]$_.IDProcess] = $_ }
-              $private = 0; $total = 0
-              Write-Host "memory $when (MB, private working set / total working set)"
-              foreach ($p in $tree) {
-                $m = $perf[[int]$p.ProcessId]
-                $private += $m.WorkingSetPrivate; $total += $m.WorkingSet
-                Write-Host ('  {0} {1}: {2:N1} / {3:N1}' -f $p.Name, $p.ProcessId, ($m.WorkingSetPrivate / 1MB), ($m.WorkingSet / 1MB))
-              }
-              Write-Host ('  sum: {0:N1} / {1:N1}' -f ($private / 1MB), ($total / 1MB))
-              $handle = (Get-Process -Id $app.Id).Handle
-              Write-Host "  GDI objects: $([W.G]::GetGuiResources($handle, 0)), USER objects: $([W.G]::GetGuiResources($handle, 1))"
-              Write-Host "  msedgewebview2.exe of ours: $(@($tree | Where-Object Name -eq 'msedgewebview2.exe').Count)"
-            } catch {
-              Write-Host "memory $when not measured: $_"
-            }
-          }
-          $size = (Get-ChildItem -LiteralPath $dir -Recurse -File | Measure-Object Length -Sum).Sum
-          Write-Host ('installer: {0:N1} MB' -f ((Get-Item $setup).Length / 1MB))
-          Write-Host ('install folder: {0:N1} MB' -f ($size / 1MB))
-          # Before the fonts are loaded, one second after start: the difference is what keeping them costs.
-          Show-Footprint 'at ready, fonts not loaded'
-          Start-Sleep -Seconds 20
-          Show-Footprint '(a) 20 s after ready'
-          try {
-            foreach ($i in 1..20) {
-              foreach ($half in 1, 2) {
-                powershell -NoProfile -ExecutionPolicy Bypass -File e2e/tap.ps1 alt+q
-                Start-Sleep -Milliseconds 700
-              }
-            }
-            Start-Sleep -Seconds 5
-            Show-Footprint '(b) after 20 opens and closes'
-            $ms = @(Select-String -Path $log -Pattern 'painted session=\d+ ms=([\d.]+)' | ForEach-Object { [double]$_.Matches[0].Groups[1].Value })
-            $sorted = @($ms | Sort-Object)
-            Write-Host "opens painted: $($ms.Count)"
-            Write-Host "first open after start: $($ms[0]) ms"
-            Write-Host "median open: $($sorted[[int][Math]::Floor($sorted.Count / 2)]) ms, slowest: $($sorted[-1]) ms"
-            Select-String -Path $log -Pattern 'warmed ms=' | ForEach-Object { Write-Host $_.Line }
-          } catch {
-            Write-Host "opens not measured: $_"
-          }
-
-          # A first open on a fresh start, with the fonts loaded ahead of it.
-          Stop-Process -Id $app.Id -Force
-          $app.WaitForExit()
-          $from = @(Get-Content $log).Count
-          $app = Start-Process (Join-Path $dir 'whirl.exe') -PassThru
-          Start-Sleep -Seconds 5
-          powershell -NoProfile -ExecutionPolicy Bypass -File e2e/tap.ps1 alt+q
-          Start-Sleep -Seconds 2
-          Get-Content $log | Select-Object -Skip $from | Select-String -Pattern 'warmed ms=|painted session=' | ForEach-Object { Write-Host "second start: $($_.Line)" }
-          powershell -NoProfile -ExecutionPolicy Bypass -File e2e/tap.ps1 esc
-          Stop-Process -Id $app.Id -Force
-          $app.WaitForExit()
-
-          # "Start with Windows", written by the app's own function. The path must be in quotes.
-          $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
-          $env:WHIRL_INSTALLED_EXE = Join-Path $dir 'whirl.exe'
-          cargo test -p whirl --lib -- --ignored --exact autostart::tests::register_installed
-          if ($LASTEXITCODE -ne 0) { throw 'the Run entry was not written' }
-          $value = (Get-ItemProperty $run).Whirl
-          Write-Host "Run value: $value"
-          if ($value -ne "`"$env:WHIRL_INSTALLED_EXE`"") { throw 'The Run value is not the quoted path' }
-
-          $config = Join-Path $data 'config.json'
-          if (-not (Test-Path $config)) { Set-Content $config '{ "version": 1 }' }
-          $before = (Get-FileHash $config).Hash
-
-          # The uninstaller hands over to a copy of itself, so wait for the files to go.
-          Start-Process (Join-Path $dir 'uninstall.exe') -ArgumentList '/S' -Wait
-          $exe = Join-Path $dir 'whirl.exe'
-          for ($i = 0; $i -lt 150 -and ((Test-Path $exe) -or (Test-Path $key)); $i++) { Start-Sleep -Milliseconds 200 }
-          if ((Test-Path $exe) -or (Test-Path $key)) { throw 'Uninstall left the program behind' }
-          Write-Host 'uninstalled: whirl.exe and the uninstall entry are gone'
-          if ((Get-ItemProperty $run).Whirl) { throw 'Uninstall left the Run entry' }
-          Write-Host 'removed: the Run entry'
-          if ((Get-FileHash $config).Hash -ne $before) { throw 'Uninstall changed config.json' }
-          Write-Host "kept: $config unchanged"
+      - name: Install, measure, upgrade and uninstall
+        shell: pwsh
+        run: ./e2e/package-check.ps1 -Setup (Get-Item dist-installer/*-setup.exe).FullName
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

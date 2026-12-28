@@ -83,27 +83,21 @@ try {
   [W.S]::PostMessageW((Get-ShellWindow), 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
   Assert-Exit 'quit' $shell 5000
 
-  # Quit while busy waits for the conversion; a stuck one is given 10 s at most.
+  # Windows shutting down while busy: WM_QUERYENDSESSION, then WM_ENDSESSION. A conversion is
+  # cancelled and waited for; a stuck one is given 10 s at most.
   foreach ($mode in '--busy', '--stuck') {
     $from = (Read-Log $whirlLog).Length
     $shell = Start-Shell $mode
+    $window = Get-ShellWindow
+    Check 'shutdown is allowed' ([W.S]::SendMessageW($window, 0x0011, [IntPtr]::Zero, [IntPtr]::Zero) -eq [IntPtr]1)
     $clock = [Diagnostics.Stopwatch]::StartNew()
-    [W.S]::PostMessageW((Get-ShellWindow), 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
-    Assert-Exit "quit $mode" $shell 15000
-    Write-Host "quit $mode took $($clock.ElapsedMilliseconds) ms"
-    Assert-Line "quit $mode cancels" $whirlLog $from 'event cancel[\s\S]*finishing up'
-    if ($mode -eq '--stuck') { Check 'a stuck quit waits about 10 s' ($clock.ElapsedMilliseconds -ge 9000) }
-    else { Check 'a busy quit ends when the conversion does' ($clock.ElapsedMilliseconds -lt 8000) }
+    [W.S]::PostMessageW($window, 0x0016, [IntPtr]1, [IntPtr]::Zero) | Out-Null
+    Assert-Exit "shutdown $mode" $shell 15000
+    Write-Host "shutdown $mode took $($clock.ElapsedMilliseconds) ms"
+    Assert-Line "shutdown $mode cancels" $whirlLog $from 'event Cancel[\s\S]*session ends'
+    if ($mode -eq '--stuck') { Check 'a stuck shutdown waits about 10 s' ($clock.ElapsedMilliseconds -ge 9000) }
+    else { Check 'a busy shutdown ends when the conversion does' ($clock.ElapsedMilliseconds -lt 8000) }
   }
-
-  # Windows shutting down: WM_QUERYENDSESSION, then WM_ENDSESSION.
-  $from = (Read-Log $whirlLog).Length
-  $shell = Start-Shell '--busy'
-  $window = Get-ShellWindow
-  Check 'shutdown is allowed' ([W.S]::SendMessageW($window, 0x0011, [IntPtr]::Zero, [IntPtr]::Zero) -eq [IntPtr]1)
-  [W.S]::PostMessageW($window, 0x0016, [IntPtr]1, [IntPtr]::Zero) | Out-Null
-  Assert-Exit 'shutdown' $shell 15000
-  Assert-Line 'shutdown cancels' $whirlLog $from 'event cancel[\s\S]*session ends'
 
   $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
   function Invoke-Shell($arguments) { (Start-Process $Exe -ArgumentList $arguments -Wait -PassThru).ExitCode }

@@ -4,14 +4,12 @@
 use std::path::PathBuf;
 use std::sync::{Arc, MutexGuard};
 
-use tauri::{AppHandle, Manager};
-use tauri_plugin_autostart::ManagerExt;
 use whirl_core::config::Config;
 use whirl_core::store;
 use whirl_core::validate::validate;
 
 use crate::wheel::{self, AppState};
-use crate::{autostart, data_dir, filee, hotkey, settings_ui};
+use crate::{data_dir, filee, settings_ui, shell_autostart, shell_hotkey};
 
 /// The running app, as far as the settings need it.
 pub trait App: Send + Sync {
@@ -81,10 +79,10 @@ pub fn save(app: &dyn App, seen: &mut Seen, config: &Config) -> Result<(), Vec<S
     let taken = || vec!["Shortcut is taken by another app".to_owned()];
     let stored = app.config().hotkey.clone();
     // False when nothing new was registered.
-    let claimed = match hotkey::needed(old.as_deref(), &stored, &config.hotkey) {
-        hotkey::Claim::Keep => false,
-        hotkey::Claim::Must => app.claim(&config.hotkey).map_err(|()| taken())?,
-        hotkey::Claim::Try => app.claim(&config.hotkey).unwrap_or(false),
+    let claimed = match shell_hotkey::needed(old.as_deref(), &stored, &config.hotkey) {
+        shell_hotkey::Claim::Keep => false,
+        shell_hotkey::Claim::Must => app.claim(&config.hotkey).map_err(|()| taken())?,
+        shell_hotkey::Claim::Try => app.claim(&config.hotkey).unwrap_or(false),
     };
     // Nothing seen yet means the file was never loaded.
     let before = seen.clone().unwrap_or_default();
@@ -136,14 +134,14 @@ pub fn install_filee() -> Result<(), String> {
     wheel::converting::install()
 }
 
-struct Shell {
-    app: AppHandle,
-    state: AppState,
-}
+struct Shell(AppState);
+
+/// The name of the "Start with Windows" entry, which the uninstaller removes.
+const RUN_NAME: &str = "Whirl";
 
 impl App for Shell {
     fn config(&self) -> MutexGuard<'_, Config> {
-        self.state.config()
+        self.0.config()
     }
 
     fn data_dir(&self) -> Option<PathBuf> {
@@ -151,42 +149,30 @@ impl App for Shell {
     }
 
     fn registered(&self) -> Option<String> {
-        hotkey::registered()
+        shell_hotkey::registered()
     }
 
     fn claim(&self, hotkey: &str) -> Result<bool, ()> {
-        hotkey::claim(&self.app, hotkey)
+        shell_hotkey::claim(hotkey)
     }
 
     fn release(&self, hotkey: &str) {
-        hotkey::release(&self.app, hotkey);
+        shell_hotkey::release(hotkey);
     }
 
     fn autostart(&self) -> Result<bool, String> {
-        self.app
-            .autolaunch()
-            .is_enabled()
-            .map_err(|e| e.to_string())
+        Ok(shell_autostart::enabled(RUN_NAME))
     }
 
     fn set_autostart(&self, on: bool) -> Result<(), String> {
-        let manager = self.app.autolaunch();
-        if !on {
-            return manager.disable().map_err(|e| e.to_string());
-        }
-        manager.enable().map_err(|e| e.to_string())?;
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        autostart::write_quoted(&self.app.package_info().name, &exe)
+        shell_autostart::set(RUN_NAME, &exe, on)
     }
 }
 
 /// Shows the settings window, creating it when there is none.
-pub fn open(app: &AppHandle) {
-    let Some(state) = app.try_state::<AppState>() else {
-        return;
-    };
-    settings_ui::open(Arc::new(Shell {
-        app: app.clone(),
-        state: state.inner().clone(),
-    }));
+pub fn open(state: &AppState) {
+    let app = Arc::new(Shell(state.clone()));
+    // Not on this thread: the new window may claim the shortcut, which this thread has to serve.
+    std::thread::spawn(move || settings_ui::open(app));
 }

@@ -5,30 +5,37 @@ mod context;
 mod drag;
 mod drop_target;
 pub mod filee;
-mod hotkey;
 mod icons;
 mod input;
+mod logfile;
 mod paint;
 mod run;
 mod settings;
 mod settings_ui;
 pub mod shell;
+mod shell_autostart;
+mod shell_hotkey;
+mod shell_instance;
+mod shell_tray;
+mod shell_window;
 mod svg;
-mod tray;
 mod ui;
 mod uia;
 mod wheel;
 mod window;
 
-use std::fs;
-use std::path::PathBuf;
-use std::sync::Mutex;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
-use tauri::{AppHandle, Manager, RunEvent};
+use index_apps::com::ComGuard;
+use index_apps::launch::open_path;
 use whirl_core::defaults::defaults;
 use whirl_core::store::{self, Loaded};
 
-const LOG_LIMIT: u64 = 1024 * 1024;
+use crate::shell_tray::Command;
+
+/// The state of the running program, for what the tray and the wheel ask of it.
+static STATE: OnceLock<wheel::AppState> = OnceLock::new();
 
 /// `%APPDATA%\Whirl`, where the config and the logs live.
 fn data_dir() -> Option<PathBuf> {
@@ -50,104 +57,107 @@ fn load_config() -> Loaded {
     loaded
 }
 
-/// Writes to `%APPDATA%\Whirl\logs\whirl.log`. Without a usable file it runs unlogged.
-fn init_logging() {
-    let Some(dir) = data_dir().map(|d| d.join("logs")) else {
-        return;
-    };
-    if fs::create_dir_all(&dir).is_err() {
-        return;
-    }
-    let path = dir.join("whirl.log");
-    if fs::metadata(&path).is_ok_and(|m| m.len() > LOG_LIMIT) {
-        // A failed rotation only means the log keeps growing until the next start.
-        let _ = fs::rename(&path, dir.join("whirl.old.log"));
-    }
-    if let Ok(file) = fs::OpenOptions::new().create(true).append(true).open(path) {
-        tracing_subscriber::fmt()
-            .with_ansi(false)
-            .with_writer(Mutex::new(file))
-            .init();
-    }
-}
-
-/// What the wheel asks of the Tauri program around it.
-struct Shell(AppHandle);
+/// What the wheel asks of the program around it.
+struct Shell;
 
 impl wheel::Host for Shell {
     fn set_tooltip(&self, text: &str) {
-        tray::set_tooltip(&self.0, text);
+        shell_tray::set_tooltip(text);
     }
 
     fn set_converting(&self, converting: bool) {
-        tray::set_converting(&self.0, converting);
+        shell_tray::set_converting(converting);
     }
 
     fn set_undo(&self, available: bool) {
-        tray::set_undo(&self.0, available);
+        shell_tray::set_undo(available);
     }
 
     fn open_settings(&self) {
-        settings::open(&self.0);
+        if let Some(state) = STATE.get() {
+            settings::open(state);
+        }
     }
 
     fn quit(&self) {
-        self.0.exit(0);
+        shell_window::exit();
     }
 }
 
-impl wheel::Handle for AppHandle {
-    fn state(&self) -> Option<wheel::AppState> {
-        self.try_state::<wheel::AppState>()
-            .map(|state| state.inner().clone())
+/// Off the main thread, because opening blocks.
+fn show(path: &Path) {
+    let path = path.to_owned();
+    std::thread::spawn(move || {
+        // The errors hold the path, so only the fact is logged.
+        let opened = ComGuard::new().is_ok_and(|_com| open_path(&path).is_ok());
+        if !opened {
+            tracing::warn!("licences did not open");
+        }
+    });
+}
+
+fn on_command(command: Command) {
+    let Some(state) = STATE.get() else {
+        return;
+    };
+    match command {
+        Command::Open => wheel::open(state),
+        Command::Settings => settings::open(state),
+        Command::Cancel => wheel::converting::cancel(state),
+        Command::Undo => wheel::converting::undo(state),
+        Command::Licences => {
+            if let Some(path) = shell_tray::notices() {
+                show(&path);
+            }
+        }
+        Command::Quit => {
+            // Off this thread: a last save may need it for the shortcut.
+            let state = state.clone();
+            std::thread::spawn(move || {
+                settings_ui::close();
+                wheel::converting::quit(&state);
+            });
+        }
     }
+}
+
+/// Once the tray icon is there. False when there can be no wheel.
+fn start() -> bool {
+    let loaded = load_config();
+    let hotkey = loaded.config.hotkey.clone();
+    let state = STATE.get_or_init(|| wheel::AppState::new(loaded, Box::new(Shell)));
+    // Before the shortcut, so that a press with a file held finds the drop target.
+    if let Err(e) = wheel::create(state) {
+        tracing::error!("no wheel window: {e}");
+        return false;
+    }
+    shell_hotkey::register(&hotkey);
+    tracing::info!("ready");
+    #[cfg(feature = "e2e")]
+    if std::env::args().any(|arg| arg == "--settings") {
+        settings::open(state);
+    }
+    true
 }
 
 pub fn run() {
-    init_logging();
-    let mut context = tauri::generate_context!();
-    // The configured wheel page is gone: the window is made by `wheel::create`.
-    context.config_mut().app.windows.clear();
-    let result = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            wheel::open(app);
-        }))
-        // Off until the settings window turns it on.
-        .plugin(tauri_plugin_autostart::init(
-            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
-            None,
-        ))
-        .plugin(hotkey::plugin())
-        .setup(|app| {
-            let loaded = load_config();
-            let hotkey = loaded.config.hotkey.clone();
-            let state = wheel::AppState::new(loaded, Box::new(Shell(app.handle().clone())));
-            app.manage(state.clone());
-            tray::setup(app)?;
-            // Before the shortcut, so that a press with a file held finds the drop target.
-            wheel::create(&state)?;
-            hotkey::register(app.handle(), &hotkey);
-            tracing::info!("ready");
-            #[cfg(feature = "e2e")]
-            if std::env::args().any(|arg| arg == "--settings") {
-                settings::open(app.handle());
-            }
-            Ok(())
-        })
-        .build(context)
-        .map(|app| {
-            app.run(|_app, event| {
-                // No code: the last window was closed. Whirl lives in the tray until Quit.
-                if let RunEvent::ExitRequested {
-                    code: None, api, ..
-                } = event
-                {
-                    api.prevent_exit();
-                }
-            });
-        });
-    if let Err(e) = result {
+    if let Some(dir) = data_dir() {
+        logfile::init(&dir);
+    }
+    let Some(_instance) = shell_instance::claim() else {
+        return;
+    };
+    let mut started = false;
+    let done = shell_window::run(on_command, || {
+        started = start();
+        if !started {
+            shell_window::exit();
+        }
+    });
+    if let Err(e) = &done {
         tracing::error!("run failed: {e}");
+    }
+    if done.is_err() || !started {
         std::process::exit(1);
     }
 }

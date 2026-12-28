@@ -169,7 +169,6 @@ fn show() -> Option<isize> {
 /// Gives the shown wheel the keyboard. Without it, keys meant for the wheel would go into the
 /// user's document, so a refusal hides the window again.
 fn claim_keyboard(hwnd: isize) -> bool {
-    // Tauri's set_focus does nothing here: it never saw the window being shown.
     let focused = take_keyboard(
         hwnd,
         || window::set_foreground(hwnd),

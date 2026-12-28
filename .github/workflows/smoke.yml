@@ -3,16 +3,10 @@ name: Smoke
 on:
   pull_request:
     paths:
-      - "src/**"
       - "src-tauri/**"
       - "crates/**"
       - "e2e/**"
-      - "scripts/**"
-      - "about.*"
       - "Cargo.*"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - "*.html"
       - ".github/workflows/smoke.yml"
   workflow_dispatch:
 
@@ -43,30 +37,8 @@ jobs:
           shared-key: smoke-test
           cache-on-failure: true
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26.15.1
-          cache: pnpm
-
-      - name: Install JS dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Install cargo-about
-        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
-        with:
-          tool: cargo-about@0.9.3
-
-      - name: Generate the third-party notices
-        shell: bash
-        run: |
-          mkdir -p .tmp
-          cargo about generate --fail --locked -m src-tauri/Cargo.toml -o .tmp/rust-notices.txt about.hbs
-          node scripts/js-notices.mjs .tmp/rust-notices.txt
-
       - name: Build release exe (no installer) with the e2e feature
-        run: pnpm tauri build --no-bundle --features e2e
+        run: cargo build --locked --release -p whirl --features e2e
 
       - name: Run smoke test
         run: node e2e/smoke.mjs
@@ -107,30 +79,8 @@ jobs:
           shared-key: smoke-test
           cache-on-failure: true
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26.15.1
-          cache: pnpm
-
-      - name: Install JS dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Install cargo-about
-        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
-        with:
-          tool: cargo-about@0.9.3
-
-      - name: Generate the third-party notices
-        shell: bash
-        run: |
-          mkdir -p .tmp
-          cargo about generate --fail --locked -m src-tauri/Cargo.toml -o .tmp/rust-notices.txt about.hbs
-          node scripts/js-notices.mjs .tmp/rust-notices.txt
-
       - name: Build release exe (no installer)
-        run: pnpm tauri build --no-bundle
+        run: cargo build --locked --release -p whirl
 
       - name: Drag a file onto the wheel
         shell: pwsh
@@ -161,34 +111,12 @@ jobs:
           shared-key: smoke-test
           cache-on-failure: true
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26.15.1
-          cache: pnpm
-
-      - name: Install JS dependencies
-        run: pnpm install --frozen-lockfile
-
       - name: Install Filee
         shell: pwsh
         run: winget install --id KnifeLemon.Filee -e --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
 
-      - name: Install cargo-about
-        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
-        with:
-          tool: cargo-about@0.9.3
-
-      - name: Generate the third-party notices
-        shell: bash
-        run: |
-          mkdir -p .tmp
-          cargo about generate --fail --locked -m src-tauri/Cargo.toml -o .tmp/rust-notices.txt about.hbs
-          node scripts/js-notices.mjs .tmp/rust-notices.txt
-
       - name: Build release exe (no installer) with the e2e feature
-        run: pnpm tauri build --no-bundle --features e2e
+        run: cargo build --locked --release -p whirl --features e2e
 
       - name: Convert files by dragging them
         shell: pwsh

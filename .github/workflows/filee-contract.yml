@@ -25,13 +25,6 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26.15.1
-          cache: pnpm
-
       - name: Install Filee
         shell: pwsh
         run: winget install --id KnifeLemon.Filee -e --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
@@ -82,12 +75,6 @@ jobs:
         with:
           name: filee-contract
           path: out/
-
-      # The Tauri crate needs the built frontend before it compiles.
-      - name: Build frontend
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm build
 
       - name: Convert real files with the app's code
         shell: pwsh

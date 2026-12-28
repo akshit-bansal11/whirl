@@ -633,4 +633,46 @@ mod tests {
         assert_eq!(title(&one), "a.png");
         assert_eq!(title(&[PathBuf::from("a"), PathBuf::from("b")]), "2 files");
     }
+
+    #[test]
+    fn quit_cancels_a_conversion_and_waits_for_it() {
+        struct Quits(Arc<AtomicBool>);
+        impl super::super::Host for Quits {
+            fn set_tooltip(&self, _: &str) {}
+            fn set_converting(&self, _: bool) {}
+            fn set_undo(&self, _: bool) {}
+            fn open_settings(&self) {}
+            fn quit(&self) {
+                self.0.store(true, Ordering::SeqCst);
+            }
+        }
+        // One conversion that ends after a while, and one that never does.
+        for stuck in [false, true] {
+            let loaded = whirl_core::store::Loaded {
+                config: whirl_core::defaults::defaults(),
+                problem: None,
+            };
+            let quit = Arc::new(AtomicBool::new(false));
+            let state = AppState::new(loaded, Box::new(Quits(Arc::clone(&quit))));
+            let cancel = Arc::new(AtomicBool::new(false));
+            *lock(&state.job) = Some(Job {
+                session: 1,
+                cancel: Arc::clone(&cancel),
+                bounds: None,
+            });
+            let asked = Instant::now();
+            wind_down(&state);
+            assert!(cancel.load(Ordering::SeqCst));
+            thread::sleep(Duration::from_millis(300));
+            assert!(!quit.load(Ordering::SeqCst));
+            if !stuck {
+                *lock(&state.job) = None;
+            }
+            while !quit.load(Ordering::SeqCst) && asked.elapsed() < QUIT_WAIT * 2 {
+                thread::sleep(Duration::from_millis(50));
+            }
+            assert!(quit.load(Ordering::SeqCst));
+            assert_eq!(asked.elapsed() >= QUIT_WAIT, stuck);
+        }
+    }
 }
