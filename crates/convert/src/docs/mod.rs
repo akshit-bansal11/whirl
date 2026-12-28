@@ -1,19 +1,273 @@
-//! The docs family. Nothing offered yet.
+//! Documents, sheets and data. Each has one model in the middle, so every reader serves every
+//! writer.
 
-use std::path::PathBuf;
+mod csv;
+mod data;
+mod pack;
+mod sheet;
+mod text;
+mod xml;
 
-use crate::{Ctx, Error, Family, Job, Kind, Offer};
+use std::path::{Path, PathBuf};
+
+use crate::{Ctx, Error, Family, Input, Job, Kind, Offer, Setting};
 
 pub(crate) const FAMILY: Family = Family {
     offers,
     run,
-    settings: &[],
+    settings: &[
+        Setting {
+            key: "csv.separator",
+            group: "CSV",
+            label: "Separator",
+            input: Input::Choice {
+                choices: &[
+                    ("comma", "Comma"),
+                    ("semicolon", "Semicolon"),
+                    ("tab", "Tab"),
+                    ("pipe", "Pipe"),
+                ],
+                default: "comma",
+            },
+        },
+        Setting {
+            key: "csv.encoding",
+            group: "CSV",
+            label: "Encoding",
+            input: Input::Choice {
+                choices: &[
+                    ("utf8", "UTF-8"),
+                    ("utf8bom", "UTF-8 with BOM"),
+                    ("utf16", "UTF-16"),
+                    ("ansi", "ANSI"),
+                ],
+                default: "utf8bom",
+            },
+        },
+        Setting {
+            key: "sheet.which",
+            group: "Sheets",
+            label: "Sheets to write to CSV and TSV",
+            input: Input::Choice {
+                choices: &[("all", "All"), ("first", "The first")],
+                default: "all",
+            },
+        },
+    ],
 };
 
-pub fn offers(_inputs: &[Kind], _count: usize) -> Vec<Offer> {
-    Vec::new()
+const BOOKS: &[&str] = &["xlsx", "xlsm", "xls", "xlsb", "ods"];
+
+/// What one kind of input can become, best first.
+fn targets(kind: &str) -> &'static [&'static str] {
+    match kind {
+        "xlsx" | "xlsm" | "xls" | "xlsb" | "ods" => {
+            &["xlsx", "csv", "ods", "tsv", "json", "html"]
+        }
+        "csv" | "tsv" => &[
+            "xlsx", "csv", "ods", "tsv", "json", "html", "jsonl", "yaml", "xml",
+        ],
+        "json" | "jsonl" | "yaml" | "xml" | "toml" => {
+            &["json", "yaml", "csv", "xml", "toml", "jsonl"]
+        }
+        _ => &[],
+    }
 }
 
-pub fn run(_job: &Job, _ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
-    Err(Error::new("These files cannot be converted like that"))
+fn offer(id: &'static str) -> Offer {
+    match id {
+        "xlsx" => Offer::format(id, "XLSX", "FileSpreadsheet"),
+        "ods" => Offer::format(id, "ODS", "FileSpreadsheet"),
+        "csv" => Offer::format(id, "CSV", "FileSpreadsheet").options(&[
+            ("comma", "Comma"),
+            ("semicolon", "Semicolon"),
+            ("tab", "Tab"),
+            ("pipe", "Pipe"),
+        ]),
+        "tsv" => Offer::format(id, "TSV", "FileSpreadsheet"),
+        "json" => Offer::format(id, "JSON", "FileText")
+            .options(&[("format", "Formatted"), ("minify", "Minified")]),
+        "jsonl" => Offer::format(id, "JSONL", "FileText"),
+        "yaml" => Offer::format(id, "YAML", "FileText"),
+        "toml" => Offer::format(id, "TOML", "FileText"),
+        "xml" => Offer::format(id, "XML", "FileText"),
+        _ => Offer::format("html", "HTML", "FileText"),
+    }
+}
+
+fn offers(inputs: &[Kind], _count: usize) -> Vec<Offer> {
+    let Some(first) = inputs.first() else {
+        return Vec::new();
+    };
+    let mut offers: Vec<Offer> = targets(first.ext())
+        .iter()
+        .filter(|id| inputs.iter().all(|k| targets(k.ext()).contains(id)))
+        .filter(|id| !inputs.iter().all(|k| k.ext() == **id))
+        .map(|id| offer(id))
+        .collect();
+    // JSON has its own family for this.
+    if inputs.iter().all(|k| k.is_any(&["yaml", "toml", "xml"])) {
+        offers.push(Offer::tool("format", "Format", "FileText"));
+    }
+    offers
+}
+
+fn separator(name: &str) -> char {
+    match name {
+        "semicolon" => ';',
+        "tab" => '\t',
+        "pipe" => '|',
+        _ => ',',
+    }
+}
+
+fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
+    let mut outputs = Vec::new();
+    for source in job.inputs {
+        let bytes = ctx.read(source)?;
+        outputs.extend(convert(job, ctx, source, bytes)?);
+        ctx.progress(1.0);
+    }
+    Ok(outputs)
+}
+
+fn save(ctx: &Ctx, source: &Path, ext: &str, bytes: &[u8]) -> Result<PathBuf, Error> {
+    if ctx.cancelled() {
+        return Err(Error::new("Conversion cancelled"));
+    }
+    let path = ctx.output(source, ext);
+    std::fs::write(&path, bytes)?;
+    Ok(path)
+}
+
+fn convert(job: &Job, ctx: &Ctx, source: &Path, bytes: Vec<u8>) -> Result<Vec<PathBuf>, Error> {
+    let from = Kind::of(source);
+    let from = from.ext();
+    let to = if job.to == "format" { from } else { job.to };
+    let minify = job.option == Some("minify");
+    let tabular = matches!(to, "xlsx" | "ods" | "csv" | "tsv" | "html");
+    let is_book = BOOKS.contains(&from);
+
+    if !tabular && !is_book {
+        let value = data::read(&bytes, from).map_err(Error)?;
+        let out = data::write(&value, to, minify).map_err(Error)?;
+        return Ok(vec![save(ctx, source, to, out.as_bytes())?]);
+    }
+
+    let sheets = if is_book {
+        sheet::read_book(bytes).map_err(Error)?
+    } else if from == "csv" || from == "tsv" {
+        let tab = (from == "tsv").then_some('\t');
+        vec![sheet::read_csv(&bytes, tab, "").map_err(Error)?]
+    } else {
+        let value = data::read(&bytes, from).map_err(Error)?;
+        vec![data::to_sheet(&value).map_err(Error)?]
+    };
+    ctx.progress(0.5);
+
+    match to {
+        "xlsx" | "ods" => {
+            let out = if to == "xlsx" {
+                sheet::to_xlsx(&sheets)
+            } else {
+                sheet::to_ods(&sheets)
+            }
+            .map_err(Error)?;
+            sheet::read_book(out.clone()).map_err(Error)?;
+            Ok(vec![save(ctx, source, to, &out)?])
+        }
+        "csv" | "tsv" => {
+            let sep = match to {
+                "tsv" => '\t',
+                _ => separator(
+                    job.option
+                        .unwrap_or_else(|| job.settings.text("csv.separator")),
+                ),
+            };
+            let first_only = job.settings.text("sheet.which") == "first";
+            let count = if first_only { 1 } else { sheets.len() };
+            let mut outputs = Vec::new();
+            for one in sheets.iter().take(count) {
+                let text = sheet::to_csv(one, sep);
+                let out = text::encode(&text, job.settings.text("csv.encoding")).map_err(Error)?;
+                let named = if count > 1 {
+                    let stem = source.file_stem().unwrap_or_default().to_string_lossy();
+                    let sheet: String = one
+                        .name
+                        .chars()
+                        .map(|c| if "<>:\"/\\|?*".contains(c) || c < ' ' { '_' } else { c })
+                        .collect();
+                    source.with_file_name(format!("{stem} - {sheet}.{to}"))
+                } else {
+                    source.to_path_buf()
+                };
+                outputs.push(save(ctx, &named, to, &out)?);
+            }
+            Ok(outputs)
+        }
+        "html" => Ok(vec![save(ctx, source, to, html(&sheets).as_bytes())?]),
+        _ => {
+            let value = match sheets.as_slice() {
+                [one] => data::from_sheet(one),
+                many => serde_json::Value::Object(
+                    many.iter()
+                        .map(|s| (s.name.clone(), data::from_sheet(s)))
+                        .collect(),
+                ),
+            };
+            let out = data::write(&value, to, minify).map_err(Error)?;
+            Ok(vec![save(ctx, source, to, out.as_bytes())?])
+        }
+    }
+}
+
+fn html(sheets: &[sheet::Sheet]) -> String {
+    let mut out = String::from(
+        "<!doctype html>\n<html><head><meta charset=\"utf-8\"><style>table{border-collapse:collapse}td{border:1px solid #999;padding:2px 6px}</style></head><body>\n",
+    );
+    for one in sheets {
+        out.push_str(&format!("<h2>{}</h2>\n<table>\n", xml::escape(&one.name)));
+        for row in one.strings() {
+            out.push_str("<tr>");
+            for cell in row {
+                out.push_str(&format!("<td>{}</td>", xml::escape(&cell)));
+            }
+            out.push_str("</tr>\n");
+        }
+        out.push_str("</table>\n");
+    }
+    out.push_str("</body></html>\n");
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::Bench;
+
+    #[test]
+    fn sheets_and_data_convert_every_way() {
+        let csv = b"name,n\nx,2\ny,3\n";
+        for to in targets("csv").iter().filter(|t| **t != "csv") {
+            let bench = Bench::new(&[("a.csv", csv)]);
+            let out = bench.run(to, None).expect(to);
+            let kind = Kind::of(&out[0]);
+            for back in targets(kind.ext()).iter().filter(|t| **t != kind.ext()) {
+                let bytes = std::fs::read(&out[0]).expect("output");
+                let again = Bench::new(&[(&format!("b.{}", kind.ext()), &bytes)]);
+                // TOML cannot hold a bare list.
+                if *back != "toml" {
+                    again.run(back, None).expect(back);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn broken_inputs_are_refused() {
+        for name in ["a.xlsx", "a.xls", "a.json", "a.xml", "a.toml"] {
+            let bench = Bench::new(&[(name, b"PK\x03\x04<{[")]);
+            assert!(bench.run("csv", None).is_err(), "{name}");
+        }
+    }
 }
