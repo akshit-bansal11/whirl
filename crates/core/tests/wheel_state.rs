@@ -706,8 +706,5 @@ fn a_page_mark_turns_by_click_rest_and_drop() {
         assert_eq!((state.set, intent), (1, Intent::None));
     }
     let (state, intent) = drop_on(pages(), Hit::Page(1));
-    assert_eq!(
-        (state.set, state.dropped, intent),
-        (1, true, Intent::None)
-    );
+    assert_eq!((state.set, state.dropped, intent), (1, true, Intent::None));
 }

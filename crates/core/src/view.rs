@@ -269,60 +269,60 @@ pub fn is_converter(set: &str) -> bool {
 /// The pages of the converter wheel, as `whirl-convert menu` listed them.
 pub fn convert_session(menu: &Menu, title: String, session: u32, mode: Mode) -> Session {
     let mut actions = HashMap::new();
-    let sets = menu
-        .pages
-        .iter()
-        .take(3)
-        .map(|page| {
-            let set = page_id(&page.title);
-            let slots = (0u8..)
-                .zip(page.items.iter().take(SLOTS))
-                .map(|(slot, item)| {
-                    let at = ItemRef {
-                        set: set.to_owned(),
-                        slot,
-                        child: None,
-                    };
-                    let mut view = plain(&item.label, &item.icon);
-                    if !item.choose {
-                        let op = ConvertOp {
-                            to: item.id.clone(),
-                            option: None,
-                            join: item.join,
+    let sets =
+        menu.pages
+            .iter()
+            .take(3)
+            .map(|page| {
+                let set = page_id(&page.title);
+                let slots = (0u8..)
+                    .zip(page.items.iter().take(SLOTS))
+                    .map(|(slot, item)| {
+                        let at = ItemRef {
+                            set: set.to_owned(),
+                            slot,
+                            child: None,
                         };
-                        actions.insert(at.clone(), SessionAction::Convert(op));
-                    }
-                    if !item.options.is_empty() {
-                        view.direct = !item.choose;
-                        let children = (0u8..).zip(item.options.iter().take(SLOTS)).map(
-                            |(child, option)| {
-                                let at = ItemRef {
-                                    child: Some(child),
-                                    ..at.clone()
-                                };
-                                let op = ConvertOp {
-                                    to: item.id.clone(),
-                                    option: Some(option.id.clone()),
-                                    join: option.join,
-                                };
-                                actions.insert(at, SessionAction::Convert(op));
-                                plain(&option.label, &item.icon)
-                            },
-                        );
-                        view.children = Some(children.collect());
-                    }
-                    Some(view)
-                });
-            let mut slots: Vec<_> = slots.collect();
-            // Every page has the same eight places, so a format stays where it was learned.
-            slots.resize(SLOTS, None);
-            ViewSet {
-                id: set.to_owned(),
-                name: page.title.clone(),
-                slots,
-            }
-        })
-        .collect();
+                        let mut view = plain(&item.label, &item.icon);
+                        if !item.choose {
+                            let op = ConvertOp {
+                                to: item.id.clone(),
+                                option: None,
+                                join: item.join,
+                            };
+                            actions.insert(at.clone(), SessionAction::Convert(op));
+                        }
+                        if !item.options.is_empty() {
+                            view.direct = !item.choose;
+                            let children = (0u8..).zip(item.options.iter().take(SLOTS)).map(
+                                |(child, option)| {
+                                    let at = ItemRef {
+                                        child: Some(child),
+                                        ..at.clone()
+                                    };
+                                    let op = ConvertOp {
+                                        to: item.id.clone(),
+                                        option: Some(option.id.clone()),
+                                        join: option.join,
+                                    };
+                                    actions.insert(at, SessionAction::Convert(op));
+                                    plain(&option.label, &item.icon)
+                                },
+                            );
+                            view.children = Some(children.collect());
+                        }
+                        Some(view)
+                    });
+                let mut slots: Vec<_> = slots.collect();
+                // Every page has the same eight places, so a format stays where it was learned.
+                slots.resize(SLOTS, None);
+                ViewSet {
+                    id: set.to_owned(),
+                    name: page.title.clone(),
+                    slots,
+                }
+            })
+            .collect();
     Session {
         model: WheelModel {
             session,
@@ -460,7 +460,10 @@ mod tests {
         .expect("menu");
         let session = convert_session(&menu, "2 files".to_owned(), 3, Mode::Drag);
         let sets = &session.model.sets;
-        assert_eq!([sets[0].id.as_str(), sets[1].id.as_str()], ["convert", "tools"]);
+        assert_eq!(
+            [sets[0].id.as_str(), sets[1].id.as_str()],
+            ["convert", "tools"]
+        );
         assert_eq!(sets[0].slots.len(), 8);
         let open = Some(&session);
         let op = |to: &str, option: Option<&str>, join| {

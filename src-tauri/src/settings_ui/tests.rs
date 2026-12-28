@@ -643,7 +643,9 @@ fn the_converter_tab_stores_what_differs_from_the_default() {
     app.slow.store(true, Ordering::SeqCst);
     let window = open(&app, None);
     converter(window);
-    until("the wait", || named(window, "Reading the options").is_some());
+    until("the wait", || {
+        named(window, "Reading the options").is_some()
+    });
     app.slow.store(false, Ordering::SeqCst);
     until("the options", || {
         named(window, "JPG: Remove information").is_some()
@@ -653,7 +655,9 @@ fn the_converter_tab_stores_what_differs_from_the_default() {
         app.config().convert.get("jpg.strip") == Some(&true.into())
     });
     click(window, "JPG: Remove information");
-    until("the default to be left out", || app.config().convert.is_empty());
+    until("the default to be left out", || {
+        app.config().convert.is_empty()
+    });
     let _ = super::close();
 }
 

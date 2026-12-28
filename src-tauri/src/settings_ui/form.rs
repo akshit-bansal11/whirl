@@ -268,7 +268,7 @@ fn action_items(out: &mut Vec<Item>, model: &Model, action: &Action, at: ActionA
         &editor::kind_options(kind, at.step.is_some()),
         &kind,
     ));
-    let mut text = |label, value: &str| {
+    let mut text = |label: &'static str, value: &str| {
         out.push(Item::Label(label.into()));
         out.push(line(Field::Value(at), value));
     };

@@ -279,9 +279,8 @@ pub fn marks(state: &State) -> usize {
 
 /// What is under the point, in wheel units.
 pub fn hit_at(state: &State, x: f32, y: f32) -> Hit {
-    let marked = geometry::page_marks(marks(state)).position(|(mx, my)| {
-        (f64::from(x) - mx).hypot(f64::from(y) - my) <= geometry::MARK
-    });
+    let marked = geometry::page_marks(marks(state))
+        .position(|(mx, my)| (f64::from(x) - mx).hypot(f64::from(y) - my) <= geometry::MARK);
     if let Some(page) = marked {
         return Hit::Page(page);
     }

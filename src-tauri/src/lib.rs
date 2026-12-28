@@ -8,9 +8,9 @@
 
 mod autostart;
 mod context;
+pub mod converter;
 mod drag;
 mod drop_target;
-pub mod converter;
 mod icons;
 mod input;
 mod logfile;
