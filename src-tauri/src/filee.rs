@@ -22,7 +22,8 @@ use windows::core::HSTRING;
 use crate::shell::move_new;
 
 const CLI: &str = "filee-cli.exe";
-const UNINSTALL: &str = r"Microsoft\Windows\CurrentVersion\Uninstall\{C8686E06-8327-40A2-B0F7-3DEDD61D9248}_is1";
+const UNINSTALL: &str =
+    r"Microsoft\Windows\CurrentVersion\Uninstall\{C8686E06-8327-40A2-B0F7-3DEDD61D9248}_is1";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const STAGING_PREFIX: &str = ".whirl-tmp-";
 const CANCELLED: &str = "Conversion cancelled";
@@ -75,7 +76,10 @@ pub fn find() -> Option<PathBuf> {
     let registered = [
         (HKEY_CURRENT_USER, format!(r"Software\{UNINSTALL}")),
         (HKEY_LOCAL_MACHINE, format!(r"Software\{UNINSTALL}")),
-        (HKEY_LOCAL_MACHINE, format!(r"Software\WOW6432Node\{UNINSTALL}")),
+        (
+            HKEY_LOCAL_MACHINE,
+            format!(r"Software\WOW6432Node\{UNINSTALL}"),
+        ),
     ]
     .into_iter()
     .filter_map(|(root, key)| registry_string(root, &key, "InstallLocation"))
@@ -94,7 +98,9 @@ pub fn find() -> Option<PathBuf> {
 
 fn command(program: &Path) -> Command {
     let mut command = Command::new(program);
-    command.creation_flags(CREATE_NO_WINDOW).stdin(Stdio::null());
+    command
+        .creation_flags(CREATE_NO_WINDOW)
+        .stdin(Stdio::null());
     command
 }
 
@@ -398,7 +404,13 @@ pub(crate) mod tests {
 
     fn run(dir: &Temp, cli: &Path, cancelled: &AtomicBool) -> Outcome {
         let source = dir.file("a.png", b"source");
-        let outcome = run_conversion(cli, &to_jpg(), std::slice::from_ref(&source), cancelled, &mut |_| {});
+        let outcome = run_conversion(
+            cli,
+            &to_jpg(),
+            std::slice::from_ref(&source),
+            cancelled,
+            &mut |_| {},
+        );
         assert_eq!(fs::read(source).expect("read"), b"source");
         assert!(no_staging(dir.path()));
         assert_eq!(outcome.leftover, None);
@@ -423,7 +435,10 @@ pub(crate) mod tests {
     #[test]
     fn staging_is_gone_after_failure() {
         let dir = Temp::new("failure");
-        let cli = fake(&dir, "echo part> \"%~7\\a.jpg\"\r\necho broke 1>&2\r\nexit /b 1");
+        let cli = fake(
+            &dir,
+            "echo part> \"%~7\\a.jpg\"\r\necho broke 1>&2\r\nexit /b 1",
+        );
         let outcome = run(&dir, &cli, &AtomicBool::new(false));
         assert_eq!(outcome.report.failed, 1);
         assert_eq!(outcome.report.files[0].error.as_deref(), Some("broke "));
@@ -433,7 +448,10 @@ pub(crate) mod tests {
     #[test]
     fn staging_is_gone_after_cancel() {
         let dir = Temp::new("cancel");
-        let cli = fake(&dir, "echo part> \"%~7\\a.jpg\"\r\nping -n 60 127.0.0.1 >nul");
+        let cli = fake(
+            &dir,
+            "echo part> \"%~7\\a.jpg\"\r\nping -n 60 127.0.0.1 >nul",
+        );
         let cancelled = AtomicBool::new(false);
         let outcome = thread::scope(|scope| {
             scope.spawn(|| {
