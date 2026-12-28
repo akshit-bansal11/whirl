@@ -1,12 +1,11 @@
 //! Our own OLE drop target for the wheel. It answers Copy or nothing, never Move or Link, so a
 //! drag source can never take a drop on the wheel as permission to delete the originals.
 
-use std::cell::Cell;
 use std::ffi::{OsString, c_void};
 use std::os::windows::ffi::OsStringExt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use tauri::AppHandle;
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, POINTL};
@@ -57,7 +56,7 @@ pub fn install(app: &AppHandle) {
     for child in children {
         let target: IDropTarget = Target {
             app: app.clone(),
-            accepted: Cell::new(false),
+            accepted: AtomicBool::new(false),
         }
         .into();
         // SAFETY: plain OLE calls on the thread that owns the window; OLE keeps the target alive.
@@ -76,7 +75,7 @@ pub fn install(app: &AppHandle) {
 #[implement(IDropTarget)]
 struct Target {
     app: AppHandle,
-    accepted: Cell<bool>,
+    accepted: AtomicBool,
 }
 
 /// Runs `body` so that no panic crosses into OLE.
@@ -146,15 +145,16 @@ impl IDropTarget_Impl for Target_Impl {
         _pt: &POINTL,
         pdweffect: *mut DROPEFFECT,
     ) -> windows::core::Result<()> {
-        self.accepted.set(false);
+        self.accepted.store(false, Ordering::Relaxed);
         answer(pdweffect, |copy_allowed| {
             let paths = if copy_allowed {
                 read_paths(pdataobj.as_ref())
             } else {
                 Vec::new()
             };
-            self.accepted.set(drag::enter(&self.app, paths));
-            self.accepted.get()
+            let taken = drag::enter(&self.app, paths);
+            self.accepted.store(taken, Ordering::Relaxed);
+            taken
         });
         Ok(())
     }
@@ -166,7 +166,7 @@ impl IDropTarget_Impl for Target_Impl {
         pdweffect: *mut DROPEFFECT,
     ) -> windows::core::Result<()> {
         answer(pdweffect, |_| {
-            let accepted = self.accepted.get() && drag::active();
+            let accepted = self.accepted.load(Ordering::Relaxed) && drag::active();
             if accepted && let Some((x, y)) = self.client(pt) {
                 drag::over(&self.app, x, y);
             }
@@ -176,7 +176,7 @@ impl IDropTarget_Impl for Target_Impl {
     }
 
     fn DragLeave(&self) -> windows::core::Result<()> {
-        self.accepted.set(false);
+        self.accepted.store(false, Ordering::Relaxed);
         guard(|| drag::leave(&self.app));
         Ok(())
     }
@@ -188,7 +188,7 @@ impl IDropTarget_Impl for Target_Impl {
         pt: &POINTL,
         pdweffect: *mut DROPEFFECT,
     ) -> windows::core::Result<()> {
-        let accepted = self.accepted.replace(false);
+        let accepted = self.accepted.swap(false, Ordering::Relaxed);
         answer(pdweffect, |copy_allowed| {
             let paths = if accepted && copy_allowed {
                 read_paths(pdataobj.as_ref())
