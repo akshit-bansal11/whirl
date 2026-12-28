@@ -22,7 +22,11 @@ pub(crate) const FAMILY: Family = Family {
             group: "Archives",
             label: "Compression",
             input: Input::Choice {
-                choices: &[("store", "None"), ("normal", "Normal"), ("best", "Smallest")],
+                choices: &[
+                    ("store", "None"),
+                    ("normal", "Normal"),
+                    ("best", "Smallest"),
+                ],
                 default: "normal",
             },
         },
@@ -71,9 +75,7 @@ const BOOKS: &[&str] = &["xlsx", "xlsm", "xls", "xlsb", "ods"];
 /// What one kind of input can become, best first.
 fn targets(kind: &str) -> &'static [&'static str] {
     match kind {
-        "xlsx" | "xlsm" | "xls" | "xlsb" | "ods" => {
-            &["xlsx", "csv", "ods", "tsv", "json", "html"]
-        }
+        "xlsx" | "xlsm" | "xls" | "xlsb" | "ods" => &["xlsx", "csv", "ods", "tsv", "json", "html"],
         "csv" | "tsv" => &[
             "xlsx", "csv", "ods", "tsv", "json", "html", "jsonl", "yaml", "xml",
         ],
@@ -293,7 +295,13 @@ fn convert(job: &Job, ctx: &Ctx, source: &Path, bytes: Vec<u8>) -> Result<Vec<Pa
                     let sheet: String = one
                         .name
                         .chars()
-                        .map(|c| if "<>:\"/\\|?*".contains(c) || c < ' ' { '_' } else { c })
+                        .map(|c| {
+                            if "<>:\"/\\|?*".contains(c) || c < ' ' {
+                                '_'
+                            } else {
+                                c
+                            }
+                        })
                         .collect();
                     source.with_file_name(format!("{stem} - {sheet}.{to}"))
                 } else {

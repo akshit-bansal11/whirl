@@ -96,8 +96,7 @@ fn unescape(text: &str) -> Result<String, String> {
                     Some(hex) => u32::from_str_radix(hex, 16).ok(),
                     None => name.strip_prefix('#').and_then(|d| d.parse().ok()),
                 };
-                code.and_then(char::from_u32)
-                    .ok_or("unknown XML entity")?
+                code.and_then(char::from_u32).ok_or("unknown XML entity")?
             }
         });
         rest = &rest[end + 1..];

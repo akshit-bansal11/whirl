@@ -34,7 +34,12 @@ pub fn safe_name(name: &str) -> Result<PathBuf, Error> {
         if part.is_empty() || part == "." {
             continue;
         }
-        let base = part.split('.').next().unwrap_or("").trim_end().to_ascii_uppercase();
+        let base = part
+            .split('.')
+            .next()
+            .unwrap_or("")
+            .trim_end()
+            .to_ascii_uppercase();
         let numbered = base.len() == 4
             && (base.starts_with("COM") || base.starts_with("LPT"))
             && base.ends_with(|c: char| c.is_ascii_digit());
@@ -118,7 +123,9 @@ impl Sink<'_> {
             if part.unix_mode().is_some_and(|m| m & 0o170_000 == 0o120_000) {
                 return Err(Error::new("The archive holds a link, so nothing was taken"));
             }
-            let name = part.name().map_err(|_| Error::new("The archive is damaged"))?;
+            let name = part
+                .name()
+                .map_err(|_| Error::new("The archive is damaged"))?;
             let (name, folder) = (name.into_owned(), part.is_dir());
             self.put(&name, folder, &mut part)?;
         }
@@ -135,8 +142,7 @@ fn system32() -> Option<PathBuf> {
     let mut buffer = [0u16; 260];
     // SAFETY: the buffer is writable and its length is the one given.
     let length = unsafe { GetSystemDirectoryW(buffer.as_mut_ptr(), 260) } as usize;
-    (length > 0 && length < 260)
-        .then(|| std::ffi::OsString::from_wide(&buffer[..length]).into())
+    (length > 0 && length < 260).then(|| std::ffi::OsString::from_wide(&buffer[..length]).into())
 }
 
 #[cfg(not(windows))]
@@ -266,7 +272,8 @@ pub fn create(inputs: &[PathBuf], to: &str, level: &str, target: &Path) -> Resul
                 .compression_level((level == "best").then_some(9))
                 .large_file(true);
             for (path, name) in &list {
-                zip.start_file(name.as_str(), options).map_err(|_| failed())?;
+                zip.start_file(name.as_str(), options)
+                    .map_err(|_| failed())?;
                 io::copy(&mut File::open(path)?, &mut zip)?;
             }
             zip.finish().map_err(|_| failed())?.flush()?;
@@ -292,7 +299,9 @@ pub fn create(inputs: &[PathBuf], to: &str, level: &str, target: &Path) -> Resul
                 _ => (&["--format=pax", "--zstd"], "libzstd", "zstd"),
             };
             if !tar_has(library) {
-                return Err(Error::new("This version of Windows cannot write that format"));
+                return Err(Error::new(
+                    "This version of Windows cannot write that format",
+                ));
             }
             let mut command = tar_exe()?;
             command.args(format);
@@ -305,16 +314,14 @@ pub fn create(inputs: &[PathBuf], to: &str, level: &str, target: &Path) -> Resul
                 }
                 _ => {}
             }
+            command.stderr(Stdio::inherit());
             command.arg("-cf").arg(target);
             let names = names(inputs);
             // Each input by its own folder; `./` keeps a name from being read as an option.
             for (path, _) in &names {
                 let parent = path.parent().ok_or_else(failed)?;
                 let name = path.file_name().ok_or_else(failed)?;
-                command
-                    .arg("-C")
-                    .arg(parent)
-                    .arg(Path::new(".").join(name));
+                command.arg("-C").arg(parent).arg(Path::new(".").join(name));
             }
             if !command.status()?.success() {
                 return Err(failed());
@@ -367,12 +374,23 @@ mod tests {
     #[test]
     fn unsafe_names_are_refused() {
         for name in [
-            "../x", "a/../../x", "/x", "C:/x", "C:x", "a:stream", "CON", "com1.txt", "a./b",
+            "../x",
+            "a/../../x",
+            "/x",
+            "C:/x",
+            "C:x",
+            "a:stream",
+            "CON",
+            "com1.txt",
+            "a./b",
             "..\\x",
         ] {
             assert!(safe_name(name).is_err(), "{name}");
         }
-        assert_eq!(safe_name("./a/b.txt").unwrap(), Path::new("a").join("b.txt"));
+        assert_eq!(
+            safe_name("./a/b.txt").unwrap(),
+            Path::new("a").join("b.txt")
+        );
     }
 
     #[test]

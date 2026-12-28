@@ -46,12 +46,7 @@ impl Sheet {
 fn date(serial: f64) -> String {
     let seconds = (serial * 86_400.0).round() as i64;
     let (days, time) = (seconds.div_euclid(86_400), seconds.rem_euclid(86_400));
-    let clock = format!(
-        "{:02}:{:02}:{:02}",
-        time / 3600,
-        time / 60 % 60,
-        time % 60
-    );
+    let clock = format!("{:02}:{:02}:{:02}", time / 3600, time / 60 % 60, time % 60);
     if days == 0 {
         return clock;
     }
@@ -236,7 +231,9 @@ pub fn to_xlsx(sheets: &[Sheet]) -> Result<Vec<u8>, String> {
     types.push_str("</Types>");
     book.push_str("</sheets></workbook>");
     rels.push_str("</Relationships>");
-    let root = format!("{HEAD}<Relationships xmlns=\"{PKG}/relationships\"><Relationship Id=\"rId1\" Type=\"{REL}/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>");
+    let root = format!(
+        "{HEAD}<Relationships xmlns=\"{PKG}/relationships\"><Relationship Id=\"rId1\" Type=\"{REL}/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>"
+    );
     parts.push(("[Content_Types].xml".into(), types));
     parts.push(("_rels/.rels".into(), root));
     parts.push(("xl/workbook.xml".into(), book));
@@ -250,7 +247,9 @@ pub fn to_xlsx(sheets: &[Sheet]) -> Result<Vec<u8>, String> {
 
 pub fn to_ods(sheets: &[Sheet]) -> Result<Vec<u8>, String> {
     const MIME: &str = "application/vnd.oasis.opendocument.spreadsheet";
-    let mut body = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" office:version=\"1.2\"><office:body><office:spreadsheet>");
+    let mut body = String::from(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" office:version=\"1.2\"><office:body><office:spreadsheet>",
+    );
     for (sheet, name) in sheets.iter().zip(sheet_names(sheets)) {
         body.push_str(&format!(
             "<table:table table:name=\"{}\">",
@@ -282,7 +281,9 @@ pub fn to_ods(sheets: &[Sheet]) -> Result<Vec<u8>, String> {
         body.push_str("</table:table>");
     }
     body.push_str("</office:spreadsheet></office:body></office:document-content>");
-    let manifest = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?><manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:version=\"1.2\"><manifest:file-entry manifest:full-path=\"/\" manifest:media-type=\"{MIME}\"/><manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/></manifest:manifest>");
+    let manifest = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:version=\"1.2\"><manifest:file-entry manifest:full-path=\"/\" manifest:media-type=\"{MIME}\"/><manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/></manifest:manifest>"
+    );
     pack::pack(&[
         ("mimetype", MIME.as_bytes()),
         ("content.xml", body.as_bytes()),

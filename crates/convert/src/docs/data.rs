@@ -176,8 +176,8 @@ fn yaml(value: &Value, indent: usize, out: &mut String) {
 }
 
 fn entry(v: &Value, indent: usize, out: &mut String) {
-    let nested = v.as_object().is_some_and(|m| !m.is_empty())
-        || v.as_array().is_some_and(|a| !a.is_empty());
+    let nested =
+        v.as_object().is_some_and(|m| !m.is_empty()) || v.as_array().is_some_and(|a| !a.is_empty());
     if nested {
         out.push('\n');
         yaml(v, indent + 2, out);
@@ -275,7 +275,8 @@ fn to_xml(name: &str, value: &Value, out: &mut String) {
     };
     match value {
         Value::Object(map) => {
-            let is_attr = |k: &str, v: &Value| k.starts_with('@') && !v.is_object() && !v.is_array();
+            let is_attr =
+                |k: &str, v: &Value| k.starts_with('@') && !v.is_object() && !v.is_array();
             for (k, v) in map.iter().filter(|(k, v)| is_attr(k, v)) {
                 out.push_str(&format!(" {}=\"{}\"", tag(&k[1..]), plain(v)));
             }
@@ -385,7 +386,8 @@ pub fn raw_csv(sheet: &Sheet) -> String {
 mod tests {
     use super::*;
 
-    const JSON: &str = r#"{"a":{"name":"x: y","n":2,"ok":true,"list":[{"k":"1"},{"k":"two\nlines"}]}}"#;
+    const JSON: &str =
+        r#"{"a":{"name":"x: y","n":2,"ok":true,"list":[{"k":"1"},{"k":"two\nlines"}]}}"#;
 
     #[test]
     fn json_survives_yaml_toml_and_jsonl() {
