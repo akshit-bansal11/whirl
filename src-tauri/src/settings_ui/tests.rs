@@ -100,6 +100,9 @@ fn until(what: &str, check: impl Fn() -> bool) {
         assert!(Instant::now() < end, "timed out waiting for {what}");
         sleep(Duration::from_millis(20));
     }
+    // What was waited for can show before the window is done with it, and a message sent now
+    // would arrive in the middle of its work, where it is left out.
+    sleep(Duration::from_millis(150));
 }
 
 fn h(window: isize) -> HWND {
@@ -174,7 +177,8 @@ fn labelled(window: HWND, label: &str) -> HWND {
 
 fn click(window: HWND, name: &str) {
     let button = named(window, name).unwrap_or_else(|| panic!("no button {name}"));
-    send(button, 0xf5, 0, 0);
+    // Posted, as a user's click would arrive: after what is already waiting.
+    post(button, 0xf5, 0, 0);
 }
 
 fn type_in(control: HWND, value: &str) {
@@ -484,7 +488,7 @@ fn the_window() {
         .into_iter()
         .find(|c| class(*c) == "Button" && text(*c) == "Start with Windows")
         .expect("check box");
-    send(check, 0xf5, 0, 0);
+    post(check, 0xf5, 0, 0);
     until("autostart", || app.autostart.load(Ordering::SeqCst));
 
     click(window, "Reset to defaults");
