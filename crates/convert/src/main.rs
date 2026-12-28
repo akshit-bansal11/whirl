@@ -23,7 +23,9 @@ fn command(args: &[OsString]) -> Result<(), Error> {
     let (flags, files) = rest.split_at(split);
     let flag = |wanted: &str| {
         flags
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .find(|pair| pair[0] == wanted)
             .map(|pair| &pair[1])
     };
@@ -31,7 +33,9 @@ fn command(args: &[OsString]) -> Result<(), Error> {
     let out = |text: String| writeln!(std::io::stdout(), "{text}").map_err(Error::from);
     match name.to_str() {
         Some("menu") => {
-            let count = text("--count").and_then(|c| c.parse().ok()).ok_or_else(usage)?;
+            let count = text("--count")
+                .and_then(|c| c.parse().ok())
+                .ok_or_else(usage)?;
             let extensions: Vec<&str> = text("--ext").ok_or_else(usage)?.split(',').collect();
             out(whirl_convert::menu(&extensions, count))
         }
