@@ -94,15 +94,24 @@ pub fn get_config(
     let dir = data_dir().ok_or("No settings folder")?;
     let loaded = store::load(&dir);
     *seen = store::snapshot(&dir).ok();
-    let old = state.config().hotkey.clone();
+    let wanted = &loaded.config.hotkey;
+    let old = hotkey::registered();
     // A hand-edited shortcut takes over only when it can be registered.
-    if old != loaded.config.hotkey && hotkey::claim(&app, &loaded.config.hotkey) == Ok(true) {
-        hotkey::release(&app, &old);
+    if old.as_ref() != Some(wanted)
+        && hotkey::claim(&app, wanted) == Ok(true)
+        && let Some(old) = &old
+    {
+        hotkey::release(&app, old);
+    }
+    let mut problem = loaded.problem;
+    if hotkey::registered().is_none() {
+        let text = format!("The shortcut {wanted} could not be registered. Pick another.");
+        problem = Some(problem.map_or(text.clone(), |first| format!("{first} {text}")));
     }
     *state.config() = loaded.config.clone();
     Ok(ConfigView {
         config: loaded.config,
-        problem: loaded.problem,
+        problem,
     })
 }
 
@@ -118,11 +127,15 @@ pub fn save_config(
     let mut seen = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
     validate(&config)?;
     let dir = data_dir().ok_or_else(|| vec!["No settings folder".to_owned()])?;
-    let old = state.config().hotkey.clone();
-    // False when unchanged, or when the new text names the shortcut already registered.
-    let claimed = old != config.hotkey
-        && hotkey::claim(&app, &config.hotkey)
-            .map_err(|()| vec!["Shortcut is taken by another app".to_owned()])?;
+    let old = hotkey::registered();
+    let taken = || vec!["Shortcut is taken by another app".to_owned()];
+    let needed = hotkey::needed(old.as_deref(), &state.config().hotkey, &config.hotkey);
+    // False when nothing new was registered.
+    let claimed = match needed {
+        hotkey::Claim::Keep => false,
+        hotkey::Claim::Must => hotkey::claim(&app, &config.hotkey).map_err(|()| taken())?,
+        hotkey::Claim::Try => hotkey::claim(&app, &config.hotkey).unwrap_or(false),
+    };
     // Nothing seen yet means the page never loaded the file.
     let before = seen.as_ref().cloned().unwrap_or_default();
     if let Err(errors) = store::save_unchanged(&dir, &config, &before) {
@@ -133,7 +146,7 @@ pub fn save_config(
     }
     *seen = store::snapshot(&dir).ok();
     *state.config() = config;
-    if claimed {
+    if claimed && let Some(old) = old {
         hotkey::release(&app, &old);
     }
     tracing::info!("config saved");
