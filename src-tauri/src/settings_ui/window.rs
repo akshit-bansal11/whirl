@@ -858,7 +858,8 @@ fn load(win: &Win) {
             slow(win.window, send.clone(), || {
                 Work::Apps(settings::list_apps().unwrap_or_default())
             });
-            slow(win.window, send, || Work::Filee(settings::filee_status()));
+            let app = win.app.clone();
+            slow(win.window, send, move || Work::Filee(app.filee_status()));
         }
         Err(e) => {
             state.model = None;
@@ -1694,6 +1695,11 @@ pub fn before_dialog(window: HWND, message: &MSG) -> bool {
         }
         return true;
     }
+    // A held Enter presses nothing more. In a field of several lines it is a new line.
+    let repeated = message.lParam.0 & (1 << 30) != 0;
+    if key == 0xd && repeated && !paragraph(message.hwnd) {
+        return true;
+    }
     // A multi-line field keeps Tab and Escape to itself. They do here what they do elsewhere.
     if (key == 0x9 || key == 0x1b) && !ctrl && !alt && paragraph(message.hwnd) {
         if key == 0x1b {
@@ -1932,15 +1938,18 @@ fn press(win: &Win, cmd: Cmd) {
             post(win.window, APP_REFRESH, 0, 0);
         }
         Cmd::InstallFilee => {
-            let result = settings::install_filee();
-            if result.is_ok()
-                && let Ok(state) = win.state.try_borrow()
-            {
-                slow(win.window, state.send.clone(), || {
-                    Work::Filee(settings::filee_status())
+            let result = win.app.install_filee();
+            let started = result.is_ok();
+            edit_model(win, |m| {
+                m.installing = started;
+                m.filee_error = result.err();
+            });
+            if started && let Ok(state) = win.state.try_borrow() {
+                let app = win.app.clone();
+                slow(win.window, state.send.clone(), move || {
+                    Work::Filee(app.filee_status())
                 });
             }
-            edit_model(win, |m| m.filee_error = result.err());
         }
         Cmd::Reset => edit_model(win, |m| m.confirm_reset = true),
         Cmd::ResetNo => edit_model(win, |m| m.confirm_reset = false),
@@ -2306,7 +2315,10 @@ fn work(win: &Win) {
         if let Some(model) = &mut state.model {
             match done {
                 Work::Apps(apps) => model.apps = apps,
-                Work::Filee(filee) => model.filee = Some(filee),
+                Work::Filee(filee) => {
+                    model.filee = Some(filee);
+                    model.installing = false;
+                }
             }
         }
     }

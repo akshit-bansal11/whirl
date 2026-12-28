@@ -116,6 +116,8 @@ pub struct Model {
     pub autostart_error: Option<String>,
     pub filee: Option<FileeStatus>,
     pub filee_error: Option<String>,
+    /// The installer was started and the status is not known again yet.
+    pub installing: bool,
     pub shortcut_refused: bool,
     pub confirm_reset: bool,
     /// Why the last save was refused.
@@ -135,6 +137,7 @@ impl Model {
             autostart_error: None,
             filee: None,
             filee_error: None,
+            installing: false,
             shortcut_refused: false,
             confirm_reset: false,
             errors: Vec::new(),
@@ -448,7 +451,11 @@ fn general_items(model: &Model) -> Vec<Item> {
         }) => format!("Filee: installed at {path}"),
     };
     out.push(Item::Hint(filee));
-    out.push(button(Cmd::InstallFilee, "Install Filee", true));
+    out.push(button(
+        Cmd::InstallFilee,
+        "Install Filee",
+        !model.installing,
+    ));
     push_error(&mut out, model.filee_error.clone());
     if model.confirm_reset {
         out.push(Item::Hint(

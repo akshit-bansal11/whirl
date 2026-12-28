@@ -26,6 +26,9 @@ pub trait App: Send + Sync {
     fn release(&self, hotkey: &str) -> Result<(), &'static str>;
     fn autostart(&self) -> Result<bool, String>;
     fn set_autostart(&self, on: bool) -> Result<(), String>;
+    /// Slow: not for the window's thread.
+    fn filee_status(&self) -> FileeStatus;
+    fn install_filee(&self) -> Result<(), String>;
 }
 
 /// How long a call that needs the main thread may take.
@@ -230,6 +233,14 @@ impl App for Shell {
         manager.enable().map_err(|e| e.to_string())?;
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         autostart::write_quoted(&self.app.package_info().name, &exe)
+    }
+
+    fn filee_status(&self) -> FileeStatus {
+        filee_status()
+    }
+
+    fn install_filee(&self) -> Result<(), String> {
+        install_filee()
     }
 }
 

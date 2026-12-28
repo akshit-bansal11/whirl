@@ -48,6 +48,8 @@ struct Fake {
     held: Mutex<Vec<String>>,
     /// Shortcuts another app has.
     taken: Mutex<Vec<String>>,
+    /// While set, the status of Filee is not known yet.
+    slow: AtomicBool,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -101,6 +103,21 @@ impl App for Fake {
         self.autostart.store(on, Ordering::SeqCst);
         Ok(())
     }
+
+    fn filee_status(&self) -> crate::settings::FileeStatus {
+        let end = Instant::now() + Duration::from_secs(10);
+        while self.slow.load(Ordering::SeqCst) && Instant::now() < end {
+            sleep(Duration::from_millis(20));
+        }
+        crate::settings::FileeStatus {
+            path: None,
+            version: None,
+        }
+    }
+
+    fn install_filee(&self) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 fn fake(name: &str) -> Arc<Fake> {
@@ -115,6 +132,7 @@ fn fake(name: &str) -> Arc<Fake> {
         busy: AtomicBool::new(false),
         held: Mutex::new(Vec::new()),
         taken: Mutex::new(Vec::new()),
+        slow: AtomicBool::new(false),
     })
 }
 
@@ -556,6 +574,44 @@ fn an_edit_that_cannot_be_saved_is_asked_about() {
     click(window, "Close without saving");
     assert!(super::close());
     assert_eq!(label_of(&store::load(&app.dir).config), "Good");
+}
+
+fn general(window: HWND) {
+    let tabs = named(window, "Settings sections").expect("tabs");
+    post(tabs, 0x100, 0x27, 0x014d_0001);
+    until("the General tab", || {
+        named(window, "Reset to defaults").is_some()
+    });
+}
+
+fn enabled(window: HWND) -> bool {
+    // SAFETY: a plain query.
+    unsafe { windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(window) }.as_bool()
+}
+
+#[test]
+fn a_held_key_and_a_second_click_do_nothing() {
+    let _serial = lock(&SERIAL);
+    let app = fake("repeat");
+    let window = open(&app, None);
+    let add = named(window, "Add set").expect("add");
+    focus_on(window, add);
+    // Bit 30: the key was down already.
+    post(add, 0x100, 0xd, 0x401c_0001);
+    sleep(Duration::from_millis(500));
+    assert_eq!(app.config().sets.len(), 2, "a held Enter pressed");
+    key(add, 0xd);
+    until("Enter", || app.config().sets.len() == 3);
+
+    general(window);
+    until("the status", || named(window, "Filee: not installed").is_some());
+    app.slow.store(true, Ordering::SeqCst);
+    click(window, "Install Filee");
+    let install = named(window, "Install Filee").expect("install");
+    until("the button to be off", || !enabled(install));
+    app.slow.store(false, Ordering::SeqCst);
+    until("the button to be on", || enabled(install));
+    super::close();
 }
 
 #[test]
