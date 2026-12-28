@@ -645,3 +645,10 @@ fn random_events_keep_the_state_sound() {
         "the walk hardly picks anything: {activated}"
     );
 }
+
+#[test]
+fn an_emoji_is_typed_and_erased_whole() {
+    let (state, _) = run(open(), [typed('🎉'), typed('a'), key(Key::Backspace)]);
+    assert_eq!(state.query, "🎉");
+    assert_eq!(run(state, [key(Key::Backspace)]).0.query, "");
+}

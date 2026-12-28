@@ -1,4 +1,4 @@
-//! Pure wheel behaviour: `step(state, event)` returns the next state and what to do.
+            if state.query.is_empty() && c == ' ' {//! Pure wheel behaviour: `step(state, event)` returns the next state and what to do.
 //! It matches `src/wheel/wheel-state.ts` and the pure parts of `src/wheel/wheel.tsx`.
 
 use crate::geometry::{self, Hit, LABEL_MAX, Ring};

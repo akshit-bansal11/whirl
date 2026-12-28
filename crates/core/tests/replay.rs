@@ -226,6 +226,11 @@ fn event(state: &State, args: &[Value], models: &[Value]) -> Event {
         "drop" => Event::Drop(hit()),
         "dwell" => Event::Dwell(number(&args[1])),
         "release" => Event::Release,
+        // The page ignored a key outside the basic plane; here it is typed (`wheel_state.rs` tests
+        // that). A release changes nothing, so the rest of the recording still holds.
+        "key" if text(&args[1]).chars().any(|c| c.len_utf16() > 1) => {
+            Event::Keyup(page_key(text(&args[1])))
+        }
         "key" => Event::Key {
             key: page_key(text(&args[1])),
             repeat: args[2] == true,
