@@ -80,7 +80,7 @@ jobs:
           cache-on-failure: true
 
       - name: Build release exe (no installer)
-        run: cargo build --locked --release -p whirl
+        run: cargo build --locked --release -p whirl -p whirl-convert
 
       - name: Drag a file onto the wheel
         shell: pwsh
@@ -92,7 +92,7 @@ jobs:
           name: drag
           path: e2e/out/**
 
-  # Real conversions of real files, with Filee installed.
+  # Real conversions of real files, with the built-in converter.
   convert:
     runs-on: windows-latest
     timeout-minutes: 60
@@ -111,12 +111,8 @@ jobs:
           shared-key: smoke-test
           cache-on-failure: true
 
-      - name: Install Filee
-        shell: pwsh
-        run: winget install --id KnifeLemon.Filee -e --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
-
       - name: Build release exe (no installer) with the e2e feature
-        run: cargo build --locked --release -p whirl --features e2e
+        run: cargo build --locked --release -p whirl -p whirl-convert --features whirl/e2e
 
       - name: Convert files by dragging them
         shell: pwsh

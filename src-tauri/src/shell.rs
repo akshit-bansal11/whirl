@@ -239,7 +239,7 @@ mod tests {
     use whirl_core::undo::{Created, fingerprint, plan};
 
     use super::*;
-    use crate::filee::tests::Temp;
+    use crate::converter::tests::Temp;
 
     #[test]
     fn move_new_never_replaces() {

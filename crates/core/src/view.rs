@@ -5,8 +5,8 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::config::{Action, Body, Config, SetDef, Slot, SystemCommand};
-use crate::convert::{ConvertItem, ConvertOp};
+use crate::config::{Action, Body, Config, SLOTS, SetDef, Slot, SystemCommand};
+use crate::convert::{ConvertOp, Menu};
 
 /// How long a hold must have lasted. The wheel fills its ring in 1600 ms.
 const HOLD_CONFIRM_MS: u64 = 1550;
@@ -52,6 +52,8 @@ pub struct ViewItem {
     pub lazy: bool,
     pub children: Option<Vec<ViewItem>>,
     pub default_child: Option<u8>,
+    /// A file dropped on the item itself runs it, though it also has a ring.
+    pub direct: bool,
     /// A longer line shown for the highlighted item, such as a window title.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
@@ -72,8 +74,6 @@ pub enum SessionAction {
     Focus(isize),
     /// Converts the files of the session.
     Convert(ConvertOp),
-    /// Installs Filee. Only a click or a key press may run it.
-    InstallFilee,
 }
 
 /// Which wheel to build.
@@ -202,6 +202,7 @@ pub fn add_windows(
                 lazy: false,
                 children: None,
                 default_child: None,
+                direct: false,
                 detail: Some(title.trim().to_owned()),
             }
         })
@@ -238,29 +239,6 @@ pub fn config_session(cfg: &Config, ctx: Context<'_>, session: u32, mode: Mode) 
     }
 }
 
-/// The wheel of one converter set. `id` tells the page what it is looking at.
-fn one_set(
-    id: &str,
-    title: String,
-    slots: Vec<Option<ViewItem>>,
-    session: u32,
-    mode: Mode,
-) -> WheelModel {
-    WheelModel {
-        session,
-        mode,
-        title,
-        waiting: false,
-        sets: vec![ViewSet {
-            id: id.to_owned(),
-            name: "Convert".to_owned(),
-            slots,
-        }],
-        active_set: 0,
-        note: None,
-    }
-}
-
 fn plain(label: &str, icon: &str) -> ViewItem {
     ViewItem {
         label: label.to_owned(),
@@ -269,61 +247,93 @@ fn plain(label: &str, icon: &str) -> ViewItem {
         lazy: false,
         children: None,
         default_child: None,
+        direct: false,
         detail: None,
     }
 }
 
-/// One slot per target format, in the order given.
-pub fn convert_session(items: &[ConvertItem], title: String, session: u32, mode: Mode) -> Session {
-    const SET: &str = "convert";
-    let mut actions = HashMap::new();
-    let mut slots = Vec::new();
-    for (index, item) in (0u8..).zip(items) {
-        let at = ItemRef {
-            set: SET.to_owned(),
-            slot: index,
-            child: None,
-        };
-        let mut view = plain(&item.label, item.icon);
-        view.default_child = item.default_child;
-        if let Some(op) = &item.op {
-            actions.insert(at.clone(), SessionAction::Convert(op.clone()));
-        }
-        if !item.children.is_empty() {
-            let children = (0u8..).zip(&item.children).map(|(child, item)| {
-                if let Some(op) = &item.op {
-                    let at = ItemRef {
-                        child: Some(child),
-                        ..at.clone()
-                    };
-                    actions.insert(at, SessionAction::Convert(op.clone()));
-                }
-                plain(&item.label, item.icon)
-            });
-            view.children = Some(children.collect());
-        }
-        slots.push(Some(view));
-    }
-    Session {
-        model: one_set(SET, title, slots, session, mode),
-        actions,
-        files: Vec::new(),
-        selection: None,
+/// The ids of the converter's pages, by their title.
+fn page_id(title: &str) -> &'static str {
+    match title {
+        "Tools" => "tools",
+        "More formats" => "more",
+        _ => "convert",
     }
 }
 
-/// Shown when Filee is missing: one item that installs it.
-pub fn install_session(session: u32, mode: Mode) -> Session {
-    const SET: &str = "install";
-    let at = ItemRef {
-        set: SET.to_owned(),
-        slot: 0,
-        child: None,
-    };
-    let slots = vec![Some(plain("Install", "Download"))];
+/// Whether `set` is a page of the converter.
+pub fn is_converter(set: &str) -> bool {
+    matches!(set, "convert" | "more" | "tools")
+}
+
+/// The pages of the converter wheel, as `whirl-convert menu` listed them.
+pub fn convert_session(menu: &Menu, title: String, session: u32, mode: Mode) -> Session {
+    let mut actions = HashMap::new();
+    let sets =
+        menu.pages
+            .iter()
+            .take(3)
+            .map(|page| {
+                let set = page_id(&page.title);
+                let slots = (0u8..)
+                    .zip(page.items.iter().take(SLOTS))
+                    .map(|(slot, item)| {
+                        let at = ItemRef {
+                            set: set.to_owned(),
+                            slot,
+                            child: None,
+                        };
+                        let mut view = plain(&item.label, &item.icon);
+                        if !item.choose {
+                            let op = ConvertOp {
+                                to: item.id.clone(),
+                                option: None,
+                                join: item.join,
+                            };
+                            actions.insert(at.clone(), SessionAction::Convert(op));
+                        }
+                        if !item.options.is_empty() {
+                            view.direct = !item.choose;
+                            let children = (0u8..).zip(item.options.iter().take(SLOTS)).map(
+                                |(child, option)| {
+                                    let at = ItemRef {
+                                        child: Some(child),
+                                        ..at.clone()
+                                    };
+                                    let op = ConvertOp {
+                                        to: item.id.clone(),
+                                        option: Some(option.id.clone()),
+                                        join: option.join,
+                                    };
+                                    actions.insert(at, SessionAction::Convert(op));
+                                    plain(&option.label, &item.icon)
+                                },
+                            );
+                            view.children = Some(children.collect());
+                        }
+                        Some(view)
+                    });
+                let mut slots: Vec<_> = slots.collect();
+                // Every page has the same eight places, so a format stays where it was learned.
+                slots.resize(SLOTS, None);
+                ViewSet {
+                    id: set.to_owned(),
+                    name: page.title.clone(),
+                    slots,
+                }
+            })
+            .collect();
     Session {
-        model: one_set(SET, "Needs Filee".to_owned(), slots, session, mode),
-        actions: HashMap::from([(at, SessionAction::InstallFilee)]),
+        model: WheelModel {
+            session,
+            mode,
+            title,
+            waiting: false,
+            sets,
+            active_set: 0,
+            note: None,
+        },
+        actions,
         files: Vec::new(),
         selection: None,
     }
@@ -356,6 +366,7 @@ fn view_slot(slot: &Slot, at: ItemRef, actions: &mut HashMap<ItemRef, SessionAct
         lazy: false,
         children: None,
         default_child: None,
+        direct: false,
         detail: None,
     };
     match &slot.body {
@@ -373,6 +384,7 @@ fn view_slot(slot: &Slot, at: ItemRef, actions: &mut HashMap<ItemRef, SessionAct
                     lazy: false,
                     children: None,
                     default_child: None,
+                    direct: false,
                     detail: None,
                 }
             });
@@ -437,51 +449,39 @@ mod tests {
 
     #[test]
     fn every_converter_ref_resolves_to_its_op() {
-        let op = |format: &str| ConvertOp::To {
-            format: format.to_owned(),
-            quality: None,
-        };
-        let item = |label: &str, op: Option<ConvertOp>, children: Vec<ConvertItem>| ConvertItem {
-            label: label.to_owned(),
-            icon: "Image",
-            op,
-            default_child: None,
-            children,
-        };
-        let items = [
-            item("PNG", Some(op("png")), Vec::new()),
-            item(
-                "PDF",
-                None,
-                vec![item("Separate", Some(op("pdf")), Vec::new())],
-            ),
-        ];
-        let session = convert_session(&items, "2 files".to_owned(), 3, Mode::Drag);
-        assert_eq!(session.model.sets.len(), 1);
-        assert_eq!(session.model.sets[0].id, "convert");
-        assert_eq!(session.model.sets[0].slots.len(), 2);
+        let menu: Menu = serde_json::from_str(
+            r#"{"pages":[{"title":"Formats","items":[
+                {"id":"png","label":"PNG","icon":"Image"},
+                {"id":"jpg","label":"JPG","icon":"Image","options":[{"id":"small","label":"Small"}]},
+                {"id":"pdf","label":"PDF","icon":"FileText","choose":true,
+                 "options":[{"id":"one","label":"One PDF","join":true}]}]},
+                {"title":"Tools","items":[{"id":"half","label":"Half","icon":"Minimize2"}]}]}"#,
+        )
+        .expect("menu");
+        let session = convert_session(&menu, "2 files".to_owned(), 3, Mode::Drag);
+        let sets = &session.model.sets;
+        assert_eq!(
+            [sets[0].id.as_str(), sets[1].id.as_str()],
+            ["convert", "tools"]
+        );
+        assert_eq!(sets[0].slots.len(), 8);
         let open = Some(&session);
-        assert_eq!(
-            lookup(open, 3, &at("convert", 0, None)),
-            Ok(&SessionAction::Convert(op("png")))
-        );
-        assert!(lookup(open, 3, &at("convert", 1, None)).is_err());
-        assert_eq!(
-            lookup(open, 3, &at("convert", 1, Some(0))),
-            Ok(&SessionAction::Convert(op("pdf")))
-        );
+        let op = |to: &str, option: Option<&str>, join| {
+            SessionAction::Convert(ConvertOp {
+                to: to.to_owned(),
+                option: option.map(str::to_owned),
+                join,
+            })
+        };
+        let found = |slot, child| lookup(open, 3, &at("convert", slot, child)).cloned();
+        assert_eq!(found(0, None), Ok(op("png", None, false)));
+        assert_eq!(found(1, None), Ok(op("jpg", None, false)));
+        assert_eq!(found(1, Some(0)), Ok(op("jpg", Some("small"), false)));
+        assert!(found(2, None).is_err());
+        assert_eq!(found(2, Some(0)), Ok(op("pdf", Some("one"), true)));
+        let direct: Vec<bool> = sets[0].slots.iter().flatten().map(|s| s.direct).collect();
+        assert_eq!(direct, [false, true, false]);
         assert!(session.files.is_empty());
-    }
-
-    #[test]
-    fn the_install_wheel_has_one_item() {
-        let session = install_session(4, Mode::Hotkey);
-        assert_eq!(session.model.title, "Needs Filee");
-        assert_eq!(session.model.sets[0].slots.len(), 1);
-        assert_eq!(
-            lookup(Some(&session), 4, &at("install", 0, None)),
-            Ok(&SessionAction::InstallFilee)
-        );
     }
 
     #[test]

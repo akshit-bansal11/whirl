@@ -1,15 +1,16 @@
 //! What the settings window does to the app: reading and saving the config, Start with Windows,
-//! the app list and Filee. Plain functions, so the window needs no more than an [`App`].
+//! the app list and the converter's options. Plain functions, so the window needs no more than an [`App`].
 
 use std::path::PathBuf;
 use std::sync::{Arc, MutexGuard};
 
 use whirl_core::config::Config;
+use whirl_core::convert::Setting;
 use whirl_core::store;
 use whirl_core::validate::validate;
 
-use crate::wheel::{self, AppState};
-use crate::{data_dir, filee, settings_ui, shell_autostart, shell_hotkey};
+use crate::wheel::AppState;
+use crate::{converter, data_dir, settings_ui, shell_autostart, shell_hotkey};
 
 /// The running app, as far as the settings need it.
 pub trait App: Send + Sync {
@@ -24,8 +25,7 @@ pub trait App: Send + Sync {
     fn autostart(&self) -> Result<bool, String>;
     fn set_autostart(&self, on: bool) -> Result<(), String>;
     /// Slow: not for the window's thread.
-    fn filee_status(&self) -> FileeStatus;
-    fn install_filee(&self) -> Result<(), String>;
+    fn converter_options(&self) -> Result<Vec<Setting>, String>;
 }
 
 pub const TAKEN: &str = "Shortcut is taken by another app";
@@ -49,11 +49,6 @@ pub struct ConfigView {
 pub struct AppChoice {
     pub name: String,
     pub target: String,
-}
-
-pub struct FileeStatus {
-    pub path: Option<String>,
-    pub version: Option<String>,
 }
 
 /// Reads the file again, so a hand edit shows up.
@@ -153,19 +148,11 @@ pub fn list_apps() -> Result<Vec<AppChoice>, String> {
     Ok(apps)
 }
 
-/// Reads the registry and the disk: not for the window's thread.
-pub fn filee_status() -> FileeStatus {
-    let path = filee::find();
-    FileeStatus {
-        version: path.as_ref().and_then(|_| filee::installed_version()),
-        path: path.map(|p| p.display().to_string()),
-    }
-}
-
-/// The same installer start as the wheel's item. Only the settings button calls this.
-pub fn install_filee() -> Result<(), String> {
-    tracing::info!("run kind=install");
-    wheel::converting::install()
+/// Every option some part of the converter reads. Starts it, so not for the window's thread.
+pub fn converter_options() -> Result<Vec<Setting>, String> {
+    let exe = converter::find().ok_or(converter::MISSING)?;
+    let json = converter::settings_list(&exe)?;
+    serde_json::from_str(&json).map_err(|_| "The converter's options could not be read".to_owned())
 }
 
 struct Shell(AppState);
@@ -204,12 +191,8 @@ impl App for Shell {
         shell_autostart::set(RUN_NAME, &exe, on)
     }
 
-    fn filee_status(&self) -> FileeStatus {
-        filee_status()
-    }
-
-    fn install_filee(&self) -> Result<(), String> {
-        install_filee()
+    fn converter_options(&self) -> Result<Vec<Setting>, String> {
+        converter_options()
     }
 }
 

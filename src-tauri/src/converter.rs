@@ -1,5 +1,6 @@
-//! Running Filee's command line. Filee only ever writes into a new staging folder; the results
-//! are then moved next to the originals without replacing anything. Nothing here logs a path.
+//! Running `whirl-convert.exe`, the built-in converter. It only ever writes into a new staging
+//! folder; the results are then moved into place without replacing anything. Nothing here logs a
+//! path.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -10,13 +11,12 @@ use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{LazyLock, Mutex, mpsc};
+use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
-use whirl_core::convert::{
-    ConvertOp, FormatInfo, Report, ReportFile, args, parse_done, parse_progress,
-};
+use serde_json::{Map, Value};
+use whirl_core::convert::{ConvertOp, Line, Menu, menu_args, parse_line, patterned, run_args};
 use whirl_core::undo::{Created, fingerprint};
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::System::JobObjects::{
@@ -24,113 +24,38 @@ use windows::Win32::System::JobObjects::{
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
     SetInformationJobObject, TerminateJobObject,
 };
-use windows::Win32::System::Registry::{
-    HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW,
-};
-use windows::Win32::UI::Shell::{FOLDERID_LocalAppData, FOLDERID_ProgramFiles};
-use windows::core::{HSTRING, PCWSTR};
+use windows::core::PCWSTR;
 
-use crate::shell::{known_folder, move_new};
+use crate::shell::move_new;
 
-const CLI: &str = "filee-cli.exe";
-const UNINSTALL: &str =
-    r"Microsoft\Windows\CurrentVersion\Uninstall\{C8686E06-8327-40A2-B0F7-3DEDD61D9248}_is1";
+const EXE: &str = "whirl-convert.exe";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const STAGING_PREFIX: &str = ".whirl-tmp-";
 const CANCELLED: &str = "Conversion cancelled";
-const FORMATS_LIMIT: Duration = Duration::from_secs(10);
+const MENU_LIMIT: Duration = Duration::from_secs(10);
 /// Windows takes 32,767 characters on a command line; this leaves room to spare.
 const LINE_LIMIT: usize = 30_000;
+pub const MISSING: &str = "The converter is missing. Install Whirl again.";
+const BROKEN: &str = "The converter does not work. Install Whirl again.";
 
 /// What one whole conversion left behind.
+#[derive(Default)]
 pub struct Outcome {
-    pub report: Report,
+    /// Jobs that did not finish: one for each file, or one for a joined run.
+    pub failed: usize,
+    /// Why, in the converter's words.
+    pub error: Option<String>,
     /// Every new file or folder, for undo.
     pub created: Vec<Created>,
     /// Names every staging folder that still holds something.
     pub leftover: Option<String>,
 }
 
-fn registry_string(root: HKEY, subkey: &str, value: &str) -> Option<String> {
-    let (subkey, value) = (HSTRING::from(subkey), HSTRING::from(value));
-    let mut buffer = [0u16; 1024];
-    let mut size = size_of_val(&buffer) as u32;
-    // SAFETY: the names are NUL-terminated and `buffer` is writable for `size` bytes.
-    let code = unsafe {
-        RegGetValueW(
-            root,
-            &subkey,
-            &value,
-            RRF_RT_REG_SZ,
-            None,
-            Some(buffer.as_mut_ptr().cast()),
-            Some(&raw mut size),
-        )
-    };
-    if code.is_err() {
-        return None;
-    }
-    let length = buffer.iter().position(|&c| c == 0)?;
-    Some(String::from_utf16_lossy(&buffer[..length]))
-}
-
-/// The version the installer recorded, if it did.
-pub fn installed_version() -> Option<String> {
-    [
-        (HKEY_CURRENT_USER, format!(r"Software\{UNINSTALL}")),
-        (HKEY_LOCAL_MACHINE, format!(r"Software\{UNINSTALL}")),
-        (
-            HKEY_LOCAL_MACHINE,
-            format!(r"Software\WOW6432Node\{UNINSTALL}"),
-        ),
-    ]
-    .into_iter()
-    .find_map(|(root, key)| registry_string(root, &key, "DisplayVersion"))
-}
-
-/// The installed CLI: the usual folders, then the installer's registry entry, then PATH.
+/// The converter beside this program, and nowhere else: a file of its name found elsewhere could
+/// be anyone's.
 pub fn find() -> Option<PathBuf> {
-    #[cfg(feature = "e2e")]
-    if let Some(cli) = std::env::var_os("WHIRL_FILEE_CLI") {
-        // Pointing it at nothing hides Filee.
-        return Some(PathBuf::from(cli)).filter(|cli| cli.is_file());
-    }
-    let folder = |id, rest: &str| known_folder(id).map(|base| base.join(rest));
-    let usual = [
-        folder(&FOLDERID_ProgramFiles, "Filee"),
-        folder(&FOLDERID_LocalAppData, r"Programs\Filee"),
-    ];
-    let registered = [
-        (HKEY_CURRENT_USER, format!(r"Software\{UNINSTALL}")),
-        (HKEY_LOCAL_MACHINE, format!(r"Software\{UNINSTALL}")),
-        (
-            HKEY_LOCAL_MACHINE,
-            format!(r"Software\WOW6432Node\{UNINSTALL}"),
-        ),
-    ]
-    .into_iter()
-    .filter_map(|(root, key)| registry_string(root, &key, "InstallLocation"))
-    .map(PathBuf::from);
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    let own = std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(Path::to_path_buf));
-    let excluded: Vec<PathBuf> = own.into_iter().chain(std::env::current_dir()).collect();
-    first_cli(usual.into_iter().flatten().chain(registered), &[])
-        .or_else(|| first_cli(std::env::split_paths(&path), &excluded))
-}
-
-/// The CLI in the first of `dirs` that has it. An empty or relative entry would run whatever sits
-/// in the current folder, and so would the folders in `excluded`.
-fn first_cli(dirs: impl Iterator<Item = PathBuf>, excluded: &[PathBuf]) -> Option<PathBuf> {
-    let excluded: Vec<PathBuf> = excluded
-        .iter()
-        .filter_map(|dir| fs::canonicalize(dir).ok())
-        .collect();
-    dirs.filter(|dir| dir.is_absolute())
-        .filter(|dir| fs::canonicalize(dir).is_ok_and(|real| !excluded.contains(&real)))
-        .map(|dir| dir.join(CLI))
-        .find(|cli| cli.is_file())
+    let exe = std::env::current_exe().ok()?.parent()?.join(EXE);
+    exe.is_file().then_some(exe)
 }
 
 fn command(program: &Path) -> Command {
@@ -141,27 +66,22 @@ fn command(program: &Path) -> Command {
     command
 }
 
-/// What Filee can make from files with this extension.
-pub fn formats(cli: &Path, ext: &str) -> Result<FormatInfo, String> {
-    static CACHE: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Mutex::default);
-    let parse = |json: &str| {
-        serde_json::from_str::<FormatInfo>(json).map_err(|_| "No shared format".to_string())
-    };
-    let cached = CACHE.lock().ok().and_then(|cache| cache.get(ext).cloned());
-    if let Some(json) = cached {
-        return parse(&json);
-    }
-    let mut ask = command(cli);
-    ask.args(["formats", ext, "--json"]);
-    let json = answer(ask, FORMATS_LIMIT)?;
-    let info = parse(&json)?;
-    if let Ok(mut cache) = CACHE.lock() {
-        cache.insert(ext.to_string(), json);
-    }
-    Ok(info)
+/// The wheel for files with these extensions.
+pub fn menu(exe: &Path, extensions: &[String], count: usize) -> Result<Menu, String> {
+    let mut ask = command(exe);
+    ask.args(menu_args(extensions, count));
+    let json = answer(ask, MENU_LIMIT)?;
+    serde_json::from_str(&json).map_err(|_| BROKEN.to_string())
 }
 
-/// A job that holds Filee and every engine it starts. Closing it ends them all.
+/// The options the Settings tab shows, as the converter lists them.
+pub fn settings_list(exe: &Path) -> Result<String, String> {
+    let mut ask = command(exe);
+    ask.arg("settings");
+    answer(ask, MENU_LIMIT)
+}
+
+/// A job that holds the converter and every encoder it starts. Closing it ends them all.
 struct Job(HANDLE);
 
 impl Job {
@@ -199,7 +119,7 @@ impl Drop for Job {
 
 /// What `command` prints, from within a job that is ended when `limit` passes.
 fn answer(mut command: Command, limit: Duration) -> Result<String, String> {
-    let failed = || "Could not start Filee".to_string();
+    let failed = || BROKEN.to_string();
     let mut child = command
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -219,19 +139,19 @@ fn answer(mut command: Command, limit: Duration) -> Result<String, String> {
             let _ = send.send(bytes);
         });
     }
-    // The pipe closes only when Filee and everything it started have gone.
+    // The pipe closes only when the converter and everything it started have gone.
     let got = text.recv_timeout(limit);
     if got.is_err() {
         job.end();
     }
     drop(job);
     let _ = child.wait();
-    let bytes = got.map_err(|_| "Filee did not answer".to_string())?;
+    let bytes = got.map_err(|_| "The converter did not answer".to_string())?;
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// Gives `keep` each line, until it says no. Bytes that are not UTF-8 are replaced, so one odd
-/// file name cannot stop the reading and leave Filee stuck on a full pipe.
+/// file name cannot stop the reading and leave the converter stuck on a full pipe.
 fn each_line(mut from: impl BufRead, mut keep: impl FnMut(String) -> bool) {
     let mut line = Vec::new();
     while from.read_until(b'\n', &mut line).is_ok_and(|n| n > 0) {
@@ -243,62 +163,51 @@ fn each_line(mut from: impl BufRead, mut keep: impl FnMut(String) -> bool) {
     }
 }
 
-fn failure(op: &ConvertOp, stdout: &str, last_line: Option<String>) -> String {
-    let unknown_preset = serde_json::from_str::<serde_json::Value>(stdout)
-        .is_ok_and(|v| v["errorKey"] == "cli.unknown_preset");
-    match op {
-        ConvertOp::Preset { id, .. } if unknown_preset => {
-            format!("Filee no longer has the preset this needs ({id})")
+/// What one run of the converter left behind.
+#[derive(Default)]
+struct Run {
+    /// Jobs said to be done, and every output of them.
+    done: usize,
+    outputs: Vec<String>,
+    error: Option<String>,
+    /// The program ran to its end and reported no problem.
+    success: bool,
+}
+
+impl Run {
+    fn failed(error: &str) -> Run {
+        Run {
+            error: Some(error.to_string()),
+            ..Run::default()
         }
-        _ => last_line.unwrap_or_else(|| "Filee stopped without a result".to_string()),
     }
 }
 
-/// What one run of the CLI left behind.
-pub struct Run {
-    result: Result<Report, String>,
-    /// Source and outputs of every item Filee said it finished, however the run ended.
-    done: Vec<(String, Vec<String>)>,
-}
-
-/// One run of the CLI into `staging`. Setting `cancelled` ends the process.
-/// `on_fraction` gets the progress over all of `files`.
-pub fn convert(
-    cli: &Path,
-    op: &ConvertOp,
-    files: &[PathBuf],
-    staging: &Path,
+/// One run into `staging`. Setting `cancelled` ends the process. `on_fraction` gets the progress
+/// over all `jobs`.
+fn convert(
+    exe: &Path,
+    args: &[std::ffi::OsString],
+    jobs: usize,
     cancelled: &AtomicBool,
     on_fraction: &mut dyn FnMut(f64),
 ) -> Run {
-    let failed_to_start = || Run {
-        result: Err("Could not start Filee".to_string()),
-        done: Vec::new(),
-    };
-    let Ok(mut child) = command(cli)
-        .args(args(op, files, staging))
-        .stdout(Stdio::piped())
+    let Ok(mut child) = command(exe)
+        .args(args)
+        .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
     else {
-        return failed_to_start();
+        return Run::failed(BROKEN);
     };
     let Ok(job) = Job::holding(&child) else {
         // Without the job it could not be stopped for certain, so it does not run.
         let _ = child.kill();
         let _ = child.wait();
-        return failed_to_start();
+        return Run::failed(BROKEN);
     };
 
-    // Both pipes are drained on their own threads, so neither can fill up and stall Filee.
-    let stdout = child.stdout.take().map(|mut pipe| {
-        thread::spawn(move || {
-            let mut text = String::new();
-            // A broken pipe leaves text that does not parse, which is reported as a failure.
-            let _ = pipe.read_to_string(&mut text);
-            text
-        })
-    });
+    // The pipe is drained on its own thread, so it cannot fill up and stall the converter.
     let (send, lines) = mpsc::channel::<String>();
     let stderr = child.stderr.take().map(|pipe| {
         thread::spawn(move || {
@@ -307,20 +216,37 @@ pub fn convert(
     });
 
     let mut latest: HashMap<String, f64> = HashMap::new();
-    let mut last_line = None;
-    let mut done = Vec::new();
-    let mut read = |line: String| {
-        if let Some(finished) = parse_done(&line) {
-            done.push(finished);
-        } else if let Some((source, fraction)) = parse_progress(&line) {
-            latest.insert(source, fraction);
-            on_fraction(latest.values().sum::<f64>() / files.len().max(1) as f64);
-        } else if !line.trim().is_empty() && !line.starts_with('{') {
-            last_line = Some(line);
+    let mut run = Run::default();
+    let mut read = |line: String| match parse_line(&line) {
+        Some(Line::Progress { source, fraction }) => {
+            latest.insert(source, fraction.clamp(0.0, 1.0));
+            on_fraction(latest.values().sum::<f64>() / jobs.max(1) as f64);
         }
+        Some(Line::File {
+            state,
+            outputs,
+            error,
+            ..
+        }) => {
+            if state == "done" {
+                run.done += 1;
+                run.outputs.extend(outputs);
+            } else if run.error.is_none() {
+                run.error = error;
+            }
+        }
+        Some(Line::Error { message }) => {
+            run.error.get_or_insert(message);
+        }
+        // Anything else could quote a path, so it is not kept.
+        None => {}
     };
     let mut killed = false;
-    while matches!(child.try_wait(), Ok(None)) {
+    let status = loop {
+        match child.try_wait() {
+            Ok(None) => {}
+            status => break status.ok().flatten(),
+        }
         if !killed && cancelled.load(Ordering::SeqCst) {
             job.end();
             killed = true;
@@ -331,22 +257,16 @@ pub fn convert(
             // Also reached at once when stderr is closed, so this never spins.
             thread::sleep(Duration::from_millis(10));
         }
-    }
-    // An engine that outlived Filee holds the pipes open, so it goes before they are joined.
+    };
+    // An encoder that outlived the converter holds the pipe open, so it goes before the join.
     drop(job);
     if let Some(thread) = stderr {
         // A reader that panicked has nothing left to give.
         let _ = thread.join();
     }
     lines.try_iter().for_each(&mut read);
-    let stdout = stdout.and_then(|t| t.join().ok()).unwrap_or_default();
-
-    let result = serde_json::from_str(stdout.trim()).map_err(|_| failure(op, &stdout, last_line));
-    Run { result, done }
-}
-
-fn is_merge(op: &ConvertOp) -> bool {
-    matches!(op, ConvertOp::Preset { id, .. } if id == "merge-pdf")
+    run.success = status.is_some_and(|s| s.success());
+    run
 }
 
 /// What these files add to a command line, quotes and spaces included.
@@ -354,22 +274,28 @@ fn length(file: &Path) -> usize {
     file.as_os_str().encode_wide().count() + 3
 }
 
-/// False for a merge that cannot be said on one command line.
+/// False for a joined run that cannot be said on one command line.
 pub fn fits(op: &ConvertOp, files: &[PathBuf]) -> bool {
     // The folder written to and the options come on top of the files.
     let extra = 200 + files.first().map_or(0, |f| length(f));
-    !is_merge(op) || files.iter().map(|f| length(f)).sum::<usize>() + extra <= LINE_LIMIT
+    !op.join || files.iter().map(|f| length(f)).sum::<usize>() + extra <= LINE_LIMIT
 }
 
-/// merge-pdf is one group, saved beside the first file by name. Otherwise one per folder.
-fn groups(op: &ConvertOp, files: &[PathBuf]) -> Vec<(PathBuf, Vec<PathBuf>)> {
-    let parent = |file: &Path| file.parent().map(Path::to_path_buf).unwrap_or_default();
-    if is_merge(op) {
-        let first = files
-            .iter()
-            .min_by_key(|f| f.file_name().map(|n| n.to_string_lossy().to_lowercase()));
-        return first
-            .map(|f| (parent(f), files.to_vec()))
+/// A joined run is one group, its files in the order of their names, saved beside the first of
+/// them. Otherwise one group per folder. A chosen output folder takes them all.
+fn groups(op: &ConvertOp, files: &[PathBuf], into: Option<&Path>) -> Vec<(PathBuf, Vec<PathBuf>)> {
+    let parent = |file: &Path| {
+        into.map_or_else(
+            || file.parent().map(Path::to_path_buf).unwrap_or_default(),
+            Path::to_path_buf,
+        )
+    };
+    if op.join {
+        let mut files = files.to_vec();
+        files.sort_by_key(|f| f.file_name().map(|n| n.to_string_lossy().to_lowercase()));
+        return files
+            .first()
+            .map(|f| (parent(f), files.clone()))
             .into_iter()
             .collect();
     }
@@ -434,7 +360,7 @@ fn finished(dir: &Path, wanted: &HashSet<PathBuf>, out: &mut Vec<PathBuf>) -> bo
     all
 }
 
-/// Moves the finished outputs next to the files and records them, then clears the staging folder.
+/// Moves the finished outputs into place and records them, then clears the staging folder.
 /// What is left after a run that was not `clean` is partial output and is deleted. After a clean
 /// run it is something unexpected and stays. True when the folder is still there.
 fn settle(
@@ -442,6 +368,7 @@ fn settle(
     dest: &Path,
     outputs: &[&String],
     clean: bool,
+    pattern: &str,
     created: &mut Vec<Created>,
 ) -> bool {
     let Ok(root) = fs::canonicalize(staging) else {
@@ -458,7 +385,7 @@ fn settle(
     let mut stuck = false;
     for from in ready {
         let name = from.file_name().unwrap_or_default().to_string_lossy();
-        match move_new(&from, dest, &name) {
+        match move_new(&from, dest, &patterned(&name, pattern)) {
             // Without a fingerprint undo leaves the file alone.
             Ok(path) => {
                 if let Ok(print) = fingerprint(&path) {
@@ -490,93 +417,95 @@ fn named(staging: &Path) -> String {
     format!("{} in {}", name(Some(staging)), name(staging.parent()))
 }
 
-fn add(total: &mut Report, report: Report) {
-    total.converted += report.converted;
-    total.skipped += report.skipped;
-    total.failed += report.failed;
-    total.files.extend(report.files);
-}
-
-fn failed(files: &[PathBuf], error: &str) -> Report {
-    Report {
-        converted: 0,
-        skipped: 0,
-        failed: u32::try_from(files.len()).unwrap_or(u32::MAX),
-        files: files
-            .iter()
-            .map(|file| ReportFile {
-                source: file.to_string_lossy().into_owned(),
-                state: "failed".to_string(),
-                outputs: Vec::new(),
-                error: Some(error.to_string()),
-                error_key: None,
-                needs_engines: Vec::new(),
-            })
-            .collect(),
+/// The stored settings as a file for the converter, if there are any.
+fn settings_file(values: &Map<String, Value>) -> Option<PathBuf> {
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    if values.is_empty() {
+        return None;
     }
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let name = format!("whirl-settings-{}-{n}.json", std::process::id());
+    let path = std::env::temp_dir().join(name);
+    // Without it the defaults are used.
+    let bytes = serde_json::to_vec(values).ok()?;
+    fs::write(&path, bytes).ok().map(|()| path)
 }
 
-/// One whole conversion, group by group. Groups finished before a cancel are kept.
+/// One whole conversion, group by group. Groups finished before a cancel are kept. `values` is
+/// what is stored under `convert` in config.json.
 pub fn run_conversion(
-    cli: &Path,
+    exe: &Path,
     op: &ConvertOp,
     files: &[PathBuf],
+    values: &Map<String, Value>,
     cancelled: &AtomicBool,
     on_fraction: &mut dyn FnMut(f64),
 ) -> Outcome {
-    let mut outcome = Outcome {
-        report: failed(&[], ""),
-        created: Vec::new(),
-        leftover: None,
-    };
+    let mut outcome = Outcome::default();
+    let text = |key: &str| values.get(key).and_then(Value::as_str).unwrap_or_default();
+    let pattern = text("output.pattern");
+    let folder = Some(text("output.folder"))
+        .filter(|f| !f.is_empty())
+        .map(Path::new);
+    let jobs = |group: &[PathBuf]| if op.join { 1 } else { group.len() };
+    if folder.is_some_and(|f| !f.is_absolute() || !f.is_dir()) {
+        outcome.failed = jobs(files);
+        outcome.error = Some("The output folder in Settings is not there".to_string());
+        return outcome;
+    }
+    let settings = settings_file(values);
     let total = files.len().max(1) as f64;
     let mut done = 0;
     let mut leftovers = Vec::new();
-    for (dest, group) in groups(op, files) {
+    for (dest, group) in groups(op, files, folder) {
         if cancelled.load(Ordering::SeqCst) {
             break;
         }
         let staging = match create_staging(&dest) {
             Ok(staging) => staging,
             Err(error) => {
-                add(&mut outcome.report, failed(&group, &error));
+                outcome.failed += jobs(&group);
+                outcome.error.get_or_insert(error);
                 done += group.len();
                 continue;
             }
         };
         let share = group.len() as f64 / total;
         let before = done as f64 / total;
-        let run = convert(cli, op, &group, &staging, cancelled, &mut |fraction| {
+        let args = run_args(op, &group, &staging, settings.as_deref());
+        let run = convert(exe, &args, jobs(&group), cancelled, &mut |fraction| {
             on_fraction(before + share * fraction);
         });
         done += group.len();
         let stopped = cancelled.load(Ordering::SeqCst);
-        let mut outputs: Vec<&String> = run.done.iter().flat_map(|(_, o)| o).collect();
-        let (report, clean) = match run.result {
-            Ok(report) => {
-                let clean = !stopped && report.files.iter().all(|f| f.state == "done");
-                (report, clean)
+        let failed = jobs(&group).saturating_sub(run.done);
+        outcome.failed += failed;
+        if failed > 0 {
+            let error = if stopped {
+                Some(CANCELLED.to_string())
+            } else {
+                run.error.or_else(|| Some(BROKEN.to_string()))
+            };
+            if outcome.error.is_none() {
+                outcome.error = error;
             }
-            Err(error) => {
-                let error = if stopped { CANCELLED } else { &error };
-                let finished: HashSet<&String> = run.done.iter().map(|(s, _)| s).collect();
-                let count = finished.len().min(group.len());
-                let mut report = failed(&group[count..], error);
-                report.converted = u32::try_from(count).unwrap_or(u32::MAX);
-                (report, false)
-            }
-        };
-        outputs.extend(
-            report
-                .files
-                .iter()
-                .filter(|f| f.state == "done")
-                .flat_map(|f| &f.outputs),
-        );
-        if settle(&staging, &dest, &outputs, clean, &mut outcome.created) {
+        }
+        let clean = !stopped && failed == 0 && run.success;
+        let outputs: Vec<&String> = run.outputs.iter().collect();
+        if settle(
+            &staging,
+            &dest,
+            &outputs,
+            clean,
+            pattern,
+            &mut outcome.created,
+        ) {
             leftovers.push(named(&staging));
         }
-        add(&mut outcome.report, report);
+    }
+    if let Some(file) = settings {
+        // Left for the system to clear if it is held.
+        let _ = fs::remove_file(file);
     }
     if !leftovers.is_empty() {
         outcome.leftover = Some(format!("Some files are still in {}", leftovers.join(", ")));
@@ -599,7 +528,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_silent_filee_is_given_up_on() {
+    fn a_silent_converter_is_given_up_on() {
         let cmd = |line: &str| {
             let mut cmd = crate::shell::system_command("cmd.exe").expect("system folder");
             cmd.raw_arg(line);
@@ -613,7 +542,7 @@ pub(crate) mod tests {
         let started = std::time::Instant::now();
         assert_eq!(
             answer(cmd("/d /c ping -n 60 127.0.0.1"), Duration::from_secs(1)),
-            Err("Filee did not answer".to_string())
+            Err("The converter did not answer".to_string())
         );
         assert!(started.elapsed() < limit);
     }
@@ -646,24 +575,18 @@ pub(crate) mod tests {
         }
     }
 
-    #[test]
-    fn path_never_finds_the_current_or_own_folder() {
-        let own = Temp::new("own");
-        own.file(CLI, b"planted");
-        let dirs = || {
-            ["", ".", "relative"]
-                .into_iter()
-                .map(PathBuf::from)
-                .chain([own.path().to_path_buf()])
-        };
-        assert_eq!(first_cli(dirs(), &[own.path().to_path_buf()]), None);
-        assert_eq!(first_cli(dirs(), &[]), Some(own.path().join(CLI)));
+    fn to_jpg() -> ConvertOp {
+        ConvertOp {
+            to: "jpg".to_string(),
+            ..ConvertOp::default()
+        }
     }
 
-    fn to_jpg() -> ConvertOp {
-        ConvertOp::To {
-            format: "jpg".to_string(),
-            quality: None,
+    fn one_pdf() -> ConvertOp {
+        ConvertOp {
+            to: "pdf".to_string(),
+            option: Some("one".to_string()),
+            join: true,
         }
     }
 
@@ -674,7 +597,7 @@ pub(crate) mod tests {
         })
     }
 
-    /// A stand-in CLI. The seventh argument of a `--to` run is the output folder.
+    /// A stand-in converter. The fifth argument of a run is the output folder.
     fn fake(dir: &Temp, script: &str) -> PathBuf {
         dir.file("fake.cmd", format!("@echo off\r\n{script}\r\n").as_bytes())
     }
@@ -682,7 +605,7 @@ pub(crate) mod tests {
     /// Writes `name` into the output folder and says on stderr that it is finished.
     fn done_line(name: &str) -> String {
         format!(
-            "echo {name}> \"%~7\\{name}\"\r\nset \"o=%~7\"\r\n\
+            "echo {name}> \"%~5\\{name}\"\r\nset \"o=%~5\"\r\n\
              echo {{\"event\":\"file\",\"source\":\"{name}\",\"state\":\"done\",\
              \"outputs\":[\"%o:\\=\\\\%\\\\{name}\"]}} 1>&2"
         )
@@ -690,10 +613,17 @@ pub(crate) mod tests {
 
     fn two_done_then(rest: &str) -> String {
         format!(
-            "{}\r\n{}\r\necho part> \"%~7\\half.jpg\"\r\n{rest}",
+            "{}\r\n{}\r\necho part> \"%~5\\half.jpg\"\r\n{rest}",
             done_line("one.jpg"),
             done_line("two.jpg")
         )
+    }
+
+    #[test]
+    fn only_the_program_beside_this_one_is_found() {
+        let beside = std::env::current_exe().ok();
+        let beside = beside.as_deref().and_then(Path::parent);
+        assert!(find().is_none_or(|exe| exe.parent() == beside && exe.ends_with(EXE)));
     }
 
     fn assert_two_saved(dir: &Temp, outcome: &Outcome) {
@@ -704,23 +634,23 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn finished_files_survive_a_death_and_broken_json() {
+    fn finished_files_survive_a_death_and_a_broken_line() {
         let dir = Temp::new("dies");
-        let cli = fake(&dir, &two_done_then("echo {broken\r\nexit /b 1"));
-        assert_two_saved(&dir, &run(&dir, &cli, &AtomicBool::new(false)));
+        let exe = fake(&dir, &two_done_then("echo {broken 1>&2\r\nexit /b 1"));
+        assert_two_saved(&dir, &run(&dir, &exe, &AtomicBool::new(false)));
     }
 
     #[test]
     fn finished_files_survive_a_cancel() {
         let dir = Temp::new("hangs");
-        let cli = fake(&dir, &two_done_then("ping -n 60 127.0.0.1 >nul"));
+        let exe = fake(&dir, &two_done_then("ping -n 60 127.0.0.1 >nul"));
         let cancelled = AtomicBool::new(false);
         let outcome = thread::scope(|scope| {
             scope.spawn(|| {
                 thread::sleep(Duration::from_secs(3));
                 cancelled.store(true, Ordering::SeqCst);
             });
-            run(&dir, &cli, &cancelled)
+            run(&dir, &exe, &cancelled)
         });
         assert_two_saved(&dir, &outcome);
     }
@@ -728,12 +658,12 @@ pub(crate) mod tests {
     #[test]
     fn an_engine_holding_the_pipe_does_not_hang_the_run() {
         let dir = Temp::new("orphan");
-        let cli = fake(
+        let exe = fake(
             &dir,
-            &two_done_then("start \"\" /b ping -n 60 127.0.0.1 1>&2\r\nexit /b 0"),
+            &two_done_then("start \"\" /b ping -n 60 127.0.0.1 1>&2\r\nexit /b 1"),
         );
         let start = std::time::Instant::now();
-        assert_two_saved(&dir, &run(&dir, &cli, &AtomicBool::new(false)));
+        assert_two_saved(&dir, &run(&dir, &exe, &AtomicBool::new(false)));
         assert!(start.elapsed() < Duration::from_secs(40));
     }
 
@@ -742,48 +672,70 @@ pub(crate) mod tests {
         let dir = Temp::new("outside");
         let outside = dir.file("mine.txt", b"mine");
         let json = outside.to_string_lossy().replace('\\', "\\\\");
-        let cli = fake(
+        let exe = fake(
             &dir,
             &format!(
-                "echo part> \"%~7\\bad.jpg\"\r\necho {{\"converted\":0,\"skipped\":0,\
-                 \"failed\":1,\"files\":[{{\"source\":\"a\",\"state\":\"done\",\"outputs\":[\"{json}\"]}},\
-                 {{\"source\":\"b\",\"state\":\"failed\"}}]}}"
+                "echo part> \"%~5\\bad.jpg\"\r\necho {{\"event\":\"file\",\"source\":\"a\",\
+                 \"state\":\"done\",\"outputs\":[\"{json}\"]}} 1>&2\r\nexit /b 1"
             ),
         );
-        let outcome = run(&dir, &cli, &AtomicBool::new(false));
+        let outcome = run(&dir, &exe, &AtomicBool::new(false));
         assert!(outcome.created.is_empty());
-        assert!(!dir.path().join("bad.jpg").exists());
+        assert!(dir.path().join("mine.txt").is_file());
         assert_eq!(fs::read(outside).expect("read"), b"mine");
+    }
+
+    /// `run`, without the checks that expect the staging folder to be gone.
+    fn plain(exe: &Path, files: &[PathBuf], values: &Map<String, Value>) -> Outcome {
+        let go = AtomicBool::new(false);
+        run_conversion(exe, &to_jpg(), files, values, &go, &mut |_| {})
     }
 
     #[test]
     fn something_unexpected_is_kept_and_named() {
         let dir = Temp::new("unexpected");
-        let cli = fake(
+        let exe = fake(
             &dir,
-            "echo x> \"%~7\\odd.txt\"\r\necho {\"converted\":1,\"skipped\":0,\"failed\":0,\"files\":[]}",
+            &format!("echo x> \"%~5\\odd.txt\"\r\n{}", done_line("a.jpg")),
         );
         let source = dir.file("a.png", b"source");
-        let go = AtomicBool::new(false);
-        let outcome = run_conversion(&cli, &to_jpg(), &[source], &go, &mut |_| {});
+        let outcome = plain(&exe, &[source], &Map::new());
         let note = outcome.leftover.expect("named");
         assert!(note.contains(STAGING_PREFIX) && note.contains("whirl-unexpected-"));
         assert!(!note.contains('\\'));
     }
 
     #[test]
-    fn long_command_lines_split_and_a_long_merge_is_refused() {
+    fn the_output_folder_and_name_pattern_are_kept_to() {
+        let dir = Temp::new("chosen");
+        let into = dir.path().join("into");
+        fs::create_dir_all(&into).expect("folder");
+        // The stand-in gets `--settings FILE` too, so its output folder is still the fifth.
+        let exe = fake(&dir, &done_line("a.jpg"));
+        let source = dir.file("a.png", b"source");
+        let mut values = Map::new();
+        values.insert("output.folder".into(), into.to_string_lossy().into());
+        values.insert("output.pattern".into(), "{name} small".into());
+        let outcome = plain(&exe, std::slice::from_ref(&source), &values);
+        assert_eq!(outcome.created.len(), 1);
+        assert_eq!(outcome.created[0].path, into.join("a small.jpg"));
+        assert_eq!(fs::read(&source).expect("read"), b"source");
+
+        values.insert("output.folder".into(), "relative".into());
+        let outcome = plain(&exe, &[source], &values);
+        assert_eq!(outcome.failed, 1);
+        assert!(outcome.created.is_empty());
+    }
+
+    #[test]
+    fn long_command_lines_split_and_a_long_join_is_refused() {
         let files: Vec<PathBuf> = (0..200)
             .map(|i| PathBuf::from(format!(r"C:\{}\{i}.png", "x".repeat(200))))
             .collect();
-        let merge = ConvertOp::Preset {
-            id: "merge-pdf".to_string(),
-            sort_name: true,
-        };
-        assert!(!fits(&merge, &files));
-        assert!(fits(&merge, &files[..100]));
+        assert!(!fits(&one_pdf(), &files));
+        assert!(fits(&one_pdf(), &files[..100]));
         assert!(fits(&to_jpg(), &files));
-        let split = groups(&to_jpg(), &files);
+        let split = groups(&to_jpg(), &files, None);
         assert_eq!(split.len(), 2);
         assert_eq!(split.iter().map(|(_, g)| g.len()).sum::<usize>(), 200);
         for (_, group) in split {
@@ -791,12 +743,13 @@ pub(crate) mod tests {
         }
     }
 
-    fn run(dir: &Temp, cli: &Path, cancelled: &AtomicBool) -> Outcome {
+    fn run(dir: &Temp, exe: &Path, cancelled: &AtomicBool) -> Outcome {
         let source = dir.file("a.png", b"source");
         let outcome = run_conversion(
-            cli,
+            exe,
             &to_jpg(),
             std::slice::from_ref(&source),
+            &Map::new(),
             cancelled,
             &mut |_| {},
         );
@@ -810,15 +763,9 @@ pub(crate) mod tests {
     fn staging_is_gone_after_success() {
         let dir = Temp::new("success");
         dir.file("a.jpg", b"older");
-        let cli = fake(
-            &dir,
-            &format!(
-                "{}\r\necho {{\"converted\":1,\"skipped\":0,\"failed\":0,\"files\":[]}}",
-                done_line("a.jpg")
-            ),
-        );
-        let outcome = run(&dir, &cli, &AtomicBool::new(false));
-        assert_eq!(outcome.report.converted, 1);
+        let exe = fake(&dir, &done_line("a.jpg"));
+        let outcome = run(&dir, &exe, &AtomicBool::new(false));
+        assert_eq!(outcome.failed, 0);
         assert_eq!(outcome.created.len(), 1);
         assert_eq!(outcome.created[0].path, dir.path().join("a (2).jpg"));
         assert_eq!(fs::read(dir.path().join("a.jpg")).expect("read"), b"older");
@@ -827,13 +774,13 @@ pub(crate) mod tests {
     #[test]
     fn staging_is_gone_after_failure() {
         let dir = Temp::new("failure");
-        let cli = fake(
+        let exe = fake(
             &dir,
-            "echo part> \"%~7\\a.jpg\"\r\necho broke 1>&2\r\nexit /b 1",
+            "echo part> \"%~5\\a.jpg\"\r\necho {\"event\":\"error\",\"message\":\"Broke\"} 1>&2\r\nexit /b 1",
         );
-        let outcome = run(&dir, &cli, &AtomicBool::new(false));
-        assert_eq!(outcome.report.failed, 1);
-        assert_eq!(outcome.report.files[0].error.as_deref(), Some("broke "));
+        let outcome = run(&dir, &exe, &AtomicBool::new(false));
+        assert_eq!(outcome.failed, 1);
+        assert_eq!(outcome.error.as_deref(), Some("Broke"));
         assert!(!dir.path().join("a.jpg").exists());
         assert!(outcome.created.is_empty());
     }
@@ -841,9 +788,9 @@ pub(crate) mod tests {
     #[test]
     fn staging_is_gone_after_cancel() {
         let dir = Temp::new("cancel");
-        let cli = fake(
+        let exe = fake(
             &dir,
-            "echo part> \"%~7\\a.jpg\"\r\nping -n 60 127.0.0.1 >nul",
+            "echo part> \"%~5\\a.jpg\"\r\nping -n 60 127.0.0.1 >nul",
         );
         let cancelled = AtomicBool::new(false);
         let outcome = thread::scope(|scope| {
@@ -851,42 +798,21 @@ pub(crate) mod tests {
                 thread::sleep(Duration::from_secs(2));
                 cancelled.store(true, Ordering::SeqCst);
             });
-            run(&dir, &cli, &cancelled)
+            run(&dir, &exe, &cancelled)
         });
-        assert_eq!(outcome.report.files[0].error.as_deref(), Some(CANCELLED));
+        assert_eq!(outcome.error.as_deref(), Some(CANCELLED));
         assert!(outcome.created.is_empty());
     }
 
-    /// Run by the filee-contract workflow, where Filee is installed.
     #[test]
-    #[ignore = "needs Filee and WHIRL_REAL_DIR holding a.png and b.png"]
-    fn real_filee() {
-        let dir = PathBuf::from(std::env::var_os("WHIRL_REAL_DIR").expect("WHIRL_REAL_DIR"));
-        let cli = find().expect("Filee is installed");
-        let files = [dir.join("a.png"), dir.join("b.png")];
-        let before = files.each_ref().map(|f| fs::read(f).expect("read"));
-        let taken = dir.join("a.jpg");
-        fs::write(&taken, b"not mine").expect("write");
-        let go = AtomicBool::new(false);
-        assert!(formats(&cli, "png").expect("formats").targets.len() > 1);
-
-        let jpg = run_conversion(&cli, &to_jpg(), &files[..1], &go, &mut |_| {});
-        assert_eq!(jpg.created.len(), 1);
-        assert_eq!(jpg.created[0].path, dir.join("a (2).jpg"));
-        assert_eq!(fs::read(&taken).expect("read"), b"not mine");
-        println!("never overwrite: a.jpg unchanged, result saved as a (2).jpg");
-
-        let merge = ConvertOp::Preset {
-            id: "merge-pdf".to_string(),
-            sort_name: true,
-        };
-        let pdf = run_conversion(&cli, &merge, &files, &go, &mut |_| {});
-        assert_eq!(pdf.report.converted, 2);
-        assert_eq!(pdf.created.len(), 1);
-        assert_eq!(pdf.created[0].path, dir.join("a_merged.pdf"));
-
-        assert_eq!(files.each_ref().map(|f| fs::read(f).expect("read")), before);
-        assert!(no_staging(&dir));
-        assert_eq!((jpg.leftover, pdf.leftover), (None, None));
+    fn a_damaged_converter_says_so() {
+        let dir = Temp::new("damaged");
+        let exe = dir.file(EXE, b"not a program");
+        assert_eq!(
+            menu(&exe, &["png".to_string()], 1).err(),
+            Some(BROKEN.to_string())
+        );
+        let outcome = run(&dir, &exe, &AtomicBool::new(false));
+        assert_eq!(outcome.error.as_deref(), Some(BROKEN));
     }
 }

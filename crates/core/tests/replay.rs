@@ -47,6 +47,7 @@ fn hit_name(hit: Hit) -> String {
         Hit::Hub => "hub".to_owned(),
         Hit::Slot(i) => format!("slot{i}"),
         Hit::Child(i) => format!("child{i}"),
+        Hit::Page(i) => format!("page{i}"),
         Hit::Outside => "outside".to_owned(),
         Hit::None => "none".to_owned(),
     }
@@ -158,6 +159,7 @@ fn view_item(v: &Value) -> ViewItem {
         default_child: v["defaultChild"]
             .as_u64()
             .and_then(|n| u8::try_from(n).ok()),
+        direct: false,
         detail: v["detail"].as_str().map(str::to_owned),
     }
 }
@@ -166,9 +168,15 @@ fn view_items(v: &[Value]) -> Vec<ViewItem> {
     v.iter().map(view_item).collect()
 }
 
+/// The recording has the old install wheel. It was titled as a converter wheel is, so it is one
+/// here, under a page id the recording never uses; `observe` writes the old name back.
+fn converter_id(id: &str) -> String {
+    if id == "install" { "tools" } else { id }.to_owned()
+}
+
 fn wheel_model(v: &Value) -> WheelModel {
     let sets = v["sets"].as_array().expect("sets").iter().map(|s| ViewSet {
-        id: text(&s["id"]).to_owned(),
+        id: converter_id(text(&s["id"])),
         name: text(&s["name"]).to_owned(),
         slots: s["slots"]
             .as_array()
@@ -271,7 +279,10 @@ fn observe(state: &State, intent: &Intent) -> String {
     let name = |r: Option<&ItemRef>| {
         r.map_or_else(
             || "-".to_owned(),
-            |r| format!("{}.{}.{}", r.set, r.slot, num(r.child)),
+            |r| {
+                let set = if r.set == "tools" { "install" } else { &r.set };
+                format!("{set}.{}.{}", r.slot, num(r.child))
+            },
         )
     };
     let (kind, of) = match intent {

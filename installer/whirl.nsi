@@ -1,5 +1,6 @@
 ; Per user, no administrator rights. makensis /DVERSION=x /DSTAGE=dir /DOUTFILE=file whirl.nsi
-; STAGE holds whirl.exe, LICENSE and THIRD-PARTY-NOTICES.txt.
+; STAGE holds whirl.exe, whirl-convert.exe, LICENSE and THIRD-PARTY-NOTICES.txt, and
+; whirl-media.exe once it is built.
 Unicode true
 SetCompressor /SOLID lzma
 RequestExecutionLevel user
@@ -72,6 +73,10 @@ Section
   Call CloseWhirl
   SetOutPath "$INSTDIR"
   File "${STAGE}\whirl.exe"
+  File "${STAGE}\whirl-convert.exe"
+  !if /FileExists "${STAGE}\whirl-media.exe"
+    File "${STAGE}\whirl-media.exe"
+  !endif
   File "${STAGE}\LICENSE"
   File "${STAGE}\THIRD-PARTY-NOTICES.txt"
   WriteUninstaller "$INSTDIR\uninstall.exe"
@@ -89,6 +94,8 @@ SectionEnd
 Section "Uninstall"
   Call un.CloseWhirl
   Delete "$INSTDIR\whirl.exe"
+  Delete "$INSTDIR\whirl-convert.exe"
+  Delete "$INSTDIR\whirl-media.exe"
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\THIRD-PARTY-NOTICES.txt"
   Delete "$INSTDIR\uninstall.exe"

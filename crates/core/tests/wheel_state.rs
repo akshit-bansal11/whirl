@@ -19,6 +19,7 @@ fn item(label: &str) -> ViewItem {
         lazy: false,
         children: None,
         default_child: None,
+        direct: false,
         detail: None,
     }
 }
@@ -63,6 +64,7 @@ fn model() -> WheelModel {
     let apps = parent("Apps", vec![item("Notepad"), item("Calc"), held("Off")]);
     let format = ViewItem {
         default_child: Some(1),
+        direct: false,
         ..parent("Format", vec![item("JPG"), item("PNG")])
     };
     let first = vec![
@@ -385,17 +387,6 @@ fn closes_on_a_child_hit_that_is_not_a_ring_item_and_while_the_files_are_unknown
     assert_eq!(drop_on(start(unknown), Hit::Slot(0)).1, Intent::Close);
 }
 
-#[test]
-fn never_installs_from_a_drop_only_from_a_press_or_a_key() {
-    let sets = vec![set("install", "Convert", vec![Some(item("Install"))])];
-    let install = start(WheelModel { sets, ..model() });
-    assert_eq!(drop_on(install.clone(), Hit::Slot(0)).1, Intent::Close);
-    let expected = activate("install", 0, None);
-    let pressed = step(install.clone(), Event::Press(Hit::Slot(0)));
-    assert_eq!(pressed.1, expected);
-    assert_eq!(step(install, key(Key::Enter)).1, expected);
-}
-
 // Corrections.
 
 fn note(undo: bool, sets: Vec<ViewSet>) -> State {
@@ -695,4 +686,25 @@ fn a_held_key_never_picks_or_opens() {
         },
     );
     assert_eq!(held(on.clone(), Key::Up), (on, Intent::None));
+}
+
+fn pages() -> State {
+    let mut model = open().model.expect("model");
+    for (set, id) in model.sets.iter_mut().zip(["convert", "tools"]) {
+        set.id = id.to_owned();
+    }
+    model.sets.truncate(2);
+    start(model)
+}
+
+#[test]
+fn a_page_mark_turns_by_click_rest_and_drop() {
+    let (x, y) = whirl_core::geometry::page_marks(2).nth(1).expect("mark");
+    assert_eq!(hit_at(&pages(), x as f32, y as f32), Hit::Page(1));
+    for event in [Event::Press(Hit::Page(1)), Event::Turn(1)] {
+        let (state, intent) = step(pages(), event);
+        assert_eq!((state.set, intent), (1, Intent::None));
+    }
+    let (state, intent) = drop_on(pages(), Hit::Page(1));
+    assert_eq!((state.set, state.dropped, intent), (1, true, Intent::None));
 }

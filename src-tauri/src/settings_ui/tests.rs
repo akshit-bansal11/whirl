@@ -48,7 +48,7 @@ struct Fake {
     held: Mutex<Vec<String>>,
     /// Shortcuts another app has.
     taken: Mutex<Vec<String>>,
-    /// While set, the status of Filee is not known yet.
+    /// While set, the converter has not answered yet.
     slow: AtomicBool,
 }
 
@@ -104,19 +104,18 @@ impl App for Fake {
         Ok(())
     }
 
-    fn filee_status(&self) -> crate::settings::FileeStatus {
+    fn converter_options(&self) -> Result<Vec<whirl_core::convert::Setting>, String> {
         let end = Instant::now() + Duration::from_secs(10);
         while self.slow.load(Ordering::SeqCst) && Instant::now() < end {
             sleep(Duration::from_millis(20));
         }
-        crate::settings::FileeStatus {
-            path: None,
-            version: None,
-        }
-    }
-
-    fn install_filee(&self) -> Result<(), String> {
-        Ok(())
+        serde_json::from_str(
+            r#"[{"key":"output.folder","group":"Output","label":"Folder (empty: next to the original)","type":"text","max":200,"default":""},
+                {"key":"output.pattern","group":"Output","label":"File name ({name} is the original)","type":"text","max":100,"default":"{name}"},
+                {"key":"jpg.quality","group":"JPG","label":"Quality","type":"number","min":1,"max":100,"default":80},
+                {"key":"jpg.strip","group":"JPG","label":"Remove information","type":"toggle","default":false}]"#,
+        )
+        .map_err(|e| e.to_string())
     }
 }
 
@@ -610,9 +609,14 @@ fn general(window: HWND) {
     });
 }
 
-fn enabled(window: HWND) -> bool {
-    // SAFETY: a plain query.
-    unsafe { windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(window) }.as_bool()
+fn converter(window: HWND) {
+    let tabs = named(window, "Settings sections").expect("tabs");
+    // Two presses of Right.
+    post(tabs, 0x100, 0x27, 0x014d_0001);
+    until("the General tab", || {
+        named(window, "Reset to defaults").is_some()
+    });
+    post(tabs, 0x100, 0x27, 0x014d_0001);
 }
 
 #[test]
@@ -629,16 +633,31 @@ fn a_held_key_and_a_second_click_do_nothing() {
     key(add, 0xd);
     until("Enter", || app.config().sets.len() == 3);
 
-    general(window);
-    until("the status", || {
-        named(window, "Filee: not installed").is_some()
-    });
+    let _ = super::close();
+}
+
+#[test]
+fn the_converter_tab_stores_what_differs_from_the_default() {
+    let _serial = serial();
+    let app = fake("converter");
     app.slow.store(true, Ordering::SeqCst);
-    click(window, "Install Filee");
-    let install = named(window, "Install Filee").expect("install");
-    until("the button to be off", || !enabled(install));
+    let window = open(&app, None);
+    converter(window);
+    until("the wait", || {
+        named(window, "Reading the options").is_some()
+    });
     app.slow.store(false, Ordering::SeqCst);
-    until("the button to be on", || enabled(install));
+    until("the options", || {
+        named(window, "JPG: Remove information").is_some()
+    });
+    click(window, "JPG: Remove information");
+    until("the choice to be stored", || {
+        app.config().convert.get("jpg.strip") == Some(&true.into())
+    });
+    click(window, "JPG: Remove information");
+    until("the default to be left out", || {
+        app.config().convert.is_empty()
+    });
     let _ = super::close();
 }
 
@@ -1073,6 +1092,11 @@ fn pictures(app: &Arc<Fake>) {
             named(window, "Reset to defaults").is_some()
         });
         picture(window, &format!("general-{width}x{height}-{percent}.png"));
+        post(tabs, 0x100, 0x27, 0x014d_0001);
+        until("the Converter tab", || {
+            named(window, "JPG: Remove information").is_some()
+        });
+        picture(window, &format!("converter-{width}x{height}-{percent}.png"));
         let _ = super::close();
     }
 }

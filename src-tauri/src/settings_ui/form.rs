@@ -1,10 +1,14 @@
 //! What the window shows for a state and what each edit does to it. No window code.
 
+use std::borrow::Cow;
+
+use serde_json::Value as Json;
 use whirl_core::config::{Action, Body, Config, Slot};
+use whirl_core::convert::{Setting, SettingInput};
 use whirl_core::editor::{self, ActionAt, Editor};
 use whirl_core::validate::{EDITING, is_editing_shortcut};
 
-use crate::settings::{AppChoice, FileeStatus};
+use crate::settings::AppChoice;
 
 /// A control that holds a value.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -23,6 +27,8 @@ pub enum Field {
     App(ActionAt),
     /// The one choice a system, text or convert action has.
     Pick(ActionAt),
+    /// A converter option, by its place in the list.
+    Convert(usize),
 }
 
 /// A button of the form.
@@ -36,7 +42,6 @@ pub enum Cmd {
     StepDown(ActionAt),
     StepRemove(ActionAt),
     AddStep(ActionAt),
-    InstallFilee,
     Reset,
     ResetYes,
     ResetNo,
@@ -49,7 +54,7 @@ pub enum Cmd {
 pub enum Item {
     Heading(String),
     /// Names the control after it, also for screen readers.
-    Label(&'static str),
+    Label(Cow<'static, str>),
     Edit {
         field: Field,
         value: String,
@@ -64,7 +69,7 @@ pub enum Item {
     },
     Check {
         field: Field,
-        text: &'static str,
+        text: Cow<'static, str>,
         on: bool,
     },
     Button {
@@ -97,6 +102,7 @@ pub enum Tab {
     #[default]
     Wheels,
     General,
+    Converter,
 }
 
 /// No `Debug`, for the same reason as [`Item`].
@@ -114,10 +120,8 @@ pub struct Model {
     pub apps: Vec<AppChoice>,
     pub autostart: bool,
     pub autostart_error: Option<String>,
-    pub filee: Option<FileeStatus>,
-    pub filee_error: Option<String>,
-    /// The installer was started and the status is not known again yet.
-    pub installing: bool,
+    /// What the Converter tab shows. `None` until the converter has answered.
+    pub options: Option<Result<Vec<Setting>, String>>,
     pub shortcut_refused: bool,
     pub confirm_reset: bool,
     /// Why the last save was refused.
@@ -135,9 +139,7 @@ impl Model {
             apps: Vec::new(),
             autostart: false,
             autostart_error: None,
-            filee: None,
-            filee_error: None,
-            installing: false,
+            options: None,
             shortcut_refused: false,
             confirm_reset: false,
             errors: Vec::new(),
@@ -240,7 +242,7 @@ fn face(
     (label, icon): (&str, &str),
     (label_field, icon_field): (Field, Field),
 ) {
-    out.push(Item::Label("Label"));
+    out.push(Item::Label("Label".into()));
     out.push(Item::Edit {
         field: label_field,
         value: label.to_owned(),
@@ -249,7 +251,7 @@ fn face(
     });
     push_error(out, model.error_at(&format!("{path}.label")));
     let names = icons(icon);
-    out.push(Item::Label("Icon"));
+    out.push(Item::Label("Icon".into()));
     out.push(Item::Choice {
         field: icon_field,
         selected: names.iter().position(|name| *name == icon),
@@ -260,14 +262,14 @@ fn face(
 
 fn action_items(out: &mut Vec<Item>, model: &Model, action: &Action, at: ActionAt, path: &str) {
     let kind = editor::kind_of(action);
-    out.push(Item::Label("Action"));
+    out.push(Item::Label("Action".into()));
     out.push(choice(
         Field::Kind(at),
         &editor::kind_options(kind, at.step.is_some()),
         &kind,
     ));
-    let mut text = |label, value: &str| {
-        out.push(Item::Label(label));
+    let mut text = |label: &'static str, value: &str| {
+        out.push(Item::Label(label.into()));
         out.push(line(Field::Value(at), value));
     };
     match action {
@@ -276,7 +278,7 @@ fn action_items(out: &mut Vec<Item>, model: &Model, action: &Action, at: ActionA
             let mut names = vec!["Choose an app".to_owned()];
             names.extend(model.apps.iter().map(|app| app.name.clone()));
             let found = model.apps.iter().position(|app| app.target == *target);
-            out.push(Item::Label("App"));
+            out.push(Item::Label("App".into()));
             out.push(Item::Choice {
                 field: Field::App(at),
                 names,
@@ -287,7 +289,7 @@ fn action_items(out: &mut Vec<Item>, model: &Model, action: &Action, at: ActionA
         Action::Keys { keys } => text("Keys", keys),
         Action::Switch { exe } => text("Program", exe),
         Action::Paste { text } => {
-            out.push(Item::Label("Text"));
+            out.push(Item::Label("Text".into()));
             out.push(Item::Edit {
                 field: Field::Value(at),
                 value: text.clone(),
@@ -296,15 +298,15 @@ fn action_items(out: &mut Vec<Item>, model: &Model, action: &Action, at: ActionA
             });
         }
         Action::System { command } => {
-            out.push(Item::Label("System command"));
+            out.push(Item::Label("System command".into()));
             out.push(choice(Field::Pick(at), &editor::SYSTEM_COMMANDS, command));
         }
         Action::Text { op } => {
-            out.push(Item::Label("Operation"));
+            out.push(Item::Label("Operation".into()));
             out.push(choice(Field::Pick(at), &editor::TEXT_OPS, op));
         }
         Action::Convert { source } => {
-            out.push(Item::Label("Source"));
+            out.push(Item::Label("Source".into()));
             out.push(choice(Field::Pick(at), &editor::CONVERT_SOURCES, source));
         }
         Action::Snip | Action::Combo { .. } => {}
@@ -352,7 +354,7 @@ fn slot_items(model: &Model) -> Vec<Item> {
     let path = format!("{}.slots[{}]", model.wheel_path(), model.slot);
     let mut out = vec![
         Item::Heading(format!("Slot {}", model.slot + 1)),
-        Item::Label("Type"),
+        Item::Label("Type".into()),
         choice(
             Field::SlotType,
             &editor::SLOT_TYPES,
@@ -422,7 +424,7 @@ fn slot_items(model: &Model) -> Vec<Item> {
 
 fn general_items(model: &Model) -> Vec<Item> {
     let mut out = vec![
-        Item::Label("Shortcut"),
+        Item::Label("Shortcut".into()),
         line(
             Field::Shortcut,
             &editor::shortcut_label(&model.config().hotkey),
@@ -435,28 +437,10 @@ fn general_items(model: &Model) -> Vec<Item> {
     push_error(&mut out, model.error_at("hotkey"));
     out.push(Item::Check {
         field: Field::Autostart,
-        text: "Start with Windows",
+        text: "Start with Windows".into(),
         on: model.autostart,
     });
     push_error(&mut out, model.autostart_error.clone());
-    let filee = match &model.filee {
-        None => "Filee: checking".to_owned(),
-        Some(FileeStatus { path: None, .. }) => "Filee: not installed".to_owned(),
-        Some(FileeStatus {
-            path: Some(path),
-            version: Some(version),
-        }) => format!("Filee: {version} at {path}"),
-        Some(FileeStatus {
-            path: Some(path), ..
-        }) => format!("Filee: installed at {path}"),
-    };
-    out.push(Item::Hint(filee));
-    out.push(button(
-        Cmd::InstallFilee,
-        "Install Filee",
-        !model.installing,
-    ));
-    push_error(&mut out, model.filee_error.clone());
     if model.confirm_reset {
         out.push(Item::Hint(
             "Reset all wheels and shortcuts to their default settings? You can undo this change."
@@ -470,11 +454,117 @@ fn general_items(model: &Model) -> Vec<Item> {
     out
 }
 
+/// One control for each option the converter lists, under its group's heading.
+fn converter_items(model: &Model) -> Vec<Item> {
+    let options = match &model.options {
+        None => return vec![Item::Hint("Reading the options".to_owned())],
+        Some(Err(error)) => return vec![Item::Error(error.clone())],
+        Some(Ok(options)) => options,
+    };
+    let mut out = Vec::new();
+    let mut group = "";
+    for (i, option) in options.iter().enumerate() {
+        if option.group != group {
+            group = &option.group;
+            out.push(Item::Heading(group.to_owned()));
+        }
+        let field = Field::Convert(i);
+        let stored = model.config().convert.get(&option.key);
+        // Two groups may have options of one name: a screen reader is told the group too.
+        let label = format!("{group}: {}", option.label);
+        match &option.input {
+            SettingInput::Choice { choices, default } => {
+                let value = stored.and_then(Json::as_str).unwrap_or(default);
+                out.push(Item::Label(label.into()));
+                out.push(Item::Choice {
+                    field,
+                    names: choices.iter().map(|(_, name)| name.clone()).collect(),
+                    selected: choices
+                        .iter()
+                        .position(|(v, _)| v == value)
+                        .or_else(|| choices.iter().position(|(v, _)| v == default)),
+                });
+            }
+            SettingInput::Number { min, max, default } => {
+                let value = stored.map_or_else(
+                    || default.to_string(),
+                    |v| v.as_str().map_or_else(|| v.to_string(), str::to_owned),
+                );
+                let fits = value.is_empty()
+                    || value.parse().is_ok_and(|n: i64| (*min..=*max).contains(&n));
+                out.push(Item::Label(format!("{label} ({min} to {max})").into()));
+                out.push(Item::Edit {
+                    field,
+                    value,
+                    limit: 12,
+                    lines: 1,
+                });
+                if !fits {
+                    out.push(Item::Error(format!("Use a number from {min} to {max}")));
+                }
+            }
+            SettingInput::Toggle { default } => out.push(Item::Check {
+                field,
+                text: label.into(),
+                on: stored.and_then(Json::as_bool).unwrap_or(*default),
+            }),
+            SettingInput::Text { max, default } => {
+                out.push(Item::Label(label.into()));
+                out.push(Item::Edit {
+                    field,
+                    value: stored.and_then(Json::as_str).unwrap_or(default).to_owned(),
+                    limit: *max,
+                    lines: 1,
+                });
+            }
+        }
+    }
+    out
+}
+
+/// Stores a converter option. The default is not stored, so a later default still applies.
+fn change_option(model: &mut Model, at: usize, value: Value, tag: Option<&str>) {
+    let Some(Ok(options)) = &model.options else {
+        return;
+    };
+    let Some(option) = options.get(at) else {
+        return;
+    };
+    let new = match (&option.input, value) {
+        (SettingInput::Choice { choices, default }, Value::Index(i)) => match choices.get(i) {
+            Some((v, _)) => (v != default).then(|| Json::from(v.as_str())),
+            None => return,
+        },
+        (SettingInput::Toggle { default }, Value::Index(i)) => {
+            ((i == 1) != *default).then(|| Json::from(i == 1))
+        }
+        (SettingInput::Number { default, .. }, Value::Text(text)) => match text.parse::<i64>() {
+            Ok(n) => (n != *default).then(|| Json::from(n)),
+            // Kept as typed, so that the box is not rewritten under the person's hands.
+            Err(_) => Some(Json::from(text)),
+        },
+        (SettingInput::Text { default, .. }, Value::Text(text)) => {
+            (text != *default).then(|| Json::from(text))
+        }
+        _ => return,
+    };
+    let key = option.key.clone();
+    model.editor.apply(tag, |c| match new {
+        Some(new) => {
+            c.convert.insert(key, new);
+        }
+        None => {
+            c.convert.remove(&key);
+        }
+    });
+}
+
 /// The scrolling part of the window for the open tab.
 pub fn items(model: &Model) -> Vec<Item> {
     match model.tab {
         Tab::Wheels => slot_items(model),
         Tab::General => general_items(model),
+        Tab::Converter => converter_items(model),
     }
 }
 
@@ -485,6 +575,10 @@ pub fn change(model: &mut Model, field: Field, value: Value) {
         (_, Value::Index(_)) => None,
         _ => Some(format!("{wheel}:{index}:{field:?}")),
     };
+    if let Field::Convert(at) = field {
+        change_option(model, at, value, tag.as_deref());
+        return;
+    }
     let apps = &model.apps;
     model.editor.apply(tag.as_deref(), |c| {
         if let (Field::SlotType, Value::Index(i)) = (field, &value) {
@@ -638,7 +732,7 @@ mod tests {
         items
             .iter()
             .filter_map(|item| match item {
-                Item::Label(name) => Some(*name),
+                Item::Label(name) => Some(name.as_ref()),
                 _ => None,
             })
             .collect()

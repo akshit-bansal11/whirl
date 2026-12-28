@@ -56,7 +56,7 @@ pub struct Choice {
     pub id: &'static str,
     pub label: &'static str,
     /// All inputs go into one job, not one job each.
-    #[serde(skip)]
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub join: bool,
 }
 
@@ -77,7 +77,7 @@ pub struct Offer {
     #[serde(skip)]
     pub tool: bool,
     /// Without an option, all inputs go into one job.
-    #[serde(skip)]
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub join: bool,
 }
 

@@ -9,6 +9,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, OnceLock, mpsc};
 
 use whirl_core::config::Config;
+use whirl_core::convert::Setting;
 use whirl_core::editor;
 use whirl_core::store::CHANGED;
 use whirl_core::validate::validate;
@@ -50,7 +51,7 @@ use super::Shared;
 use super::form::{self, Cmd, Field, Item, Model, Tab, Value};
 use super::look::Look;
 use crate::paint::{Colours, Painter, Surface};
-use crate::settings::{self, App, AppChoice, FileeStatus, Seen};
+use crate::settings::{self, App, AppChoice, Seen};
 
 // Messages of our own, from WM_APP.
 pub const APP_SHOW: u32 = 0x8001;
@@ -158,11 +159,13 @@ const TCN_SELCHANGE: u32 = -551i32 as u32;
 const PLAIN: isize = 0;
 const HINT: isize = 1;
 const ERROR: isize = 2;
+/// Added to the control and drawn by `tabs_procedure`, so both read this.
+const TABS: [&str; 3] = ["Wheels", "General", "Converter"];
 
 /// Results of the threads that do the slow things.
 enum Work {
     Apps(Vec<AppChoice>),
-    Filee(FileeStatus),
+    Options(std::result::Result<Vec<Setting>, String>),
 }
 
 struct Top {
@@ -658,7 +661,7 @@ fn build(look: &Look, window: HWND) -> Result<Top> {
         ID_TABS,
         0,
     )?;
-    for (i, name) in ["Wheels", "General"].into_iter().enumerate() {
+    for (i, name) in TABS.into_iter().enumerate() {
         let mut wide: Vec<u16> = name.encode_utf16().chain([0]).collect();
         let item = TCITEMW {
             mask: TCIF_TEXT,
@@ -818,7 +821,7 @@ unsafe extern "system" fn tabs_procedure(
                 let old = SelectObject(dc, win.look.fonts().body.into());
                 SetBkMode(dc, TRANSPARENT);
                 let selected = send(tabs, TCM_GETCURSEL, 0, 0);
-                for (i, name) in ["Wheels", "General"].into_iter().enumerate() {
+                for (i, name) in TABS.into_iter().enumerate() {
                     let mut rect = RECT::default();
                     send(tabs, TCM_GETITEMRECT, i, (&raw mut rect) as isize);
                     let on = selected == i as isize;
@@ -883,7 +886,9 @@ fn load(win: &Win) {
                 Work::Apps(settings::list_apps().unwrap_or_default())
             });
             let app = win.app.clone();
-            slow(win.window, send, move || Work::Filee(app.filee_status()));
+            slow(win.window, send, move || {
+                Work::Options(app.converter_options())
+            });
         }
         Err(e) => {
             state.model = None;
@@ -1146,7 +1151,11 @@ fn sync_top(state: &mut State) {
     let Some(model) = model else {
         return;
     };
-    let current = i32::from(model.tab == Tab::General);
+    let current = match model.tab {
+        Tab::Wheels => 0,
+        Tab::General => 1,
+        Tab::Converter => 2,
+    };
     if send(top.tabs, TCM_GETCURSEL, 0, 0) != current as isize {
         send(top.tabs, TCM_SETCURSEL, current as usize, 0);
     }
@@ -1485,7 +1494,7 @@ fn layout(win: &Win, state: &mut State) {
         0,
         (px(90) | (px(26) << 16)) as isize,
     );
-    place(top.tabs, px(196), px(12), px(188), px(32));
+    place(top.tabs, px(196), px(12), px(278), px(32));
     place(top.undo, width - margin - px(72), px(12), px(72), px(30));
     place(
         top.status,
@@ -1514,9 +1523,9 @@ fn layout(win: &Win, state: &mut State) {
         y += h.max(px(28)) + px(8);
     }
 
-    let general = state.model.as_ref().is_some_and(|m| m.tab == Tab::General);
+    let form_only = state.model.as_ref().is_some_and(|m| m.tab != Tab::Wheels);
     win.preview.set(RECT::default());
-    let panel = if state.model.is_none() || general {
+    let panel = if state.model.is_none() || form_only {
         RECT {
             left: margin,
             top: y + px(4),
@@ -2042,6 +2051,10 @@ fn form_command(win: &Win, index: usize, code: u32, control: HWND) {
                 Err(e) => m.autostart_error = Some(e),
             });
         }
+        Some((4, Some(field @ Field::Convert(_)), _)) if code == CLICKED => {
+            let on = usize::from(send(control, BM_GETCHECK, 0, 0) == 1);
+            edit_model(win, |m| form::change(m, field, Value::Index(on)));
+        }
         Some((5, _, Some(cmd))) if code == CLICKED => press(win, cmd),
         _ => {}
     }
@@ -2052,20 +2065,6 @@ fn press(win: &Win, cmd: Cmd) {
         Cmd::Retry => {
             load(win);
             post(win.window, APP_REFRESH, 0, 0);
-        }
-        Cmd::InstallFilee => {
-            let result = win.app.install_filee();
-            let started = result.is_ok();
-            edit_model(win, |m| {
-                m.installing = started;
-                m.filee_error = result.err();
-            });
-            if started && let Ok(state) = win.state.try_borrow() {
-                let app = win.app.clone();
-                slow(win.window, state.send.clone(), move || {
-                    Work::Filee(app.filee_status())
-                });
-            }
         }
         Cmd::Reset => edit_model(win, |m| m.confirm_reset = true),
         Cmd::ResetNo => edit_model(win, |m| m.confirm_reset = false),
@@ -2125,10 +2124,10 @@ fn notify(win: &Win, header: &NMHDR) {
     if header.idFrom == ID_TABS && header.code == TCN_SELCHANGE {
         let index = send(header.hwndFrom, TCM_GETCURSEL, 0, 0);
         edit_model(win, |model| {
-            model.tab = if index == 1 {
-                Tab::General
-            } else {
-                Tab::Wheels
+            model.tab = match index {
+                1 => Tab::General,
+                2 => Tab::Converter,
+                _ => Tab::Wheels,
             };
             model.confirm_reset = false;
         });
@@ -2545,10 +2544,7 @@ fn work(win: &Win) {
         if let Some(model) = &mut state.model {
             match done {
                 Work::Apps(apps) => model.apps = apps,
-                Work::Filee(filee) => {
-                    model.filee = Some(filee);
-                    model.installing = false;
-                }
+                Work::Options(options) => model.options = Some(options),
             }
         }
     }

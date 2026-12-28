@@ -42,6 +42,7 @@ fn set(id: &str, slots: Vec<Option<Slot>>) -> SetDef {
 
 fn config() -> Config {
     Config {
+        convert: Default::default(),
         version: 1,
         hotkey: "Ctrl+Space".to_owned(),
         sets: vec![
