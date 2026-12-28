@@ -118,7 +118,8 @@ impl Sink<'_> {
             if part.unix_mode().is_some_and(|m| m & 0o170_000 == 0o120_000) {
                 return Err(Error::new("The archive holds a link, so nothing was taken"));
             }
-            let (name, folder) = (part.name().to_string(), part.is_dir());
+            let name = part.name().map_err(|_| Error::new("The archive is damaged"))?;
+            let (name, folder) = (name.into_owned(), part.is_dir());
             self.put(&name, folder, &mut part)?;
         }
         Ok(())

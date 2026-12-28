@@ -20,7 +20,11 @@ impl Pack {
     }
 
     pub fn names(&self) -> Vec<String> {
-        self.zip.file_names().map(str::to_string).collect()
+        self.zip
+            .file_names()
+            .filter_map(Result::ok)
+            .map(|n| n.into_owned())
+            .collect()
     }
 
     /// Counts the bytes really unpacked, not the size the file claims.
