@@ -52,7 +52,10 @@ fn pictures_to_pdf() {
     let one = bench.run("pdf", Some("one")).expect("one");
     assert_eq!((one.len(), pages(&one[0])), (1, 2));
     let file = std::fs::read(&one[0]).expect("output");
-    assert!(file.windows(jpg.len()).any(|w| w == jpg), "JPG was recompressed");
+    assert!(
+        file.windows(jpg.len()).any(|w| w == jpg),
+        "JPG was recompressed"
+    );
     let each = bench.run("pdf", Some("separate")).expect("separate");
     assert_eq!(each.len(), 2);
 }
@@ -107,7 +110,10 @@ fn text_out() {
         b"BT /F 12 Tf 10 10 Td (Hello) Tj ET".to_vec(),
     ));
     let dict = doc.get_dictionary_mut(id).expect("page");
-    dict.set("Resources", dictionary! { "Font" => dictionary! { "F" => font } });
+    dict.set(
+        "Resources",
+        dictionary! { "Font" => dictionary! { "F" => font } },
+    );
     dict.set("Contents", content);
     let mut file = Vec::new();
     doc.save_to(&mut file).expect("save");
@@ -124,7 +130,8 @@ fn text_out() {
 fn broken_and_protected() {
     let bench = Bench::new(&[("a.pdf", b"%PDF-1.7 nothing")]);
     assert!(bench.run("clean", None).is_err());
-    let locked = String::from_utf8_lossy(&three()).replace("/Root 1 0 R", "/Root 1 0 R /Encrypt 9 0 R");
+    let locked =
+        String::from_utf8_lossy(&three()).replace("/Root 1 0 R", "/Root 1 0 R /Encrypt 9 0 R");
     let bench = Bench::new(&[("a.pdf", locked.as_bytes())]);
     assert!(bench.run("clean", None).is_err());
 }

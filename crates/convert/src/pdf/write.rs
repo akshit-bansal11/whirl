@@ -7,7 +7,10 @@ pub enum Data {
     /// A whole JPEG file of 1 or 3 components, embedded as it is.
     Jpeg { file: Vec<u8>, components: u8 },
     /// Raw RGB, with the alpha channel when the picture has one.
-    Rgb { rgb: Vec<u8>, alpha: Option<Vec<u8>> },
+    Rgb {
+        rgb: Vec<u8>,
+        alpha: Option<Vec<u8>>,
+    },
 }
 
 pub struct Picture {
@@ -124,13 +127,21 @@ pub fn pdf(pictures: &[Picture], paper: Paper, margin: f32) -> Vec<u8> {
             ),
         );
         let m = matrix(p.orientation, x, y, w, h).map(|v| format!("{v:.2}"));
-        out.stream(content, "", format!("q {} cm /P Do Q", m.join(" ")).as_bytes());
+        out.stream(
+            content,
+            "",
+            format!("q {} cm /P Do Q", m.join(" ")).as_bytes(),
+        );
 
         let components = match &p.data {
             Data::Jpeg { components, .. } => *components,
             Data::Rgb { .. } => 3,
         };
-        let device = if components == 1 { "/DeviceGray" } else { "/DeviceRGB" };
+        let device = if components == 1 {
+            "/DeviceGray"
+        } else {
+            "/DeviceRGB"
+        };
         let space = if p.icc.is_empty() {
             out.object(profile, "null");
             device.to_owned()

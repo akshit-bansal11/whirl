@@ -99,7 +99,13 @@ pub fn arrange(doc: &mut Document, pages: &[ObjectId]) -> Result<(), Error> {
     let catalog = doc.catalog_mut().map_err(broken)?;
     catalog.set("Pages", root);
     // These point at pages by reference and would keep removed ones alive.
-    for key in [b"Outlines".as_slice(), b"OpenAction", b"PageLabels", b"Dests", b"Names"] {
+    for key in [
+        b"Outlines".as_slice(),
+        b"OpenAction",
+        b"PageLabels",
+        b"Dests",
+        b"Names",
+    ] {
         catalog.remove(key);
     }
     doc.prune_objects();
@@ -144,7 +150,12 @@ fn scrub(object: &mut Object, depth: u32) {
 }
 
 fn scrub_dictionary(d: &mut Dictionary, depth: u32) {
-    let name = |d: &Dictionary, key: &[u8]| d.get(key).and_then(Object::as_name).ok().map(<[u8]>::to_vec);
+    let name = |d: &Dictionary, key: &[u8]| {
+        d.get(key)
+            .and_then(Object::as_name)
+            .ok()
+            .map(<[u8]>::to_vec)
+    };
     let action = name(d, b"S");
     let active = matches!(
         action.as_deref(),
@@ -224,7 +235,12 @@ pub fn n_up(doc: &mut Document, each: usize) -> Result<(), Error> {
         let number = |o: &Object| o.as_float().unwrap_or(0.0);
         let media = inherited(doc, id, b"MediaBox").ok_or_else(|| broken(()))?;
         let media = doc.dereference(&media).map_err(broken)?.1;
-        let b: Vec<f32> = media.as_array().map_err(broken)?.iter().map(number).collect();
+        let b: Vec<f32> = media
+            .as_array()
+            .map_err(broken)?
+            .iter()
+            .map(number)
+            .collect();
         let [x0, y0, x1, y1] = b[..] else {
             return Err(broken(()));
         };
@@ -243,7 +259,8 @@ pub fn n_up(doc: &mut Document, each: usize) -> Result<(), Error> {
         if w <= 0.0 || h <= 0.0 {
             return Err(broken(()));
         }
-        let resources = inherited(doc, id, b"Resources").unwrap_or_else(|| Dictionary::new().into());
+        let resources =
+            inherited(doc, id, b"Resources").unwrap_or_else(|| Dictionary::new().into());
         let form = Stream::new(
             dictionary! {
                 "Type" => "XObject",

@@ -45,7 +45,9 @@ pub fn html(pages: &[Page]) -> String {
 
 fn crc32(data: &[u8]) -> u32 {
     !data.iter().fold(!0u32, |crc, &b| {
-        (0..8).fold(crc ^ u32::from(b), |c, _| (c >> 1) ^ (0xedb8_8320 & (c & 1).wrapping_neg()))
+        (0..8).fold(crc ^ u32::from(b), |c, _| {
+            (c >> 1) ^ (0xedb8_8320 & (c & 1).wrapping_neg())
+        })
     })
 }
 
@@ -161,6 +163,8 @@ mod tests {
         let d = docx(&pages);
         assert!(d.starts_with(b"PK\x03\x04"));
         let has = |s: &str| d.windows(s.len()).any(|w| w == s.as_bytes());
-        assert!(has("a &lt; b") && has("word/media/p1.jpg") && has("cx=\"5486400\" cy=\"2743200\""));
+        assert!(
+            has("a &lt; b") && has("word/media/p1.jpg") && has("cx=\"5486400\" cy=\"2743200\"")
+        );
     }
 }

@@ -160,7 +160,11 @@ pub struct Options<'a> {
     pub metadata: Option<&'a [u8]>,
 }
 
-fn property(bag: &windows::Win32::System::Com::StructuredStorage::IPropertyBag2, name: &str, value: VARIANT) {
+fn property(
+    bag: &windows::Win32::System::Com::StructuredStorage::IPropertyBag2,
+    name: &str,
+    value: VARIANT,
+) {
     let mut wide: Vec<u16> = name.encode_utf16().chain([0]).collect();
     let option = PROPBAG2 {
         pstrName: PWSTR(wide.as_mut_ptr()),
@@ -278,7 +282,13 @@ pub fn encode(img: &Img, options: &Options) -> Result<Vec<u8>, Error> {
             let _ = frame.SetColorContexts(&[Some(context)]);
         }
         let bitmap = factory
-            .CreateBitmapFromMemory(img.w, img.h, &GUID_WICPixelFormat32bppRGBA, img.w * 4, &img.px)
+            .CreateBitmapFromMemory(
+                img.w,
+                img.h,
+                &GUID_WICPixelFormat32bppRGBA,
+                img.w * 4,
+                &img.px,
+            )
             .map_err(failed)?;
         let converter = factory.CreateFormatConverter().map_err(failed)?;
         converter

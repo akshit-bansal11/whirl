@@ -86,6 +86,9 @@ mod tests {
         let n = icns(&[(b"ic07", png(128)), (b"icp4", png(16))]);
         assert_eq!(icns_largest_png(&n), Some(&png(128)[..]));
         assert_eq!(icns_largest_png(&n[..n.len() - 1]), None);
-        assert_eq!(icns_largest_png(b"icns\0\0\0\x10abcd\xff\xff\xff\xff"), None);
+        assert_eq!(
+            icns_largest_png(b"icns\0\0\0\x10abcd\xff\xff\xff\xff"),
+            None
+        );
     }
 }

@@ -37,7 +37,10 @@ fn draw(canvas: &mut Img, part: &[u8], left: u32, top: u32, w: u32, h: u32, over
             let mut p = [p[0], p[1], p[2], p[3]];
             if over && p[3] < 255 {
                 let below = canvas.get(left + x, top + y);
-                let (a, b) = (u32::from(p[3]), u32::from(below[3]) * (255 - u32::from(p[3])) / 255);
+                let (a, b) = (
+                    u32::from(p[3]),
+                    u32::from(below[3]) * (255 - u32::from(p[3])) / 255,
+                );
                 if a + b == 0 {
                     continue;
                 }
@@ -118,7 +121,9 @@ pub fn write_gif(frames: &[Frame]) -> Result<Vec<u8>, Error> {
 /// The frames of an animated PNG; `None` for a still one.
 pub fn read_apng(file: &[u8], max_pixels: u64) -> Result<Option<Vec<Frame>>, Error> {
     let mut decoder = png::Decoder::new(Cursor::new(file));
-    decoder.set_transformations(png::Transformations::normalize_to_color8() | png::Transformations::ALPHA);
+    decoder.set_transformations(
+        png::Transformations::normalize_to_color8() | png::Transformations::ALPHA,
+    );
     let mut reader = decoder.read_info().map_err(broken)?;
     let info = reader.info();
     let (w, h) = (info.width, info.height);
@@ -180,7 +185,9 @@ pub fn write_apng(frames: &[Frame]) -> Result<Vec<u8>, Error> {
         let mut encoder = png::Encoder::new(&mut out, first.w, first.h);
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
-        encoder.set_animated(frames.len() as u32, 0).map_err(broken)?;
+        encoder
+            .set_animated(frames.len() as u32, 0)
+            .map_err(broken)?;
         let mut writer = encoder.write_header().map_err(broken)?;
         for f in frames {
             let delay = u16::try_from(f.delay_ms).unwrap_or(u16::MAX);
@@ -208,7 +215,9 @@ mod tests {
     #[test]
     fn frames_survive_gif_and_apng() {
         let gif = read_gif(&write_gif(&two()).unwrap(), 100).unwrap();
-        let apng = read_apng(&write_apng(&two()).unwrap(), 100).unwrap().unwrap();
+        let apng = read_apng(&write_apng(&two()).unwrap(), 100)
+            .unwrap()
+            .unwrap();
         for frames in [gif, apng] {
             assert_eq!(frames.len(), 2);
             assert_eq!(frames[1].img, Img::new(3, 2, [0, 0, 255, 255]));

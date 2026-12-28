@@ -63,7 +63,8 @@ impl Img {
 
     pub fn greyscale(&mut self) {
         for p in self.px.chunks_exact_mut(4) {
-            let l = (u32::from(p[0]) * 2126 + u32::from(p[1]) * 7152 + u32::from(p[2]) * 722) / 10000;
+            let l =
+                (u32::from(p[0]) * 2126 + u32::from(p[1]) * 7152 + u32::from(p[2]) * 722) / 10000;
             p[..3].fill(l as u8);
         }
     }
@@ -184,7 +185,11 @@ pub fn join(parts: &[Img], down: bool, bg: [u8; 4], max_pixels: u64) -> Option<I
         let off = (breadth - across(part)) / 2;
         for y in 0..part.h {
             for x in 0..part.w {
-                let (ox, oy) = if down { (off + x, at + y) } else { (at + x, off + y) };
+                let (ox, oy) = if down {
+                    (off + x, at + y)
+                } else {
+                    (at + x, off + y)
+                };
                 out.put(ox, oy, part.get(x, y));
             }
         }

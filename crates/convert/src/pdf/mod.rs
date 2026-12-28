@@ -21,7 +21,11 @@ const SETTINGS: &[Setting] = &[
         group: "PDF",
         label: "Page size for pictures",
         input: Input::Choice {
-            choices: &[("fit", "Fit the picture"), ("a4", "A4"), ("letter", "Letter")],
+            choices: &[
+                ("fit", "Fit the picture"),
+                ("a4", "A4"),
+                ("letter", "Letter"),
+            ],
             default: "fit",
         },
     },
@@ -92,7 +96,9 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
         ("left", "Left"),
         ("turn", "Half turn"),
     ]));
-    all.push(Offer::tool("sheet", "Pages a sheet", "LayoutGrid").options(&[("two", "2"), ("four", "4")]));
+    all.push(
+        Offer::tool("sheet", "Pages a sheet", "LayoutGrid").options(&[("two", "2"), ("four", "4")]),
+    );
     all.push(Offer::tool("compress", "Compress", "Minimize2").options(&[
         ("high", "High"),
         ("medium", "Medium"),
@@ -157,7 +163,11 @@ fn page_picture(source: &Path, job: &Job, ctx: &Ctx) -> Result<write::Picture, E
         orientation: 1,
         data: write::Data::Rgb {
             alpha: (!img.opaque()).then(|| img.px.chunks_exact(4).map(|p| p[3]).collect()),
-            rgb: img.px.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect(),
+            rgb: img
+                .px
+                .chunks_exact(4)
+                .flat_map(|p| [p[0], p[1], p[2]])
+                .collect(),
         },
     })
 }
@@ -253,13 +263,23 @@ fn extract(doc: &Document, ctx: &Ctx, with_pictures: bool) -> Result<Vec<office:
         out.push(page);
         ctx.progress((i + 1) as f32 / numbers.len() as f32);
     }
-    if out.iter().all(|p| p.text.trim().is_empty() && p.pictures.is_empty()) {
-        return Err(Error::new("No text was found. The pages may be scanned pictures"));
+    if out
+        .iter()
+        .all(|p| p.text.trim().is_empty() && p.pictures.is_empty())
+    {
+        return Err(Error::new(
+            "No text was found. The pages may be scanned pictures",
+        ));
     }
     Ok(out)
 }
 
-fn shrink(jpeg: &[u8], long_edge: u32, quality: u8, max_pixels: u64) -> Option<(u32, u32, Vec<u8>)> {
+fn shrink(
+    jpeg: &[u8],
+    long_edge: u32,
+    quality: u8,
+    max_pixels: u64,
+) -> Option<(u32, u32, Vec<u8>)> {
     let (img, icc) = wic::decode(jpeg, false, max_pixels).ok()?;
     // Stored as it lies in the file, so EXIF turning must not be applied.
     if meta::jpeg(jpeg)?.orientation != 1 {

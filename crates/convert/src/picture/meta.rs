@@ -43,17 +43,27 @@ fn exif_orientation(tiff: &[u8]) -> Option<u8> {
     let little = tiff.starts_with(b"II");
     let n16 = |at: usize| {
         let b: [u8; 2] = tiff.get(at..at.checked_add(2)?)?.try_into().ok()?;
-        Some(if little { u16::from_le_bytes(b) } else { u16::from_be_bytes(b) })
+        Some(if little {
+            u16::from_le_bytes(b)
+        } else {
+            u16::from_be_bytes(b)
+        })
     };
     let n32 = |at: usize| {
         let b: [u8; 4] = tiff.get(at..at.checked_add(4)?)?.try_into().ok()?;
-        Some(if little { u32::from_le_bytes(b) } else { u32::from_be_bytes(b) })
+        Some(if little {
+            u32::from_le_bytes(b)
+        } else {
+            u32::from_be_bytes(b)
+        })
     };
     let ifd = n32(4)? as usize;
     for i in 0..usize::from(n16(ifd)?) {
         let at = ifd.checked_add(2 + 12 * i)?;
         if n16(at)? == 0x0112 {
-            return u8::try_from(n16(at + 8)?).ok().filter(|o| (1..=8).contains(o));
+            return u8::try_from(n16(at + 8)?)
+                .ok()
+                .filter(|o| (1..=8).contains(o));
         }
     }
     None
@@ -109,7 +119,9 @@ pub fn strip_jpeg(file: &[u8]) -> Option<Vec<u8>> {
         // APP0 is JFIF, APP2 the colour profile, APP14 says how Adobe stored the colours.
         let keep = match marker {
             0xe0 | 0xee => true,
-            0xe2 => seg.get(4..).is_some_and(|b| b.starts_with(b"ICC_PROFILE\0")),
+            0xe2 => seg
+                .get(4..)
+                .is_some_and(|b| b.starts_with(b"ICC_PROFILE\0")),
             0xe1..=0xef | 0xfe => false,
             _ => true,
         };
@@ -130,7 +142,10 @@ pub fn strip_png(file: &[u8]) -> Option<Vec<u8>> {
         let len = u32::from_be_bytes(rest.get(..4)?.try_into().ok()?) as usize;
         let chunk = rest.get(..len.checked_add(12)?)?;
         let kind = &chunk[4..8];
-        if ![b"tEXt", b"zTXt", b"iTXt", b"eXIf", b"tIME"].iter().any(|k| kind == *k) {
+        if ![b"tEXt", b"zTXt", b"iTXt", b"eXIf", b"tIME"]
+            .iter()
+            .any(|k| kind == *k)
+        {
             out.extend_from_slice(chunk);
         }
         rest = &rest[chunk.len()..];

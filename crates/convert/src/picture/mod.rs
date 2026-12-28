@@ -15,7 +15,9 @@ use crate::{Ctx, Error, Family, Input, Job, Kind, Offer, Setting, Settings};
 use anim::Frame;
 use img::Img;
 
-const RAW: &[&str] = &["cr2", "cr3", "nef", "arw", "dng", "orf", "rw2", "raf", "pef", "srw"];
+const RAW: &[&str] = &[
+    "cr2", "cr3", "nef", "arw", "dng", "orf", "rw2", "raf", "pef", "srw",
+];
 const NATIVE: &[&str] = &[
     "jpg", "png", "apng", "webp", "gif", "bmp", "dib", "tiff", "ico", "cur", "icns", "heic",
     "heif", "avif", "jxr", "wdp", "dds", "svg", "svgz",
@@ -92,7 +94,12 @@ const SETTINGS: &[Setting] = &[
         group: "Pictures",
         label: "Rotate",
         input: Input::Choice {
-            choices: &[("0", "No"), ("90", "Right"), ("180", "Half turn"), ("270", "Left")],
+            choices: &[
+                ("0", "No"),
+                ("90", "Right"),
+                ("180", "Half turn"),
+                ("270", "Left"),
+            ],
             default: "0",
         },
     },
@@ -101,7 +108,11 @@ const SETTINGS: &[Setting] = &[
         group: "Pictures",
         label: "Flip",
         input: Input::Choice {
-            choices: &[("none", "No"), ("h", "Left to right"), ("v", "Top to bottom")],
+            choices: &[
+                ("none", "No"),
+                ("h", "Left to right"),
+                ("v", "Top to bottom"),
+            ],
             default: "none",
         },
     },
@@ -330,7 +341,11 @@ fn scaled(img: &Img, mode: &str, amount: u64, max_pixels: u64) -> Result<Img, Er
 }
 
 /// The size, rotation, flip and grey of the Settings tab.
-pub(crate) fn apply_settings(picture: &mut Picture, settings: &Settings, max: u64) -> Result<(), Error> {
+pub(crate) fn apply_settings(
+    picture: &mut Picture,
+    settings: &Settings,
+    max: u64,
+) -> Result<(), Error> {
     let mode = settings.text("picture.resize");
     let amount = settings.number("picture.amount").unsigned_abs();
     let quarters = match settings.text("picture.rotate") {
@@ -382,12 +397,17 @@ fn ico_sizes(text: &str) -> Vec<u32> {
 /// The picture fitted into a clear square.
 fn square(img: &Img, side: u32) -> Img {
     let long = img.w.max(img.h);
-    let fit = |v: u32| ((u64::from(v) * u64::from(side) + u64::from(long) / 2) / u64::from(long)) as u32;
+    let fit =
+        |v: u32| ((u64::from(v) * u64::from(side) + u64::from(long) / 2) / u64::from(long)) as u32;
     let small = img.resize(fit(img.w), fit(img.h));
     let mut out = Img::new(side, side, [0; 4]);
     for y in 0..small.h {
         for x in 0..small.w {
-            out.put((side - small.w) / 2 + x, (side - small.h) / 2 + y, small.get(x, y));
+            out.put(
+                (side - small.w) / 2 + x,
+                (side - small.h) / 2 + y,
+                small.get(x, y),
+            );
         }
     }
     out
@@ -491,7 +511,12 @@ fn write_through_media(
     ext: &str,
     picture: &Picture,
 ) -> Result<PathBuf, Error> {
-    let temp = save(ctx, source, "tmp.png", &png_of(&picture.frames[0].img, &[])?)?;
+    let temp = save(
+        ctx,
+        source,
+        "tmp.png",
+        &png_of(&picture.frames[0].img, &[])?,
+    )?;
     let path = ctx.output(source, ext);
     let args = [
         "-i".into(),
