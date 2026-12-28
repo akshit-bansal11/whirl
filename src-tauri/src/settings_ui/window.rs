@@ -508,7 +508,9 @@ pub fn outer_size(width: i32, height: i32, dpi: u32) -> (i32, i32) {
 }
 
 pub fn create(app: Arc<dyn App>, forced_dpi: Option<u32>) -> Result<HWND> {
+    eprintln!("T classes");
     classes();
+    eprintln!("T window");
     // SAFETY: our own class.
     let window = unsafe {
         CreateWindowExW(
@@ -529,7 +531,9 @@ pub fn create(app: Arc<dyn App>, forced_dpi: Option<u32>) -> Result<HWND> {
     // SAFETY: a plain query.
     let dpi = forced_dpi.unwrap_or_else(|| unsafe { GetDpiForWindow(window) });
     let look = Look::new(dpi);
+    eprintln!("T build");
     let built = build(&look, window);
+    eprintln!("T built");
     let top = match built {
         Ok(top) => top,
         Err(e) => {
@@ -585,8 +589,11 @@ pub fn create(app: Arc<dyn App>, forced_dpi: Option<u32>) -> Result<HWND> {
         let y = area.top + ((area.bottom - area.top - height) / 2).max(0);
         let _ = SetWindowPos(window, None, x, y, width, height, SWP_NOZORDER);
     }
+    eprintln!("T size done");
     load(win);
+    eprintln!("T loaded");
     refresh(win);
+    eprintln!("T refreshed");
     // SAFETY: our own window and control.
     unsafe {
         let _ = ShowWindow(window, SW_SHOW);
@@ -894,6 +901,7 @@ fn refresh(win: &Win) {
     if let Some(model) = &mut state.model {
         model.settle();
     }
+    eprintln!("T top");
     sync_top(state);
     let items = match &state.model {
         Some(model) => form::items(model),
@@ -907,9 +915,13 @@ fn refresh(win: &Win) {
             },
         ],
     };
+    eprintln!("T form");
     sync_form(win, state, items);
+    eprintln!("T layout");
     layout(win, state);
+    eprintln!("T pictures");
     pictures(win, state);
+    eprintln!("T drawn");
     // A control that went away or was switched off must not keep the keyboard.
     // SAFETY: plain queries and focus changes on our own windows.
     unsafe {
@@ -1969,6 +1981,7 @@ unsafe extern "system" fn procedure(
     let Some(win) = win(if is_form { parent } else { window }) else {
         return default();
     };
+    eprintln!("M {message:#x} form={is_form}");
     match message {
         WM_COMMAND => {
             command(
