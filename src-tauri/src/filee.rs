@@ -64,7 +64,8 @@ fn registry_string(root: HKEY, subkey: &str, value: &str) -> Option<String> {
 pub fn find() -> Option<PathBuf> {
     #[cfg(feature = "e2e")]
     if let Some(cli) = std::env::var_os("WHIRL_FILEE_CLI") {
-        return Some(PathBuf::from(cli));
+        // Pointing it at nothing hides Filee.
+        return Some(PathBuf::from(cli)).filter(|cli| cli.is_file());
     }
     let folder = |variable, rest: &str| {
         std::env::var_os(variable).map(|base| PathBuf::from(base).join(rest))

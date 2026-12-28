@@ -8,6 +8,8 @@ fn main() {
         "cancel_hold",
         "ring_children",
         "activate",
+        "cancel_convert",
+        "undo_last",
     ];
     let attrs = tauri_build::Attributes::new()
         .app_manifest(tauri_build::AppManifest::new().commands(commands));

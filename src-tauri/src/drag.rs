@@ -8,7 +8,6 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager};
 use whirl_core::drag::{DragEffect, DragEvent, DragState, step};
-use whirl_core::view::{Mode, WheelModel};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
 use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_SWAPBUTTON};
 
@@ -25,8 +24,6 @@ struct Active {
 }
 
 static ACTIVE: Mutex<Option<Active>> = Mutex::new(None);
-/// The dragged files. They never go to the page or the log.
-static FILES: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
@@ -53,7 +50,6 @@ pub fn active() -> bool {
 /// Forgets the drag session. The poll thread then ends.
 pub fn end() {
     *lock(&ACTIVE) = None;
-    lock(&FILES).clear();
 }
 
 /// Starts the drag session and the thread that watches the button and the time limits.
@@ -133,24 +129,12 @@ pub fn enter(app: &AppHandle, paths: Vec<PathBuf>) -> bool {
         return false;
     };
     let count = paths.len();
-    *lock(&FILES) = paths;
     if count == 0 {
         tracing::info!("drag refused");
         return false;
     }
     tracing::info!("drag enter files={count}");
-    let noun = if count == 1 { "file" } else { "files" };
-    let model = WheelModel {
-        session,
-        mode: Mode::Drag,
-        title: format!("{count} {noun}"),
-        waiting: false,
-        sets: Vec::new(),
-        active_set: 0,
-        note: None,
-    };
-    emit(app, "wheel://model", model);
-    true
+    wheel::converting::drag_enter(app, session, paths)
 }
 
 /// The drag moved over the wheel, in window pixels.
@@ -161,7 +145,7 @@ pub fn over(app: &AppHandle, x: f64, y: f64) {
 }
 
 /// The files were released on the wheel. With no `paths` the drop is ignored and the wheel
-/// closes. True when the files were taken.
+/// closes; so does a drop before the formats are known. True when the files were taken.
 pub fn dropped(app: &AppHandle, paths: Vec<PathBuf>, at: Option<(f64, f64)>) -> bool {
     if feed(DragEvent::Drop).is_none() {
         return false;
@@ -171,10 +155,15 @@ pub fn dropped(app: &AppHandle, paths: Vec<PathBuf>, at: Option<(f64, f64)>) -> 
         return false;
     }
     tracing::info!("drag drop files={}", paths.len());
-    if let Some(at) = at.and_then(|(x, y)| point(app, x, y)) {
-        emit(app, "wheel://drop", at);
+    let at = at.and_then(|(x, y)| point(app, x, y));
+    match at {
+        Some(at) if wheel::converting::mark_dropped(app, &paths) => {
+            // The drag is over: the wheel now waits for the page to pick.
+            end();
+            emit(app, "wheel://drop", at);
+        }
+        _ => wheel::close(app, "drop"),
     }
-    wheel::close(app, "drop");
     true
 }
 

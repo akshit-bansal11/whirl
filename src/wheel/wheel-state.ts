@@ -14,6 +14,8 @@ export type State = {
   dismissed: boolean;
   /** 0..1 while a conversion runs. */
   progress: number | null;
+  /** A file was dropped on a ring that needs a choice, and the wheel waits for it. */
+  dropped: boolean;
 };
 export type Intent =
   | { type: "none" }
@@ -51,6 +53,7 @@ export const initialState: State = {
   holding: null,
   dismissed: false,
   progress: null,
+  dropped: false,
 };
 
 const MATCHES = 8;
@@ -63,10 +66,9 @@ export function noteOf(state: State) {
   return state.dismissed ? null : (state.model?.note ?? null);
 }
 
-/** A note with no Undo and nothing behind it closes by itself. */
+/** A note with nothing behind it closes by itself. One with Undo stays longer. */
 export function expires(state: State): boolean {
-  const note = noteOf(state);
-  return note !== null && !note.undo && state.model?.sets.length === 0;
+  return noteOf(state) !== null && state.model?.sets.length === 0;
 }
 
 /** The sectors on screen: the active set's slots, or the matches while typing. */
@@ -182,12 +184,14 @@ function drop(state: State, hit: Hit): Step {
   if (picked.item.children) {
     if (hit.type !== "slot") return close(state);
     const fallback = picked.item.defaultChild;
-    if (fallback === null) return stay({ ...state, on: hit.index, ring: hit.index, kid: null });
+    if (fallback === null) {
+      return stay({ ...state, on: hit.index, ring: hit.index, kid: null, dropped: true });
+    }
     const child = childOf(picked, fallback);
     return child && !child.item.hold ? commit(state, child) : close(state);
   }
-  // Letting go of a file is not a hold, so a hold item is never run by a drop.
-  return picked.item.hold ? close(state) : commit(state, picked);
+  // Letting go of a file is not a hold, so a hold item is never run by a drop. Nor does it install.
+  return picked.item.hold || picked.ref.set === "install" ? close(state) : commit(state, picked);
 }
 
 function hover(state: State, hit: Hit): Step {
@@ -241,6 +245,8 @@ function key(state: State, name: string, repeat: boolean): Step {
   // Closing the wheel does not cancel a conversion.
   if (state.progress !== null) return name === "Escape" ? close(state) : stay(state);
   if (noteOf(state)) return name === "Escape" ? dismiss(state) : stay(state);
+  // Escape gives a waiting drop up: there is nothing to go back to.
+  if (state.dropped && name === "Escape") return close(state);
   switch (name) {
     case "Escape":
       if (state.query) return search(state, "");
@@ -321,7 +327,16 @@ export function step(state: State, event: WheelEvent): Step {
     case "spin":
       return spin(state, event.delta);
     case "progress":
-      return stay({ ...state, holding: null, progress: event.fraction });
+      // The rings close: nothing else can be picked while it runs.
+      return stay({
+        ...state,
+        holding: null,
+        on: null,
+        ring: null,
+        kid: null,
+        dropped: false,
+        progress: event.fraction,
+      });
     case "children":
       return event.session === state.model.session
         ? load(state, event.ref, event.items)

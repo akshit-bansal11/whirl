@@ -13,6 +13,8 @@
     "allow-begin-hold",
     "allow-cancel-hold",
     "allow-ring-children",
-    "allow-activate"
+    "allow-activate",
+    "allow-cancel-convert",
+    "allow-undo-last"
   ]
 }

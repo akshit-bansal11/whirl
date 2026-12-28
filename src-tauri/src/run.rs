@@ -81,6 +81,8 @@ fn plan(action: &SessionAction, previous: isize) -> Vec<Vec<Call>> {
         SessionAction::Focus(hwnd) => return vec![vec![Call::Focus(*hwnd)]],
         SessionAction::Config(Action::Combo { steps }) => steps.as_slice(),
         SessionAction::Config(action) => std::slice::from_ref(action),
+        // Carried out by the converter, never here.
+        SessionAction::Convert(_) | SessionAction::InstallFilee => return Vec::new(),
     };
     steps
         .iter()
@@ -290,8 +292,11 @@ pub fn run(
 
 /// The only thing about an action that goes into the log.
 pub fn kind(action: &SessionAction) -> &'static str {
-    let SessionAction::Config(action) = action else {
-        return "focus";
+    let action = match action {
+        SessionAction::Config(action) => action,
+        SessionAction::Focus(_) => return "focus",
+        SessionAction::Convert(_) => return "convert",
+        SessionAction::InstallFilee => return "install",
     };
     match action {
         Action::Open { .. } => "open",

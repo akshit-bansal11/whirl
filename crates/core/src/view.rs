@@ -1,10 +1,12 @@
 //! What the wheel window is told to draw. It never carries a command or a path.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
 use crate::config::{Action, Body, Config, SetDef, Slot, SystemCommand};
+use crate::convert::{ConvertItem, ConvertOp};
 
 /// How long a hold must have lasted. The wheel fills its ring in 1600 ms.
 const HOLD_CONFIRM_MS: u64 = 1550;
@@ -65,6 +67,10 @@ pub enum SessionAction {
     Config(Action),
     /// Brings a window from the open-windows ring to the front.
     Focus(isize),
+    /// Converts the files of the session.
+    Convert(ConvertOp),
+    /// Installs Filee. Only a click or a key press may run it.
+    InstallFilee,
 }
 
 /// Which wheel to build.
@@ -78,6 +84,8 @@ pub enum Context {
 pub struct Session {
     pub model: WheelModel,
     pub actions: HashMap<ItemRef, SessionAction>,
+    /// The files to convert. They never reach the wheel page or the log.
+    pub files: Vec<PathBuf>,
 }
 
 /// Actions that destroy work or data are confirmed by holding.
@@ -184,7 +192,99 @@ pub fn config_session(cfg: &Config, ctx: Context, session: u32, mode: Mode) -> S
         active_set: 0,
         note: None,
     };
-    Session { model, actions }
+    Session {
+        model,
+        actions,
+        files: Vec::new(),
+    }
+}
+
+/// The wheel of one converter set. `id` tells the page what it is looking at.
+fn one_set(
+    id: &str,
+    title: String,
+    slots: Vec<Option<ViewItem>>,
+    session: u32,
+    mode: Mode,
+) -> WheelModel {
+    WheelModel {
+        session,
+        mode,
+        title,
+        waiting: false,
+        sets: vec![ViewSet {
+            id: id.to_owned(),
+            name: "Convert".to_owned(),
+            slots,
+        }],
+        active_set: 0,
+        note: None,
+    }
+}
+
+fn plain(label: &str, icon: &str) -> ViewItem {
+    ViewItem {
+        label: label.to_owned(),
+        icon: icon.to_owned(),
+        hold: false,
+        lazy: false,
+        children: None,
+        default_child: None,
+    }
+}
+
+/// One slot per target format, in the order given.
+pub fn convert_session(items: &[ConvertItem], title: String, session: u32, mode: Mode) -> Session {
+    const SET: &str = "convert";
+    let mut actions = HashMap::new();
+    let mut slots = Vec::new();
+    for (index, item) in (0u8..).zip(items) {
+        let at = ItemRef {
+            set: SET.to_owned(),
+            slot: index,
+            child: None,
+        };
+        let mut view = plain(&item.label, item.icon);
+        view.default_child = item.default_child;
+        if let Some(op) = &item.op {
+            actions.insert(at.clone(), SessionAction::Convert(op.clone()));
+        }
+        if !item.children.is_empty() {
+            let children = (0u8..).zip(&item.children).map(|(child, item)| {
+                if let Some(op) = &item.op {
+                    let at = ItemRef {
+                        child: Some(child),
+                        ..at.clone()
+                    };
+                    actions.insert(at, SessionAction::Convert(op.clone()));
+                }
+                plain(&item.label, item.icon)
+            });
+            view.children = Some(children.collect());
+        }
+        slots.push(Some(view));
+    }
+    Session {
+        model: one_set(SET, title, slots, session, mode),
+        actions,
+        files: Vec::new(),
+    }
+}
+
+/// Shown when Filee is missing: one item that installs it.
+pub fn install_session(session: u32, mode: Mode) -> Session {
+    const SET: &str = "install";
+    let at = ItemRef {
+        set: SET.to_owned(),
+        slot: 0,
+        child: None,
+    };
+    let slots = vec![Some(plain("Install", "Download"))];
+    Session {
+        model: one_set(SET, "Needs Filee".to_owned(), slots, session, mode),
+        actions: HashMap::from([(at, SessionAction::InstallFilee)]),
+        files: Vec::new(),
+    }
 }
 
 fn view_set(set: &SetDef, actions: &mut HashMap<ItemRef, SessionAction>) -> ViewSet {
@@ -289,6 +389,51 @@ mod tests {
 
     fn system(command: SystemCommand) -> Action {
         Action::System { command }
+    }
+
+    #[test]
+    fn every_converter_ref_resolves_to_its_op() {
+        let op = |format: &str| ConvertOp::To {
+            format: format.to_owned(),
+            quality: None,
+        };
+        let item = |label: &str, op: Option<ConvertOp>, children: Vec<ConvertItem>| ConvertItem {
+            label: label.to_owned(),
+            icon: "Image",
+            op,
+            default_child: None,
+            children,
+        };
+        let items = [
+            item("PNG", Some(op("png")), Vec::new()),
+            item("PDF", None, vec![item("Separate", Some(op("pdf")), Vec::new())]),
+        ];
+        let session = convert_session(&items, "2 files".to_owned(), 3, Mode::Drag);
+        assert_eq!(session.model.sets.len(), 1);
+        assert_eq!(session.model.sets[0].id, "convert");
+        assert_eq!(session.model.sets[0].slots.len(), 2);
+        let open = Some(&session);
+        assert_eq!(
+            lookup(open, 3, &at("convert", 0, None)),
+            Ok(&SessionAction::Convert(op("png")))
+        );
+        assert!(lookup(open, 3, &at("convert", 1, None)).is_err());
+        assert_eq!(
+            lookup(open, 3, &at("convert", 1, Some(0))),
+            Ok(&SessionAction::Convert(op("pdf")))
+        );
+        assert!(session.files.is_empty());
+    }
+
+    #[test]
+    fn the_install_wheel_has_one_item() {
+        let session = install_session(4, Mode::Hotkey);
+        assert_eq!(session.model.title, "Needs Filee");
+        assert_eq!(session.model.sets[0].slots.len(), 1);
+        assert_eq!(
+            lookup(Some(&session), 4, &at("install", 0, None)),
+            Ok(&SessionAction::InstallFilee)
+        );
     }
 
     #[test]

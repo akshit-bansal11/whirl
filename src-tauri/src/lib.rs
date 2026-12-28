@@ -111,7 +111,9 @@ pub fn run() {
             wheel::begin_hold,
             wheel::cancel_hold,
             wheel::ring_children,
-            wheel::activate
+            wheel::activate,
+            wheel::converting::cancel_convert,
+            wheel::converting::undo_last
         ])
         .run(context);
     if let Err(e) = result {

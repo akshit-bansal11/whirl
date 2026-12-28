@@ -234,7 +234,13 @@ describe("file drop", () => {
   it("opens a ring with no default child and waits", () => {
     const waiting = drop(open, 0);
     expect(waiting.intent).toEqual({ type: "none" });
-    expect(waiting.state.ring).toBe(0);
+    expect(waiting.state).toMatchObject({ ring: 0, dropped: true });
+    expect(step(waiting.state, key("Escape")).intent).toEqual({ type: "close" });
+    const press = step(waiting.state, { type: "press", hit: { type: "child", index: 0 } });
+    expect(press.intent).toEqual({ type: "activate", ref: ref("a", 0, 0) });
+    expect(step(waiting.state, { type: "press", hit: { type: "outside" } }).intent).toEqual({
+      type: "close",
+    });
     const child = step(waiting.state, { type: "drop", hit: { type: "child", index: 1 } });
     expect(child.intent).toEqual({ type: "activate", ref: ref("a", 0, 1) });
   });
@@ -245,6 +251,23 @@ describe("file drop", () => {
     }
     expect(drop(open, 2).intent).toEqual({ type: "close" });
     expect(drop(open, 3).intent).toEqual({ type: "close" });
+  });
+
+  it("closes on a child hit that is not a ring item, and while the files are unknown", () => {
+    const child = { type: "child" as const, index: 0 };
+    expect(step(open, { type: "drop", hit: child }).intent).toEqual({ type: "close" });
+    const unknown = { ...model, waiting: true, sets: [] };
+    const waiting = step(initialState, { type: "model", model: unknown }).state;
+    expect(drop(waiting, 0).intent).toEqual({ type: "close" });
+  });
+
+  it("never installs from a drop, only from a press or a key", () => {
+    const sets = [{ id: "install", name: "Convert", slots: [item("Install")] }];
+    const install = step(initialState, { type: "model", model: { ...model, sets } }).state;
+    expect(drop(install, 0).intent).toEqual({ type: "close" });
+    const activate = { type: "activate", ref: ref("install", 0) };
+    expect(step(install, { type: "press", hit: slot(0) }).intent).toEqual(activate);
+    expect(step(install, key("Enter")).intent).toEqual(activate);
   });
 });
 
@@ -290,9 +313,9 @@ describe("corrections", () => {
     expect(run(note(true, []), { type: "press", hit: hub }).intent).toEqual({ type: "close" });
   });
 
-  it("only a note with no Undo and no sets expires", () => {
+  it("only a note with no sets expires", () => {
     expect(run(note(false, []), { type: "expire" }).intent).toEqual({ type: "close" });
-    expect(run(note(true, []), { type: "expire" }).intent).toEqual({ type: "none" });
+    expect(run(note(true, []), { type: "expire" }).intent).toEqual({ type: "close" });
     expect(run(note(false), { type: "expire" }).intent).toEqual({ type: "none" });
   });
 

@@ -1,0 +1,516 @@
+//! From dragged or picked files to new files next to them: the converter wheel, the one running
+//! conversion, and undo. File paths stay in Rust, and nothing here logs one.
+
+use std::fs;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use tauri::{AppHandle, Emitter, Manager};
+use whirl_core::config::ConvertSource;
+use whirl_core::convert::{ConvertOp, FormatInfo, Report, extension, menu, newest, summary};
+use whirl_core::layout::Bounds;
+use whirl_core::undo::{Created, plan};
+use whirl_core::view::{
+    Mode, Note, Session, WheelModel, convert_session, install_session,
+};
+
+use super::{AppState, current, lock, notify, send, show};
+use crate::{drag, filee, shell, tray, window};
+
+const MAX_FILES: usize = 200;
+const CREATE_NEW_CONSOLE: u32 = 0x10;
+const NO_FORMAT: &str = "No shared format";
+
+/// The conversion that is running.
+pub struct Job {
+    /// The wheel that started it.
+    session: u32,
+    cancel: Arc<AtomicBool>,
+    bounds: Option<Bounds>,
+}
+
+/// What the last conversion made, for undo.
+pub struct Last {
+    created: Vec<Created>,
+    sources: Vec<PathBuf>,
+}
+
+fn on_main(app: &AppHandle, work: impl FnOnce(&AppHandle) + Send + 'static) {
+    let handle = app.clone();
+    if let Err(e) = app.run_on_main_thread(move || work(&handle)) {
+        tracing::warn!("main thread unavailable: {e}");
+    }
+}
+
+fn title(files: &[PathBuf]) -> String {
+    match files {
+        [one] => one
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        _ => format!("{} files", files.len()),
+    }
+}
+
+/// A model with nothing to pick.
+fn bare(session: u32, mode: Mode, title: String, waiting: bool) -> WheelModel {
+    WheelModel {
+        session,
+        mode,
+        title,
+        waiting,
+        sets: Vec::new(),
+        active_set: 0,
+        note: None,
+    }
+}
+
+/// Puts `next` in place of the open session `id`, keeping its files. False when it is gone.
+fn replace(app: &AppHandle, state: &AppState, id: u32, mut next: Session) -> bool {
+    let model = next.model.clone();
+    {
+        let mut open = lock(&state.session);
+        let Some(open) = open.as_mut().filter(|s| s.model.session == id) else {
+            return false;
+        };
+        next.files = std::mem::take(&mut open.files);
+        *open = next;
+    }
+    send(app, &model);
+    true
+}
+
+/// Turns the open session `id` into a note.
+fn show_in(app: &AppHandle, state: &AppState, id: u32, text: String, undo: bool) {
+    let mode = lock(&state.session)
+        .as_ref()
+        .map_or(Mode::Hotkey, |s| s.model.mode);
+    let mut model = bare(id, mode, "Whirl".to_owned(), false);
+    model.note = Some(Note { text, undo });
+    let next = Session {
+        model,
+        actions: Default::default(),
+        files: Vec::new(),
+    };
+    replace(app, state, id, next);
+}
+
+/// Checks the files of session `id` and draws the wheel for them. False when they are refused.
+fn build(app: &AppHandle, state: &AppState, id: u32, mode: Mode) -> bool {
+    let Some(files) = lock(&state.session)
+        .as_ref()
+        .filter(|s| s.model.session == id)
+        .map(|s| s.files.clone())
+    else {
+        return false;
+    };
+    let exts = if files.iter().any(|f| f.is_dir()) {
+        Err("Drop files, not folders")
+    } else if files.len() > MAX_FILES {
+        Err("Too many files at once")
+    } else {
+        files
+            .iter()
+            .map(|f| f.file_name().and_then(|n| extension(&n.to_string_lossy())))
+            .collect::<Option<Vec<_>>>()
+            .ok_or(NO_FORMAT)
+    };
+    let mut exts = match exts {
+        Ok(exts) => exts,
+        Err(text) => {
+            // The note closes on its own timer, not with the drag.
+            drag::end();
+            show_in(app, state, id, text.to_owned(), false);
+            return false;
+        }
+    };
+    exts.sort_unstable();
+    exts.dedup();
+    let Some(cli) = filee::find() else {
+        replace(app, state, id, install_session(id, mode));
+        return true;
+    };
+    let waiting = Session {
+        model: bare(id, mode, title(&files), true),
+        actions: Default::default(),
+        files: Vec::new(),
+    };
+    replace(app, state, id, waiting);
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let infos: Result<Vec<FormatInfo>, String> =
+            exts.iter().map(|ext| filee::formats(&cli, ext)).collect();
+        on_main(&app, move |app| offer(app, id, infos));
+    });
+    true
+}
+
+/// The formats arrived. Dropped when another wheel is open by now.
+fn offer(app: &AppHandle, id: u32, infos: Result<Vec<FormatInfo>, String>) {
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+    let Some((mode, files)) = lock(&state.session)
+        .as_ref()
+        .filter(|s| s.model.session == id)
+        .map(|s| (s.model.mode, s.files.clone()))
+    else {
+        return;
+    };
+    let items = infos.map(|infos| menu(&infos, files.len()));
+    match items {
+        Ok(items) if !items.is_empty() => {
+            tracing::info!("menu items={}", items.len());
+            replace(app, &state, id, convert_session(&items, title(&files), id, mode));
+        }
+        other => {
+            drag::end();
+            let text = other.err().unwrap_or_else(|| NO_FORMAT.to_owned());
+            show_in(app, &state, id, text, false);
+        }
+    }
+}
+
+/// A drag with these files is over the drag wheel `id`. True when a drop would be taken.
+pub fn drag_enter(app: &AppHandle, id: u32, paths: Vec<PathBuf>) -> bool {
+    let Some(state) = app.try_state::<AppState>() else {
+        return false;
+    };
+    {
+        let mut open = lock(&state.session);
+        let Some(open) = open.as_mut().filter(|s| s.model.session == id) else {
+            return false;
+        };
+        // The same drag came back: the wheel is already drawn for it.
+        if open.files == paths {
+            return true;
+        }
+        open.files = paths;
+    }
+    build(app, &state, id, Mode::Drag)
+}
+
+/// The files were released on the wheel. True when it stays to take the pick.
+pub fn mark_dropped(app: &AppHandle, paths: &[PathBuf]) -> bool {
+    let Some(state) = app.try_state::<AppState>() else {
+        return false;
+    };
+    let ready = lock(&state.session)
+        .as_ref()
+        .filter(|s| !s.actions.is_empty() && s.files == paths)
+        .map(|s| s.model.session);
+    if let Some(id) = ready {
+        state.dropped.store(id, Ordering::Relaxed);
+    }
+    ready.is_some()
+}
+
+/// Opens a hotkey wheel on files that were not dragged.
+fn open_for(app: &AppHandle, files: Vec<PathBuf>) {
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+    // A wheel opened in the meantime is not replaced.
+    if current(&state).is_some() {
+        return;
+    }
+    *lock(&state.t0) = None;
+    let Some(hwnd) = show(app, &state) else {
+        return;
+    };
+    window::set_foreground(hwnd);
+    let id = state.next_session();
+    *lock(&state.session) = Some(Session {
+        model: bare(id, Mode::Hotkey, title(&files), true),
+        actions: Default::default(),
+        files,
+    });
+    build(app, &state, id, Mode::Hotkey);
+}
+
+fn last_download() -> Result<Vec<PathBuf>, String> {
+    let entries = fs::read_dir(shell::downloads()?)
+        .map_err(|_| "Could not read the Downloads folder".to_owned())?;
+    let files: Vec<_> = entries
+        .filter_map(|entry| {
+            let entry = entry.ok()?;
+            let meta = entry.metadata().ok().filter(|m| m.is_file())?;
+            Some((entry.path(), meta.modified().ok()?))
+        })
+        .collect();
+    let found = newest(&files).ok_or("Downloads is empty")?;
+    Ok(vec![found])
+}
+
+/// A convert item of the configured wheels: fetches its files, then offers the formats.
+pub fn from_source(app: &AppHandle, source: ConvertSource) {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let files = match source {
+            ConvertSource::Pick => shell::pick_files(),
+            ConvertSource::LastDownload => last_download(),
+            ConvertSource::ClipboardFiles => shell::clipboard_files().and_then(|files| {
+                if files.is_empty() {
+                    Err("No files copied".to_owned())
+                } else {
+                    Ok(files)
+                }
+            }),
+        };
+        on_main(&app, move |app| match files {
+            // The picker was cancelled.
+            Ok(files) if files.is_empty() => {}
+            Ok(files) => open_for(app, files),
+            Err(text) => notify(app, text),
+        });
+    });
+}
+
+/// Fixed arguments only: the person sees and answers winget's own prompts.
+pub fn install() {
+    use std::os::windows::process::CommandExt;
+    let started = std::process::Command::new("cmd")
+        .args(["/k", "winget", "install", "--id", "KnifeLemon.Filee", "-e"])
+        .creation_flags(CREATE_NEW_CONSOLE)
+        .spawn();
+    if started.is_err() {
+        tracing::warn!("install did not start");
+    }
+}
+
+/// Starts the conversion of session `id`. The wheel stays and shows its progress.
+pub fn start(app: &AppHandle, state: &AppState, id: u32, op: ConvertOp) -> Result<(), String> {
+    let mut job = lock(&state.job);
+    if job.is_some() {
+        drop(job);
+        show_in(app, state, id, "Still converting".to_owned(), false);
+        return Ok(());
+    }
+    let files = {
+        let mut open = lock(&state.session);
+        let open = open
+            .as_mut()
+            .filter(|s| s.model.session == id)
+            .ok_or("Stale session")?;
+        // No second start from this wheel.
+        open.actions.clear();
+        open.files.clone()
+    };
+    if files.is_empty() {
+        return Err("Unknown item".to_owned());
+    }
+    let cancel = Arc::new(AtomicBool::new(false));
+    *job = Some(Job {
+        session: id,
+        cancel: Arc::clone(&cancel),
+        bounds: window::handle(app).and(window::place(app)),
+    });
+    drop(job);
+    state.dropped.store(0, Ordering::Relaxed);
+    tray::set_converting(app, true);
+    progress(app, 0.0);
+    tracing::info!("run kind=convert");
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let outcome = filee::find().map(|cli| {
+            filee::run_conversion(&cli, &op, &files, &cancel, &mut |fraction| {
+                let open = app
+                    .try_state::<AppState>()
+                    .and_then(|state| current(&state));
+                if open == Some(id) {
+                    progress(&app, fraction);
+                }
+            })
+        });
+        on_main(&app, move |app| done(app, outcome, files));
+    });
+    Ok(())
+}
+
+fn progress(app: &AppHandle, fraction: f64) {
+    let payload = serde_json::json!({ "fraction": fraction });
+    if let Err(e) = app.emit_to(window::LABEL, "wheel://progress", payload) {
+        tracing::warn!("emit failed: {e}");
+    }
+}
+
+/// The line the wheel shows for a finished run. It holds file names at most, never a path.
+fn note_text(report: &Report, saved: &[String], cancelled: bool) -> String {
+    if cancelled {
+        return match saved.len() {
+            0 => "Conversion cancelled".to_owned(),
+            n => format!("Cancelled, saved {n}"),
+        };
+    }
+    let mut text = summary(report, saved);
+    // Filee's own error text may quote a path.
+    if text.contains('\\') || text.contains('/') {
+        text = "Filee could not convert it".to_owned();
+    }
+    if saved.is_empty() && report.failed > 0 {
+        text = format!("{text} ({} failed)", report.failed);
+    }
+    text
+}
+
+fn done(app: &AppHandle, outcome: Option<filee::Outcome>, sources: Vec<PathBuf>) {
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+    let Some(job) = lock(&state.job).take() else {
+        return;
+    };
+    tray::set_converting(app, false);
+    let (text, undo) = match outcome {
+        None => ("Needs Filee".to_owned(), false),
+        Some(outcome) => {
+            let report = &outcome.report;
+            tracing::info!(
+                "convert done converted={} failed={}",
+                report.converted,
+                report.failed
+            );
+            let saved: Vec<String> = outcome
+                .created
+                .iter()
+                .filter_map(|c| c.path.file_name())
+                .map(|name| name.to_string_lossy().into_owned())
+                .collect();
+            let mut text = note_text(report, &saved, job.cancel.load(Ordering::SeqCst));
+            if let Some(leftover) = outcome.leftover {
+                text = format!("{text}. {leftover}");
+            }
+            let undo = !outcome.created.is_empty();
+            *lock(&state.last) = undo.then_some(Last {
+                created: outcome.created,
+                sources,
+            });
+            tray::set_undo(app, undo);
+            (text, undo)
+        }
+    };
+    match current(&state) {
+        Some(open) if open == job.session => show_in(app, &state, open, text, undo),
+        // Another wheel is open: the tray still offers undo.
+        Some(_) => {}
+        None => reshow(app, &state, job.bounds, text, undo),
+    }
+}
+
+/// The wheel was closed while converting: back where it was, without taking focus.
+fn reshow(app: &AppHandle, state: &AppState, bounds: Option<Bounds>, text: String, undo: bool) {
+    let (Some(hwnd), Some(bounds)) = (window::handle(app), bounds) else {
+        return;
+    };
+    *lock(&state.t0) = None;
+    state.size.store(bounds.size, Ordering::Relaxed);
+    window::set_region(hwnd, bounds.size, false);
+    window::show_noactivate(hwnd, bounds);
+    let id = state.next_session();
+    let mut model = bare(id, Mode::Hotkey, "Whirl".to_owned(), false);
+    model.note = Some(Note { text, undo });
+    *lock(&state.session) = Some(Session {
+        model: model.clone(),
+        actions: Default::default(),
+        files: Vec::new(),
+    });
+    send(app, &model);
+}
+
+/// Ends the running conversion. Groups already finished stay, and undo covers them.
+pub fn cancel(app: &AppHandle) {
+    if let Some(state) = app.try_state::<AppState>()
+        && let Some(job) = lock(&state.job).as_ref()
+    {
+        job.cancel.store(true, Ordering::SeqCst);
+    }
+}
+
+/// Recycles what the last conversion made, keeping anything that changed since.
+pub fn undo(app: &AppHandle) {
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+    let Some(last) = lock(&state.last).take() else {
+        return;
+    };
+    tray::set_undo(app, false);
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let (gone, kept) = plan(&last.created, &last.sources);
+        let result = shell::recycle(&gone).map(|()| kept.len());
+        on_main(&app, move |app| undone(app, result, last));
+    });
+}
+
+fn undone(app: &AppHandle, result: Result<usize, String>, last: Last) {
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+    let (text, again) = match result {
+        Ok(0) => ("Undone".to_owned(), false),
+        Ok(1) => ("Kept 1 changed file".to_owned(), false),
+        Ok(n) => (format!("Kept {n} changed files"), false),
+        Err(text) => (text, true),
+    };
+    tracing::info!("undo done failed={}", u8::from(again));
+    if again {
+        // Nothing is forgotten, unless a newer conversion has taken its place.
+        let mut slot = lock(&state.last);
+        if slot.is_none() {
+            *slot = Some(last);
+            tray::set_undo(app, true);
+        }
+    }
+    let note = lock(&state.session)
+        .as_ref()
+        .map(|s| (s.model.session, s.model.note.is_some()));
+    match note {
+        Some((id, true)) => show_in(app, &state, id, text, false),
+        Some(_) => {}
+        None => notify(app, text),
+    }
+}
+
+#[tauri::command]
+pub fn cancel_convert(app: AppHandle) {
+    cancel(&app);
+}
+
+#[tauri::command]
+pub fn undo_last(app: AppHandle) {
+    undo(&app);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::*;
+
+    fn report(failed: u32) -> Report {
+        Report {
+            converted: 0,
+            skipped: 0,
+            failed,
+            files: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_note_says_how_many_failed() {
+        let saved = ["a.jpg".to_owned()];
+        assert_eq!(note_text(&report(2), &saved, false), "Saved 1, 2 failed");
+        assert_eq!(note_text(&report(3), &[], false), "Nothing saved (3 failed)");
+        assert_eq!(note_text(&report(1), &saved, true), "Cancelled, saved 1");
+        assert_eq!(note_text(&report(1), &[], true), "Conversion cancelled");
+    }
+
+    #[test]
+    fn the_title_is_a_name_never_a_path() {
+        let one = [Path::new("some").join("folder").join("a.png")];
+        assert_eq!(title(&one), "a.png");
+        assert_eq!(title(&[PathBuf::from("a"), PathBuf::from("b")]), "2 files");
+    }
+}

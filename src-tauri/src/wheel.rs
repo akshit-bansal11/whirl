@@ -5,14 +5,16 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use tauri::{AppHandle, Emitter, Manager, State};
-use whirl_core::config::Config;
+use whirl_core::config::{Action, Config};
 use whirl_core::store::Loaded;
 use whirl_core::view::{
-    Context, Hold, ItemRef, Mode, Note, Session, ViewItem, WheelModel, add_windows, config_session,
-    lookup, take_action,
+    Context, Hold, ItemRef, Mode, Note, Session, SessionAction, ViewItem, WheelModel, add_windows,
+    config_session, lookup, take_action,
 };
 
 use crate::{drag, drop_target, run, tray, window};
+
+pub mod converting;
 
 pub struct AppState {
     config: Mutex<Config>,
@@ -26,6 +28,10 @@ pub struct AppState {
     size: AtomicU32,
     t0: Mutex<Option<Instant>>,
     started: Instant,
+    /// The session whose files were dropped and wait for a pick. 0 is none.
+    dropped: AtomicU32,
+    job: Mutex<Option<converting::Job>>,
+    last: Mutex<Option<converting::Last>>,
 }
 
 impl AppState {
@@ -40,6 +46,9 @@ impl AppState {
             size: AtomicU32::new(0),
             t0: Mutex::default(),
             started: Instant::now(),
+            dropped: AtomicU32::new(0),
+            job: Mutex::default(),
+            last: Mutex::default(),
         }
     }
 
@@ -120,6 +129,7 @@ pub fn open(app: &AppHandle) {
                 note: None,
             },
             actions: Default::default(),
+            files: Vec::new(),
         }
     } else {
         // Tauri's set_focus does nothing here: it never saw the window being shown.
@@ -173,6 +183,7 @@ fn notify(app: &AppHandle, text: String) {
     *lock(&state.session) = Some(Session {
         model: model.clone(),
         actions: Default::default(),
+        files: Vec::new(),
     });
     send(app, &model);
 }
@@ -181,6 +192,7 @@ fn notify(app: &AppHandle, text: String) {
 fn finish(app: &AppHandle, state: &AppState, reason: &str, restore_focus: bool) {
     lock(&state.hold).cancel();
     drag::end();
+    state.dropped.store(0, Ordering::Relaxed);
     if let Some(hwnd) = window::handle(app) {
         let had_focus = window::foreground() == hwnd;
         window::hide(hwnd);
@@ -193,6 +205,14 @@ fn finish(app: &AppHandle, state: &AppState, reason: &str, restore_focus: bool) 
         tracing::warn!("emit failed: {e}");
     }
     tracing::info!("close reason={reason}");
+}
+
+/// Ends the open session and hides the window.
+fn finish_session(app: &AppHandle, state: &AppState, reason: &str, restore_focus: bool) {
+    let taken = lock(&state.session).take();
+    if taken.is_some() {
+        finish(app, state, reason, restore_focus);
+    }
 }
 
 /// Ends the session, if any.
@@ -242,9 +262,9 @@ pub fn painted(state: State<'_, AppState>, session: u32) {
 }
 
 #[tauri::command]
-pub fn close_wheel(app: AppHandle, state: State<'_, AppState>, session: u32) {
+pub fn close_wheel(app: AppHandle, state: State<'_, AppState>, session: u32, idle: Option<bool>) {
     if current(&state) == Some(session) {
-        close(&app, "esc");
+        close(&app, if idle == Some(true) { "idle" } else { "esc" });
     }
 }
 
@@ -260,6 +280,16 @@ pub fn set_ring(
     }
     let hwnd = window::handle(&app).ok_or("No window")?;
     window::set_region(hwnd, state.size.load(Ordering::Relaxed), open);
+    // Only after the drop: taking focus during the drag would break it in the source.
+    if open && state.dropped.load(Ordering::Relaxed) == session {
+        // The source had the last input, so a plain focus call can be refused.
+        if win::windows::focus(hwnd).is_err() {
+            tracing::warn!("focus refused");
+        }
+        if let Some(open) = lock(&state.session).as_mut() {
+            open.model.mode = Mode::Hotkey;
+        }
+    }
     Ok(())
 }
 
@@ -303,6 +333,29 @@ pub fn activate(
     session: u32,
     item: ItemRef,
 ) -> Result<(), String> {
+    let found = lookup(lock(&state.session).as_ref(), session, &item)?.clone();
+    match found {
+        SessionAction::Convert(op) => return converting::start(&app, &state, session, op),
+        SessionAction::InstallFilee => {
+            let dragging = lock(&state.session)
+                .as_ref()
+                .is_some_and(|s| s.model.mode == Mode::Drag);
+            finish_session(&app, &state, "run", false);
+            // A drag wheel is never clicked, so this came from a drop, which installs nothing.
+            if !dragging {
+                tracing::info!("run kind=install");
+                converting::install();
+            }
+            return Ok(());
+        }
+        SessionAction::Config(Action::Convert { source }) => {
+            finish_session(&app, &state, "run", false);
+            tracing::info!("run kind=convert");
+            converting::from_source(&app, source);
+            return Ok(());
+        }
+        _ => {}
+    }
     // Checked and taken under one lock, so an action cannot run twice.
     let (action, taken) = take_action(
         &mut lock(&state.session),

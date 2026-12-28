@@ -5,7 +5,8 @@ import type { ItemRef, ViewItem, WheelModel } from "./types";
 
 export const wheelMounted = () => invoke<void>("wheel_mounted");
 export const painted = (session: number) => invoke<void>("painted", { session });
-export const closeWheel = (session: number) => invoke<void>("close_wheel", { session });
+export const closeWheel = (session: number, idle = false) =>
+  invoke<void>("close_wheel", { session, idle });
 export const setRing = (session: number, open: boolean) =>
   invoke<void>("set_ring", { session, open });
 export const activate = (session: number, item: ItemRef) =>

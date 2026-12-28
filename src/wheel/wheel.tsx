@@ -17,6 +17,9 @@ import {
 const DWELL_MS = 180;
 const HOLD_MS = 1600;
 const NOTE_MS = 5000;
+const UNDO_NOTE_MS = 10000;
+// A dropped file waits this long for a choice, counted from the last hover or key press.
+const IDLE_MS = 20000;
 const GROOVES = [1, 2, 3, 4, 5, 6, 7, 8];
 const NOTE_SIDE = 224;
 // Outer labels sit this far past mid-ring, clear of the inner edge.
@@ -83,7 +86,7 @@ function hubLines(state: State) {
   const set = model.sets[state.set];
   const picked = current(state)?.item;
   const items = shown(state);
-  const titled = model.mode === "drag" || set?.id === "convert";
+  const titled = model.mode === "drag" || set?.id === "convert" || set?.id === "install";
   const top = query ? "Find" : titled ? model.title : (set?.name ?? "");
   const found = items.length ? query : "No match";
   const open = state.ring === null ? null : items[state.ring]?.item;
@@ -109,6 +112,17 @@ export function Wheel() {
     session: undefined,
     open: false,
   });
+
+  const idle = useRef<number | null>(null);
+  const undoButton = useRef<HTMLButtonElement>(null);
+
+  const restartIdle = useCallback(() => {
+    if (idle.current !== null) window.clearTimeout(idle.current);
+    idle.current = null;
+    const { model, dropped } = latest.current;
+    if (!model || !dropped) return;
+    idle.current = window.setTimeout(() => ipc.closeWheel(model.session, true).catch(ignore), IDLE_MS);
+  }, []);
 
   const dispatch = useCallback((event: WheelEvent) => {
     const before = latest.current;
@@ -142,6 +156,7 @@ export function Wheel() {
     (x: number, y: number) => {
       const under = hitAt(latest.current, x, y);
       dispatch({ type: "hover", hit: under });
+      restartIdle();
       if (under.type !== "slot") stopDwell();
       else if (dwell.current?.slot !== under.index) {
         stopDwell();
@@ -150,7 +165,7 @@ export function Wheel() {
         dwell.current = { slot, timer };
       }
     },
-    [dispatch, stopDwell],
+    [dispatch, stopDwell, restartIdle],
   );
 
   const leave = useCallback(() => {
@@ -178,6 +193,7 @@ export function Wheel() {
       ipc.onDrop(({ x, y }) => {
         stopDwell();
         const intent = dispatch({ type: "drop", hit: hitAt(latest.current, x, y) });
+        restartIdle();
         const { model, ring } = latest.current;
         // Sent even if the ring was already open: after a drop Rust takes focus on this call.
         if (intent.type === "none" && model && ring !== null) {
@@ -195,13 +211,16 @@ export function Wheel() {
         for (const stop of stops) stop();
       });
     };
-  }, [dispatch, move, leave, stopDwell]);
+  }, [dispatch, move, leave, stopDwell, restartIdle]);
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || !latest.current.model) return;
+      // The Undo button takes its own keys.
+      if (e.target instanceof HTMLButtonElement && ["Enter", " ", "Tab"].includes(e.key)) return;
       e.preventDefault();
       dispatch({ type: "key", key: e.key, repeat: e.repeat });
+      restartIdle();
     };
     const up = (e: KeyboardEvent) => dispatch({ type: "keyup", key: e.key });
     window.addEventListener("keydown", down);
@@ -210,9 +229,9 @@ export function Wheel() {
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
     };
-  }, [dispatch]);
+  }, [dispatch, restartIdle]);
 
-  const { model, ring, holding } = state;
+  const { model, ring, holding, dropped } = state;
   const session = model?.session;
   const ringOpen = ring !== null;
 
@@ -255,14 +274,27 @@ export function Wheel() {
       .catch(ignore);
   }, [session, ring, lazy, dispatch]);
 
+  useEffect(() => {
+    if (session !== undefined && dropped) restartIdle();
+    return () => {
+      if (idle.current !== null) window.clearTimeout(idle.current);
+    };
+  }, [session, dropped, restartIdle]);
+
+  const note = noteOf(state);
+  const undoable = note?.undo ?? false;
   const closing = expires(state);
   useEffect(() => {
     if (session === undefined || !closing) return;
-    const timer = window.setTimeout(() => dispatch({ type: "expire" }), NOTE_MS);
+    const ms = undoable ? UNDO_NOTE_MS : NOTE_MS;
+    const timer = window.setTimeout(() => dispatch({ type: "expire" }), ms);
     return () => window.clearTimeout(timer);
-  }, [session, closing, dispatch]);
+  }, [session, closing, undoable, dispatch]);
 
-  const note = noteOf(state);
+  // Enter or Space then undoes, without a mouse.
+  useEffect(() => {
+    if (session !== undefined && undoable) undoButton.current?.focus();
+  }, [session, undoable]);
   const items = shown(state);
   const { top, middle, low } = hubLines(state);
   const children = ring === null ? null : (items[ring]?.item.children ?? null);
@@ -356,7 +388,21 @@ export function Wheel() {
                 width={NOTE_SIDE}
                 height={NOTE_SIDE}
               >
-                <output className="note">{note.text}</output>
+                <div className="note">
+                  <output>{note.text}</output>
+                  {note.undo && (
+                    <button
+                      ref={undoButton}
+                      type="button"
+                      className="undo"
+                      // The wheel under it must not read the press as a hub press.
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={() => ipc.undoLast().catch(ignore)}
+                    >
+                      Undo
+                    </button>
+                  )}
+                </div>
               </foreignObject>
             ) : (
               <>
