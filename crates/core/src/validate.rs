@@ -17,6 +17,8 @@ pub fn validate(c: &Config) -> Result<(), Vec<String>> {
     }
     if !is_hotkey(&c.hotkey) {
         e.push("hotkey: must be Ctrl, Alt, Shift or Super plus a key".to_string());
+    } else if is_editing_shortcut(&c.hotkey) {
+        e.push(format!("hotkey: {EDITING}"));
     }
     if !(1..=8).contains(&c.sets.len()) {
         e.push("sets: must have 1 to 8 entries".to_string());
@@ -64,6 +66,25 @@ fn is_hotkey(hotkey: &str) -> bool {
         }
         None => false,
     }
+}
+
+const EDITING: &str = "That shortcut is used everywhere for editing. Pick another.";
+
+/// Shift alone types capitals, and Ctrl with these letters edits text in every program.
+fn is_editing_shortcut(hotkey: &str) -> bool {
+    let parts: Vec<&str> = hotkey.split('+').collect();
+    let Some((key, modifiers)) = parts.split_last() else {
+        return false;
+    };
+    let only = |names: &[&str]| {
+        modifiers
+            .iter()
+            .all(|m| names.iter().any(|name| m.eq_ignore_ascii_case(name)))
+    };
+    let key = key.to_ascii_lowercase();
+    let letter = key.strip_prefix("key").unwrap_or(&key);
+    only(&["shift"])
+        || (only(&["ctrl", "control"]) && ["a", "c", "s", "v", "x", "y", "z"].contains(&letter))
 }
 
 fn is_exe(name: &str) -> bool {
@@ -231,6 +252,23 @@ mod tests {
             assert_eq!(found.len(), 1, "{hotkey:?}");
         }
         for hotkey in ["ctrl+shift+Space", "SUPER+KeyA", "Win+Period", "Control+F5"] {
+            assert!(
+                errors(|c| c.hotkey = hotkey.to_string()).is_empty(),
+                "{hotkey:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn editing_shortcuts_are_refused() {
+        for hotkey in ["Shift+KeyQ", "shift+F1", "Ctrl+KeyC", "control+z", "CTRL+KeyY"] {
+            assert_eq!(
+                errors(|c| c.hotkey = hotkey.to_string()),
+                [format!("hotkey: {EDITING}")],
+                "{hotkey:?}"
+            );
+        }
+        for hotkey in ["Ctrl+Shift+KeyC", "Ctrl+Alt+KeyV", "Ctrl+KeyQ", "Alt+KeyZ"] {
             assert!(
                 errors(|c| c.hotkey = hotkey.to_string()).is_empty(),
                 "{hotkey:?}"

@@ -19,6 +19,10 @@ type GeneralTabProps = {
   onClearResetError: () => void;
 };
 
+// The same rule as `is_editing_shortcut` in the config validation.
+const EDITING = "That shortcut is used everywhere for editing. Pick another.";
+const EDITING_CODES = new Set(["KeyA", "KeyC", "KeyS", "KeyV", "KeyX", "KeyY", "KeyZ"]);
+
 const MODIFIER_KEYS = new Set([
   "Control",
   "Alt",
@@ -64,6 +68,7 @@ export function GeneralTab({
   const dialogTitleId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [refused, setRefused] = useState(false);
 
   // Opened after the render that drops `hidden`, so the dialog can take focus.
   useEffect(() => {
@@ -90,9 +95,14 @@ export function GeneralTab({
     if (e.metaKey) mods.push("Super");
     if (mods.length === 0) return;
     if (MODIFIER_KEYS.has(e.key) || MODIFIER_CODES.has(e.code) || !e.code) return;
+    const only = (mod: string) => mods.length === 1 && mods[0] === mod;
+    // Left alone, so that it reaches Undo.
+    if (only("Ctrl") && e.code === "KeyZ") return;
     e.preventDefault();
     e.stopPropagation();
-    onHotkeyChange(`${mods.join("+")}+${e.code}`);
+    const editing = only("Shift") || (only("Ctrl") && EDITING_CODES.has(e.code));
+    setRefused(editing);
+    if (!editing) onHotkeyChange(`${mods.join("+")}+${e.code}`);
   }
 
   const fileeText = filee?.path
@@ -114,6 +124,11 @@ export function GeneralTab({
             onKeyDown={handleShortcutKeyDown}
           />
           <p className="hint">Press a modifier with a key to set it, or Escape to leave.</p>
+          {refused && (
+            <p className="inline-error" role="alert">
+              {EDITING}
+            </p>
+          )}
         </div>
 
         <div className="checkbox-row">

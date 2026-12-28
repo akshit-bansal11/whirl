@@ -568,6 +568,25 @@ describe("Settings", () => {
     expect(ipcMocks.getConfig).toHaveBeenCalledTimes(3);
   });
 
+  it("refuses editing shortcuts and lets Ctrl+Z through to Undo", async () => {
+    render(<Settings />);
+    await screen.findByRole("heading", { name: "Whirl settings" });
+    fireEvent.click(screen.getByRole("tab", { name: "General" }));
+    const shortcut = asInput(screen.getByLabelText("Shortcut"));
+
+    fireEvent.keyDown(shortcut, { key: "c", code: "KeyC", ctrlKey: true });
+    expect(shortcut.value).toBe("Alt+Q");
+    expect(screen.getByRole("alert").textContent).toContain("used everywhere for editing");
+    fireEvent.keyDown(shortcut, { key: "Q", code: "KeyQ", shiftKey: true });
+    expect(shortcut.value).toBe("Alt+Q");
+
+    fireEvent.keyDown(shortcut, { key: "j", code: "KeyJ", ctrlKey: true });
+    expect(shortcut.value).toBe("Ctrl+J");
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.keyDown(shortcut, { key: "z", code: "KeyZ", ctrlKey: true });
+    expect(shortcut.value).toBe("Alt+Q");
+  });
+
   it("manages wheels, drag-swaps slots, and resets selection on delete", async () => {
     render(<Settings />);
     await screen.findByRole("heading", { name: "Whirl settings" });
