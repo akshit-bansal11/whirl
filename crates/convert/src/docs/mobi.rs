@@ -299,7 +299,9 @@ fn pictures(html: &str, records: &[&[u8]], first: u32, room: usize) -> Result<St
 
 /// `unpacked` is the most the book may unpack to.
 pub fn read(data: &[u8], unpacked: u64) -> Result<Vec<Block>, String> {
-    let budget = usize::try_from(unpacked).unwrap_or(usize::MAX).min(TEXT_MAX);
+    let budget = usize::try_from(unpacked)
+        .unwrap_or(usize::MAX)
+        .min(TEXT_MAX);
     let records = records(data)?;
     let head = *records.first().ok_or(DAMAGED)?;
     let packing = be16(head, 0)?;
@@ -376,7 +378,12 @@ pub fn read(data: &[u8], unpacked: u64) -> Result<Vec<Block>, String> {
         // FRAG indexes would be needed to rebuild the exact markup.
         source = source.replace("</body>", "").replace("</html>", "");
     }
-    let source = pictures(&source, &records, field(108).unwrap_or(NONE), PICTURES_MAX.min(budget * 2))?;
+    let source = pictures(
+        &source,
+        &records,
+        field(108).unwrap_or(NONE),
+        PICTURES_MAX.min(budget * 2),
+    )?;
     Ok(markup::html(&source))
 }
 
@@ -429,9 +436,10 @@ pub(super) mod tests {
     /// A book with PalmDOC packing, a picture and two trailing bytes after its text.
     pub fn sample() -> Vec<u8> {
         let mut text = Vec::new();
-        for chunk in "<html><body><h1>Title Ω</h1><p>Hello hello</p><img recindex=\"00001\"/></body></html>"
-            .as_bytes()
-            .chunks(8)
+        for chunk in
+            "<html><body><h1>Title Ω</h1><p>Hello hello</p><img recindex=\"00001\"/></body></html>"
+                .as_bytes()
+                .chunks(8)
         {
             text.push(chunk.len() as u8);
             text.extend_from_slice(chunk);
@@ -520,7 +528,14 @@ pub(super) mod tests {
         let mut first = head(1, 1, 8, NONE, (0, 0));
         first[0xc0..0xc4].copy_from_slice(&2_u32.to_be_bytes());
         let mut flows = b"FDST".to_vec();
-        for n in [12, 2, 0, text.len() as u32, text.len() as u32, raw.len() as u32] {
+        for n in [
+            12,
+            2,
+            0,
+            text.len() as u32,
+            text.len() as u32,
+            raw.len() as u32,
+        ] {
             flows.extend(n.to_be_bytes());
         }
         let got = words(&palmdb(&[first, raw, flows]));

@@ -114,7 +114,11 @@ fn disc_images_and_cabinets_are_extracted() {
     );
     let cab = made("makecab.exe", &["a.txt", "x.cab"], "x.cab");
     for (name, bytes) in [("x.iso", iso), ("x.cab", cab)] {
-        assert_eq!(extracted(name, &bytes, "a.txt"), content.as_bytes(), "{name}");
+        assert_eq!(
+            extracted(name, &bytes, "a.txt"),
+            content.as_bytes(),
+            "{name}"
+        );
     }
 }
 
@@ -124,7 +128,8 @@ fn bzip2_files_and_tarballs_are_read() {
     let mut header = tar::Header::new_ustar();
     header.set_size(3);
     header.set_mode(0o644);
-    tar.append_data(&mut header, "a.txt", &b"one"[..]).expect("tar");
+    tar.append_data(&mut header, "a.txt", &b"one"[..])
+        .expect("tar");
     let packed = tar.into_inner().and_then(|z| z.finish()).expect("bz2");
     assert_eq!(extracted("x.tar.bz2", &packed, "a.txt"), b"one");
 
@@ -156,6 +161,10 @@ fn a_mobi_book_converts() {
         let out = bench.run("epub", None).expect(name);
         let again = Bench::new(&[("b.epub", &fs::read(&out[0]).expect("epub"))]);
         let out = again.run("txt", None).expect("txt");
-        assert!(fs::read_to_string(&out[0]).expect("txt").contains("Hello hello"));
+        assert!(
+            fs::read_to_string(&out[0])
+                .expect("txt")
+                .contains("Hello hello")
+        );
     }
 }

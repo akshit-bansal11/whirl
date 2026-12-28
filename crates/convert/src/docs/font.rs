@@ -1,5 +1,6 @@
 //! TTF, OTF, WOFF and WOFF2. Only the wrapping changes: outlines are never converted, so a font
-//! leaves as TTF or OTF according to what it holds.
+//! leaves as TTF or OTF according to what it holds. WOFF2 is only read: the brotli encoder that
+//! writing it needs costs about 1 MB.
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -36,9 +37,6 @@ pub fn offers(inputs: &[Kind]) -> Vec<Offer> {
     }
     if !inputs.iter().all(|k| k.ext() == "woff") {
         offers.push(Offer::format("woff", "WOFF", "FileText"));
-    }
-    if cfg!(feature = "woff2-write") && !inputs.iter().all(|k| k.ext() == "woff2") {
-        offers.push(Offer::format("woff2", "WOFF2", "FileText"));
     }
     offers
 }
@@ -175,7 +173,11 @@ fn table_sum(tag: &[u8; 4], data: &[u8]) -> u32 {
 }
 
 fn sfnt_size(font: &Font) -> usize {
-    let data: usize = font.tables.iter().map(|t| t.1.len().next_multiple_of(4)).sum();
+    let data: usize = font
+        .tables
+        .iter()
+        .map(|t| t.1.len().next_multiple_of(4))
+        .sum();
     12 + font.tables.len() * 16 + data
 }
 
@@ -250,60 +252,11 @@ fn to_woff(font: &Font) -> Result<Vec<u8>, Error> {
     Ok(out)
 }
 
-/// Without the optional rearranging of glyphs: the tables go in as they are, under brotli.
-#[cfg(feature = "woff2-write")]
-fn to_woff2(font: &Font) -> Result<Vec<u8>, Error> {
-    // `loca` has to follow `glyf`.
-    let mut order: Vec<&([u8; 4], Vec<u8>)> = font.tables.iter().collect();
-    order.sort_by_key(|t| if &t.0 == b"loca" { *b"glyg" } else { t.0 });
-    let mut directory = Vec::new();
-    let mut packer = brotli::CompressorWriter::new(Vec::new(), 4096, 9, 22);
-    for (tag, data) in order {
-        // 63: the tag is written out. Version 3 is "not rearranged" for glyf and loca.
-        let version = if tag == b"glyf" || tag == b"loca" {
-            3
-        } else {
-            0
-        };
-        directory.push(version << 6 | 63);
-        directory.extend(tag);
-        let length = data.len() as u32;
-        // Seven bits a byte, the top bit set on all but the last.
-        let groups = (1..5).take_while(|i| length >> (7 * i) != 0).count();
-        for i in (0..=groups).rev() {
-            let bits = (length >> (7 * i)) as u8 & 0x7f;
-            directory.push(if i == 0 { bits } else { bits | 0x80 });
-        }
-        packer.write_all(data)?;
-    }
-    let packed = packer.into_inner();
-    let length = (48 + directory.len() + packed.len()).next_multiple_of(4);
-    let mut out = b"wOF2".to_vec();
-    out.extend(font.flavor.to_be_bytes());
-    out.extend((length as u32).to_be_bytes());
-    out.extend((font.tables.len() as u16).to_be_bytes());
-    out.extend([0; 2]);
-    out.extend((sfnt_size(font) as u32).to_be_bytes());
-    out.extend((packed.len() as u32).to_be_bytes());
-    out.extend([0, 1, 0, 0]);
-    out.resize(48, 0);
-    out.extend(directory);
-    out.extend(packed);
-    pad(&mut out);
-    Ok(out)
-}
-
-#[cfg(not(feature = "woff2-write"))]
-fn to_woff2(_: &Font) -> Result<Vec<u8>, Error> {
-    Err(Error::new("Writing WOFF2 is not part of this build"))
-}
-
 pub fn convert(job: &Job, ctx: &Ctx, source: &Path, bytes: &[u8]) -> Result<PathBuf, Error> {
     let font = read(bytes)?;
     ctx.progress(0.5);
     let (ext, out) = match job.to {
         "woff" => ("woff", to_woff(&font)?),
-        "woff2" => ("woff2", to_woff2(&font)?),
         _ => {
             let ext = if font.flavor == OTTO { "otf" } else { "ttf" };
             (ext, to_sfnt(&font))
@@ -331,46 +284,47 @@ mod tests {
     /// The tables without `head`, whose date and checksum a packer may rewrite.
     fn tables(bytes: &[u8]) -> Vec<([u8; 4], Vec<u8>)> {
         let font = read(bytes).unwrap_or_else(|e| panic!("{}", e.0));
-        font.tables.into_iter().filter(|t| &t.0 != b"head").collect()
+        font.tables
+            .into_iter()
+            .filter(|t| &t.0 != b"head")
+            .collect()
     }
 
     fn turn(name: &str, bytes: &[u8], to: &str) -> (String, Vec<u8>) {
         let bench = Bench::new(&[(name, bytes)]);
-        let out = bench.run(to, None).unwrap_or_else(|e| panic!("{name} {to}: {}", e.0));
+        let out = bench
+            .run(to, None)
+            .unwrap_or_else(|e| panic!("{name} {to}: {}", e.0));
         let ext = Kind::of(&out[0]).ext().to_string();
         (ext, std::fs::read(&out[0]).unwrap())
     }
 
     #[test]
-    fn every_wrapping_keeps_the_tables() {
+    fn woff_keeps_the_tables_both_ways() {
         let wanted = tables(TTF_SAMPLE);
-        for to in ["woff", "woff2"] {
-            let (ext, packed) = turn("a.ttf", TTF_SAMPLE, to);
-            assert_eq!(ext, to);
-            assert!(packed.len() < TTF_SAMPLE.len());
-            assert_eq!(tables(&packed), wanted, "{to}");
-            let other = if to == "woff" { "woff2" } else { "woff" };
-            let (_, again) = turn(&format!("a.{to}"), &packed, other);
-            assert_eq!(tables(&again), wanted, "{to} to {other}");
-            let (ext, back) = turn(&format!("a.{to}"), &packed, "ttf");
-            assert_eq!(ext, "ttf");
-            assert_eq!(tables(&back), wanted);
-        }
+        let (ext, packed) = turn("a.ttf", TTF_SAMPLE, "woff");
+        assert_eq!(ext, "woff");
+        assert!(packed.len() < TTF_SAMPLE.len());
+        assert_eq!(tables(&packed), wanted);
+        let (ext, back) = turn("a.woff", &packed, "ttf");
+        assert_eq!(ext, "ttf");
+        assert_eq!(tables(&back), wanted);
     }
 
     /// A WOFF2 made by another program, with the rearranged glyphs.
     #[test]
     fn a_foreign_woff2_gives_every_glyph_back() {
-        let (ext, back) = turn("k.woff2", WOFF2_SAMPLE, "ttf");
-        assert_eq!(ext, "ttf");
-        let names = |b: &[u8]| tables(b).into_iter().map(|t| t.0).collect::<Vec<_>>();
         let glyphs = |b: &[u8]| {
             let all = tables(b);
+            assert!(all.iter().any(|t| &t.0 == b"glyf"));
             let maxp = all.iter().find(|t| &t.0 == b"maxp").expect("maxp");
-            be16(&maxp.1, 4).map_err(|_| ()).unwrap()
+            u16::from_be_bytes([maxp.1[4], maxp.1[5]])
         };
-        assert!(names(&back).contains(b"glyf"));
-        assert_eq!(glyphs(&back), glyphs(TTF_SAMPLE));
+        for to in ["ttf", "woff"] {
+            let (ext, back) = turn("k.woff2", WOFF2_SAMPLE, to);
+            assert_eq!(ext, to);
+            assert_eq!(glyphs(&back), glyphs(TTF_SAMPLE), "{to}");
+        }
     }
 
     #[test]
@@ -394,7 +348,12 @@ mod tests {
             huge.extend(value.to_be_bytes());
         }
         assert!(read(&huge).is_err());
-        for bytes in [&b"wOFF"[..], b"wOF2", b"ttcf\0\x01\0\0", b"\0\x01\0\0\xff\xff"] {
+        for bytes in [
+            &b"wOFF"[..],
+            b"wOF2",
+            b"ttcf\0\x01\0\0",
+            b"\0\x01\0\0\xff\xff",
+        ] {
             assert!(read(bytes).is_err());
         }
         for cut in [10, 100, TTF_SAMPLE.len() / 2] {
