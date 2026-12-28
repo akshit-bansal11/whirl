@@ -71,7 +71,7 @@ fn page_tools() {
         ("sheet", "two", 2),
         ("sheet", "four", 1),
         ("compress", "low", 3),
-        ("grey", "", 3),
+        ("grey", "look", 3),
         ("clean", "", 3),
     ] {
         let option = (!option.is_empty()).then_some(option);
@@ -134,4 +134,36 @@ fn broken_and_protected() {
         String::from_utf8_lossy(&three()).replace("/Root 1 0 R", "/Root 1 0 R /Encrypt 9 0 R");
     let bench = Bench::new(&[("a.pdf", locked.as_bytes())]);
     assert!(bench.run("clean", None).is_err());
+}
+
+#[test]
+fn compress_is_never_bigger() {
+    let file = three();
+    let bench = Bench::new(&[("a.pdf", &file)]);
+    for option in [None, Some("high"), Some("low")] {
+        let out = bench.run("compress", option).expect("compress");
+        let small = std::fs::read(&out[0]).expect("output");
+        assert!(small.len() <= file.len());
+        let name = out[0].to_string_lossy().into_owned();
+        assert_eq!(name.contains("already small"), small == file, "{name}");
+    }
+}
+
+#[test]
+fn grey_pages_are_grey_and_paper_stays_white() {
+    let bench = Bench::new(&[("a.pdf", &pdf(&[page(48, 48)], Paper::A4, 100.0))]);
+    let grey = bench.run("grey", Some("look")).expect("grey");
+    let grey = std::fs::read(&grey[0]).expect("output");
+    let bench = Bench::new(&[("g.pdf", &grey)]);
+    let shot = bench.run("png", None).expect("render");
+    let shot = std::fs::read(&shot[0]).expect("output");
+    let (img, _) = wic::decode(&shot, false, 1 << 24).expect("PNG");
+    for y in 0..img.h {
+        for x in 0..img.w {
+            let [r, g, b, _] = img.get(x, y);
+            assert!(r.abs_diff(g) <= 2 && g.abs_diff(b) <= 2, "{r} {g} {b}");
+        }
+    }
+    assert_eq!(img.get(0, 0), [255; 4]);
+    assert!(img.get(img.w / 2, img.h / 2)[0] < 200);
 }
