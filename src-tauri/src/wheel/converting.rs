@@ -527,6 +527,8 @@ fn undone(app: &AppState, result: Result<usize, String>, last: Last) {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::*;
 
     struct NoHost;
