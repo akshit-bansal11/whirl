@@ -101,7 +101,8 @@ jobs:
           - { family: core, tests: 'run:: json::' }
           - { family: pdf, tests: 'pdf::' }
           - { family: subtitles, tests: 'media::tests::subtitles media::ffmpeg' }
-          - { family: docs, tests: 'docs::' }
+          - { family: docs, tests: 'docs:: --skip docs::pdf_out::' }
+          - { family: pdf-out, tests: 'docs::pdf_out::' }
           - { family: 3d, tests: 'more::mesh::' }
           - { family: maps, tests: 'more::geo::' }
           - { family: contacts, tests: 'more::contacts::' }
@@ -126,7 +127,16 @@ jobs:
         run: cargo clippy --locked -p whirl-convert --all-targets -- -D warnings
 
       - name: Tests
+        env:
+          WHIRL_PDF_SHOTS: ${{ github.workspace }}/shots
         run: cargo test --locked -p whirl-convert --lib -- --nocapture ${{ matrix.tests }}
+
+      # Pages of the written PDFs, drawn by Windows.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && matrix.family == 'pdf-out'
+        with:
+          name: pdf-pages
+          path: shots/
 
   convert-media:
     name: convert (${{ matrix.family }})

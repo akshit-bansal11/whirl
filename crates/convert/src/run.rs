@@ -276,7 +276,8 @@ mod tests {
             let claims: Vec<_> = FAMILIES
                 .iter()
                 .enumerate()
-                .filter(|(_, f)| !(f.offers)(&[Kind::new(ext)], 1).is_empty())
+                // A picture can also be packed into a comic book, as anything can into a ZIP.
+                .filter(|(_, f)| (f.offers)(&[Kind::new(ext)], 1).iter().any(|o| o.id != "cbz"))
                 .map(|(i, _)| i)
                 .collect();
             assert!(claims.len() <= 1, "{ext} is claimed by families {claims:?}");
