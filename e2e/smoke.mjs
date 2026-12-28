@@ -6,6 +6,7 @@ const EXE = path.resolve("target/release/whirl.exe");
 const OUT_DIR = path.resolve("e2e/out");
 const TAP_PS1 = path.resolve("e2e/tap.ps1");
 const SCREEN_PS1 = path.resolve("e2e/screen.ps1");
+const SELECTION_PS1 = path.resolve("e2e/selection.ps1");
 const LOG_PATH = path.join(process.env.APPDATA ?? "", "Whirl", "logs", "whirl.log");
 const CDP_URL = "http://127.0.0.1:9222/json/list";
 const REPEATS = 10;
@@ -197,10 +198,39 @@ async function captureWindows(offset) {
   await waitForMatch(opened, CLOSE_RE, 3000, "close reason= (windows)");
 }
 
-// Selects made-up text in the Notepad in front, then times the wheel over it.
+// A window of its own with a text box: the runner's Notepad shows UI Automation no selection.
+// A click brings it to the front, then everything in the box is selected.
+async function openTextBox() {
+  const box = spawn(
+    "powershell",
+    ["-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-File", SELECTION_PS1],
+    { stdio: "ignore" },
+  );
+  const deadline = Date.now() + 20000;
+  let front = "";
+  while (front !== "powershell" && Date.now() < deadline) {
+    await sleep(500);
+    powershell(
+      `Add-Type -Namespace W -Name M -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, System.UIntPtr e);'; [void][W.M]::SetCursorPos(200, 120); [W.M]::mouse_event(2,0,0,0,[UIntPtr]::Zero); [W.M]::mouse_event(4,0,0,0,[UIntPtr]::Zero)`,
+    );
+    front = foregroundName();
+  }
+  console.log(`text box foreground=${front}`);
+  await tap("ctrl+a");
+  return box;
+}
+
+// Times the wheel over selected made-up text.
 async function measureSelection() {
   const offset = readLog().length;
-  await tap("q", "q", "q", "q", "ctrl+a");
+  const box = await openTextBox();
+  // The first read of a new window is printed and not counted: the app may still be building
+  // what UI Automation asks it for.
+  const warm = readLog().length;
+  await openWheel(warm, "selection warm-up");
+  console.log(readLog().slice(warm).trim());
+  await tap("esc");
+  await waitForMatch(warm, CLOSE_RE, 3000, "close reason= (selection warm-up)");
   const samples = [];
   let text = 0;
   for (let i = 0; i <= REPEATS; i += 1) {
@@ -228,6 +258,7 @@ async function measureSelection() {
   }
   report("speed-selection.txt", samples);
   console.log(`selection read in ${text} of ${REPEATS + 1} opens`);
+  stopChild(box);
   if (readLog().slice(offset).includes("qqqq")) {
     throw new Error("The selected text reached the log");
   }
@@ -253,7 +284,6 @@ async function openNotepad(offset) {
   console.log(`notepad started pid=${started.join(",")} foreground=${foregroundName()}`);
   // Taken while Notepad is open, so the ring has a window to show.
   await captureWindows(readLog().length);
-  await measureSelection();
   for (const id of started) {
     process.kill(id);
   }
@@ -351,6 +381,7 @@ async function main() {
     }
 
     await openNotepad(await captureMenu(offset));
+    await measureSelection();
   } finally {
     stopChild(child);
   }
