@@ -207,9 +207,6 @@ unsafe extern "system" fn procedure(
             shell_tray::remove(window);
             shell_hotkey::forget();
             WINDOW.store(0, Ordering::SeqCst);
-            *QUIT_BY
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
             ENDING.store(false, Ordering::SeqCst);
             // SAFETY: ends this thread's loop.
             unsafe { PostQuitMessage(0) };
