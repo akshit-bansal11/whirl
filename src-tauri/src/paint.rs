@@ -320,6 +320,18 @@ fn family(write: &IDWriteFactory, wanted: PCWSTR, fallback: PCWSTR) -> PCWSTR {
     fallback
 }
 
+/// `text` on one line and in its own order: line breaks, other control characters and
+/// direction overrides, with which a window title could pose as another, become spaces.
+fn plain(text: &str) -> String {
+    text.chars()
+        .map(|c| match c {
+            '\u{2028}' | '\u{2029}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' => ' ',
+            c if c.is_control() => ' ',
+            c => c,
+        })
+        .collect()
+}
+
 struct Canvas<'a> {
     painter: &'a mut Painter,
     target: ID2D1DCRenderTarget,
@@ -413,7 +425,9 @@ impl Canvas<'_> {
         if text.is_empty() {
             return Ok(());
         }
-        let layout = self.painter.layout(text, false, font, medium, 1000.0)?;
+        let layout = self
+            .painter
+            .layout(&plain(text), false, font, medium, 1000.0)?;
         let (width, baseline) = measure(&layout)?;
         // SAFETY: drawing on our own target.
         unsafe {
@@ -913,7 +927,7 @@ impl Painter {
     }
 
     fn note_box(&mut self, text: &str, undo: bool) -> Result<NoteBox> {
-        let layout = self.layout(text, true, NOTE_FONT, false, NOTE_SIDE)?;
+        let layout = self.layout(&plain(text), true, NOTE_FONT, false, NOTE_SIDE)?;
         let mut metrics = DWRITE_TEXT_METRICS::default();
         // SAFETY: plain COM calls on our own layout.
         unsafe {
@@ -1231,6 +1245,16 @@ mod tests {
             }
         }
         assert_eq!(bad, Vec::<String>::new());
+    }
+
+    #[test]
+    fn text_with_breaks_and_overrides_is_drawn_plain() {
+        assert_eq!(plain("a\r\nb\u{2028}\u{2029}\u{202e}c\u{2066}"), "a  b   c ");
+        let mut state = wheel(&[]);
+        let model = state.model.as_mut().expect("model");
+        let item = model.sets[0].slots[0].as_mut().expect("slot");
+        item.label = "two\nlines".to_owned();
+        render(&mut Painter::new().expect("painter"), &state, 520);
     }
 
     #[test]
