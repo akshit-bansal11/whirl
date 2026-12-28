@@ -74,6 +74,8 @@ Start-Sleep -Seconds 20
 Show-Footprint '(a) 20 s after start' $app -Objects
 foreach ($i in 1..20) {
   foreach ($half in 1, 2) { Send-Tap 'alt+q'; Start-Sleep -Milliseconds 700 }
+  # Counts that are the same here and after 20 are set up once, not leaked.
+  if ($i -eq 1 -or $i -eq 10) { Show-Footprint "after open and close $i" $app -Objects }
 }
 Start-Sleep -Seconds 5
 Show-Footprint '(b) after 20 opens and closes' $app -Objects
@@ -106,6 +108,7 @@ Send-Tap 'alt+q'
 Wait-New $from 'painted session='
 $first = (Read-NewLines $from | Select-String -Pattern 'painted session=\d+ ms=([\d.]+)' | Select-Object -First 1).Matches[0].Groups[1].Value
 Write-Host "MEASURE first open: $first ms"
+Read-NewLines $from | Select-String -Pattern 'warmed ms=|context kind=' | ForEach-Object { Write-Host "MEASURE first open: $($_.Line)" }
 Send-Tap 'esc'
 
 # "Start with Windows", written by the app's own function. The path must be in quotes.
