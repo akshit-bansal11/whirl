@@ -32,12 +32,8 @@
           ]),
           leaf("Snip", "Scan", { kind: "snip" }),
           { id: "windows", label: "Windows", icon: "AppWindow", body: "openWindows" },
-          ring("Clips", "Clipboard", [
-            item("History", "History", { kind: "keys", keys: "Win+V" }),
-          ]),
-          ring("System", "Settings", [
-            item("Lock", "Lock", { kind: "system", command: "lock" }),
-          ]),
+          ring("Clips", "Clipboard", [item("History", "History", { kind: "keys", keys: "Win+V" })]),
+          ring("System", "Settings", [item("Lock", "Lock", { kind: "system", command: "lock" })]),
         ],
       },
     ],

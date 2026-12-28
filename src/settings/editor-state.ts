@@ -19,9 +19,7 @@ export function apply(state: EditorState, change: Change, tag: string | null = n
   if (draft === state.draft) return state;
 
   const past =
-    tag !== null && tag === state.tag
-      ? state.past
-      : [...state.past, state.draft].slice(-50);
+    tag !== null && tag === state.tag ? state.past : [...state.past, state.draft].slice(-50);
   return { draft, past, tag };
 }
 
@@ -104,7 +102,10 @@ export function moveSlot(setId: string, from: number, to: number): Change {
 }
 
 export function setSlot(setId: string, index: number, slot: Slot | null): Change {
-  return (c) => updateSet(c, setId, (set) => updateSlot(set, index, (current) => (current === slot ? current : slot)));
+  return (c) =>
+    updateSet(c, setId, (set) =>
+      updateSlot(set, index, (current) => (current === slot ? current : slot)),
+    );
 }
 
 export function removeSlot(setId: string, index: number): Change {
@@ -136,10 +137,18 @@ export function removeChild(setId: string, index: number, child: number): Change
     updateSet(c, setId, (set) =>
       updateSlot(set, index, (slot) => {
         const children = ringChildren(slot);
-        if (children === null || children.length <= 1 || !validIndex(child, children.length) || slot === null) {
+        if (
+          children === null ||
+          children.length <= 1 ||
+          !validIndex(child, children.length) ||
+          slot === null
+        ) {
           return slot;
         }
-        return { ...slot, body: { ring: children.filter((_, childIndex) => childIndex !== child) } };
+        return {
+          ...slot,
+          body: { ring: children.filter((_, childIndex) => childIndex !== child) },
+        };
       }),
     );
 }

@@ -45,9 +45,7 @@ export function ActionForm({ action, apps, allowComplex, tagPrefix, onChange }: 
     switch (action.kind) {
       case "open": {
         const appOptions = withUniqueKeys(apps);
-        const matchingApp = apps.some((item) => item.target === action.target)
-          ? action.target
-          : "";
+        const matchingApp = apps.some((item) => item.target === action.target) ? action.target : "";
         return (
           <>
             <div className="field-row">

@@ -18,8 +18,18 @@ import {
   undo,
 } from "./editor-state";
 
-const firstChild: Child = { id: "child-a", label: "A", icon: "Circle", action: { kind: "open", target: "a" } };
-const secondChild: Child = { id: "child-b", label: "B", icon: "Circle", action: { kind: "open", target: "b" } };
+const firstChild: Child = {
+  id: "child-a",
+  label: "A",
+  icon: "Circle",
+  action: { kind: "open", target: "a" },
+};
+const secondChild: Child = {
+  id: "child-b",
+  label: "B",
+  icon: "Circle",
+  action: { kind: "open", target: "b" },
+};
 const ringSlot: Slot = {
   id: "ring-slot",
   label: "Ring",
@@ -140,11 +150,18 @@ describe("editor state", () => {
     expect(body).not.toBeNull();
     if (body && typeof body.body !== "string" && "ring" in body.body) {
       expect(body.body.ring).toHaveLength(3);
-      expect(body.body.ring[2]).toMatchObject({ label: "Item", icon: "Circle", action: { kind: "open", target: "" } });
+      expect(body.body.ring[2]).toMatchObject({
+        label: "Item",
+        icon: "Circle",
+        action: { kind: "open", target: "" },
+      });
     }
 
     const fullConfig = makeConfig();
-    const fullChildren = Array.from({ length: 8 }, (_, index) => ({ ...firstChild, id: `child-${index}` }));
+    const fullChildren = Array.from({ length: 8 }, (_, index) => ({
+      ...firstChild,
+      id: `child-${index}`,
+    }));
     const fullSlot: Slot = { ...ringSlot, body: { ring: fullChildren } };
     const cappedConfig: Config = {
       ...fullConfig,

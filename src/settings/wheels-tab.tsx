@@ -203,7 +203,7 @@ export function WheelsTab({
         ? moveUpRefs.current[pending.index]
         : moveDownRefs.current[pending.index];
     target?.focus();
-  }, [wheel.id, wheel.slots]);
+  });
 
   const normalizedExe = exeInput.trim().toLowerCase();
   const canAddApp =

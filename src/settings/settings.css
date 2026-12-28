@@ -51,13 +51,14 @@ textarea {
   padding: var(--space-4) var(--space-8);
 }
 
+textarea {
+  resize: vertical;
+  min-height: 64px;
+}
+
 button {
   background: var(--disc);
   cursor: pointer;
-}
-
-button:hover:not(:disabled) {
-  border-color: var(--text);
 }
 
 button:disabled,
@@ -75,6 +76,10 @@ textarea:focus-visible {
   outline-offset: 2px;
 }
 
+button:hover:not(:disabled) {
+  border-color: var(--text);
+}
+
 label {
   font-size: var(--text-13);
   color: var(--sub);
@@ -89,11 +94,6 @@ input[type="checkbox"] {
   padding: 0;
   accent-color: var(--text);
   cursor: pointer;
-}
-
-textarea {
-  resize: vertical;
-  min-height: 64px;
 }
 
 .settings-fatal {
@@ -489,6 +489,24 @@ textarea {
   text-anchor: middle;
 }
 
+.preview-empty .b {
+  fill: var(--disc);
+  stroke: var(--groove);
+}
+
+.preview-empty .r {
+  fill: none;
+  stroke: var(--rim);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
+
+.preview-empty.on .r {
+  stroke: var(--h);
+  stroke-width: 3;
+  stroke-dasharray: none;
+}
+
 .preview-sector {
   color: var(--h);
 }
@@ -524,24 +542,6 @@ textarea {
 
 .preview-sector.on text {
   fill: var(--text);
-}
-
-.preview-empty .b {
-  fill: var(--disc);
-  stroke: var(--groove);
-}
-
-.preview-empty .r {
-  fill: none;
-  stroke: var(--rim);
-  stroke-width: 1;
-  stroke-dasharray: 4 4;
-}
-
-.preview-empty.on .r {
-  stroke: var(--h);
-  stroke-width: 3;
-  stroke-dasharray: none;
 }
 
 .general-layout {
