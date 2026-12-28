@@ -10,6 +10,7 @@ mod document;
 mod layout;
 mod markup;
 mod pack;
+mod pdf_out;
 mod read;
 mod sheet;
 mod text;
@@ -24,6 +25,8 @@ pub(crate) const FAMILY: Family = Family {
     offers,
     run,
     settings: &[
+        pdf_out::PAPER,
+        pdf_out::MARGIN,
         Setting {
             key: "archive.level",
             group: "Archives",
@@ -211,6 +214,9 @@ fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
         .map(|id| offer(id))
         .collect();
     offers.extend(document::offers(inputs));
+    if let Some(pdf) = pdf_out::offers(inputs) {
+        offers.insert(0, pdf);
+    }
     if inputs
         .iter()
         .all(|k| k.is_any(&["json", "yaml", "toml", "xml"]))
@@ -241,7 +247,9 @@ fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
     for source in job.inputs {
         let bytes = ctx.read(source)?;
         let kind = Kind::of(source);
-        outputs.extend(if document::targets(kind.ext()).is_empty() {
+        outputs.extend(if job.to == "pdf" {
+            pdf_out::run(job, ctx, source, bytes)?
+        } else if document::targets(kind.ext()).is_empty() {
             convert(job, ctx, source, bytes)?
         } else {
             document::convert(job, ctx, source, bytes)?

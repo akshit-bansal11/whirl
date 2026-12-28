@@ -96,7 +96,8 @@ jobs:
           - { family: picture, tests: 'picture::' }
           - { family: pdf, tests: 'pdf::' }
           - { family: media, tests: 'media::' }
-          - { family: docs, tests: 'docs::' }
+          - { family: docs, tests: 'docs:: --skip docs::pdf_out::' }
+          - { family: pdf-out, tests: 'docs::pdf_out::' }
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -111,7 +112,16 @@ jobs:
           shared-key: convert
 
       - name: Tests
+        env:
+          WHIRL_PDF_SHOTS: ${{ github.workspace }}/shots
         run: cargo test --locked -p whirl-convert --lib -- --nocapture ${{ matrix.tests }}
+
+      # Pages of the written PDFs, drawn by Windows.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && matrix.family == 'pdf-out'
+        with:
+          name: pdf-pages
+          path: shots/
 
   audit:
     name: audit
