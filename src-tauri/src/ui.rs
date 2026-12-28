@@ -11,7 +11,7 @@ use whirl_core::view::{ItemRef, ViewItem, WheelModel};
 use whirl_core::wheel_state::{
     Event, Intent, Key, State, announcement, expires, hit_at, note_of, shown, step,
 };
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyState, ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
@@ -19,6 +19,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_RWIN, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
+    GetCursorPos,
     KillTimer, SC_KEYMENU, SPI_GETCLIENTAREAANIMATION, SPI_GETHIGHCONTRAST,
     SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetTimer, SystemParametersInfoW, WA_INACTIVE, WM_ACTIVATE,
     WM_APP, WM_CAPTURECHANGED, WM_CHAR, WM_CLOSE, WM_DPICHANGED, WM_GETOBJECT, WM_KEYDOWN,
@@ -75,6 +76,8 @@ struct Ui {
     undo_focused: bool,
     undo_pressed: bool,
     tracking: bool,
+    /// Where the mouse was last, on the screen.
+    mouse: Option<(i32, i32)>,
     focused: bool,
     surrogate: u16,
     said: String,
@@ -531,6 +534,12 @@ pub fn show(bounds: Bounds) -> bool {
         let cleared = window::present(surface.dc, bounds, 0);
         ui.surface = Some(surface);
         ui.bounds = Some(bounds);
+        // Showing a window under the mouse sends a move: that one is not a move.
+        let mut cursor = POINT::default();
+        // SAFETY: the call fills the point.
+        ui.mouse = unsafe { GetCursorPos(&mut cursor) }
+            .ok()
+            .map(|()| (cursor.x, cursor.y));
         if let Err(e) = cleared {
             tracing::warn!("draw failed: {e}");
         }
@@ -738,7 +747,14 @@ pub fn message(hwnd: isize, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
         WM_GETOBJECT => return uia::object(hwnd, wparam, lparam),
         WM_MOUSEMOVE => {
             let (x, y) = point(lparam);
-            if let Some((x, y)) = units(x, y) {
+            let moved = with(|ui| {
+                let origin = ui.bounds.map_or((0, 0), |b| (b.x, b.y));
+                let at = Some((origin.0 + x as i32, origin.1 + y as i32));
+                std::mem::replace(&mut ui.mouse, at) != at
+            });
+            if moved == Some(true)
+                && let Some((x, y)) = units(x, y)
+            {
                 if with(|ui| !std::mem::replace(&mut ui.tracking, true)) == Some(true) {
                     let mut track = TRACKMOUSEEVENT {
                         cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
@@ -889,6 +905,25 @@ mod tests {
         let answer = send(WM_SYSKEYUP, usize::from(VK_RETURN.0), 0);
         assert_eq!(answer, Some(LRESULT(0)));
         assert!(!holding());
+    }
+
+    #[test]
+    fn a_move_to_the_same_place_highlights_nothing() {
+        open();
+        let _ = with(|ui| {
+            ui.bounds = Some(Bounds {
+                x: 100,
+                y: 100,
+                size: 520,
+            });
+            ui.mouse = Some((360, 188));
+        });
+        let highlighted = || with(|ui| ui.state.on).flatten();
+        // The first slot, 172 above the centre.
+        send(WM_MOUSEMOVE, 0, 260 | (88 << 16));
+        assert_eq!(highlighted(), None);
+        send(WM_MOUSEMOVE, 0, 260 | (90 << 16));
+        assert_eq!(highlighted(), Some(0));
     }
 
     #[test]
