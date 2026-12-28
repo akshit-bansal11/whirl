@@ -68,16 +68,29 @@ pub fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 /// Registers `hotkey` if it is not yet. `Ok(true)` means this call did it.
 pub fn claim(app: &AppHandle, hotkey: &str) -> Result<bool, ()> {
     let shortcuts = app.global_shortcut();
-    if shortcuts.is_registered(hotkey) {
-        return Ok(false);
-    }
-    shortcuts.register(hotkey).map_err(|e| {
-        tracing::warn!("hotkey unavailable: {e}");
+    let claimed = claimed(hotkey, shortcuts.is_registered(hotkey), || {
+        shortcuts.register(hotkey).map_err(|e| {
+            tracing::warn!("hotkey unavailable: {e}");
+        })
     })?;
+    if claimed {
+        // A failure at startup may have left its message on the tray.
+        tray::set_tooltip(app, "Whirl");
+    }
+    Ok(claimed)
+}
+
+/// Records `hotkey` as the one held, whether it already was registered or `register` does it now.
+fn claimed(
+    hotkey: &str,
+    already: bool,
+    register: impl FnOnce() -> Result<(), ()>,
+) -> Result<bool, ()> {
+    if !already {
+        register()?;
+    }
     record(Some(hotkey.to_owned()));
-    // A failure at startup may have left its message on the tray.
-    tray::set_tooltip(app, "Whirl");
-    Ok(true)
+    Ok(!already)
 }
 
 pub fn release(app: &AppHandle, hotkey: &str) {
@@ -107,6 +120,15 @@ pub fn register(app: &AppHandle, hotkey: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_claim_records_a_shortcut_that_was_registered_already() {
+        assert_eq!(claimed("Alt+KeyJ", true, || Err(())), Ok(false));
+        assert_eq!(registered().as_deref(), Some("Alt+KeyJ"));
+        assert_eq!(claimed("Alt+KeyK", false, || Err(())), Err(()));
+        assert_eq!(registered().as_deref(), Some("Alt+KeyJ"));
+        record(None);
+    }
 
     #[test]
     fn a_save_compares_with_what_is_really_registered() {

@@ -44,6 +44,10 @@ struct Fake {
     autostart: AtomicBool,
     /// While set, `claim` waits, as it does for a main thread that is busy.
     busy: AtomicBool,
+    /// Every shortcut registered now.
+    held: Mutex<Vec<String>>,
+    /// Shortcuts another app has.
+    taken: Mutex<Vec<String>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -68,11 +72,24 @@ impl App for Fake {
         while self.busy.load(Ordering::SeqCst) && Instant::now() < end {
             sleep(Duration::from_millis(20));
         }
+        if lock(&self.taken).iter().any(|k| k == hotkey) {
+            return Err(crate::settings::TAKEN);
+        }
+        let mut held = lock(&self.held);
+        let new = !held.iter().any(|k| k == hotkey);
+        if new {
+            held.push(hotkey.to_owned());
+        }
         *lock(&self.hotkey) = Some(hotkey.to_owned());
-        Ok(true)
+        Ok(new)
     }
 
-    fn release(&self, _: &str) -> Result<(), &'static str> {
+    fn release(&self, hotkey: &str) -> Result<(), &'static str> {
+        lock(&self.held).retain(|k| k != hotkey);
+        let mut registered = lock(&self.hotkey);
+        if registered.as_deref() == Some(hotkey) {
+            *registered = None;
+        }
         Ok(())
     }
 
@@ -96,6 +113,8 @@ fn fake(name: &str) -> Arc<Fake> {
         hotkey: Mutex::new(None),
         autostart: AtomicBool::new(false),
         busy: AtomicBool::new(false),
+        held: Mutex::new(Vec::new()),
+        taken: Mutex::new(Vec::new()),
     })
 }
 
@@ -417,6 +436,29 @@ fn opening_never_waits_for_the_window() {
     let window = open(&app, None);
     assert!(named(window, "Undo").is_some());
     super::close();
+}
+
+#[test]
+fn a_refused_save_holds_the_old_shortcut_only() {
+    let app = fake("claim");
+    let mut seen = None;
+    let mut config = crate::settings::load(&*app, &mut seen).expect("load").config;
+    let old = config.hotkey.clone();
+    assert_eq!(*lock(&app.held), [old.clone()]);
+    // The file changes outside, so the save is refused after the new shortcut was claimed.
+    let mut outside = config.clone();
+    outside.sets[0].name = "Outside".to_owned();
+    store::save(&app.dir, &outside).expect("outside");
+    config.hotkey = "Ctrl+Alt+KeyK".to_owned();
+    assert!(crate::settings::save(&*app, &mut seen, &config).is_err());
+    assert_eq!(*lock(&app.held), [old.clone()]);
+    assert_eq!(app.registered(), Some(old.clone()));
+    // One that another app has is refused, and the old one stays.
+    crate::settings::load(&*app, &mut seen).expect("load");
+    lock(&app.taken).push(config.hotkey.clone());
+    let refused = crate::settings::save(&*app, &mut seen, &config);
+    assert_eq!(refused, Err(vec![crate::settings::TAKEN.to_owned()]));
+    assert_eq!(*lock(&app.held), [old]);
 }
 
 #[test]

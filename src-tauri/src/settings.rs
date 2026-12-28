@@ -120,8 +120,16 @@ pub fn save(
     let before = seen.clone().unwrap_or_default();
     if let Err(errors) = store::save_unchanged(&dir, config, &before) {
         let mut errors = errors;
-        if claimed && let Err(e) = app.release(&config.hotkey) {
-            errors.push(e.to_owned());
+        if app.registered() != old {
+            // The old one is held again and the new one is not.
+            if let Err(e) = app.release(&config.hotkey) {
+                errors.push(e.to_owned());
+            }
+            if let Some(old) = &old
+                && let Err(e) = app.claim(old)
+            {
+                errors.push(e.to_owned());
+            }
         }
         return Err(errors);
     }
