@@ -81,6 +81,26 @@ if ($launcher -and ($crates -match '^launcher-core ')) {
   $themes = Read-Text (Join-Path (Split-Path $launcher.manifest_path) '../../THIRD-PARTY-THEMES.md')
   $out += New-Section "Colour themes in Flick's launcher-core" "$themes`n`n$(Get-Vendored 'vscode.txt')"
 }
+# whirl-media.exe is FFmpeg with the libraries below, built by media-build/build.sh.
+$sources = (Get-Content media-build/urls.txt | ForEach-Object { '  ' + ($_ -split ' ')[1] }) -join "`n"
+$configure = (Get-Content media-build/configure.txt) -join ' '
+$out += New-Section 'FFmpeg and its libraries (whirl-media.exe)' @"
+whirl-media.exe is a separate program: FFmpeg, unmodified, under the GNU Lesser General Public License
+version 2.1 or later, built without GPL or nonfree parts. It links LAME (LGPL), libopus, libvpx, libwebp
+and dav1d (BSD), zlib, and the mingw-w64 runtime. H.264, HEVC and AV1 are encoded by Windows.
+
+The exact source of every part is at:
+$sources
+
+The build scripts, which let you rebuild and replace the program, are in the media-build folder of
+Whirl's source: https://github.com/akshit-bansal11/whirl
+
+FFmpeg was configured with:
+  $configure
+"@
+foreach ($text in Get-ChildItem scripts/licences/media/*.txt | Sort-Object Name) {
+  $out += New-Section "Licence: $($text.BaseName)" (Read-Text $text.FullName)
+}
 $out += New-Section 'Rust standard library' (Get-Vendored 'rust-std.txt')
 
 [System.IO.File]::WriteAllText((Join-Path $PWD 'THIRD-PARTY-NOTICES.txt'), ($out -join "`n`n") + "`n")

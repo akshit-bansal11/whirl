@@ -21,7 +21,7 @@
 --enable-libwebp
 --enable-libdav1d
 --enable-protocol=file,pipe
---enable-demuxer=aac,ac3,aiff,amr,ape,apng,asf,ass,avi,dsf,dts,dtshd,eac3,flac,flv,gif,h264,hevc,image2,matroska,mov,mp3,mpegps,mpegts,mpegvideo,mxf,ogg,srt,tta,w64,wav,webvtt,wv,concat,ffmetadata
+--enable-demuxer=aac,ac3,aiff,amr,ape,apng,asf,ass,avi,dsf,dts,dtshd,eac3,flac,flv,gif,h264,hevc,image2,matroska,mov,mp3,mpegps,mpegts,mpegvideo,mxf,ogg,srt,tta,w64,wav,webvtt,wv
 --enable-demuxer=image_bmp_pipe,image_dds_pipe,image_dpx_pipe,image_exr_pipe,image_hdr_pipe,image_j2k_pipe,image_jpeg_pipe,image_pam_pipe,image_pbm_pipe,image_pcx_pipe,image_pfm_pipe,image_pgm_pipe,image_pgmyuv_pipe,image_png_pipe,image_ppm_pipe,image_psd_pipe,image_qoi_pipe,image_webp_pipe
 --enable-muxer=ac3,adts,aiff,amr,apng,asf,ass,avi,dts,eac3,ffmetadata,flac,flv,gif,image2,image2pipe,ipod,matroska,mov,mp3,mp4,mpegts,mxf,null,ogg,oga,opus,rawvideo,srt,tgp,vob,w64,wav,webm,webp,webvtt
 --enable-parser=aac,aac_latm,ac3,av1,bmp,dca,dnxhd,flac,h263,h264,hevc,mjpeg,mlp,mpeg4video,mpegaudio,mpegvideo,opus,png,vc1,vorbis,vp8,vp9

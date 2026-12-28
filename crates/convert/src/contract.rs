@@ -327,10 +327,13 @@ impl Ctx<'_> {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()?;
-        let stderr = child.stderr.take().ok_or_else(missing)?;
+        let mut stderr = child.stderr.take().ok_or_else(missing)?;
         let errors = std::thread::spawn(move || {
             let mut bytes = Vec::new();
-            let _ = stderr.take(1 << 20).read_to_end(&mut bytes);
+            let _ = (&mut stderr).take(1 << 20).read_to_end(&mut bytes);
+            // A broken file can log without end: the rest is read and dropped, so the encoder
+            // never waits for room to write.
+            let _ = std::io::copy(&mut stderr, &mut std::io::sink());
             String::from_utf8_lossy(&bytes).into_owned()
         });
         let stdout = child.stdout.take().ok_or_else(missing)?;

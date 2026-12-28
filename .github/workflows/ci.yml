@@ -39,7 +39,7 @@ jobs:
           has() { grep -qE "$1" <<<"$files" && echo true || echo false; }
           { echo "core=$(has '^(crates/|Cargo\.|deny\.toml|rust-toolchain|\.github/workflows/ci\.yml)')"
             echo "shell=$(has '^(src-tauri/|crates/|installer/|e2e/(shell-drive|tap|drag)|\.cargo/|Cargo\.|rust-toolchain|\.github/workflows/ci\.yml)')"
-            echo "convert=$(has '^(crates/convert/|Cargo\.|rust-toolchain|\.github/workflows/ci\.yml)')"
+            echo "convert=$(has '^(crates/convert/|media-build/|Cargo\.|rust-toolchain|\.github/workflows/(ci|media)\.yml)')"
           } >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
@@ -83,10 +83,15 @@ jobs:
       - name: Tests (whirl-core)
         run: cargo test -p whirl-core
 
+  ffmpeg:
+    needs: changes
+    if: needs.changes.outputs.convert == 'true'
+    uses: ./.github/workflows/media.yml
+
   # One job for each family of the converter, so a slow or red one holds no other back.
   convert:
     name: convert (${{ matrix.family }})
-    needs: changes
+    needs: [changes, ffmpeg]
     if: needs.changes.outputs.convert == 'true'
     strategy:
       fail-fast: false
@@ -95,7 +100,9 @@ jobs:
           - { family: core, tests: 'run:: json::' }
           - { family: picture, tests: 'picture::' }
           - { family: pdf, tests: 'pdf::' }
-          - { family: media, tests: 'media::' }
+          - { family: video, tests: 'media::tests::video' }
+          - { family: audio, tests: 'media::tests::audio' }
+          - { family: subtitles, tests: 'media::tests::subtitles media::ffmpeg' }
           - { family: docs, tests: 'docs::' }
     runs-on: windows-latest
     timeout-minutes: 45
@@ -105,10 +112,27 @@ jobs:
           persist-credentials: false
 
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          components: clippy
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: convert
+
+      - name: Fetch whirl-media.exe
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: whirl-media
+          path: media-out
+
+      # The tests look for it beside their own program.
+      - name: Put it beside the test program
+        shell: bash
+        run: mkdir -p target/debug/deps && cp media-out/whirl-media.exe target/debug/deps/
+
+      - name: Clippy
+        if: matrix.family == 'subtitles'
+        run: cargo clippy --locked -p whirl-convert --all-targets -- -D warnings
 
       - name: Tests
         run: cargo test --locked -p whirl-convert --lib -- --nocapture ${{ matrix.tests }}
@@ -221,7 +245,7 @@ jobs:
 
   ci-ok:
     if: always()
-    needs: [changes, secrets, core, convert, audit, shell, shell-lite]
+    needs: [changes, secrets, core, ffmpeg, convert, audit, shell, shell-lite]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
