@@ -1,0 +1,19 @@
+# Security policy
+
+## Supported versions
+
+Only the latest release receives security fixes.
+
+## Reporting a vulnerability
+
+Do not put the details of a security problem in a public issue. Use "Report a vulnerability" on the repository's Security tab. If that button is not there, open an issue that only asks for a private way to report, with no details.
+
+## What to know
+
+- Whirl has no updater and no telemetry.
+- Search opens your browser on Google with the text you selected.
+- Installing Filee runs winget, and only when you click the offer or the button.
+- `config.json` holds commands that run when you pick them. Treat it like a script. Anyone who can write to it can make Whirl run what they like, as you.
+- The log is meant to hold no content: no selected text, file paths, commands or addresses. A log that does is a bug.
+- Selected text is read through Windows UI Automation. Password fields are not read.
+- The installer is not code-signed. Each release has a `SHA256SUMS` file.
