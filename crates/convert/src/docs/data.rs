@@ -55,7 +55,8 @@ pub fn write(value: &Value, ext: &str, minify: bool) -> Result<String, String> {
             yaml(value, 0, &mut out);
             out
         }
-        "toml" =>             let Value::Object(_) = value else {
+        "toml" => {
+            let Value::Object(_) = value else {
                 return Err("TOML needs named values at the top".into());
             };
             toml::to_string_pretty(value)
