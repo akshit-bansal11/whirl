@@ -12,7 +12,7 @@ use whirl_core::view::{
     lookup, take_action,
 };
 
-use crate::{run, window};
+use crate::{drag, drop_target, run, tray, window};
 
 pub struct AppState {
     config: Mutex<Config>,
@@ -84,7 +84,10 @@ pub fn open(app: &AppHandle) {
         return;
     };
     if current(&state).is_some() {
-        close(app, "toggle");
+        // A drag wheel stays: the shortcut may repeat while the file is still held.
+        if !drag::active() {
+            close(app, "toggle");
+        }
         return;
     }
     lock(&state.hold).cancel();
@@ -94,23 +97,51 @@ pub fn open(app: &AppHandle) {
     if window::handle(app) != Some(foreground) {
         state.previous.store(foreground, Ordering::Relaxed);
     }
+    let dragging = drag::primary_button_down();
+    if dragging && !drop_target::installed() {
+        tracing::warn!("drag unavailable: no drop target");
+        tray::set_tooltip(app, "Whirl: file drag is unavailable");
+        return;
+    }
     let Some(hwnd) = show(app, &state) else {
         return;
     };
-    // Tauri's set_focus does nothing here: it never saw the window being shown.
-    window::set_foreground(hwnd);
-    if window::foreground() != hwnd {
-        tracing::warn!("focus refused");
-    }
     let id = state.next_session();
-    let mut session = config_session(&lock(&state.config), Context::Everyday, id, Mode::Hotkey);
-    session.model.note = lock(&state.problem)
-        .take()
-        .map(|text| Note { text, undo: false });
+    // A drag wheel never takes focus: the drag belongs to the other program.
+    let session = if dragging {
+        Session {
+            model: WheelModel {
+                session: id,
+                mode: Mode::Drag,
+                title: "Waiting".to_owned(),
+                waiting: true,
+                sets: Vec::new(),
+                active_set: 0,
+                note: None,
+            },
+            actions: Default::default(),
+        }
+    } else {
+        // Tauri's set_focus does nothing here: it never saw the window being shown.
+        window::set_foreground(hwnd);
+        if window::foreground() != hwnd {
+            tracing::warn!("focus refused");
+        }
+        let mut session = config_session(&lock(&state.config), Context::Everyday, id, Mode::Hotkey);
+        session.model.note = lock(&state.problem)
+            .take()
+            .map(|text| Note { text, undo: false });
+        session
+    };
     let model = session.model.clone();
     *lock(&state.session) = Some(session);
     send(app, &model);
-    tracing::info!("open mode=hotkey session={id}");
+    if dragging {
+        tracing::info!("open mode=drag session={id}");
+        drag::watch(app, id);
+    } else {
+        tracing::info!("open mode=hotkey session={id}");
+    }
 }
 
 /// Shows `text` in a wheel of its own, without taking focus. Main thread only.
@@ -149,6 +180,7 @@ fn notify(app: &AppHandle, text: String) {
 /// Hides the window after its session was taken. Focus goes back only when the wheel holds it.
 fn finish(app: &AppHandle, state: &AppState, reason: &str, restore_focus: bool) {
     lock(&state.hold).cancel();
+    drag::end();
     if let Some(hwnd) = window::handle(app) {
         let had_focus = window::foreground() == hwnd;
         window::hide(hwnd);
@@ -188,8 +220,13 @@ pub fn blur(app: &AppHandle) {
 }
 
 #[tauri::command]
-pub fn wheel_mounted() {
+pub fn wheel_mounted(app: AppHandle) {
     tracing::info!("ready");
+    // Here, not at startup: a reloaded page has new child windows.
+    let handle = app.clone();
+    if let Err(e) = app.run_on_main_thread(move || drop_target::install(&handle)) {
+        tracing::warn!("drop target not installed: {e}");
+    }
 }
 
 #[tauri::command]
