@@ -1,0 +1,77 @@
+//! `whirl-convert menu --count N --ext a,b`, `whirl-convert settings`,
+//! `whirl-convert run --to ID [--option ID] --out DIR [--settings FILE] -- files...`
+
+use std::ffi::OsString;
+use std::io::Write;
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use serde_json::{Map, Value, json};
+use whirl_convert::Error;
+
+const USAGE: &str = "Unknown command";
+
+fn line(text: String) {
+    // Nobody is left to tell if the pipe is gone.
+    let _ = writeln!(std::io::stderr().lock(), "{text}");
+}
+
+fn command(args: &[OsString]) -> Result<(), Error> {
+    let usage = || Error::new(USAGE);
+    let (name, rest) = args.split_first().ok_or_else(usage)?;
+    let split = rest.iter().position(|a| a == "--").unwrap_or(rest.len());
+    let (flags, files) = rest.split_at(split);
+    let flag = |wanted: &str| {
+        flags
+            .chunks_exact(2)
+            .find(|pair| pair[0] == wanted)
+            .map(|pair| &pair[1])
+    };
+    let text = |wanted: &str| flag(wanted).and_then(|v| v.to_str());
+    let out = |text: String| writeln!(std::io::stdout(), "{text}").map_err(Error::from);
+    match name.to_str() {
+        Some("menu") => {
+            let count = text("--count")
+                .and_then(|c| c.parse().ok())
+                .ok_or_else(usage)?;
+            let extensions: Vec<&str> = text("--ext").ok_or_else(usage)?.split(',').collect();
+            out(whirl_convert::menu(&extensions, count))
+        }
+        Some("settings") => out(whirl_convert::settings_list()),
+        Some("run") => {
+            let files: Vec<PathBuf> = files.iter().skip(1).map(PathBuf::from).collect();
+            if files.is_empty() {
+                return Err(usage());
+            }
+            let values: Map<String, Value> = match flag("--settings") {
+                Some(path) => serde_json::from_slice(&std::fs::read(path)?)
+                    .map_err(|_| Error::new("The converter settings could not be read"))?,
+                None => Map::new(),
+            };
+            whirl_convert::run(
+                text("--to").ok_or_else(usage)?,
+                text("--option"),
+                &files,
+                &PathBuf::from(flag("--out").ok_or_else(usage)?),
+                &values,
+                &line,
+            )
+        }
+        _ => Err(usage()),
+    }
+}
+
+fn main() -> ExitCode {
+    // A panic message of a parser could hold a path or file content.
+    std::panic::set_hook(Box::new(|_| {
+        line(json!({"event": "error", "message": "The file could not be converted"}).to_string());
+    }));
+    let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    match command(&args) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            line(json!({"event": "error", "message": error.0}).to_string());
+            ExitCode::FAILURE
+        }
+    }
+}
