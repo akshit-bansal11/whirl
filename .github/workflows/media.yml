@@ -1,0 +1,51 @@
+name: Media
+
+# Builds whirl-media.exe (our trimmed FFmpeg) and tests the converter's media and subtitle families.
+on:
+  push:
+    branches: [main, convert-media]
+    paths: &paths ["media-build/**", "crates/convert/**", "Cargo.*", ".github/workflows/media.yml"]
+  pull_request:
+    paths: *paths
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: media-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ffmpeg:
+    name: ffmpeg
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: media-out
+          key: whirl-media-${{ hashFiles('media-build/**') }}
+
+      - name: Install the cross compiler
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 nasm meson ninja-build pkg-config make
+
+      - name: Build
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: bash media-build/build.sh "$RUNNER_TEMP/media" media-out
+
+      - name: Sizes
+        run: cat media-out/sizes.txt media-out/dlls.txt
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: whirl-media
+          path: media-out
