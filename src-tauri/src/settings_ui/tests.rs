@@ -34,7 +34,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{BOOL, HSTRING};
 
-use super::window::{self, APP_CHORD, APP_SHOW};
+use super::window::{self, APP_BLUR, APP_CHORD, APP_SHOW};
 use crate::settings::App;
 
 struct Fake {
@@ -640,6 +640,21 @@ fn an_open_list_changes_nothing_until_accepted() {
     until("the row", || row() != was);
     key(list, 0xd);
     until("the choice", || *app.config() != before);
+    super::close();
+}
+
+#[test]
+fn the_keyboard_comes_back_to_where_it_was() {
+    let _serial = lock(&SERIAL);
+    let app = fake("activate");
+    let window = open(&app, None);
+    let add = named(window, "Add set").expect("add");
+    focus_on(window, add);
+    // Away and back.
+    send(window, 0x6, 0, 0);
+    send(window, APP_BLUR, 0, 0);
+    send(window, 0x6, 1, 0);
+    assert_eq!(focused(window), add);
     super::close();
 }
 

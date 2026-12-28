@@ -54,6 +54,9 @@ pub const APP_SHOW: u32 = 0x8001;
 const APP_REFRESH: u32 = 0x8002;
 const APP_WORK: u32 = 0x8003;
 const APP_DRAG: u32 = 0x8004;
+/// Takes the keyboard off the controls, as Windows does to a window in the background.
+#[cfg(test)]
+pub const APP_BLUR: u32 = 0x8006;
 /// A chord for the shortcut field, as if it had been pressed: the tests cannot hold keys down.
 #[cfg(test)]
 pub const APP_CHORD: u32 = 0x8005;
@@ -267,6 +270,8 @@ struct Win {
     window: HWND,
     look: Look,
     shared: Arc<Shared>,
+    /// The control that had the keyboard when another window took over.
+    last: Cell<HWND>,
     state: RefCell<State>,
     art: RefCell<Art>,
     /// Where the preview goes; empty when there is none.
@@ -591,6 +596,7 @@ pub fn create(
         window,
         look,
         shared,
+        last: Cell::default(),
         state: RefCell::new(state),
         art: RefCell::default(),
         preview: Cell::default(),
@@ -2183,6 +2189,29 @@ unsafe extern "system" fn procedure(
             if let Some(header) = unsafe { (lparam.0 as *const NMHDR).as_ref() } {
                 notify(win, header);
             }
+            LRESULT(0)
+        }
+        // WM_ACTIVATE. The default gives the keyboard to the window, not to where it was.
+        0x6 => {
+            // SAFETY: our own windows.
+            unsafe {
+                if wparam.0 & 0xffff == 0 {
+                    let focus = GetFocus();
+                    if IsChild(window, focus).as_bool() {
+                        win.last.set(focus);
+                    }
+                } else if IsChild(window, win.last.get()).as_bool() {
+                    let _ = SetFocus(Some(win.last.get()));
+                } else {
+                    return default();
+                }
+            }
+            LRESULT(0)
+        }
+        #[cfg(test)]
+        APP_BLUR => {
+            // SAFETY: our own window.
+            let _ = unsafe { SetFocus(Some(window)) };
             LRESULT(0)
         }
         WM_GETDLGCODE => default(),
