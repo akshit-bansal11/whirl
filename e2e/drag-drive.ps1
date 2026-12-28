@@ -4,7 +4,10 @@
 #   B: a drag that leaves the wheel still lands in another window, and the wheel closes.
 #   D: a source that allows only a move gets no effect.
 #   E: a real File Explorer drag; the originals stay as they were.
+#   F: after a failed conversion left its note up, a new drag and the shortcut convert.
 . (Join-Path $PSScriptRoot 'drag-lib.ps1')
+$pictures = Join-Path $PSScriptRoot 'out'
+. (Join-Path $PSScriptRoot 'convert-lib.ps1')
 
 # Opens nothing itself: waits for the Explorer window on $title, puts it at a known place and
 # returns the item whose name matches.
@@ -148,6 +151,31 @@ try {
       }
     }
   }
+
+  # F
+  Start-Sleep -Seconds 2
+  Stop-Process -Id $source.Id
+  $folder = Join-Path $env:TEMP "whirl-again-$PID"
+  New-Item -ItemType Directory -Force $folder | Out-Null
+  Set-Content -LiteralPath (Join-Path $folder 'broken.json') '{' -NoNewline
+  Set-Content -LiteralPath (Join-Path $folder 'good.json') '{"a":1}' -NoNewline
+  # The second drag starts while the note of the first is still up.
+  foreach ($case in @(@('broken.json', 'converted=0 failed=1'), @('good.json', 'converted=1 failed=0'))) {
+    $source = Start-Source (Join-Path $folder $case[0])
+    $from = (Read-Log $whirlLog).Length
+    Start-FileDrag 'F' $from (Read-Log $sourceLog).Length
+    Move-Mouse 400 390
+    Assert-Line 'F' $whirlLog $from 'menu pages=' 30000
+    Start-Sleep -Milliseconds 500
+    $at = Find-Label 'YAML'
+    Move-Mouse $at[0] $at[1]
+    Start-Sleep -Milliseconds 400
+    Set-Button $false
+    Assert-Line 'F' $whirlLog $from "convert done $($case[1])" 30000
+    Start-Sleep -Milliseconds 500
+    Stop-Process -Id $source.Id
+  }
+  Assert-Equal 'F files' 'broken.json,good.json,good.yaml' (Get-Names $folder)
 } finally {
   Set-Button $false
   foreach ($process in $source, $whirl) {
@@ -164,4 +192,4 @@ if ($failures.Count -gt 0) {
   Write-Host "FAILED: $($failures -join '; ')"
   exit 1
 }
-Write-Host 'PASS: A, B, C, D, E'
+Write-Host 'PASS: A, B, C, D, E, F'

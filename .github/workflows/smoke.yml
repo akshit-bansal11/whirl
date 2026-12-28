@@ -80,7 +80,7 @@ jobs:
           cache-on-failure: true
 
       - name: Build release exe (no installer)
-        run: cargo build --locked --release -p whirl -p whirl-convert
+        run: cargo build --locked --release -p whirl -p whirl-convert --features whirl/e2e
 
       - name: Drag a file onto the wheel
         shell: pwsh
