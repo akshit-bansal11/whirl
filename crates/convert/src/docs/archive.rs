@@ -1,5 +1,5 @@
-//! Archives. ZIP, TAR and gzip are read here; 7z, RAR, ISO, CAB and the rest are turned into a
-//! TAR stream by Windows' own `tar.exe`. Either way every name is checked and every file is
+//! Archives. ZIP, TAR, gzip, bzip2, xz and zstd are read here; 7z, RAR, ISO and CAB are turned
+//! into a TAR stream by Windows' own `tar.exe`. Either way every name is checked and every file is
 //! written by this code, never by the other program.
 
 use std::collections::HashSet;
@@ -8,9 +8,13 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use bzip2::read::MultiBzDecoder;
 use flate2::Compression;
 use flate2::read::MultiGzDecoder;
 use flate2::write::GzEncoder;
+use lzma_rust2::{XzOptions, XzReader, XzWriter};
+use ruzstd::decoding::StreamingDecoder;
+use ruzstd::encoding::{CompressionLevel, compress_to_vec};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
@@ -19,7 +23,8 @@ use crate::{Ctx, Error};
 const MAX_ENTRIES: usize = 100_000;
 
 pub const ARCHIVES: &[&str] = &[
-    "zip", "7z", "rar", "tar", "tar.gz", "tgz", "tar.bz2", "tar.xz", "tar.zst", "gz", "iso", "cab",
+    "zip", "7z", "rar", "tar", "tar.gz", "tgz", "tar.bz2", "tar.xz", "tar.zst", "gz", "bz2", "xz",
+    "zst", "iso", "cab",
 ];
 
 /// A name from an archive as a relative path that stays where it is put.
@@ -160,12 +165,9 @@ fn tar_exe() -> Result<Command, Error> {
     Ok(command)
 }
 
-/// Whether Windows' tar was built with a library, for example `libzstd`.
-pub fn tar_has(library: &str) -> bool {
-    tar_exe()
-        .ok()
-        .and_then(|mut c| c.arg("--version").output().ok())
-        .is_some_and(|o| String::from_utf8_lossy(&o.stdout).contains(library))
+/// Only the first frame: tools write one.
+fn zstd(source: &Path) -> Result<impl Read, Error> {
+    StreamingDecoder::new(File::open(source)?).map_err(|_| Error::new("The archive is damaged"))
 }
 
 /// Unpacks `source` into `root`, which exists and is empty.
@@ -180,9 +182,20 @@ pub fn extract(ctx: &Ctx, source: &Path, kind: &str, root: &Path) -> Result<(), 
         "zip" => sink.zip(source),
         "tar" => sink.tar(File::open(source)?),
         "tar.gz" | "tgz" => sink.tar(MultiGzDecoder::new(File::open(source)?)),
-        "gz" => {
+        "tar.bz2" => sink.tar(MultiBzDecoder::new(File::open(source)?)),
+        // ponytail: the decoder allocates the dictionary the file asks for, up to the format's 4 GB.
+        "tar.xz" => sink.tar(XzReader::new(File::open(source)?, true)),
+        "tar.zst" => sink.tar(zstd(source)?),
+        "gz" | "bz2" | "xz" | "zst" => {
             let name = source.file_stem().unwrap_or_default().to_string_lossy();
-            sink.put(&name, false, &mut MultiGzDecoder::new(File::open(source)?))
+            let file = File::open(source)?;
+            let mut from: Box<dyn Read> = match kind {
+                "gz" => Box::new(MultiGzDecoder::new(file)),
+                "bz2" => Box::new(MultiBzDecoder::new(file)),
+                "xz" => Box::new(XzReader::new(file, true)),
+                _ => Box::new(zstd(source)?),
+            };
+            sink.put(&name, false, &mut from)
         }
         _ => {
             let mut child = tar_exe()?
@@ -300,31 +313,36 @@ pub fn create(inputs: &[PathBuf], to: &str, level: &str, target: &Path) -> Resul
                 write_tar(&list, GzEncoder::new(file, gz))?.finish()?;
             }
         }
-        _ => {
-            let (format, library, option): (&[&str], &str, &str) = match to {
-                "7z" => (&["--format=7zip"], "liblzma", "7zip"),
-                "tar.xz" => (&["--format=pax", "--xz"], "liblzma", "xz"),
-                _ => (&["--format=pax", "--zstd"], "libzstd", "zstd"),
+        "tar.xz" => {
+            let preset = match level {
+                "store" => 0,
+                "best" => 9,
+                _ => 6,
             };
-            if !tar_has(library) {
-                return Err(Error::new("This version of Windows cannot write that format"));
-            }
+            let out = XzWriter::new(File::create_new(target)?, XzOptions::with_preset(preset))?;
+            write_tar(&list, out)?.finish()?;
+        }
+        // ponytail: this zstd writer has one fast level; the `zstd` C library would add 400 KB.
+        "tar.zst" => {
+            let plain = target.with_extension("part");
+            write_tar(&list, File::create_new(&plain)?)?.flush()?;
+            let packed = compress_to_vec(File::open(&plain)?, CompressionLevel::Fastest);
+            fs::remove_file(&plain)?;
+            fs::write(target, packed)?;
+        }
+        _ => {
             let mut command = tar_exe()?;
-            command.args(format);
-            // One `--options` only: a second one replaces the first.
-            let mut options = Vec::new();
-            if to != "7z" {
-                options.push("pax:hdrcharset=UTF-8".to_string());
-            }
+            command.arg("--format=7zip");
             match level {
-                "best" => options.push(format!("{option}:compression-level=9")),
-                "store" if to == "7z" => options.push("7zip:compression=store".into()),
+                "best" => {
+                    command.arg("--options=7zip:compression-level=9");
+                }
+                "store" => {
+                    command.arg("--options=7zip:compression=store");
+                }
                 _ => {}
             }
-            if !options.is_empty() {
-                command.arg(format!("--options={}", options.join(",")));
-            }
-            // Names and paths go through pipes: as arguments, tar.exe loses letters outside ANSI.
+            // Names and contents go through pipes: as arguments, tar.exe loses non-ANSI letters.
             let mut child = command
                 .args(["-cf", "-", "@-"])
                 .stdin(Stdio::piped())
@@ -374,7 +392,7 @@ mod tests {
             // And from one archive into each of the others.
             let bytes = fs::read(&out[0]).unwrap();
             for other in ["zip", "7z", "tar", "tar.gz", "tar.xz", "tar.zst"] {
-                if other == to || (other == "tar.zst" && !tar_has("libzstd")) {
+                if other == to {
                     continue;
                 }
                 let again = Bench::new(&[(&format!("x.{to}"), &bytes)]);
