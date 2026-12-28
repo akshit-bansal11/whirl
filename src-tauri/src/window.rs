@@ -136,7 +136,9 @@ thread_local! {
 pub fn present(dc: HDC, bounds: Bounds, alpha: u8) -> Result<()> {
     #[cfg(test)]
     if FAILS.with(|left| left.replace(left.get().saturating_sub(1))) > 0 {
-        return Err(windows::core::Error::from_hresult(windows::Win32::Foundation::E_FAIL));
+        return Err(windows::core::Error::from_hresult(
+            windows::Win32::Foundation::E_FAIL,
+        ));
     }
     let Some(hwnd) = handle() else {
         return Ok(());

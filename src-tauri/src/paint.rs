@@ -1249,7 +1249,10 @@ mod tests {
 
     #[test]
     fn text_with_breaks_and_overrides_is_drawn_plain() {
-        assert_eq!(plain("a\r\nb\u{2028}\u{2029}\u{202e}c\u{2066}"), "a  b   c ");
+        assert_eq!(
+            plain("a\r\nb\u{2028}\u{2029}\u{202e}c\u{2066}"),
+            "a  b   c "
+        );
         let mut state = wheel(&[]);
         let model = state.model.as_mut().expect("model");
         let item = model.sets[0].slots[0].as_mut().expect("slot");

@@ -12,9 +12,9 @@ use whirl_core::view::{
     config_session, lookup, take_action,
 };
 
+use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
 use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_SWAPBUTTON};
-use windows::Win32::Foundation::HWND;
 
 use crate::{context, drag, drop_target, run, ui, window};
 
