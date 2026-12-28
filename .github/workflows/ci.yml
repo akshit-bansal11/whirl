@@ -176,6 +176,13 @@ jobs:
       - name: Tests
         run: cargo test
 
+      # The old web wheel on the left, the drawn one on the right.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: wheel-pictures
+          path: target/pictures/
+
   settings-shot:
     name: settings-shot
     needs: changes

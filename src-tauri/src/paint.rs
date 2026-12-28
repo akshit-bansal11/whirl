@@ -8,6 +8,8 @@ use std::ffi::c_void;
 use whirl_core::geometry::{
     self, C, HUB, HUE, ICON, OUTER, R, SIZE, child_arc, outer_label, pt, sector,
 };
+#[cfg(test)]
+use whirl_core::view::Mode;
 use whirl_core::view::ViewItem;
 use whirl_core::wheel_state::{State, hub_text, note_of, outer_text, shown};
 use windows::Win32::Foundation::RECT;
@@ -1094,4 +1096,256 @@ fn paint(canvas: &mut Canvas<'_>, state: &State, frame: Frame, colours: &Colours
     canvas.text(&middle, (c, c + 6.0), 18.0, true, colours.text, 1.0)?;
     canvas.text(&low, (c, c + 27.0), 13.0, false, colours.sub, 1.0)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    use whirl_core::defaults::defaults;
+    use whirl_core::view::{Context, config_session};
+    use whirl_core::wheel_state::{Event, Key, step};
+    use windows::Win32::Foundation::{GENERIC_READ, GENERIC_WRITE};
+    use windows::Win32::Graphics::Imaging::{
+        CLSID_WICImagingFactory, GUID_ContainerFormatPng, GUID_WICPixelFormat32bppBGRA,
+        GUID_WICPixelFormat32bppPBGRA, IWICImagingFactory, WICBitmapDitherTypeNone,
+        WICBitmapEncoderNoCache, WICBitmapPaletteTypeCustom, WICDecodeMetadataCacheOnDemand,
+    };
+    use windows::Win32::System::Com::{
+        CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
+    };
+
+    use super::*;
+
+    /// The everyday wheel after `keys`.
+    fn wheel(keys: &[Key]) -> State {
+        let model = config_session(&defaults(), Context::Everyday, 1, Mode::Hotkey).model;
+        let mut state = step(State::default(), Event::Model(model)).0;
+        for &key in keys {
+            state = step(state, Event::Key { key, repeat: false }).0;
+        }
+        state
+    }
+
+    fn render(painter: &mut Painter, state: &State, size: u32) -> Surface {
+        let surface = painter.surface(size).expect("surface");
+        painter
+            .draw(&surface, state, Frame::default(), &Colours::slate())
+            .expect("draw");
+        surface
+    }
+
+    #[test]
+    fn draws_the_right_colours_at_each_scale() {
+        let mut painter = Painter::new().expect("painter");
+        let state = wheel(&[]);
+        for size in [520u32, 780, 1040] {
+            let surface = render(&mut painter, &state, size);
+            let at = |x: f32, y: f32| {
+                let k = size as f32 / 520.0;
+                surface.pixel((x * k) as u32, (y * k) as u32)
+            };
+            assert_eq!(at(2.0, 2.0), [0; 4], "outside is clear at {size}");
+            // Between the disc and the edge of the click area: all but clear.
+            assert_eq!(at(260.0, 260.0 - 174.5)[3], 1, "gap at {size}");
+            assert_eq!(at(260.0, 260.0 - 215.0), [0; 4], "no ring at {size}");
+            assert_eq!(at(204.0, 260.0), [0x07, 0x06, 0x06, 255], "hub at {size}");
+            let disc = at(260.0 + 100.0, 260.0 - 100.0);
+            assert_eq!(disc[3], 255);
+            assert!(disc[2].abs_diff(0x1d) <= 8, "disc {disc:?} at {size}");
+            // The rim of the first slot, in its hue #f2b632.
+            let rim = at(260.0, 260.0 - 171.0);
+            assert!(
+                rim[2] > 200 && rim[1] > 140 && rim[0] < 100,
+                "rim {rim:?} at {size}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_open_ring_is_drawn_and_takes_the_mouse() {
+        let mut painter = Painter::new().expect("painter");
+        let surface = render(&mut painter, &wheel(&[Key::Right, Key::Up]), 520);
+        // The middle of the ring's gap and, far from the ring, the widened click area.
+        assert_eq!(surface.pixel(260, 260 - 175)[3], 1);
+        assert_eq!(surface.pixel(260, 260 + 220)[3], 1);
+        assert_eq!(surface.pixel(2, 2), [0; 4]);
+        assert_eq!(surface.pixel(260, 260 - 245)[3], 255);
+    }
+
+    #[test]
+    fn every_label_of_the_default_menu_fits_its_slot() {
+        let mut painter = Painter::new().expect("painter");
+        let cfg = defaults();
+        let mut bad = Vec::new();
+        let contexts = [Context::Everyday, Context::Text, Context::App("code.exe")];
+        for context in contexts {
+            let model = config_session(&cfg, context, 1, Mode::Hotkey).model;
+            for set in 0..model.sets.len() {
+                for ring in 0..model.sets[set].slots.len() {
+                    let mut state = step(State::default(), Event::Model(model.clone())).0;
+                    state.set = set;
+                    state.ring = Some(ring);
+                    let (slots, kids) = places(&state);
+                    let outer = kids.iter().map(|place| (place, true));
+                    for (place, outer) in slots.iter().flatten().map(|p| (p, false)).chain(outer) {
+                        let layout = painter
+                            .layout(&place.label, false, place.font, false, 1000.0)
+                            .expect("layout");
+                        let width = measure(&layout).expect("metrics").0;
+                        let c = C as f32;
+                        let fits = if outer {
+                            // The place was chosen for this width.
+                            width <= place.label.chars().count() as f32 * 0.6 * place.font + 1.0
+                        } else {
+                            [-0.5, 0.5].iter().all(|side| {
+                                let (x, y) = (place.x + width * side, place.text_y);
+                                let r = (x - c).hypot(y - c);
+                                r > HUB as f32 && r < R as f32
+                            })
+                        };
+                        if !fits {
+                            bad.push(format!("{}: {width}", place.label));
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(bad, Vec::<String>::new());
+    }
+
+    #[test]
+    fn every_icon_of_the_default_menu_is_in_the_table() {
+        let model = config_session(&defaults(), Context::Everyday, 1, Mode::Hotkey).model;
+        for item in model.sets.iter().flat_map(|s| s.slots.iter().flatten()) {
+            for item in std::iter::once(item).chain(item.children.iter().flatten()) {
+                assert!(
+                    ICONS.iter().any(|(name, _)| *name == item.icon),
+                    "{}",
+                    item.icon
+                );
+            }
+        }
+    }
+
+    fn imaging() -> IWICImagingFactory {
+        // SAFETY: plain COM calls on this test's thread.
+        unsafe {
+            // Already done on a reused thread, which is fine.
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).expect("WIC")
+        }
+    }
+
+    /// The premultiplied pixels of a 520 x 520 picture.
+    fn read(path: &Path) -> Vec<u8> {
+        let mut pixels = vec![0; 520 * 520 * 4];
+        // SAFETY: the buffer holds the whole picture.
+        unsafe {
+            let factory = imaging();
+            let decoder = factory
+                .CreateDecoderFromFilename(
+                    &HSTRING::from(path),
+                    None,
+                    GENERIC_READ,
+                    WICDecodeMetadataCacheOnDemand,
+                )
+                .expect("decoder");
+            let converter = factory.CreateFormatConverter().expect("converter");
+            converter
+                .Initialize(
+                    &decoder.GetFrame(0).expect("frame"),
+                    &GUID_WICPixelFormat32bppPBGRA,
+                    WICBitmapDitherTypeNone,
+                    None,
+                    0.0,
+                    WICBitmapPaletteTypeCustom,
+                )
+                .expect("convert");
+            converter
+                .CopyPixels(std::ptr::null(), 520 * 4, &mut pixels)
+                .expect("pixels");
+        }
+        pixels
+    }
+
+    /// Writes the old picture and the new one next to each other, over mid grey.
+    fn write_pair(path: &Path, old: &[u8], new: &[u8]) {
+        let (width, height) = (1040u32, 520u32);
+        let mut pixels = Vec::with_capacity((width * height * 4) as usize);
+        for y in 0..520usize {
+            for picture in [old, new] {
+                for pixel in picture[y * 520 * 4..(y + 1) * 520 * 4].chunks_exact(4) {
+                    let under = 255 - u16::from(pixel[3]);
+                    for &channel in &pixel[..3] {
+                        pixels.push((u16::from(channel) + under * 128 / 255).min(255) as u8);
+                    }
+                    pixels.push(255);
+                }
+            }
+        }
+        // SAFETY: the buffer holds `height` rows of `width` pixels.
+        unsafe {
+            let factory = imaging();
+            let stream = factory.CreateStream().expect("stream");
+            stream
+                .InitializeFromFilename(&HSTRING::from(path), GENERIC_WRITE.0)
+                .expect("file");
+            let encoder = factory
+                .CreateEncoder(&GUID_ContainerFormatPng, std::ptr::null())
+                .expect("encoder");
+            encoder
+                .Initialize(&stream, WICBitmapEncoderNoCache)
+                .expect("start");
+            let (mut frame, mut options) = (None, None);
+            encoder
+                .CreateNewFrame(&mut frame, &mut options)
+                .expect("frame");
+            let frame = frame.expect("frame");
+            frame.Initialize(options.as_ref()).expect("start frame");
+            frame.SetSize(width, height).expect("size");
+            let mut format = GUID_WICPixelFormat32bppBGRA;
+            frame.SetPixelFormat(&mut format).expect("format");
+            frame
+                .WritePixels(height, width * 4, &pixels)
+                .expect("write");
+            frame.Commit().expect("end frame");
+            encoder.Commit().expect("end");
+        }
+    }
+
+    /// The pictures in `assets` were taken of the web wheel. Text is smoothed differently by the
+    /// two, so a few pixels may differ.
+    #[test]
+    fn matches_the_web_wheel() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let out = root.join("target/pictures");
+        std::fs::create_dir_all(&out).expect("folder");
+        let mut painter = Painter::new().expect("painter");
+        let mut bad = Vec::new();
+        for (name, keys) in [
+            ("wheel-full", &[][..]),
+            ("ring", &[Key::Right, Key::Up][..]),
+        ] {
+            let old = read(&root.join(PathBuf::from("assets").join(format!("{name}.png"))));
+            let surface = render(&mut painter, &wheel(keys), 520);
+            write_pair(&out.join(format!("{name}.png")), &old, surface.pixels());
+            let differences = old
+                .chunks_exact(4)
+                .zip(surface.pixels().chunks_exact(4))
+                .map(|(a, b)| a.iter().zip(b).map(|(a, b)| a.abs_diff(*b)).max());
+            let (mut sum, mut far) = (0u64, 0u32);
+            for worst in differences.flatten() {
+                sum += u64::from(worst);
+                far += u32::from(worst > 48);
+            }
+            let mean = sum as f64 / (520.0 * 520.0);
+            let share = f64::from(far) / (520.0 * 520.0);
+            println!("{name}: mean difference {mean:.2}, far pixels {:.2} %", share * 100.0);
+            if mean > 4.0 || share > 0.025 {
+                bad.push(format!("{name}: {mean:.2} {share:.4}"));
+            }
+        }
+        assert_eq!(bad, Vec::<String>::new());
+    }
 }
