@@ -2,6 +2,8 @@
 //! read as HTML. A protected book is refused; nothing tries to get around it.
 //! The layout follows the public descriptions used by KindleUnpack and MobileRead.
 
+use std::borrow::Cow;
+
 use super::doc::Block;
 use super::{base64, markup, text};
 
@@ -12,7 +14,9 @@ const RECORD_MAX: usize = 64 << 10;
 const TEXT_MAX: usize = 64 << 20;
 const PICTURES_MAX: usize = 128 << 20;
 const PHRASES_MAX: usize = 1 << 20;
-const PHRASE_BYTES_MAX: usize = 32 << 20;
+/// Codes decoded in one book, so phrases that give nothing cannot keep it busy.
+const STEPS_MAX: usize = 1 << 24;
+const TOO_LARGE: &str = "the book is too large";
 const NONE: u32 = u32::MAX;
 
 fn be16(b: &[u8], at: usize) -> Result<usize, String> {
@@ -76,19 +80,22 @@ fn palmdoc(data: &[u8], out: &mut Vec<u8>) -> Result<(), String> {
 }
 
 /// The HUFF table and the CDIC phrase books.
-struct Huff {
+struct Huff<'a> {
     /// By the first byte of a code: its length, whether that is certain, and its top code.
     first: Vec<(usize, bool, u64)>,
     min: [u64; 33],
     max: [u64; 33],
     /// A phrase and whether it is plain. `None` while it is being unpacked, so a phrase that
     /// holds itself is found.
-    phrases: Vec<Option<(Vec<u8>, bool)>>,
-    unpacked: usize,
+    /// Borrowed from the book until one has to be unpacked: many may point at the same bytes.
+    phrases: Vec<Option<(Cow<'a, [u8]>, bool)>>,
+    /// Bytes of the unpacked phrases kept so far.
+    kept: usize,
+    steps: usize,
 }
 
-impl Huff {
-    fn new(huff: &[u8], books: &[&[u8]]) -> Result<Huff, String> {
+impl<'a> Huff<'a> {
+    fn new(huff: &[u8], books: &[&'a [u8]]) -> Result<Huff<'a>, String> {
         if huff.get(..8) != Some(b"HUFF\0\0\0\x18") {
             return Err(DAMAGED.into());
         }
@@ -125,7 +132,7 @@ impl Huff {
                 let phrase = book
                     .get(off + 2..off + 2 + (head & 0x7fff))
                     .ok_or(DAMAGED)?;
-                phrases.push(Some((phrase.to_vec(), head & 0x8000 != 0)));
+                phrases.push(Some((Cow::Borrowed(phrase), head & 0x8000 != 0)));
             }
         }
         Ok(Huff {
@@ -133,24 +140,32 @@ impl Huff {
             min,
             max,
             phrases,
-            unpacked: 0,
+            kept: 0,
+            steps: 0,
         })
     }
 
-    fn unpack(&mut self, data: &[u8], out: &mut Vec<u8>, depth: u32) -> Result<(), String> {
-        let start = out.len();
-        let mut padded = data.to_vec();
-        padded.extend([0; 8]);
-        let window = |at: usize| -> Result<u64, String> {
-            let s = padded.get(at..at + 8).ok_or(DAMAGED)?;
-            Ok(s.iter().fold(0, |n, &x| n << 8 | u64::from(x)))
+    /// Adds what `data` stands for to `out`. `room` is what the kept phrases and `out` may
+    /// take together.
+    fn unpack(
+        &mut self,
+        data: &[u8],
+        out: &mut Vec<u8>,
+        room: usize,
+        depth: u32,
+    ) -> Result<(), String> {
+        // Eight bytes from `at`, zeros past the end.
+        let window = |at: usize| {
+            (at..at + 8).fold(0_u64, |n, i| {
+                n << 8 | u64::from(data.get(i).copied().unwrap_or(0))
+            })
         };
         let mut left = data.len() * 8;
-        let (mut at, mut x, mut n) = (0, window(0)?, 32_i64);
+        let (mut at, mut x, mut n) = (0, window(0), 32_i64);
         loop {
             if n <= 0 {
                 at += 4;
-                x = window(at)?;
+                x = window(at);
                 n += 32;
             }
             let code = (x >> n) & 0xffff_ffff;
@@ -167,6 +182,10 @@ impl Huff {
             };
             left = rest;
             n -= length as i64;
+            self.steps += 1;
+            if self.steps > STEPS_MAX {
+                return Err(TOO_LARGE.into());
+            }
             let index = (top.checked_sub(code).ok_or(DAMAGED)? >> (32 - length)) as usize;
             let slot = self.phrases.get_mut(index).ok_or(DAMAGED)?;
             let (mut phrase, plain) = slot.take().ok_or(DAMAGED)?;
@@ -175,18 +194,21 @@ impl Huff {
                     return Err(DAMAGED.into());
                 }
                 let mut whole = Vec::new();
-                self.unpack(&phrase, &mut whole, depth + 1)?;
-                self.unpacked += whole.len();
-                if self.unpacked > PHRASE_BYTES_MAX {
-                    return Err(DAMAGED.into());
+                self.unpack(&phrase, &mut whole, room, depth + 1)?;
+                if whole.len() > room.saturating_sub(self.kept) {
+                    return Err(TOO_LARGE.into());
                 }
-                phrase = whole;
+                self.kept += whole.len();
+                phrase = Cow::Owned(whole);
+            }
+            if out.len() + phrase.len() > RECORD_MAX {
+                return Err(DAMAGED.into());
+            }
+            if out.len() + phrase.len() > room.saturating_sub(self.kept) {
+                return Err(TOO_LARGE.into());
             }
             out.extend_from_slice(&phrase);
             self.phrases[index] = Some((phrase, true));
-            if out.len() - start > RECORD_MAX {
-                return Err(DAMAGED.into());
-            }
         }
     }
 }
@@ -226,45 +248,58 @@ fn data_url(record: &[u8]) -> Option<String> {
 }
 
 /// Turns the book's own picture references into `data:` addresses.
-fn pictures(html: &str, records: &[&[u8]], first: u32) -> Result<String, String> {
+fn pictures(html: &str, records: &[&[u8]], first: u32, room: usize) -> Result<String, String> {
     const OLD: &str = "recindex=\"";
     const NEW: &str = "kindle:embed:";
     let mut out = String::with_capacity(html.len());
-    let mut rest = html;
-    let mut spent = 0;
+    // Each kind is searched once from front to back.
+    let mut old = html.match_indices(OLD).peekable();
+    let mut new = html.match_indices(NEW).peekable();
+    let (mut done, mut spent) = (0, 0_usize);
     loop {
-        let (old, new) = (rest.find(OLD), rest.find(NEW));
-        let Some(at) = old.into_iter().chain(new).min() else {
+        let is_old = match (old.peek(), new.peek()) {
+            (Some(a), Some(b)) => a.0 < b.0,
+            (a, b) if a.is_some() || b.is_some() => a.is_some(),
+            _ => break,
+        };
+        let Some((at, mark)) = (if is_old { old.next() } else { new.next() }) else {
             break;
         };
-        out.push_str(&rest[..at]);
-        let is_old = old == Some(at);
-        let after = &rest[at + if is_old { OLD.len() } else { NEW.len() }..];
+        // One that lies inside a reference already replaced.
+        if at < done {
+            continue;
+        }
+        out.push_str(&html[done..at]);
+        let after = &html[at + mark.len()..];
         let end = after.find('"').ok_or(DAMAGED)?;
         let number = after[..end].split('?').next().unwrap_or_default();
         // Both count from 1; the newer one in base 32.
-        let url = u32::from_str_radix(number, if is_old { 10 } else { 32 })
+        let picture = u32::from_str_radix(number, if is_old { 10 } else { 32 })
             .ok()
             .and_then(|n| first.checked_add(n.checked_sub(1)?))
             .filter(|_| first != NONE)
             .and_then(|i| records.get(i as usize))
-            .and_then(|r| data_url(r))
+            .copied()
             .unwrap_or_default();
-        spent += url.len();
-        if spent > PICTURES_MAX {
+        // Base64 takes four bytes for three.
+        spent = spent.saturating_add(picture.len().div_ceil(3) * 4);
+        if spent > room {
             return Err("the book holds too many pictures".into());
         }
+        let url = data_url(picture).unwrap_or_default();
         if is_old {
             out.push_str("src=\"");
         }
         out.push_str(&url);
-        rest = &after[end..];
+        done = at + mark.len() + end;
     }
-    out.push_str(rest);
+    out.push_str(&html[done..]);
     Ok(out)
 }
 
-pub fn read(data: &[u8]) -> Result<Vec<Block>, String> {
+/// `unpacked` is the most the book may unpack to.
+pub fn read(data: &[u8], unpacked: u64) -> Result<Vec<Block>, String> {
+    let budget = usize::try_from(unpacked).unwrap_or(usize::MAX).min(TEXT_MAX);
     let records = records(data)?;
     let head = *records.first().ok_or(DAMAGED)?;
     let packing = be16(head, 0)?;
@@ -299,14 +334,24 @@ pub fn read(data: &[u8]) -> Result<Vec<Block>, String> {
     let mut bytes = Vec::new();
     for record in records.get(1..=count).ok_or(DAMAGED)? {
         let record = &record[..record.len() - trailing(record, flags)];
-        match &mut huff {
-            Some(huff) => huff.unpack(record, &mut bytes, 0)?,
-            None if packing == 2 => palmdoc(record, &mut bytes)?,
-            None => bytes.extend_from_slice(record),
+        let room = budget - bytes.len();
+        let mut one = Vec::new();
+        let piece = match &mut huff {
+            Some(huff) => {
+                huff.unpack(record, &mut one, room, 0)?;
+                &one[..]
+            }
+            None if packing == 2 => {
+                palmdoc(record, &mut one)?;
+                &one[..]
+            }
+            None => record,
+        };
+        let kept = huff.as_ref().map_or(0, |h| h.kept);
+        if piece.len() > room.saturating_sub(kept) {
+            return Err(TOO_LARGE.into());
         }
-        if bytes.len() > TEXT_MAX {
-            return Err("the book is too large".into());
-        }
+        bytes.extend_from_slice(piece);
     }
     let kf8 = version >= 8;
     // KF8 keeps styles and drawings after the text; the FDST record says where the text ends.
@@ -331,14 +376,22 @@ pub fn read(data: &[u8]) -> Result<Vec<Block>, String> {
         // FRAG indexes would be needed to rebuild the exact markup.
         source = source.replace("</body>", "").replace("</html>", "");
     }
-    let source = pictures(&source, &records, field(108).unwrap_or(NONE))?;
+    let source = pictures(&source, &records, field(108).unwrap_or(NONE), PICTURES_MAX.min(budget * 2))?;
     Ok(markup::html(&source))
 }
 
 #[cfg(test)]
 pub(super) mod tests {
+    use std::time::{Duration, Instant};
+
     use super::*;
+    use crate::LIMITS;
     use crate::docs::write;
+    use crate::testing::Bench;
+
+    fn open(data: &[u8]) -> Result<Vec<Block>, String> {
+        read(data, LIMITS.unpacked)
+    }
 
     const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
@@ -390,8 +443,17 @@ pub(super) mod tests {
         palmdb(&[first, text, base64::decode(PNG.as_bytes())])
     }
 
-    /// Codes of eight bits, a phrase for each byte, and one phrase that is itself packed.
-    fn huffman(text: &[u8], packed: &[u8]) -> Vec<u8> {
+    fn with_tables(text: &[u8], phrases: Vec<u8>) -> Vec<u8> {
+        palmdb(&[
+            head(17480, 1, 6, NONE, (2, 2)),
+            text.to_vec(),
+            code_table(),
+            phrases,
+        ])
+    }
+
+    /// Codes of eight bits: the byte `b` stands for phrase `255 - b`.
+    fn code_table() -> Vec<u8> {
         let mut table = b"HUFF\0\0\0\x18".to_vec();
         table.extend(24_u32.to_be_bytes());
         table.extend((24 + 1024_u32).to_be_bytes());
@@ -400,6 +462,11 @@ pub(super) mod tests {
             table.extend((255_u32 << 8 | 0x80 | 8).to_be_bytes());
         }
         table.resize(24 + 1024 + 256, 0);
+        table
+    }
+
+    /// A phrase for each byte, and one phrase that is itself packed.
+    fn huffman(text: &[u8], packed: &[u8]) -> Vec<u8> {
         let mut offsets = Vec::new();
         let mut phrases = Vec::new();
         for index in 0..256 {
@@ -418,16 +485,16 @@ pub(super) mod tests {
         book.extend(8_u32.to_be_bytes());
         book.extend(offsets);
         book.extend(phrases);
-        palmdb(&[head(17480, 1, 6, NONE, (2, 2)), text.to_vec(), table, book])
+        with_tables(text, book)
     }
 
     fn words(data: &[u8]) -> String {
-        write::txt(&read(data).unwrap())
+        write::txt(&open(data).unwrap())
     }
 
     #[test]
     fn palmdoc_books_give_text_and_pictures() {
-        let blocks = read(&sample()).unwrap();
+        let blocks = open(&sample()).unwrap();
         assert!(write::txt(&blocks).contains("Hello hello"));
         assert!(matches!(blocks[0], Block::Heading(1, _)));
         assert!(blocks.iter().any(|b| matches!(b, Block::Picture(_))));
@@ -442,7 +509,7 @@ pub(super) mod tests {
         let book = huffman(b"<p>a \x01 b</p>", b"packed");
         assert_eq!(words(&book).trim(), "a packed b");
         // A phrase that holds itself ends in an error, not in a loop.
-        assert!(read(&huffman(b"\x01", b"\x01")).is_err());
+        assert_eq!(open(&huffman(b"\x01", b"\x01")), Err(DAMAGED.into()));
     }
 
     #[test]
@@ -461,19 +528,50 @@ pub(super) mod tests {
         assert!(!got.contains("color"), "{got}");
     }
 
+    /// 65,536 offsets, all to one phrase of 32 KB: copied, they would take 2 GB.
+    #[test]
+    fn many_offsets_to_one_phrase_cost_nothing() {
+        let mut book = b"CDIC\0\0\0\x10".to_vec();
+        book.extend(65_536_u32.to_be_bytes());
+        book.extend(16_u32.to_be_bytes());
+        // At 0xff00 the table's own bytes read as "plain, 0x7f00 long".
+        book.extend([0xff, 0x00].repeat(65_536));
+        let book = with_tables(b"\0", book);
+        let start = Instant::now();
+        assert!(open(&book).is_ok());
+        assert!(read(&book, 100).is_err());
+        assert!(start.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn false_counts_and_self_reference_end_at_once_and_save_nothing() {
+        let mut claims = head(2, u16::MAX, 6, NONE, (0, 0));
+        claims[4..8].copy_from_slice(&u32::MAX.to_be_bytes());
+        let claims = palmdb(&[claims, vec![0]]);
+        let mut records = sample();
+        records[76..78].copy_from_slice(&u16::MAX.to_be_bytes());
+        for book in [claims, records, huffman(b"\x01", b"\x01")] {
+            let start = Instant::now();
+            let bench = Bench::new(&[("a.mobi", &book)]);
+            assert!(bench.run("txt", None).is_err());
+            assert_eq!(std::fs::read_dir(&bench.out).unwrap().count(), 0);
+            assert!(start.elapsed() < Duration::from_secs(2));
+        }
+    }
+
     #[test]
     fn protected_and_broken_books_are_refused() {
         let mut first = head(2, 1, 6, NONE, (0, 0));
         first[13] = 2;
-        assert_eq!(read(&palmdb(&[first, vec![0]])), Err(PROTECTED.into()));
+        assert_eq!(open(&palmdb(&[first, vec![0]])), Err(PROTECTED.into()));
         let good = sample();
         for cut in [0, 60, 77, 90, 120] {
-            assert!(read(&good[..cut]).is_err(), "{cut}");
+            assert!(open(&good[..cut]).is_err(), "{cut}");
         }
         let many = head(2, u16::MAX, 6, NONE, (0, 0));
-        assert!(read(&palmdb(&[many])).is_err());
+        assert!(open(&palmdb(&[many])).is_err());
         let tables = head(17480, 0, 6, NONE, (u32::MAX, u32::MAX));
-        assert!(read(&palmdb(&[tables])).is_err());
+        assert!(open(&palmdb(&[tables])).is_err());
         let mut out = Vec::new();
         assert!(palmdoc(b"\x80\x08", &mut out).is_err());
         assert!(palmdoc(b"\x08ab", &mut out).is_err());

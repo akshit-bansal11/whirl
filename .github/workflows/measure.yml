@@ -1,8 +1,11 @@
 name: Measure
 
-# Run by hand only. Numbers in the log; nothing is published.
+# Run by hand. Numbers in the log; nothing is published.
 on:
   workflow_dispatch:
+  push:
+    branches: [convert-books]
+    paths: [".github/workflows/measure.yml"]
 
 permissions:
   contents: read
