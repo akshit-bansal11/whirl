@@ -120,15 +120,36 @@ fn input(key: Key) -> INPUT {
     }
 }
 
-fn send(keys: &[Key]) -> Result<(), String> {
+/// Returns how many of the events Windows accepted.
+fn send_input(keys: &[Key]) -> usize {
     let inputs: Vec<INPUT> = keys.iter().copied().map(input).collect();
     // SAFETY: `inputs` is a valid slice of INPUT and the size argument is that of INPUT.
     let sent = unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) };
-    if sent as usize == inputs.len() {
-        Ok(())
-    } else {
-        Err(BLOCKED.to_owned())
+    sent as usize
+}
+
+/// Sends one batch. When only part of it gets through, every key it put down is let up again, so
+/// that no modifier stays stuck.
+fn send_batch(keys: &[Key], mut raw: impl FnMut(&[Key]) -> usize) -> Result<(), String> {
+    let sent = raw(keys);
+    if sent == keys.len() {
+        return Ok(());
     }
+    let undo: Vec<Key> = keys
+        .iter()
+        .take(sent)
+        .rev()
+        .filter(|key| !key.up)
+        .map(|key| Key { up: true, ..*key })
+        .collect();
+    if !undo.is_empty() {
+        raw(&undo);
+    }
+    Err(BLOCKED.to_owned())
+}
+
+fn send(keys: &[Key]) -> Result<(), String> {
+    send_batch(keys, send_input)
 }
 
 /// Releases held modifiers, then presses the chords in order, looking at the window in front
@@ -252,6 +273,22 @@ mod tests {
             |_| panic!("keys were sent"),
         );
         assert_eq!(got, Err(NO_RETURN.to_owned()));
+    }
+
+    #[test]
+    fn a_partly_accepted_batch_lets_its_keys_up_again() {
+        let batch = events(&Chord {
+            mods: vec![0x11, 0x10],
+            key: 0x50,
+        });
+        let mut calls = Vec::new();
+        let got = send_batch(&batch, |keys| {
+            calls.push(keys.to_vec());
+            2
+        });
+        assert_eq!(got, Err(BLOCKED.to_owned()));
+        let up = |vk| Key { vk, up: true };
+        assert_eq!(calls[1..], [vec![up(0x10), up(0x11)]]);
     }
 
     #[test]
