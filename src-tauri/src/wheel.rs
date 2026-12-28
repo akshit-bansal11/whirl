@@ -1,7 +1,7 @@
 //! Wheel sessions. A session starts in `open` or `notify` and ends when it is taken. Everything
 //! runs on the thread of the wheel window; other threads hand work over with `AppState::post`.
 
-use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU16, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
@@ -13,6 +13,8 @@ use whirl_core::view::{
 };
 
 use windows::Win32::Foundation::HWND;
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
+use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_SWAPBUTTON};
 
 use crate::{context, drag, drop_target, run, ui, window};
 
@@ -46,6 +48,8 @@ pub struct Shared {
     hold: Mutex<Hold>,
     next: AtomicU32,
     previous: AtomicIsize,
+    /// The key or mouse button that started the hold.
+    held_by: AtomicU16,
     t0: Mutex<Option<Instant>>,
     started: Instant,
     /// The session whose files were dropped and wait for a pick. 0 is none.
@@ -101,6 +105,7 @@ impl AppState {
             session: Mutex::default(),
             hold: Mutex::default(),
             next: AtomicU32::new(0),
+            held_by: AtomicU16::default(),
             previous: AtomicIsize::new(0),
             t0: Mutex::default(),
             started: Instant::now(),
@@ -398,10 +403,25 @@ pub fn ring_opened(app: &AppState, session: u32) {
     }
 }
 
-pub fn begin_hold(app: &AppState, session: u32, item: ItemRef) -> Result<(), String> {
+pub fn begin_hold(app: &AppState, session: u32, item: ItemRef, by: u16) -> Result<(), String> {
     lookup(lock(&app.session).as_ref(), session, &item)?;
+    app.held_by.store(by, Ordering::Relaxed);
     lock(&app.hold).begin(item, app.now_ms());
     Ok(())
+}
+
+/// The left mouse button as the hardware numbers it: the right one when the buttons are swapped.
+pub fn mouse_button() -> u16 {
+    // SAFETY: only reads a system setting.
+    let swapped = unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0;
+    if swapped { VK_RBUTTON.0 } else { VK_LBUTTON.0 }
+}
+
+/// What started the hold is physically down.
+pub fn still_held(app: &AppState) -> bool {
+    let key = i32::from(app.held_by.load(Ordering::Relaxed));
+    // SAFETY: only reads the keyboard state.
+    unsafe { GetAsyncKeyState(key) < 0 }
 }
 
 pub fn cancel_hold(app: &AppState) {
@@ -454,6 +474,10 @@ pub fn activate(app: &AppState, session: u32, item: &ItemRef) -> Result<(), Stri
             return Ok(());
         }
         _ => {}
+    }
+    // A release that never reached the window.
+    if !still_held(app) {
+        cancel_hold(app);
     }
     // Checked and taken under one lock, so an action cannot run twice.
     let (action, taken) = take_action(
@@ -527,6 +551,21 @@ mod tests {
     }
 
     #[test]
+    fn a_hold_whose_key_is_up_does_not_run() {
+        let app = fake::app();
+        // Clear the clipboard history: harmless if it did run.
+        let item = ItemRef {
+            set: "everyday".to_owned(),
+            slot: 6,
+            child: Some(1),
+        };
+        begin_hold(&app, 1, item.clone(), 0x0D).expect("held");
+        std::thread::sleep(std::time::Duration::from_millis(1600));
+        assert!(activate(&app, 1, &item).is_err());
+        assert!(fake::is_open(&app));
+    }
+
+    #[test]
     fn only_one_action_runs_at_a_time() {
         let flag = Arc::default();
         let first = Running::claim(&flag);
@@ -534,5 +573,42 @@ mod tests {
         assert!(Running::claim(&flag).is_none());
         drop(first);
         assert!(Running::claim(&flag).is_some());
+    }
+}
+
+/// A program around the wheel that does nothing, for tests.
+#[cfg(test)]
+pub(crate) mod fake {
+    use super::*;
+
+    struct NoHost;
+
+    impl Host for NoHost {
+        fn set_tooltip(&self, _: &str) {}
+        fn set_converting(&self, _: bool) {}
+        fn set_undo(&self, _: bool) {}
+        fn open_settings(&self) {}
+        fn quit(&self) {}
+    }
+
+    /// The program with the everyday wheel open as session 1.
+    pub fn app() -> AppState {
+        let cfg = whirl_core::defaults::defaults();
+        let loaded = whirl_core::store::Loaded {
+            config: cfg.clone(),
+            problem: None,
+        };
+        let app = AppState::new(loaded, Box::new(NoHost));
+        *lock(&app.session) = Some(whirl_core::view::config_session(
+            &cfg,
+            whirl_core::view::Context::Everyday,
+            1,
+            Mode::Hotkey,
+        ));
+        app
+    }
+
+    pub fn is_open(app: &AppState) -> bool {
+        lock(&app.session).is_some()
     }
 }
