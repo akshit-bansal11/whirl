@@ -35,7 +35,7 @@ fn layout(picture: &Picture, paper: Paper, margin: f32) -> (f32, f32, f32, f32, 
     if picture.orientation > 4 {
         std::mem::swap(&mut w, &mut h);
     }
-    let (mut pw, mut ph) = match paper {
+    let (mut pw, mut ph): (f32, f32) = match paper {
         Paper::Fit => {
             return (w + 2.0 * margin, h + 2.0 * margin, margin, margin, w, h);
         }

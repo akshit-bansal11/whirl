@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use lopdf::Document;
+use lopdf::{Document, dictionary};
 
 use super::write::{Data, Paper, Picture, pdf};
 use crate::picture::img::Img;
@@ -98,7 +98,7 @@ fn text_out() {
     // One page with the word Hello in a standard font.
     let mut doc = Document::load_mem(&pdf(&[page(96, 96)], Paper::Fit, 0.0)).expect("PDF");
     let id = *doc.get_pages().get(&1).expect("page");
-    let font = doc.add_object(lopdf::dictionary! {
+    let font = doc.add_object(dictionary! {
         "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica",
         "Encoding" => "WinAnsiEncoding",
     });
@@ -107,7 +107,7 @@ fn text_out() {
         b"BT /F 12 Tf 10 10 Td (Hello) Tj ET".to_vec(),
     ));
     let dict = doc.get_dictionary_mut(id).expect("page");
-    dict.set("Resources", lopdf::dictionary! { "Font" => lopdf::dictionary! { "F" => font } });
+    dict.set("Resources", dictionary! { "Font" => dictionary! { "F" => font } });
     dict.set("Contents", content);
     let mut file = Vec::new();
     doc.save_to(&mut file).expect("save");

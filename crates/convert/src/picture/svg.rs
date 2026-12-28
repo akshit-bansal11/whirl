@@ -64,7 +64,7 @@ mod tests {
 
     #[test]
     fn draws_and_ignores_linked_files() {
-        let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="2"><rect width="4" height="2" fill="#f00"/><image href="C:\nothing.png" width="4" height="2"/></svg>"#;
+        let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="2"><rect width="4" height="2" fill="#f00"/><image href="C:\nothing.png" width="4" height="2"/></svg>"##;
         let img = draw(svg, 8, 100, 1 << 20).unwrap();
         assert_eq!((img.w, img.h, img.get(7, 3)), (8, 4, [255, 0, 0, 255]));
         assert!(draw(b"<svg", 1, 100, 100).is_err());
