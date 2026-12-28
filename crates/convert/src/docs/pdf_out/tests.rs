@@ -224,6 +224,7 @@ const PIECES: &[&str] = &[
     "Somebold,slantedandalink.",
     "firstpoint",
     "secondpoint",
+    "1.one2.two",
     "Name",
     "apples",
     "pears",
