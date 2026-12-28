@@ -13,16 +13,19 @@ use whirl_core::editor;
 use whirl_core::store::CHANGED;
 use whirl_core::validate::validate;
 use whirl_core::view::{Context, Mode, config_session};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    AlphaBlend, BLENDFUNCTION, BeginPaint, CreateSolidBrush, DRAW_TEXT_FORMAT, DT_CALCRECT,
+    AlphaBlend, BLENDFUNCTION, BeginPaint, CreatePen, FrameRect, LineTo, MoveToEx, PS_SOLID, CreateSolidBrush, DRAW_TEXT_FORMAT, DT_CALCRECT,
     DT_CENTER, DT_END_ELLIPSIS, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, DT_WORDBREAK, DeleteObject,
     DrawFocusRect, DrawTextW, EndPaint, FillRect, GetDC, HDC, HFONT, InvalidateRect,
     MapWindowPoints, PAINTSTRUCT, ReleaseDC, SelectObject, SetBkColor, SetBkMode, SetTextColor,
     TRANSPARENT,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::Controls::{DRAWITEMSTRUCT, NMHDR, TCIF_TEXT, TCITEMW};
+use windows::Win32::UI::Controls::{
+    CDDS_PREPAINT, CDIS_FOCUS, DRAWITEMSTRUCT, NM_CUSTOMDRAW, NMCUSTOMDRAW, NMHDR, TCIF_TEXT,
+    TCITEMW,
+};
 use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     EnableWindow, GetFocus, GetKeyState, IsWindowEnabled, SetFocus,
@@ -1519,12 +1522,12 @@ fn layout(win: &Win, state: &mut State) {
         place(top.wheel_label, margin, row + px(4), px(44), px(22));
         place(top.wheel, px(64), row, px(160), px(320));
         place(top.name_label, px(236), row + px(4), px(84), px(22));
-        place(top.name, px(324), row, px(160), px(28));
+        place(top.name, px(324), row + px(2), px(160), px(24));
         place(top.add_set, px(496), row, px(80), px(28));
         place(top.remove, px(584), row, px(120), px(28));
         let row = row + px(36);
         place(top.exe_label, margin, row + px(4), px(44), px(22));
-        place(top.exe, px(64), row, px(160), px(28));
+        place(top.exe, px(64), row + px(2), px(160), px(24));
         place(top.add_app, px(236), row, px(124), px(28));
         place(
             top.exe_hint,
@@ -1603,9 +1606,13 @@ fn layout_form(win: &Win, state: &mut State, width: i32, visible: i32) {
                 y += h + px(8);
             }
             Item::Edit { lines, .. } => {
-                let h = if *lines > 1 { px(72) } else { px(28) };
-                places.push((window, pad, y, inner, h));
-                y += h + px(10);
+                let (above, h) = if *lines > 1 {
+                    (0, px(72))
+                } else {
+                    (px(2), px(24))
+                };
+                places.push((window, pad, y + above, inner, h));
+                y += above + h + above + px(10);
             }
             Item::Choice { .. } => {
                 // The height is that of the open list.
@@ -1613,11 +1620,8 @@ fn layout_form(win: &Win, state: &mut State, width: i32, visible: i32) {
                 y += px(38);
             }
             Item::Check { .. } => {
-                // Only as wide as the box, which the theme draws at the monitor's own scale.
-                // SAFETY: a plain query.
-                let dpi = unsafe { GetDpiForWindow(win.window) };
-                let side = i32::try_from(14 * dpi / 96).unwrap_or(14);
-                places.push((window, pad, y, side, px(22)));
+                // Only as wide as the box and its focus frame: the text is beside it.
+                places.push((window, pad, y, px(18), px(22)));
                 if let Some(text) = control.text {
                     places.push((text, pad + px(26), y + px(1), inner - px(26), px(22)));
                 }
@@ -2171,6 +2175,65 @@ fn draw_row(win: &Win, item: &DRAWITEMSTRUCT) {
     }
 }
 
+/// The box of a check box at the window's own scale: Windows draws it at the monitor's.
+fn draw_check(win: &Win, draw: &NMCUSTOMDRAW) -> bool {
+    // Only a check box, and before anything of it is drawn.
+    let style = send_style(draw.hdr.hwndFrom);
+    if draw.dwDrawStage != CDDS_PREPAINT
+        || class_of(draw.hdr.hwndFrom) != "Button"
+        || style & 0xf != BS_CHECK as isize
+    {
+        return false;
+    }
+    let look = &win.look;
+    let (dc, area) = (draw.hdc, draw.rc);
+    let side = look.px(15);
+    let top = area.top + (area.bottom - area.top - side) / 2;
+    let square = RECT {
+        left: area.left + look.px(1),
+        top,
+        right: area.left + look.px(1) + side,
+        bottom: top + side,
+    };
+    let on = send(draw.hdr.hwndFrom, BM_GETCHECK, 0, 0) == 1;
+    // SAFETY: GDI calls on the DC we were given; what is made here is deleted here.
+    unsafe {
+        FillRect(dc, &area, look.card_brush);
+        if on {
+            // Blue, as 0x00bbggrr.
+            let fill = CreateSolidBrush(COLORREF(0x00ff_cd60));
+            FillRect(dc, &square, fill);
+            let _ = DeleteObject(fill.into());
+            let pen = CreatePen(PS_SOLID, look.px(2), look.background);
+            let old = SelectObject(dc, pen.into());
+            let at = |x: i32, y: i32| (square.left + side * x / 15, square.top + side * y / 15);
+            let (x, y) = at(3, 7);
+            let _ = MoveToEx(dc, x, y, None);
+            for (x, y) in [at(6, 10), at(12, 4)] {
+                let _ = LineTo(dc, x, y);
+            }
+            SelectObject(dc, old);
+            let _ = DeleteObject(pen.into());
+        } else {
+            let edge = CreateSolidBrush(look.hint);
+            FrameRect(dc, &square, edge);
+            let _ = DeleteObject(edge.into());
+        }
+        if draw.uItemState.0 & CDIS_FOCUS.0 != 0 {
+            SetTextColor(dc, look.text);
+            SetBkColor(dc, look.card);
+            let _ = DrawFocusRect(dc, &area);
+        }
+    }
+    true
+}
+
+fn send_style(window: HWND) -> isize {
+    use windows::Win32::UI::WindowsAndMessaging::GWL_STYLE;
+    // SAFETY: a plain query.
+    unsafe { GetWindowLongPtrW(window, GWL_STYLE) }
+}
+
 /// The colours of the controls, for the form and the window alike.
 fn colours(win: &Win, parent: HWND, message: u32, dc: HDC, control: HWND) -> LRESULT {
     let look = &win.look;
@@ -2266,6 +2329,19 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
         }
         // A multi-line field sends this to its parent on Escape, which would destroy the form.
         WM_CLOSE if is_form => LRESULT(0),
+        WM_NOTIFY if is_form && !win.look.contrast => {
+            // SAFETY: the pointer of this message is its header, and for custom draw the rest.
+            let drawn = unsafe {
+                (lparam.0 as *const NMHDR)
+                    .as_ref()
+                    .is_some_and(|header| header.code == NM_CUSTOMDRAW)
+                    && (lparam.0 as *const NMCUSTOMDRAW)
+                        .as_ref()
+                        .is_some_and(|draw| draw_check(win, draw))
+            };
+            // CDRF_SKIPDEFAULT
+            if drawn { LRESULT(4) } else { default() }
+        }
         _ if is_form => default(),
         WM_PAINT => {
             paint_window(win);

@@ -9,9 +9,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use whirl_core::config::Config;
+use whirl_core::config::{Action, Body, Config};
 use whirl_core::defaults::defaults;
-use whirl_core::store;
+use whirl_core::{editor, store};
 use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleBitmap, CreateCompatibleDC,
@@ -736,6 +736,103 @@ fn a_file_that_cannot_be_read_is_shown_with_retry() {
 }
 
 #[test]
+fn fields_and_the_check_box_follow_the_scale() {
+    let _serial = lock(&SERIAL);
+    let app = fake("scale");
+    let window = open(&app, Some(144));
+    let frame = |control: HWND| {
+        let mut rect = RECT::default();
+        // SAFETY: the out pointer is valid.
+        unsafe { GetWindowRect(control, &mut rect) }.expect("rect");
+        (rect.right - rect.left, rect.bottom - rect.top)
+    };
+    // 24 units at 150 %: little more than the text, so the text is in the middle.
+    assert_eq!(frame(labelled(window, "Label")).1, 36);
+    assert_eq!(frame(labelled(window, "Wheel name")).1, 36);
+    general(window);
+    let check = children(window)
+        .into_iter()
+        .find(|c| class(*c) == "Button" && text(*c) == "Start with Windows")
+        .expect("check box");
+    assert_eq!(frame(check), (27, 33));
+    super::close();
+}
+
+#[test]
+fn every_action_is_filled_and_read_back() {
+    let _serial = lock(&SERIAL);
+    let app = fake("actions");
+    let window = open(&app, None);
+    pick(labelled(window, "Type"), 1);
+    until("the action", || labelled_now(window, "Action"));
+    let saved = || {
+        store::load(&app.dir).config.sets[0].slots[0]
+            .as_ref()
+            .and_then(|slot| match &slot.body {
+                Body::Action(action) => Some(action.clone()),
+                _ => None,
+            })
+    };
+    // The row of each kind, its field, what is typed, and what must be in the file.
+    let typed: [(usize, &str, &str, Action); 5] = [
+        (0, "Target", "calc.exe", Action::Open { target: "calc.exe".into() }),
+        (1, "Command", "echo hi", Action::Run { command: "echo hi".into() }),
+        (3, "Program", "code.exe", Action::Switch { exe: "code.exe".into() }),
+        (4, "Text", "hello", Action::Paste { text: "hello".into() }),
+        (6, "Keys", "Ctrl+Shift+Esc", Action::Keys { keys: "Ctrl+Shift+Esc".into() }),
+    ];
+    for (kind, field, value, expected) in typed {
+        pick(labelled(window, "Action"), kind);
+        until("the field", || labelled_now(window, field));
+        type_in(labelled(window, field), value);
+        until(field, || saved().as_ref() == Some(&expected));
+        assert_eq!(text(labelled(window, field)), value);
+    }
+    let picked: [(usize, &str, Action); 3] = [
+        (
+            2,
+            "System command",
+            Action::System {
+                command: editor::SYSTEM_COMMANDS[1].0,
+            },
+        ),
+        (
+            7,
+            "Operation",
+            Action::Text {
+                op: editor::TEXT_OPS[1].0,
+            },
+        ),
+        (
+            8,
+            "Source",
+            Action::Convert {
+                source: editor::CONVERT_SOURCES[1].0,
+            },
+        ),
+    ];
+    for (kind, field, expected) in picked {
+        pick(labelled(window, "Action"), kind);
+        until("the list", || labelled_now(window, field));
+        pick(labelled(window, field), 1);
+        until(field, || saved().as_ref() == Some(&expected));
+        assert_eq!(send(labelled(window, field), 0x147, 0, 0), 1);
+    }
+    pick(labelled(window, "Action"), 5);
+    until("Snip", || saved() == Some(Action::Snip));
+    pick(labelled(window, "Action"), 9);
+    until("Combo", || matches!(saved(), Some(Action::Combo { .. })));
+    super::close();
+}
+
+/// Whether a shown label has this text.
+fn labelled_now(window: HWND, label: &str) -> bool {
+    children(window)
+        .into_iter()
+        .any(|c| shown(c) && class(c) == "Static" && text(c) == label)
+}
+
+#[test]
 fn the_window() {
     let _serial = lock(&SERIAL);
     let app = fake("window");
@@ -843,6 +940,8 @@ fn the_window() {
     until("the question", || named(window, "Cancel").is_some());
     click(window, "Reset");
     until("the reset", || app.config().sets.len() == 2);
+    click(window, "Undo");
+    until("the undo of Reset", || app.config().sets.len() == 3);
 
     assert_eq!(unreached(window), Vec::<String>::new(), "General tab");
 
