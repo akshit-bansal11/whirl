@@ -639,6 +639,9 @@ fn an_open_list_changes_nothing_until_accepted() {
     let _serial = serial();
     let app = fake("list");
     let window = open(&app, None);
+    // A list that opens under the pointer moves to the row below it: keep the pointer away.
+    // SAFETY: only numbers.
+    unsafe { windows::Win32::UI::WindowsAndMessaging::SetCursorPos(0, 0) }.expect("pointer");
     let list = labelled(window, "Type");
     focus_on(window, list);
     let before = app.config().clone();
@@ -647,7 +650,7 @@ fn an_open_list_changes_nothing_until_accepted() {
     // Open, one row up, Escape.
     send(list, 0x14f, 1, 0);
     key(list, 0x26);
-    until("the row", || row() != was);
+    until("the row", || row() == was - 1);
     sleep(Duration::from_millis(500));
     assert!(*app.config() == before, "browsing changed the slot");
     key(list, 0x1b);
@@ -657,10 +660,25 @@ fn an_open_list_changes_nothing_until_accepted() {
     // The same, with Enter.
     send(list, 0x14f, 1, 0);
     key(list, 0x26);
-    until("the row", || row() != was);
+    until("the row", || row() == was - 1);
     key(list, 0xd);
-    until("the choice", || *app.config() != before);
-    let _ = super::close();
+    // "Action" starts with no target: taken, shown and refused, so nothing is saved.
+    until("the refusal", || named(window, "Not saved").is_some());
+    assert!(labelled_now(window, "Action"), "the row was not taken");
+    assert!(labelled_now(window, "Target"));
+    assert!(*app.config() == before, "an empty target was saved");
+    // "Empty", one row up from there, can be saved at once. The form was made again.
+    let list = labelled(window, "Type");
+    assert_eq!(send(list, 0x157, 0, 0), 0, "the list is still open");
+    focus_on(window, list);
+    let row = || send(list, 0x147, 0, 0);
+    let was = row();
+    send(list, 0x14f, 1, 0);
+    key(list, 0x26);
+    until("the row", || row() == was - 1);
+    key(list, 0xd);
+    until("the choice", || app.config().sets[0].slots[0].is_none());
+    discard();
 }
 
 #[test]
