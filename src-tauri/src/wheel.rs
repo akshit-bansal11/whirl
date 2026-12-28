@@ -6,10 +6,11 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager, State};
 use whirl_core::config::{Action, Config};
+use whirl_core::layout::Bounds;
 use whirl_core::store::Loaded;
 use whirl_core::view::{
-    Hold, ItemRef, Mode, Note, Session, SessionAction, ViewItem, WheelModel, add_windows, lookup,
-    take_action,
+    Context, Hold, ItemRef, Mode, Note, Session, SessionAction, ViewItem, WheelModel, add_windows,
+    config_session, lookup, take_action,
 };
 
 use crate::{context, drag, drop_target, run, tray, window};
@@ -155,6 +156,24 @@ fn send(app: &AppHandle, model: &WheelModel) {
     if let Err(e) = app.emit_to(window::LABEL, "wheel://model", model) {
         tracing::warn!("emit failed: {e}");
     }
+}
+
+/// The session number of the paint at launch. Real sessions start at 1.
+const WARM: u32 = 0;
+
+/// Draws the everyday wheel once, out of sight, so that the first open is as quick as the rest.
+fn warm(app: &AppHandle, state: &AppState) {
+    let Some(hwnd) = window::handle(app) else {
+        return;
+    };
+    let away = Bounds {
+        x: -32000,
+        y: -32000,
+        size: 520,
+    };
+    window::show_noactivate(hwnd, away);
+    let session = config_session(&state.config(), Context::Everyday, WARM, Mode::Hotkey);
+    send(app, &session.model);
 }
 
 /// Opens the wheel at the cursor, or closes it when it is already open.
@@ -339,11 +358,24 @@ pub fn wheel_mounted(app: AppHandle, state: State<'_, AppState>) {
     }
     if lock(&state.page).mount(Instant::now()) {
         open(&app);
+    } else if current(&state).is_none() {
+        warm(&app, &state);
     }
 }
 
 #[tauri::command]
-pub fn painted(state: State<'_, AppState>, session: u32) {
+pub fn painted(app: AppHandle, state: State<'_, AppState>, session: u32) {
+    // A wheel opened in the meantime has the window now.
+    if session == WARM && current(&state).is_none() {
+        if let Some(hwnd) = window::handle(&app) {
+            window::hide(hwnd);
+        }
+        if let Err(e) = app.emit_to(window::LABEL, "wheel://closed", serde_json::json!({})) {
+            tracing::warn!("emit failed: {e}");
+        }
+        tracing::info!("warmed");
+        return;
+    }
     if current(&state) != Some(session) {
         return;
     }
