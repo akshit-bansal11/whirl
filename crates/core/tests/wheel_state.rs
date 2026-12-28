@@ -1,8 +1,11 @@
 //! The cases of `src/wheel/wheel-state.test.ts` and `src/wheel/wheel.test.tsx`, under the same
 //! names, and a random walk over the state machine.
 
+use whirl_core::defaults::defaults;
 use whirl_core::geometry::Hit;
-use whirl_core::view::{ItemRef, Mode, Note, ViewItem, ViewSet, WheelModel};
+use whirl_core::view::{
+    Context, ItemRef, Mode, Note, ViewItem, ViewSet, WheelModel, config_session,
+};
 use whirl_core::wheel_state::{
     Event, Intent, Key, State, announcement, clip, current, hit_at, item_name, label_width, opens,
     shown, step,

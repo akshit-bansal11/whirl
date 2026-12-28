@@ -594,7 +594,7 @@ pub(crate) mod fake {
     /// The program with the everyday wheel open as session 1.
     pub fn app() -> AppState {
         let cfg = whirl_core::defaults::defaults();
-        let loaded = whirl_core::config::Loaded {
+        let loaded = whirl_core::store::Loaded {
             config: cfg.clone(),
             problem: None,
         };
