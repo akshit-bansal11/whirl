@@ -42,6 +42,8 @@ struct Fake {
     config: Mutex<Config>,
     hotkey: Mutex<Option<String>>,
     autostart: AtomicBool,
+    /// While set, `claim` waits, as it does for a main thread that is busy.
+    busy: AtomicBool,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -61,12 +63,18 @@ impl App for Fake {
         lock(&self.hotkey).clone()
     }
 
-    fn claim(&self, hotkey: &str) -> Result<bool, ()> {
+    fn claim(&self, hotkey: &str) -> Result<bool, &'static str> {
+        let end = Instant::now() + Duration::from_secs(5);
+        while self.busy.load(Ordering::SeqCst) && Instant::now() < end {
+            sleep(Duration::from_millis(20));
+        }
         *lock(&self.hotkey) = Some(hotkey.to_owned());
         Ok(true)
     }
 
-    fn release(&self, _: &str) {}
+    fn release(&self, _: &str) -> Result<(), &'static str> {
+        Ok(())
+    }
 
     fn autostart(&self) -> Result<bool, String> {
         Ok(self.autostart.load(Ordering::SeqCst))
@@ -87,6 +95,7 @@ fn fake(name: &str) -> Arc<Fake> {
         config: Mutex::new(defaults()),
         hotkey: Mutex::new(None),
         autostart: AtomicBool::new(false),
+        busy: AtomicBool::new(false),
     })
 }
 
@@ -198,8 +207,13 @@ fn pick(control: HWND, index: usize) {
     send(parent, 0x111, (1 << 16) | id as usize, control.0 as isize);
 }
 
+/// There is one window at a time, so there is one test with a window at a time.
+static SERIAL: Mutex<()> = Mutex::new(());
+
 fn open(app: &Arc<Fake>, dpi: Option<u32>) -> HWND {
-    let window = h(super::open_at(app.clone(), dpi).expect("window"));
+    let shared = super::open_at(app.clone(), dpi).expect("thread");
+    until("the window", || shared.window.load(Ordering::SeqCst) != 0);
+    let window = h(shared.window.load(Ordering::SeqCst));
     until("the controls", || named(window, "Undo").is_some());
     window
 }
@@ -390,7 +404,41 @@ fn unreached(window: HWND) -> Vec<String> {
 }
 
 #[test]
+fn opening_never_waits_for_the_window() {
+    let _serial = lock(&SERIAL);
+    let app = fake("busy");
+    // The shortcut is not registered, so the window claims it while it opens.
+    app.busy.store(true, Ordering::SeqCst);
+    let started = Instant::now();
+    super::open(app.clone());
+    super::open(app.clone());
+    assert!(started.elapsed() < Duration::from_secs(1), "open waited");
+    app.busy.store(false, Ordering::SeqCst);
+    let window = open(&app, None);
+    assert!(named(window, "Undo").is_some());
+    super::close();
+}
+
+#[test]
+fn a_call_to_the_main_thread_gives_up() {
+    let (send, receive) = std::sync::mpsc::channel();
+    let slow = crate::settings::timed(
+        Duration::from_millis(50),
+        || {
+            sleep(Duration::from_millis(300));
+            7
+        },
+        move |late| send.send(late).expect("late"),
+    );
+    assert_eq!(slow, None);
+    assert_eq!(receive.recv_timeout(Duration::from_secs(5)), Ok(7));
+    let quick = crate::settings::timed(Duration::from_secs(5), || 8, |_| {});
+    assert_eq!(quick, Some(8));
+}
+
+#[test]
 fn the_window() {
+    let _serial = lock(&SERIAL);
     let app = fake("window");
 
     // A renamed slot is saved, and in memory for the next wheel.

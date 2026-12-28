@@ -7,8 +7,10 @@ mod look;
 mod tests;
 mod window;
 
-use std::sync::{Arc, Mutex, PoisonError, mpsc};
+use std::sync::atomic::{AtomicIsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
+use std::time::Duration;
 
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::HiDpi::{
@@ -21,8 +23,24 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use crate::settings::App;
 
-/// The window of the thread that was started last.
-static OPEN: Mutex<Option<(isize, JoinHandle<()>)>> = Mutex::new(None);
+/// What a settings thread and the rest of the program share.
+#[derive(Default)]
+pub struct Shared {
+    /// 0 until the window is made.
+    pub window: AtomicIsize,
+}
+
+struct Running {
+    shared: Arc<Shared>,
+    thread: JoinHandle<()>,
+}
+
+/// The thread that was started last. Never held while waiting for that thread.
+static OPEN: Mutex<Option<Running>> = Mutex::new(None);
+
+fn lock() -> MutexGuard<'static, Option<Running>> {
+    OPEN.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 fn handle(window: isize) -> HWND {
     HWND(window as *mut _)
@@ -33,55 +51,77 @@ fn post(window: isize, message: u32) {
     let _ = unsafe { PostMessageW(Some(handle(window)), message, WPARAM(0), LPARAM(0)) };
 }
 
-/// Shows the window, creating it when there is none.
+/// Shows the window, creating it when there is none. Returns at once: the window's thread calls
+/// back into this one, so this one never waits for it.
 pub fn open(app: Arc<dyn App>) {
     open_at(app, None);
 }
 
 /// `dpi` overrides the monitor's, for the tests.
-fn open_at(app: Arc<dyn App>, dpi: Option<u32>) -> Option<isize> {
-    let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some((window, thread)) = open.take() {
+fn open_at(app: Arc<dyn App>, dpi: Option<u32>) -> Option<Arc<Shared>> {
+    let mut open = lock();
+    if let Some(running) = open.take() {
+        let window = running.shared.window.load(Ordering::SeqCst);
         // SAFETY: only asks whether the handle is a window.
-        if !thread.is_finished() && unsafe { IsWindow(Some(handle(window))) }.as_bool() {
-            post(window, window::APP_SHOW);
-            *open = Some((window, thread));
-            return Some(window);
+        let there = window == 0 || unsafe { IsWindow(Some(handle(window))) }.as_bool();
+        if there && !running.thread.is_finished() {
+            // One that is still being made shows itself.
+            if window != 0 {
+                post(window, window::APP_SHOW);
+            }
+            let shared = running.shared.clone();
+            *open = Some(running);
+            return Some(shared);
         }
-        // It is on its way out, or gone.
-        let _ = thread.join();
+        // Finished, or on its way out: its thread ends by itself.
     }
-    let (send, receive) = mpsc::channel();
+    let shared = Arc::new(Shared::default());
+    let theirs = shared.clone();
     let thread = std::thread::Builder::new()
         .name("settings".to_owned())
-        .spawn(move || run(app, dpi, &send));
-    let thread = match thread {
-        Ok(thread) => thread,
+        .spawn(move || run(app, dpi, &theirs));
+    match thread {
+        Ok(thread) => {
+            *open = Some(Running {
+                shared: shared.clone(),
+                thread,
+            });
+            Some(shared)
+        }
         Err(e) => {
             tracing::warn!("settings failed: {e}");
-            return None;
-        }
-    };
-    let Ok(window) = receive.recv() else {
-        let _ = thread.join();
-        return None;
-    };
-    *open = Some((window, thread));
-    Some(window)
-}
-
-/// Closes the window, after it has written a pending edit, and waits for its thread.
-pub fn close() {
-    let open = OPEN.lock().unwrap_or_else(PoisonError::into_inner).take();
-    if let Some((window, thread)) = open {
-        post(window, WM_CLOSE);
-        if thread.join().is_err() {
-            tracing::warn!("settings thread failed");
+            None
         }
     }
 }
 
-fn run(app: Arc<dyn App>, dpi: Option<u32>, created: &mpsc::Sender<isize>) {
+/// Closes the window, after it has written a pending edit, and waits for its thread. Not for the
+/// main thread.
+pub fn close() {
+    let mut asked = false;
+    loop {
+        {
+            let mut open = lock();
+            let Some(running) = open.as_ref() else {
+                return;
+            };
+            if running.thread.is_finished() {
+                if open.take().is_some_and(|r| r.thread.join().is_err()) {
+                    tracing::warn!("settings thread failed");
+                }
+                return;
+            }
+            let window = running.shared.window.load(Ordering::SeqCst);
+            if window != 0 && !asked {
+                asked = true;
+                post(window, WM_CLOSE);
+            }
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn run(app: Arc<dyn App>, dpi: Option<u32>, shared: &Shared) {
     // SAFETY: changes only this thread.
     unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
     // Held until the window is gone.
@@ -94,7 +134,7 @@ fn run(app: Arc<dyn App>, dpi: Option<u32>, created: &mpsc::Sender<isize>) {
         }
     };
     tracing::info!("settings open");
-    let _ = created.send(window.0 as isize);
+    shared.window.store(window.0 as isize, Ordering::SeqCst);
     let mut message = MSG::default();
     // SAFETY: a plain message loop for the windows of this thread.
     unsafe {

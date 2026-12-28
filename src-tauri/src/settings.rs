@@ -2,7 +2,8 @@
 //! the app list and Filee. Plain functions, so the window needs no more than an [`App`].
 
 use std::path::PathBuf;
-use std::sync::{Arc, MutexGuard};
+use std::sync::{Arc, MutexGuard, mpsc};
+use std::time::Duration;
 
 use tauri::{AppHandle, Manager};
 use tauri_plugin_autostart::ManagerExt;
@@ -21,10 +22,32 @@ pub trait App: Send + Sync {
     /// The shortcut Windows really holds for Whirl.
     fn registered(&self) -> Option<String>;
     /// Registers a shortcut if it is not yet. `Ok(true)` means this call did it.
-    fn claim(&self, hotkey: &str) -> Result<bool, ()>;
-    fn release(&self, hotkey: &str);
+    fn claim(&self, hotkey: &str) -> Result<bool, &'static str>;
+    fn release(&self, hotkey: &str) -> Result<(), &'static str>;
     fn autostart(&self) -> Result<bool, String>;
     fn set_autostart(&self, on: bool) -> Result<(), String>;
+}
+
+/// How long a call that needs the main thread may take.
+pub const MAIN_LIMIT: Duration = Duration::from_secs(2);
+pub const TAKEN: &str = "Shortcut is taken by another app";
+pub const LATE: &str = "Whirl did not answer in time. Try again.";
+
+/// Runs `job` on a thread of its own and waits at most `limit` for it. A result that comes later
+/// goes to `late`.
+pub fn timed<T: Send + 'static>(
+    limit: Duration,
+    job: impl FnOnce() -> T + Send + 'static,
+    late: impl FnOnce(T) + Send + 'static,
+) -> Option<T> {
+    // No room in the channel: the send succeeds only if the caller is still there to take it.
+    let (send, receive) = mpsc::sync_channel(0);
+    std::thread::spawn(move || {
+        if let Err(mpsc::SendError(value)) = send.send(job()) {
+            late(value);
+        }
+    });
+    receive.recv_timeout(limit).ok()
 }
 
 /// The file as the window last saw it. `None` before the first load.
@@ -53,13 +76,14 @@ pub fn load(app: &dyn App, seen: &mut Seen) -> Result<ConfigView, String> {
     let wanted = &loaded.config.hotkey;
     let old = app.registered();
     // A hand-edited shortcut takes over only when it can be registered.
+    let mut problem = loaded.problem;
     if old.as_ref() != Some(wanted)
         && app.claim(wanted) == Ok(true)
         && let Some(old) = &old
+        && let Err(e) = app.release(old)
     {
-        app.release(old);
+        problem = problem.or_else(|| Some(e.to_owned()));
     }
-    let mut problem = loaded.problem;
     if app.registered().is_none() {
         let text = format!("The shortcut {wanted} could not be registered. Pick another.");
         problem = Some(problem.map_or(text.clone(), |first| format!("{first} {text}")));
@@ -72,35 +96,43 @@ pub fn load(app: &dyn App, seen: &mut Seen) -> Result<ConfigView, String> {
 }
 
 /// Validates, registers a changed shortcut while the old one still works, writes, then swaps.
-pub fn save(app: &dyn App, seen: &mut Seen, config: &Config) -> Result<(), Vec<String>> {
+/// `Ok(Some)` is saved, with something to show.
+pub fn save(
+    app: &dyn App,
+    seen: &mut Seen,
+    config: &Config,
+) -> Result<Option<&'static str>, Vec<String>> {
     validate(config)?;
     let dir = app
         .data_dir()
         .ok_or_else(|| vec!["No settings folder".to_owned()])?;
     let old = app.registered();
-    let taken = || vec!["Shortcut is taken by another app".to_owned()];
     let stored = app.config().hotkey.clone();
     // False when nothing new was registered.
     let claimed = match hotkey::needed(old.as_deref(), &stored, &config.hotkey) {
         hotkey::Claim::Keep => false,
-        hotkey::Claim::Must => app.claim(&config.hotkey).map_err(|()| taken())?,
+        hotkey::Claim::Must => app
+            .claim(&config.hotkey)
+            .map_err(|e| vec![e.to_owned()])?,
         hotkey::Claim::Try => app.claim(&config.hotkey).unwrap_or(false),
     };
     // Nothing seen yet means the file was never loaded.
     let before = seen.clone().unwrap_or_default();
     if let Err(errors) = store::save_unchanged(&dir, config, &before) {
-        if claimed {
-            app.release(&config.hotkey);
+        let mut errors = errors;
+        if claimed && let Err(e) = app.release(&config.hotkey) {
+            errors.push(e.to_owned());
         }
         return Err(errors);
     }
     *seen = store::snapshot(&dir).ok();
     *app.config() = config.clone();
+    let mut warning = None;
     if claimed && let Some(old) = old {
-        app.release(&old);
+        warning = app.release(&old).err();
     }
     tracing::info!("config saved");
-    Ok(())
+    Ok(warning)
 }
 
 /// The installed apps, by name. Slow: not for the window's thread.
@@ -154,12 +186,25 @@ impl App for Shell {
         hotkey::registered()
     }
 
-    fn claim(&self, hotkey: &str) -> Result<bool, ()> {
-        hotkey::claim(&self.app, hotkey)
+    fn claim(&self, hotkey: &str) -> Result<bool, &'static str> {
+        let (app, wanted) = (self.app.clone(), hotkey.to_owned());
+        let (undo, unwanted) = (self.app.clone(), hotkey.to_owned());
+        let claimed = timed(
+            MAIN_LIMIT,
+            move || hotkey::claim(&app, &wanted),
+            // Nobody waits for it any more, so it is not kept.
+            move |claimed| {
+                if claimed == Ok(true) {
+                    hotkey::release(&undo, &unwanted);
+                }
+            },
+        );
+        claimed.ok_or(LATE)?.map_err(|()| TAKEN)
     }
 
-    fn release(&self, hotkey: &str) {
-        hotkey::release(&self.app, hotkey);
+    fn release(&self, hotkey: &str) -> Result<(), &'static str> {
+        let (app, held) = (self.app.clone(), hotkey.to_owned());
+        timed(MAIN_LIMIT, move || hotkey::release(&app, &held), |()| {}).ok_or(LATE)
     }
 
     fn autostart(&self) -> Result<bool, String> {

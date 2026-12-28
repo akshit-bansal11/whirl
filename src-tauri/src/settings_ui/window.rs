@@ -880,9 +880,9 @@ fn flush(win: &Win) {
         return;
     }
     match settings::save(&*win.app, &mut state.seen, model.config()) {
-        Ok(()) => {
+        Ok(warning) => {
             state.saved = true;
-            state.problem = None;
+            state.problem = warning.map(str::to_owned);
             model.errors.clear();
         }
         Err(errors) => model.errors = errors,
