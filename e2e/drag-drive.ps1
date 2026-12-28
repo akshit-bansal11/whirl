@@ -96,7 +96,7 @@ try {
   Set-Button $false
   Assert-Line 'A' $whirlLog $from 'drag enter files=2'
   Assert-Line 'A' $whirlLog $from 'drag drop files=2'
-  Assert-Line 'A' $sourceLog $sourceFrom 'effect=Copy'
+  Assert-Line 'A' $sourceLog $sourceFrom '(?m)effect=Copy\r?$'
   foreach ($name in 'drag-a.txt', 'drag-b.txt') {
     if (-not (Test-Path -LiteralPath (Join-Path $out $name))) { $failures.Add("A lost $name") }
   }
