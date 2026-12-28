@@ -242,7 +242,8 @@ mod tests {
         mpeg mpg ts m2ts mts 3gp ogv vob mxf mp3 m4a aac wav flac ogg opus wma aiff aif amr ape \
         wv tta dsf ac3 dts m4r srt ass ssa vtt smi sami lrc ttml dfxp docx docm odt rtf eml md \
         html txt epub fb2 pptx odp xlsx xlsm xls xlsb ods csv tsv json jsonl yaml toml xml zip 7z \
-        rar tar tar.gz tar.bz2 tar.xz tar.zst gz bz2 xz zst iso cab";
+        rar tar tar.gz tar.bz2 tar.xz tar.zst gz bz2 xz zst iso cab mobi azw3 azw cbz ttf otf woff \
+        woff2 stl obj ply glb gltf 3mf geojson kml kmz gpx dxf vcf ics";
 
     fn pages(extensions: &[&str], count: usize) -> Vec<(String, Vec<String>)> {
         let menu: Value = serde_json::from_str(&menu(extensions, count)).expect("JSON");
