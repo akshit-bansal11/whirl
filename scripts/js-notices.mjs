@@ -109,6 +109,19 @@ const crates = new Set(
     .map((match) => `${match[1]} ${match[2]}`),
 );
 
+// cargo's own tree can hold a crate that cargo-about pruned. List it here from its own files.
+const listed = new Set(
+  rust
+    .split("\n")
+    .map((line) => /^ {2}(\S+ \S+)/.exec(line)?.[1])
+    .filter(Boolean),
+);
+const extra = [...crates]
+  .filter((crate) => !listed.has(crate))
+  .sort()
+  .map((crate) => section(crate, textsOf(crate.replace(" ", "@")).join("\n\n")));
+if (extra.length) console.log(`notices: ${extra.length} crates added from cargo tree`);
+
 // MPL-2.0 section 3.2: say where the source is.
 const mpl = metadata.packages
   .filter((p) => p.license?.includes("MPL-2.0") && crates.has(`${p.name} ${p.version}`))
@@ -126,6 +139,7 @@ const out = [
     `These are used unmodified, as published on crates.io. Their source is available at:\n\n${mpl.join("\n")}`,
   ),
   rust,
+  ...extra,
   section("JavaScript packages", ""),
   ...js,
   section("Colour themes in Flick's launcher-core", `${themes}\n\n${vendored("vscode.txt")}`),
@@ -133,14 +147,7 @@ const out = [
   section("Rust standard library", vendored("rust-std.txt")),
 ].join("\n\n");
 
-// Coverage is checked against cargo's and pnpm's own dependency lists.
-const listed = new Set(
-  rust
-    .split("\n")
-    .map((line) => /^ {2}(\S+ \S+)/.exec(line)?.[1])
-    .filter(Boolean),
-);
-const missingCrates = [...crates].filter((crate) => !listed.has(crate));
+// Coverage of the JS packages is checked against pnpm's own dependency list.
 const bundled = new Set();
 (function walk(dependencies = {}) {
   for (const [name, dep] of Object.entries(dependencies)) {
@@ -149,8 +156,8 @@ const bundled = new Set();
   }
 })(json("pnpm list --prod --depth Infinity --json")[0].dependencies);
 const missingPackages = [...bundled].filter((id) => !out.includes(`\n${id} (`));
-if (missingCrates.length || missingPackages.length) {
-  fail(`not listed: ${[...missingCrates, ...missingPackages].join(", ")}`);
+if (missingPackages.length) {
+  fail(`not listed: ${missingPackages.join(", ")}`);
 }
 
 fs.writeFileSync(OUT, `${out}\n`);
