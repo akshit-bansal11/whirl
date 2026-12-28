@@ -7,7 +7,7 @@ const OUT_DIR = path.resolve("e2e/out");
 const TAP_PS1 = path.resolve("e2e/tap.ps1");
 const SCREEN_PS1 = path.resolve("e2e/screen.ps1");
 const SELECTION_PS1 = path.resolve("e2e/selection.ps1");
-const CLOSE_PS1 = path.resolve("e2e/close-settings.ps1");
+const RENAME_PS1 = path.resolve("e2e/settings-rename.ps1");
 const LOG_PATH = path.join(process.env.APPDATA ?? "", "Whirl", "logs", "whirl.log");
 const CDP_URL = "http://127.0.0.1:9222/json/list";
 const CONFIG_PATH = path.join(process.env.APPDATA ?? "", "Whirl", "config.json");
@@ -59,7 +59,7 @@ function runPs1(script, args = []) {
   }
 }
 
-async function findPage(settings) {
+async function findPage() {
   const deadline = Date.now() + 5000;
   let targets = null;
   let lastError = null;
@@ -79,18 +79,15 @@ async function findPage(settings) {
   if (!Array.isArray(targets)) {
     throw new Error(`CDP target list unavailable: ${lastError?.message ?? "unknown"}`);
   }
-  const page = targets.find(
-    (t) =>
-      t?.type === "page" && Boolean(t.webSocketDebuggerUrl) && isSettingsUrl(t.url) === settings,
-  );
+  const page = targets.find((t) => t?.type === "page" && Boolean(t.webSocketDebuggerUrl));
   if (!page) {
-    throw new Error(`CDP page target for ${settings ? "settings" : "wheel"} window is missing`);
+    throw new Error("CDP page target for the wheel window is missing");
   }
   return page;
 }
 
-async function cdp(method, params = {}, settings = false) {
-  const page = await findPage(settings);
+async function cdp(method, params = {}) {
+  const page = await findPage();
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(page.webSocketDebuggerUrl);
     const timer = setTimeout(() => {
@@ -309,17 +306,13 @@ async function openNotepad(offset) {
   }
 }
 
-function isSettingsUrl(url) {
-  return String(url ?? "").includes("settings");
-}
-
-// Runs `expression` in one of the two pages and returns its value.
-async function evaluate(expression, settings) {
-  const { result, exceptionDetails } = await cdp(
-    "Runtime.evaluate",
-    { expression, awaitPromise: true, returnByValue: true },
-    settings,
-  );
+// Runs `expression` in the wheel's page and returns its value.
+async function evaluate(expression) {
+  const { result, exceptionDetails } = await cdp("Runtime.evaluate", {
+    expression,
+    awaitPromise: true,
+    returnByValue: true,
+  });
   if (exceptionDetails) {
     throw new Error(`evaluate failed: ${exceptionDetails.exception?.description ?? "unknown"}`);
   }
@@ -341,88 +334,15 @@ async function until(check, label) {
   throw new Error(`Timed out waiting for ${label}${last ? `: ${last.message}` : ""}`);
 }
 
-// "resolved", or what the command rejected with.
-function invokeText(command, args) {
-  return `window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)}, ${JSON.stringify(args)})
-    .then(() => "resolved", (e) => "rejected: " + JSON.stringify(e instanceof Error ? e.message : e))`;
-}
-
-function expectUnchanged(before, label) {
-  if (!fs.readFileSync(CONFIG_PATH).equals(before)) {
-    throw new Error(`config.json changed after ${label}`);
-  }
-}
-
-// An edit, and the window closed before the autosave is due: the file must still get it.
-async function checkCloseSaves() {
-  const flag = path.join(OUT_DIR, "close-now");
-  fs.rmSync(flag, { force: true });
-  const closer = spawn(
-    "powershell",
-    [
-      ...["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", CLOSE_PS1],
-      ...["-Flag", flag, "-Config", CONFIG_PATH, "-Text", "AtClose"],
-    ],
-    { stdio: ["ignore", "pipe", "inherit"] },
-  );
-  let said = "";
-  closer.stdout.on("data", (chunk) => {
-    said += chunk;
-  });
-  const exited = new Promise((resolve) => closer.on("exit", resolve));
-  await until(() => said.includes("ready"), "the window closer");
-  await evaluate(
-    `(() => {
-      const input = document.querySelector(".slot-fieldset input[type=text]");
-      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
-      set.call(input, "AtClose");
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    })()`,
-    true,
-  );
-  fs.writeFileSync(flag, "");
-  await exited;
-  if (!said.includes("posted=True saved-before-close=False")) {
-    throw new Error(`The close did not come before the autosave: ${said}`);
-  }
-  await until(
-    () => fs.readFileSync(CONFIG_PATH, "utf8").includes('"AtClose"'),
-    "the edit made just before the close",
-  );
-  await until(async () => {
-    const targets = await (await fetch("http://127.0.0.1:9222/json/list")).json();
-    return !targets.some((target) => isSettingsUrl(target.url));
-  }, "the settings window to close");
-  console.log(`closed at once, edit saved: ${said.trim().split(/\r?\n/).at(-1)}`);
-}
-
-// A second run of the app, started with the settings window open.
+// A second run of the app, started with the settings window open. The window itself is tested by
+// `cargo test`; this checks that the real app opens it and that the wheel sees what it saves.
 async function checkSettings() {
   const original = fs.readFileSync(CONFIG_PATH);
   const start = readLog().length;
   const child = spawn(EXE, ["--settings"], { stdio: "ignore" });
   try {
     await waitForMatch(start, READY_RE, 30000, "ready (settings)");
-    const slots = `[...document.querySelectorAll('ol[aria-label="Slots"] li .slot-btn')]`;
-    const names = await until(
-      () => evaluate(`${slots}.length === 8 && ${slots}.map((b) => b.textContent)`, true),
-      "eight slot buttons",
-    );
-    console.log(`settings window open, slot buttons=${names.length}: ${names.join(" | ")}`);
-    await sleep(500);
-    const { data } = await cdp("Page.captureScreenshot", {}, true);
-    fs.writeFileSync(path.join(OUT_DIR, "settings.png"), Buffer.from(data, "base64"));
-
-    // Typed into the page, so the change goes through its own autosave.
-    await evaluate(
-      `(() => {
-        const input = document.querySelector(".slot-fieldset input[type=text]");
-        const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
-        set.call(input, "Renamed");
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-      })()`,
-      true,
-    );
+    runPs1(RENAME_PS1, ["Renamed"]);
     await until(
       () => fs.readFileSync(CONFIG_PATH, "utf8").includes('"Renamed"'),
       "the renamed slot in config.json",
@@ -430,36 +350,11 @@ async function checkSettings() {
     // The settings window is still open here, so this also proves Alt+Q works beside it.
     await openWheel(readLog().length, "renamed");
     await until(
-      () => evaluate(`Boolean(document.querySelector('[aria-label="Renamed"]'))`, false),
+      () => evaluate(`Boolean(document.querySelector('[aria-label="Renamed"]'))`),
       "the new name on the wheel",
     );
     console.log("renamed slot shows at the next wheel open, no restart, settings still open");
     await tap("esc");
-
-    const saved = fs.readFileSync(CONFIG_PATH);
-    const config = JSON.parse(saved.toString("utf8"));
-    const invalid = structuredClone(config);
-    invalid.sets[0].slots = [];
-    const refused = await evaluate(invokeText("save_config", { config: invalid }), true);
-    if (!refused.startsWith("rejected")) throw new Error("An invalid config was saved");
-    expectUnchanged(saved, "an invalid save");
-    console.log(`invalid config ${refused}, file byte-identical`);
-
-    const valid = structuredClone(config);
-    valid.sets[0].name = "From wheel";
-    for (const [command, args] of [
-      ["save_config", { config: valid }],
-      ["get_config", {}],
-    ]) {
-      const denied = await evaluate(invokeText(command, args), false);
-      if (!/^rejected.*not allowed/i.test(denied)) {
-        throw new Error(`${command} from the wheel page: ${denied}`);
-      }
-      console.log(`${command} from the wheel page ${denied}`);
-    }
-    expectUnchanged(saved, "a save from the wheel page");
-
-    await checkCloseSaves();
   } finally {
     stopChild(child);
     fs.writeFileSync(CONFIG_PATH, original);

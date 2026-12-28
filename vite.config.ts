@@ -8,12 +8,6 @@ export default defineConfig({
   server: { port: 1420, strictPort: true },
   build: {
     target: "chrome120",
-    rollupOptions: {
-      input: {
-        index: "index.html",
-        settings: "settings.html",
-      },
-    },
   },
   resolve: { dedupe: ["react", "react-dom"] },
   test: { environment: "jsdom", restoreMocks: true, unstubGlobals: true, retry: 0 },
