@@ -4,7 +4,8 @@
 use whirl_core::geometry::Hit;
 use whirl_core::view::{ItemRef, Mode, Note, ViewItem, ViewSet, WheelModel};
 use whirl_core::wheel_state::{
-    Event, Intent, Key, State, announcement, current, hit_at, item_name, opens, shown, step,
+    Event, Intent, Key, State, announcement, clip, current, hit_at, item_name, label_width, opens,
+    shown, step,
 };
 
 fn item(label: &str) -> ViewItem {
@@ -665,4 +666,11 @@ fn a_shorter_lazy_list_highlights_nothing_past_its_end() {
     let (state, _) = run(state, [load(vec![item("a")], 1)]);
     assert_eq!(state.kid, None);
     assert_eq!(run(state, [key(Key::Enter)]).1, Intent::None);
+}
+
+#[test]
+fn clip_keeps_characters_whole_and_wide_ones_count_twice() {
+    assert_eq!(clip("abcdefghi🎉jk", 11), "abcdefghi🎉…");
+    assert_eq!(clip("🎉🎉🎉", 3), "🎉🎉🎉");
+    assert_eq!(label_width("a日🎉"), 5);
 }
