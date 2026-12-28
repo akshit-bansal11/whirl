@@ -51,7 +51,7 @@ fn offers(kinds: &[Kind], count: usize) -> Vec<(&'static Family, Offer)> {
     all
 }
 
-/// The JSON of the wheel: the pages Formats, More formats and Tools, each only if it has items.
+/// The JSON of the wheel: the pages Formats, More and Tools, each only if it has items.
 pub fn menu(extensions: &[&str], count: usize) -> String {
     let kinds: Vec<Kind> = extensions.iter().map(|e| Kind::new(e)).collect();
     let (tools, formats): (Vec<Offer>, Vec<Offer>) = offers(&kinds, count)
@@ -64,7 +64,7 @@ pub fn menu(extensions: &[&str], count: usize) -> String {
     let mut formats = formats.into_iter();
     let pages = [
         ("Formats", formats.by_ref().take(SLOTS).collect()),
-        ("More formats", formats.take(SLOTS).collect()),
+        ("More", formats.take(SLOTS).collect()),
         ("Tools", tools.into_iter().take(SLOTS).collect()),
     ];
     let pages: Vec<Page> = pages

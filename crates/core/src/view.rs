@@ -256,7 +256,7 @@ fn plain(label: &str, icon: &str) -> ViewItem {
 fn page_id(title: &str) -> &'static str {
     match title {
         "Tools" => "tools",
-        "More formats" => "more",
+        "More" => "more",
         _ => "convert",
     }
 }
