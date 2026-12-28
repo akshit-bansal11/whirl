@@ -464,14 +464,14 @@ fn a_refused_save_holds_the_old_shortcut_only() {
         .expect("load")
         .config;
     let old = config.hotkey.clone();
-    assert_eq!(*lock(&app.held), [old.clone()]);
+    assert_eq!(lock(&app.held).as_slice(), std::slice::from_ref(&old));
     // The file changes outside, so the save is refused after the new shortcut was claimed.
     let mut outside = config.clone();
     outside.sets[0].name = "Outside".to_owned();
     store::save(&app.dir, &outside).expect("outside");
     config.hotkey = "Ctrl+Alt+KeyK".to_owned();
     assert!(crate::settings::save(&*app, &mut seen, &config).is_err());
-    assert_eq!(*lock(&app.held), [old.clone()]);
+    assert_eq!(lock(&app.held).as_slice(), std::slice::from_ref(&old));
     assert_eq!(app.registered(), Some(old.clone()));
     // One that another app has is refused, and the old one stays.
     crate::settings::load(&*app, &mut seen).expect("load");
