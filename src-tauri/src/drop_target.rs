@@ -5,6 +5,7 @@ use std::ffi::{OsString, c_void};
 use std::os::windows::ffi::OsStringExt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use windows::Win32::Foundation::{HWND, POINT, POINTL};
@@ -40,6 +41,7 @@ pub fn install(app: &AppState) {
     let target: IDropTarget = Target {
         app: app.clone(),
         accepted: AtomicBool::new(false),
+        held: Mutex::new(Vec::new()),
     }
     .into();
     // SAFETY: plain OLE calls on the thread that owns the window; OLE keeps the target alive.
@@ -60,6 +62,8 @@ pub fn install(app: &AppState) {
 struct Target {
     app: AppState,
     accepted: AtomicBool,
+    /// The files of the drag over the window, for a wheel that replaces the one it entered.
+    held: Mutex<Vec<PathBuf>>,
 }
 
 /// Runs `body` so that no panic crosses into OLE.
@@ -150,6 +154,12 @@ fn hdrop_paths(data: &IDataObject) -> Vec<PathBuf> {
 }
 
 impl Target {
+    fn hold(&self, paths: Vec<PathBuf>) {
+        if let Ok(mut held) = self.held.lock() {
+            *held = paths;
+        }
+    }
+
     /// Screen pixels to pixels inside the wheel window.
     fn client(&self, pt: &POINTL) -> Option<(f64, f64)> {
         let hwnd = window::handle()?;
@@ -176,6 +186,7 @@ impl IDropTarget_Impl for Target_Impl {
             } else {
                 Vec::new()
             };
+            self.hold(paths.clone());
             let taken = drag::enter(&self.app, paths);
             self.accepted.store(taken, Ordering::Relaxed);
             taken
@@ -190,6 +201,15 @@ impl IDropTarget_Impl for Target_Impl {
         pdweffect: *mut DROPEFFECT,
     ) -> windows::core::Result<()> {
         answer(pdweffect, |_| {
+            // The window under the pointer was reused for a new drag wheel, so OLE does not
+            // enter it again.
+            if drag::waiting() {
+                let paths = self.held.lock().map(|held| held.clone()).unwrap_or_default();
+                if !paths.is_empty() {
+                    let taken = drag::enter(&self.app, paths);
+                    self.accepted.store(taken, Ordering::Relaxed);
+                }
+            }
             let accepted = self.accepted.load(Ordering::Relaxed) && drag::active();
             if accepted && let Some((x, y)) = self.client(pt) {
                 drag::over(x, y);
@@ -201,6 +221,7 @@ impl IDropTarget_Impl for Target_Impl {
 
     fn DragLeave(&self) -> windows::core::Result<()> {
         self.accepted.store(false, Ordering::Relaxed);
+        self.hold(Vec::new());
         guard(|| drag::leave(&self.app));
         Ok(())
     }
@@ -212,6 +233,7 @@ impl IDropTarget_Impl for Target_Impl {
         pt: &POINTL,
         pdweffect: *mut DROPEFFECT,
     ) -> windows::core::Result<()> {
+        self.hold(Vec::new());
         let accepted = self.accepted.swap(false, Ordering::Relaxed);
         answer(pdweffect, |copy_allowed| {
             let paths = if accepted && copy_allowed {

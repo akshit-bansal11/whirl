@@ -45,6 +45,13 @@ pub fn active() -> bool {
     lock(&ACTIVE).is_some()
 }
 
+/// Whether the drag wheel still waits for the drag to come over it.
+pub fn waiting() -> bool {
+    lock(&ACTIVE)
+        .as_ref()
+        .is_some_and(|d| matches!(d.state, DragState::Waiting { .. }))
+}
+
 /// Forgets the drag session. The poll thread then ends.
 pub fn end() {
     *lock(&ACTIVE) = None;
