@@ -805,10 +805,7 @@ impl Painter {
                 .as_ref()
                 .map_or(0, |m| m.sets.len().saturating_sub(1)),
         );
-<<<<<<< HEAD
         state.on = on;
-=======
->>>>>>> origin/native-wheel
         let surface = self.surface(size)?;
         self.draw(&surface, &state, Frame::default(), colours)?;
         Ok(surface)
