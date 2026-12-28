@@ -24,6 +24,7 @@ jobs:
     outputs:
       core: ${{ steps.f.outputs.core }}
       shell: ${{ steps.f.outputs.shell }}
+      convert: ${{ steps.f.outputs.convert }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,6 +39,7 @@ jobs:
           has() { grep -qE "$1" <<<"$files" && echo true || echo false; }
           { echo "core=$(has '^(crates/|Cargo\.|deny\.toml|rust-toolchain|\.github/workflows/ci\.yml)')"
             echo "shell=$(has '^(src-tauri/|crates/|installer/|e2e/(shell-drive|tap|drag)|\.cargo/|Cargo\.|rust-toolchain|\.github/workflows/ci\.yml)')"
+            echo "convert=$(has '^(crates/convert/|Cargo\.|rust-toolchain|\.github/workflows/ci\.yml)')"
           } >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
@@ -80,6 +82,36 @@ jobs:
 
       - name: Tests (whirl-core)
         run: cargo test -p whirl-core
+
+  # One job for each family of the converter, so a slow or red one holds no other back.
+  convert:
+    name: convert (${{ matrix.family }})
+    needs: changes
+    if: needs.changes.outputs.convert == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { family: core, tests: 'run:: json::' }
+          - { family: picture, tests: 'picture::' }
+          - { family: pdf, tests: 'pdf::' }
+          - { family: media, tests: 'media::' }
+          - { family: docs, tests: 'docs::' }
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          shared-key: convert
+
+      - name: Tests
+        run: cargo test --locked -p whirl-convert --lib -- --nocapture ${{ matrix.tests }}
 
   audit:
     name: audit
@@ -142,7 +174,7 @@ jobs:
       - name: Tests
         env:
           WHIRL_SHOTS: ${{ github.workspace }}/shots
-        run: cargo test -- --nocapture ${{ matrix.tests }}
+        run: cargo test --workspace --exclude whirl-convert -- --nocapture ${{ matrix.tests }}
 
       # Pictures of the drawn wheel, taken by its tests.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -189,7 +221,7 @@ jobs:
 
   ci-ok:
     if: always()
-    needs: [changes, secrets, core, audit, shell, shell-lite]
+    needs: [changes, secrets, core, convert, audit, shell, shell-lite]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
