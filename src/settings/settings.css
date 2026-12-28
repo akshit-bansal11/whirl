@@ -616,3 +616,46 @@ input[type="checkbox"] {
   border-color: var(--danger);
   background: color-mix(in oklab, var(--danger) 28%, var(--disc));
 }
+
+@media (forced-colors: active) {
+  /* Selection was shown by a tint and a wider border, which contrast themes drop. */
+  .slot-row.selected,
+  .tablist [role="tab"][aria-selected="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .wheel-preview-svg {
+    forced-color-adjust: none;
+  }
+
+  .preview-disc,
+  .preview-hub,
+  .preview-sector .b,
+  .preview-empty .b {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+
+  .preview-rim,
+  .preview-sector .r,
+  .preview-empty .r {
+    stroke: CanvasText;
+  }
+
+  .preview-hub-title,
+  .preview-sector text,
+  .preview-sector.on text {
+    fill: CanvasText;
+  }
+
+  .preview-sector,
+  .preview-sector.on {
+    color: CanvasText;
+  }
+
+  .preview-sector.on .r,
+  .preview-empty.on .r {
+    stroke: Highlight;
+  }
+}

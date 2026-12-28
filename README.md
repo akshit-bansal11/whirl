@@ -46,7 +46,7 @@ This needs [Filee](https://github.com/KnifeLemon/Filee).
 2. Press Alt+Q. The wheel shows the formats these files can become.
 3. Drop the files on a format.
 
-The new files are saved next to the originals. The originals are not changed and nothing is overwritten. "Undo last conversion" in the tray menu sends the new files to the Recycle Bin.
+The new files are saved next to the originals. The originals are not changed and nothing is overwritten. "Undo last conversion" in the tray menu sends the new files to the Recycle Bin. "Cancel conversion" there stops a running one, and Quit cancels it and waits for finished files before it closes.
 
 ### What needs Filee
 
