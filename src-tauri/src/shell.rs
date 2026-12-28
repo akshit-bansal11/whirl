@@ -216,7 +216,7 @@ mod tests {
             })
             .collect();
         let (gone, kept) = plan(&created, std::slice::from_ref(&source));
-        assert_eq!(kept, [source.clone()]);
+        assert_eq!(kept, std::slice::from_ref(&source));
         recycle(&gone).expect("recycle");
         assert!(!made.exists());
         assert_eq!(fs::read(&source).expect("read"), b"source");

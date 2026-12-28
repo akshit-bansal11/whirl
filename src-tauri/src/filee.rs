@@ -398,7 +398,7 @@ pub(crate) mod tests {
 
     fn run(dir: &Temp, cli: &Path, cancelled: &AtomicBool) -> Outcome {
         let source = dir.file("a.png", b"source");
-        let outcome = run_conversion(cli, &to_jpg(), &[source.clone()], cancelled, &mut |_| {});
+        let outcome = run_conversion(cli, &to_jpg(), std::slice::from_ref(&source), cancelled, &mut |_| {});
         assert_eq!(fs::read(source).expect("read"), b"source");
         assert!(no_staging(dir.path()));
         assert_eq!(outcome.leftover, None);
