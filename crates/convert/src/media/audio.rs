@@ -35,7 +35,7 @@ fn is_already(ext: &str, option: &str, codec: &str) -> bool {
         (ext, codec),
         ("mp3", "mp3")
             | ("flac", "flac")
-            | ("ogg", "vorbis" | "opus")
+            | ("ogg", "vorbis")
             | ("opus", "opus")
             | ("aac", "aac")
             | ("wav", "pcm_s16le" | "pcm_s24le")
@@ -53,8 +53,10 @@ fn encoder(ext: &str, option: &str, rate: u64) -> Vec<OsString> {
         "wav" => push(&mut all, ["-c:a", "pcm_s16le"]),
         "aiff" => push(&mut all, ["-c:a", "pcm_s16be"]),
         "flac" => push(&mut all, ["-c:a", "flac"]),
-        // LAME's rival: smaller than Vorbis at the same quality, and every player of Ogg has it.
-        "ogg" | "opus" => push(&mut all, ["-c:a", "libopus", "-b:a", &bits(128)]),
+        // Older players, games and tools that ask for OGG read Vorbis, not Opus.
+        "ogg" if rate > 0 => push(&mut all, ["-c:a", "libvorbis", "-b:a", &bits(160)]),
+        "ogg" => push(&mut all, ["-c:a", "libvorbis", "-q:a", "5"]),
+        "opus" => push(&mut all, ["-c:a", "libopus", "-b:a", &bits(128)]),
         "m4a" if option == "alac" => push(&mut all, ["-c:a", "alac"]),
         _ => push(&mut all, ["-c:a", "aac", "-b:a", &bits(192)]),
     }
@@ -76,7 +78,7 @@ fn shape(settings: &Settings, ext: &str, mono: bool) -> Vec<OsString> {
         push(&mut all, ["-ac", "2"]);
     }
     let sample_rate = settings.text("media.sample_rate");
-    if sample_rate != "auto" && !matches!(ext, "opus" | "ogg") {
+    if sample_rate != "auto" && ext != "opus" {
         push(&mut all, ["-ar", sample_rate]);
     }
     all
