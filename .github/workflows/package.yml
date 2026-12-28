@@ -162,6 +162,8 @@ jobs:
                 powershell -NoProfile -ExecutionPolicy Bypass -File e2e/tap.ps1 alt+q
                 Start-Sleep -Milliseconds 700
               }
+              # Counts that are the same here and after 20 are set up once, not leaked.
+              if ($i -eq 1 -or $i -eq 10) { Show-Footprint "after open and close $i" }
             }
             Start-Sleep -Seconds 5
             Show-Footprint '(b) after 20 opens and closes'
