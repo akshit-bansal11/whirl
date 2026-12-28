@@ -2,7 +2,22 @@ import { type CSSProperties, useCallback, useEffect, useRef, useState } from "re
 import { iconFor } from "../lib/icons";
 import * as ipc from "../lib/ipc";
 import type { ViewItem } from "../lib/types";
-import { C, childArc, G, HUB, HUE, hit, OUTER, pt, R, SIZE, sectorPath } from "./geometry";
+import {
+  C,
+  childArc,
+  G,
+  HUB,
+  HUE,
+  hit,
+  ICON,
+  LABEL_MAX,
+  OUTER,
+  outerLabel,
+  pt,
+  R,
+  SIZE,
+  sectorPath,
+} from "./geometry";
 import {
   current,
   expires,
@@ -22,8 +37,6 @@ const UNDO_NOTE_MS = 10000;
 const IDLE_MS = 20000;
 const GROOVES = [1, 2, 3, 4, 5, 6, 7, 8];
 const NOTE_SIDE = 224;
-// Outer labels sit this far past mid-ring, clear of the inner edge.
-const OUTER_SHIFT = 4;
 
 // Rust reports failures the user can act on as a note. A rejection left here is a stale session.
 const ignore = () => {};
@@ -54,8 +67,15 @@ function Sector({ id, item, hue, selected, r0, r1, a0, a1, gap }: SectorProps) {
   const path = sectorPath(r0, r1, a0, a1, gap);
   if (!item) return <path className="empty" d={path.body} />;
   const outer = gap > 2;
-  const [x, y] = pt((r0 + r1) / 2 + (outer ? OUTER_SHIFT : r1 * 0.03), (a0 + a1) / 2);
-  const size = outer ? 20 : 24;
+  const label = outer ? clip(item.label, LABEL_MAX) : item.label;
+  const size = outer ? ICON : 24;
+  let at: { x: number; iconY: number; textY: number; font?: number };
+  if (outer) {
+    at = outerLabel(a0, a1, label.length);
+  } else {
+    const [x, y] = pt((r0 + r1) / 2 + r1 * 0.03, (a0 + a1) / 2);
+    at = { x, iconY: y - 10, textY: y + 18 };
+  }
   const Icon = iconFor(item.icon);
   const style: CSSProperties & { "--h"?: string } = { "--h": HUE[hue % HUE.length] };
   return (
@@ -70,9 +90,9 @@ function Sector({ id, item, hue, selected, r0, r1, a0, a1, gap }: SectorProps) {
     >
       <path className="b" d={path.body} />
       <path className="r" d={path.rim} />
-      <Icon x={x - size / 2} y={y - 10 - size / 2} size={size} aria-hidden="true" />
-      <text x={x} y={y + 18}>
-        {item.label}
+      <Icon x={at.x - size / 2} y={at.iconY - size / 2} size={size} aria-hidden="true" />
+      <text x={at.x} y={at.textY} style={at.font ? { fontSize: at.font } : undefined}>
+        {label}
       </text>
     </g>
   );
