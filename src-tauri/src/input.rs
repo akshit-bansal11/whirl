@@ -61,12 +61,7 @@ pub fn foreground() -> (isize, bool) {
 pub fn is_ours(hwnd: isize) -> bool {
     let mut pid = 0;
     // SAFETY: any handle value is accepted, and `pid` outlives the call.
-    unsafe {
-        GetWindowThreadProcessId(
-            HWND(hwnd as *mut _),
-            Some(&mut pid),
-        )
-    };
+    unsafe { GetWindowThreadProcessId(HWND(hwnd as *mut _), Some(&mut pid)) };
     pid == std::process::id()
 }
 

@@ -406,7 +406,12 @@ mod tests {
     #[test]
     fn a_refused_focus_is_tried_once_more() {
         let front = std::cell::Cell::new(1);
-        assert!(take_keyboard(5, || front.set(5), || panic!("retried"), || front.get()));
+        assert!(take_keyboard(
+            5,
+            || front.set(5),
+            || panic!("retried"),
+            || front.get()
+        ));
         front.set(1);
         assert!(take_keyboard(5, || {}, || front.set(5), || front.get()));
         front.set(1);
