@@ -32,19 +32,6 @@ pub fn ico(entries: &[(u32, Vec<u8>)]) -> Vec<u8> {
     out
 }
 
-/// Windows reads a cursor when it is told that it is an icon: the two differ only in the type and
-/// in the hotspot, which lies where an icon has its planes and bits.
-pub fn cursor_as_icon(file: &mut [u8]) {
-    if file.len() < 6 || file[..4] != [0, 0, 2, 0] {
-        return;
-    }
-    file[2] = 1;
-    let count = usize::from(u16::from_le_bytes([file[4], file[5]]));
-    for entry in file[6..].as_chunks_mut::<16>().0.iter_mut().take(count) {
-        entry[4..8].copy_from_slice(&[1, 0, 32, 0]);
-    }
-}
-
 /// `entries` are (type, PNG bytes).
 pub fn icns(entries: &[(&[u8; 4], Vec<u8>)]) -> Vec<u8> {
     let total = 8 + entries.iter().map(|(_, p)| 8 + p.len()).sum::<usize>();

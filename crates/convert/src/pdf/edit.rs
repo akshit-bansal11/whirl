@@ -216,8 +216,7 @@ pub fn greyscale(doc: &mut Document) -> Result<(), Error> {
             .unwrap_or_default();
         states.set("WhirlGrey", state);
         resources.set("ExtGState", states);
-        // White paper first: over nothing, the grey layer itself would show.
-        let mut content = b"q 1 g -20000 -20000 40000 40000 re f Q q\n".to_vec();
+        let mut content = b"q\n".to_vec();
         content.extend(doc.get_page_content(id));
         content.extend_from_slice(b"\nQ q /WhirlGrey gs 0 g -20000 -20000 40000 40000 re f Q\n");
         let content = doc.add_object(Stream::new(Dictionary::new(), content));

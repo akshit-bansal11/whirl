@@ -10,11 +10,10 @@ serde.workspace = true
 serde_json.workspace = true
 gif = "0.13"
 image-webp = "0.2"
-jxl-oxide = { version = "0.12", default-features = false }
 lopdf = { version = "0.45", default-features = false }
 miniz_oxide = "0.8"
 png = "0.18"
-resvg = { version = "0.48", default-features = false, features = ["svgz", "text", "system-fonts", "memmap-fonts"] }
+resvg = { version = "0.48", default-features = false, features = ["svgz"] }
 windows = { workspace = true, features = ["Data_Pdf", "Storage_Streams", "UI", "Win32_Foundation", "Win32_Graphics_Imaging", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Ole", "Win32_System_Variant", "Win32_System_WinRT", "Win32_UI_Shell"] }
 
 [dev-dependencies]

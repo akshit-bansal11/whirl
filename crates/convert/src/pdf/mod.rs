@@ -50,16 +50,6 @@ const SETTINGS: &[Setting] = &[
         },
     },
     Setting {
-        key: "pdf.compress_dpi",
-        group: "PDF",
-        label: "DPI of pictures when compressing",
-        input: Input::Number {
-            min: 36,
-            max: 600,
-            default: 150,
-        },
-    },
-    Setting {
         key: "pdf.pages",
         group: "PDF",
         label: "Page range (for example 1-3,5)",
@@ -114,10 +104,7 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
         ("medium", "Medium"),
         ("low", "Low"),
     ]));
-    all.push(
-        Offer::tool("grey", "Greyscale", "Moon")
-            .options(&[("look", "Looks and prints grey; colour data stays")]),
-    );
+    all.push(Offer::tool("grey", "Greyscale", "Moon"));
     all.push(Offer::tool("clean", "Remove info", "Trash2"));
     all
 }
@@ -398,14 +385,12 @@ pub fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
         ),
         "sheet" => edit::n_up(&mut doc, if option == "four" { 4 } else { 2 })?,
         "compress" => {
-            let (dpi, quality) = match option {
-                "high" => (200, 85),
-                "medium" => (150, 70),
-                "low" => (96, 50),
-                _ => (job.settings.number("pdf.compress_dpi").unsigned_abs() as u32, 70),
+            // The long edge of an A4 page at 200, 150 and 96 DPI.
+            let (long_edge, quality) = match option {
+                "high" => (2340, 85),
+                "low" => (1120, 50),
+                _ => (1750, 70),
             };
-            // The long edge of an A4 page, 11.7 inches.
-            let long_edge = dpi * 117 / 10;
             let max = ctx.limits.pixels;
             edit::compress(&mut doc, &mut |jpeg| shrink(jpeg, long_edge, quality, max));
         }
@@ -415,11 +400,5 @@ pub fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
     }
     let bytes = edit::save(doc)?;
     edit::open(&bytes, &ctx.limits)?;
-    if job.to == "compress" && bytes.len() >= file.len() {
-        // The name is the only way to tell the person that nothing was gained.
-        let stem = source.file_stem().unwrap_or_default().to_string_lossy();
-        let name = PathBuf::from(format!("{stem} (already small).pdf"));
-        return Ok(vec![save(ctx, &name, "pdf", &file)?]);
-    }
     Ok(vec![save(ctx, source, "pdf", &bytes)?])
 }
