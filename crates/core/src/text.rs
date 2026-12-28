@@ -1,6 +1,6 @@
 //! Operations on the selected text.
 
-use url::Url;
+use std::fmt::Write;
 
 const SEARCH_LIMIT: usize = 2000;
 
@@ -49,9 +49,19 @@ pub fn count(s: &str) -> String {
 /// A web search for the first 2000 characters.
 pub fn search_url(s: &str) -> String {
     let query: String = s.chars().take(SEARCH_LIMIT).collect();
-    Url::parse_with_params("https://www.google.com/search", [("q", query)])
-        .expect("the base URL is valid")
-        .into()
+    let mut url = "https://www.google.com/search?q=".to_owned();
+    // Form encoding: only these bytes pass as they are, so the text cannot add to the URL.
+    for byte in query.bytes() {
+        match byte {
+            b'*' | b'-' | b'.' | b'_' => url.push(byte.into()),
+            b' ' => url.push('+'),
+            b if b.is_ascii_alphanumeric() => url.push(b.into()),
+            b => {
+                let _ = write!(url, "%{b:02X}");
+            }
+        }
+    }
+    url
 }
 
 #[cfg(test)]
@@ -99,6 +109,14 @@ mod tests {
             "https://www.google.com/search?q=a+b%26q%3Dc%23d%25%C3%A9"
         );
         assert_eq!(search_url(""), "https://www.google.com/search?q=");
+    }
+
+    #[test]
+    fn search_encodes_every_other_byte() {
+        assert_eq!(
+            search_url("*-._~!\r\n\0'\"<>/?:@"),
+            "https://www.google.com/search?q=*-._%7E%21%0D%0A%00%27%22%3C%3E%2F%3F%3A%40"
+        );
     }
 
     #[test]

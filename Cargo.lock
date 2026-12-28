@@ -4258,7 +4258,16 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "url",
+]
+
+[[package]]
+name = "whirl-shell-test"
+version = "0.1.0"
+dependencies = [
+ "embed-resource",
+ "tracing",
+ "whirl-core",
+ "windows 0.101.0",
 ]
 
 [[package]]
