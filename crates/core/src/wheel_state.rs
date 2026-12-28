@@ -85,17 +85,20 @@ pub fn opens(item: &ViewItem) -> bool {
     item.lazy || item.children.is_some()
 }
 
-/// Cuts `text` to `max` characters, the last one an ellipsis.
+/// Cuts `text` to `max`, the last place taken by an ellipsis. As in the page, length counts UTF-16
+/// units, so an emoji is two, and one cut in half shows as the replacement character.
 pub fn clip(text: &str, max: usize) -> String {
-    if text.chars().count() <= max {
+    let units: Vec<u16> = text.encode_utf16().collect();
+    if units.len() <= max {
         return text.to_owned();
     }
-    let mut cut: String = text.chars().take(max.saturating_sub(1)).collect();
+    let mut cut = String::from_utf16_lossy(&units[..max.saturating_sub(1)]);
     cut.push('…');
     cut
 }
 
 /// The label drawn on an outer sector. An inner one shows its whole label.
+/// [`geometry::outer_label`] takes its length in UTF-16 units, as the page did.
 pub fn outer_text(item: &ViewItem) -> String {
     clip(&item.label, LABEL_MAX)
 }
