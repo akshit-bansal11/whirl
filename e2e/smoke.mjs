@@ -197,6 +197,42 @@ async function captureWindows(offset) {
   await waitForMatch(opened, CLOSE_RE, 3000, "close reason= (windows)");
 }
 
+// Selects made-up text in the Notepad in front, then times the wheel over it.
+async function measureSelection() {
+  const offset = readLog().length;
+  await tap("q", "q", "q", "q", "ctrl+a");
+  const samples = [];
+  let text = 0;
+  for (let i = 0; i <= REPEATS; i += 1) {
+    const from = readLog().length;
+    await openWheel(from, `selection ${i}`);
+    const slice = readLog().slice(from);
+    if (/context kind=text /.test(slice)) {
+      text += 1;
+    }
+    if (i === 0) {
+      console.log(slice.trim());
+      const { result } = await cdp("Runtime.evaluate", {
+        expression: "document.body.textContent",
+        returnByValue: true,
+      });
+      await shot("text.png");
+      if (!String(result.value).includes("Search")) {
+        throw new Error("The text wheel did not open over a selection");
+      }
+    } else {
+      samples.push(Number.parseFloat(slice.match(PAINTED_RE)[2]));
+    }
+    await tap("esc");
+    await waitForMatch(from, CLOSE_RE, 3000, `close reason= (selection ${i})`);
+  }
+  report("speed-selection.txt", samples);
+  console.log(`selection read in ${text} of ${REPEATS + 1} opens`);
+  if (readLog().slice(offset).includes("qqqq")) {
+    throw new Error("The selected text reached the log");
+  }
+}
+
 // Apps (1) opens its ring on Notepad, and Enter picks it.
 async function openNotepad(offset) {
   const before = new Set(notepadIds());
@@ -217,6 +253,7 @@ async function openNotepad(offset) {
   console.log(`notepad started pid=${started.join(",")} foreground=${foregroundName()}`);
   // Taken while Notepad is open, so the ring has a window to show.
   await captureWindows(readLog().length);
+  await measureSelection();
   for (const id of started) {
     process.kill(id);
   }
@@ -237,6 +274,21 @@ function median(sorted) {
 function percentile95(sorted) {
   const index = Math.min(sorted.length - 1, Math.ceil(sorted.length * 0.95) - 1);
   return sorted[index];
+}
+
+// Writes the samples with their median and 95th percentile, and returns the median.
+function report(name, samples) {
+  const sorted = [...samples].sort((a, b) => a - b);
+  const med = median(sorted);
+  const lines = [
+    ...samples.map((ms) => `ms=${ms}`),
+    `median=${med}`,
+    `p95=${percentile95(sorted)}`,
+    "",
+  ];
+  fs.writeFileSync(path.join(OUT_DIR, name), lines.join("\n"), "utf8");
+  console.log(`${name}: ${lines.join(" ").trim()}`);
+  return med;
 }
 
 function stopChild(child) {
@@ -293,13 +345,7 @@ async function main() {
       throw new Error("No painted lines recorded");
     }
 
-    const sorted = [...samples].sort((a, b) => a - b);
-    const med = median(sorted);
-    const p95 = percentile95(sorted);
-    const lines = [...samples.map((ms) => `ms=${ms}`), `median=${med}`, `p95=${p95}`, ""];
-    fs.writeFileSync(path.join(OUT_DIR, "speed.txt"), lines.join("\n"), "utf8");
-    console.log(lines.join("\n").trim());
-
+    const med = report("speed.txt", samples);
     if (med > MEDIAN_LIMIT_MS) {
       throw new Error(`Median paint latency ${med} ms exceeds limit of ${MEDIAN_LIMIT_MS} ms`);
     }
