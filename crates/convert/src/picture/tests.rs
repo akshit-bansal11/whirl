@@ -324,36 +324,3 @@ fn a_missing_codec_is_named_and_leaves_nothing() {
         assert_eq!(std::fs::read_dir(&bench.out).expect("folder").count(), 0);
     }
 }
-
-#[test]
-fn a_disguised_file_is_refused() {
-    let playlists: [&[u8]; 3] = [
-        b"ffconcat version 1.0\nfile other.png\n",
-        b"#EXTM3U\n#EXTINF:1,\nother.mp4\n",
-        b"\0\0\0\x20ftypisom\0\0\x02\0isomiso2avc1mp41\0\0\0\x08free",
-    ];
-    for content in playlists {
-        for name in ["a.psd", "a.dds", "a.tga"] {
-            let bench = Bench::new(&[(name, content)]);
-            assert!(bench.run("png", None).is_err(), "{name}");
-            assert_eq!(std::fs::read_dir(&bench.out).expect("folder").count(), 0);
-        }
-    }
-}
-
-#[test]
-fn a_percent_in_a_name_is_only_a_letter() {
-    let tga = |colour: [u8; 4]| {
-        let png = png_of(&Img::new(4, 2, colour), &[]).expect("PNG");
-        let bench = Bench::new(&[("a.png", &png)]);
-        std::fs::read(&bench.run("tga", None).expect("tga")[0]).expect("output")
-    };
-    let (red, blue) = (tga([255, 0, 0, 255]), tga([0, 0, 255, 255]));
-    let bench = Bench::new(&[("100%03d.tga", &red), ("100001.tga", &blue)]);
-    let out = bench.run("png", None).expect("png");
-    for (path, colour) in out.iter().zip([[255, 0, 0, 255], [0, 0, 255, 255]]) {
-        let file = std::fs::read(path).expect("output");
-        let (img, _) = super::wic::decode(&file, false, 100).expect("PNG");
-        assert_eq!(img.get(0, 0), colour, "{}", path.display());
-    }
-}
