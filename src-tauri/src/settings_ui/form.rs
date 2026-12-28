@@ -44,7 +44,8 @@ pub enum Cmd {
 }
 
 /// One control, top to bottom. This order is also the Tab order.
-#[derive(Debug, PartialEq)]
+/// No `Debug`: the values are what the user typed, which is never printed or logged.
+#[derive(PartialEq)]
 pub enum Item {
     Heading(String),
     /// Names the control after it, also for screen readers.
@@ -98,7 +99,7 @@ pub enum Tab {
     General,
 }
 
-#[derive(Debug)]
+/// No `Debug`, for the same reason as [`Item`].
 pub enum Value {
     Text(String),
     Index(usize),
@@ -713,9 +714,7 @@ mod tests {
                 )
             })
             .expect("label");
-        assert_eq!(
-            items[at + 1],
-            Item::Error("must be 1 to 10 characters".to_owned())
-        );
+        let expected = Item::Error("must be 1 to 10 characters".to_owned());
+        assert!(items[at + 1] == expected);
     }
 }
