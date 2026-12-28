@@ -86,7 +86,12 @@ fn find<'a>(e: &'a super::xml::Elem, local: &str) -> Option<&'a super::xml::Elem
 fn stated(bytes: &[u8], kind: &str) -> Option<(f32, f32)> {
     let (part, element, names, scale) = match kind {
         "docx" | "docm" => ("word/document.xml", "pgSz", ["w", "h"], 1.0 / 20.0),
-        "pptx" => ("ppt/presentation.xml", "sldSz", ["cx", "cy"], 1.0 / 12_700.0),
+        "pptx" => (
+            "ppt/presentation.xml",
+            "sldSz",
+            ["cx", "cy"],
+            1.0 / 12_700.0,
+        ),
         "odt" | "odp" => (
             "styles.xml",
             "page-layout-properties",

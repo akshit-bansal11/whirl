@@ -63,10 +63,9 @@ impl Font {
     /// The width the font itself gives a glyph, in thousandths of the size.
     fn width_of_old(&self, glyph: u16) -> f32 {
         let d = &self.data;
-        let (Some(hhea), Some(hmtx)) = (
-            table(d, self.index, b"hhea"),
-            table(d, self.index, b"hmtx"),
-        ) else {
+        let (Some(hhea), Some(hmtx)) =
+            (table(d, self.index, b"hhea"), table(d, self.index, b"hmtx"))
+        else {
             return 0.0;
         };
         let last = be16(d, hhea + 34).saturating_sub(1);
@@ -151,8 +150,7 @@ impl Fonts {
             return found;
         }
         let data = bytes_of(&name.0, &file).ok().filter(|data| {
-            may_embed(data, index)
-                && subsetter::subset(data, index, &GlyphRemapper::new()).is_ok()
+            may_embed(data, index) && subsetter::subset(data, index, &GlyphRemapper::new()).is_ok()
         });
         let found = data.map(|data| {
             // Another face of the same collection may have read the file already.

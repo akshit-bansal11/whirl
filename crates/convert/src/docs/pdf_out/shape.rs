@@ -1,8 +1,7 @@
 //! Text into lines of glyphs by DirectWrite: line breaks, font fallback, right-to-left and
 //! complex scripts come from Windows.
 
-use std::cell::RefCell;
-use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 
 use windows::Win32::Graphics::DirectWrite::*;
 use windows_core::{BOOL, IUnknown, Ref, Result, implement, w};
@@ -69,7 +68,7 @@ struct Raw {
 }
 
 #[implement(IDWriteTextRenderer)]
-struct Sink(Rc<RefCell<Vec<Raw>>>);
+struct Sink(Arc<Mutex<Vec<Raw>>>);
 
 impl IDWritePixelSnapping_Impl for Sink_Impl {
     fn IsPixelSnappingDisabled(&self, _: *const core::ffi::c_void) -> Result<BOOL> {
@@ -135,7 +134,7 @@ impl IDWriteTextRenderer_Impl for Sink_Impl {
             };
             let count = run.glyphCount as usize;
             let units = copy(text.string.0, text.stringLength as usize);
-            self.0.borrow_mut().push(Raw {
+            self.0.lock().expect("one thread").push(Raw {
                 face,
                 size: run.fontEmSize,
                 x,
@@ -205,7 +204,13 @@ fn pieces(spans: &[Span]) -> Vec<Vec<Span>> {
         let text: String = span
             .text
             .chars()
-            .map(|c| if c < ' ' && c != '\n' && c != '\t' { ' ' } else { c })
+            .map(|c| {
+                if c < ' ' && c != '\n' && c != '\t' {
+                    ' '
+                } else {
+                    c
+                }
+            })
             .collect();
         let mut rest = text.as_str();
         while !rest.is_empty() {
@@ -324,7 +329,7 @@ impl Shaper {
 
     fn piece(&mut self, spans: &[Span], style: Style, width: f32) -> Result<Vec<Line>> {
         let layout = self.layout(spans, style, width)?;
-        let raw = Rc::new(RefCell::new(Vec::new()));
+        let raw = Arc::new(Mutex::new(Vec::new()));
         let sink: IDWriteTextRenderer = Sink(raw.clone()).into();
         let mut metrics;
         // SAFETY: the first call only counts; the second has room for that many.
@@ -352,7 +357,8 @@ impl Shaper {
             return Ok(lines);
         }
         let last = lines.len() - 1;
-        for run in raw.take() {
+        let raw = std::mem::take(&mut *raw.lock().expect("one thread"));
+        for run in raw {
             let line = ends.partition_point(|&e| e <= run.start).min(last);
             if let Some(run) = self.run(run)? {
                 lines[line].runs.push(run);
@@ -365,12 +371,7 @@ impl Shaper {
         Ok(lines)
     }
 
-    fn links(
-        &self,
-        layout: &IDWriteTextLayout,
-        spans: &[Span],
-        lines: &mut [Line],
-    ) -> Result<()> {
+    fn links(&self, layout: &IDWriteTextLayout, spans: &[Span], lines: &mut [Line]) -> Result<()> {
         let mut at = 0;
         for span in spans {
             let length = span.text.encode_utf16().count() as u32;
@@ -489,7 +490,11 @@ impl Shaper {
         // Glyphs read back as the text only if each stands for one character, in order.
         let mut plain = !raw.rtl
             && raw.clusters.len() == glyphs.len()
-            && raw.clusters.iter().enumerate().all(|(i, &c)| usize::from(c) == i)
+            && raw
+                .clusters
+                .iter()
+                .enumerate()
+                .all(|(i, &c)| usize::from(c) == i)
             && raw.text.chars().count() == glyphs.len();
         for (glyph, c) in glyphs.iter().zip(raw.text.chars()) {
             let mut bytes = [0; 4];

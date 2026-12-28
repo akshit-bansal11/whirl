@@ -127,7 +127,10 @@ fn read(bytes: &[u8]) -> Read {
         read.pages.push(squeeze(&out));
     }
     let windows = open(bytes).expect("Windows opens it");
-    assert_eq!(windows.PageCount().expect("count") as usize, read.pages.len());
+    assert_eq!(
+        windows.PageCount().expect("count") as usize,
+        read.pages.len()
+    );
     read
 }
 
@@ -137,10 +140,7 @@ fn squeeze(text: &str) -> String {
 
 /// Page `index` as Windows draws it, as a PNG.
 fn draw(bytes: &[u8], index: u32) -> Vec<u8> {
-    let page = open(bytes)
-        .expect("opens")
-        .GetPage(index)
-        .expect("page");
+    let page = open(bytes).expect("opens").GetPage(index).expect("page");
     let size = page.Size().expect("size");
     let options = PdfPageRenderOptions::new().expect("options");
     options
@@ -157,7 +157,11 @@ fn draw(bytes: &[u8], index: u32) -> Vec<u8> {
     let length = stream.Size().expect("size") as u32;
     let reader =
         DataReader::CreateDataReader(&stream.GetInputStreamAt(0).expect("input")).expect("reader");
-    reader.LoadAsync(length).expect("load").join().expect("loaded");
+    reader
+        .LoadAsync(length)
+        .expect("load")
+        .join()
+        .expect("loaded");
     let mut png = vec![0; length as usize];
     reader.ReadBytes(&mut png).expect("bytes");
     png
@@ -196,8 +200,7 @@ fn png(width: u32, height: u32) -> Vec<u8> {
             raw.extend([(x % 256) as u8, (y % 256) as u8, 160, alpha]);
         }
     }
-    let mut packed =
-        flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
+    let mut packed = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
     packed.write_all(&raw).expect("packs");
     let mut head = [width.to_be_bytes(), height.to_be_bytes()].concat();
     head.extend([8, 6, 0, 0, 0]);
@@ -294,7 +297,12 @@ fn every_slide_is_a_page() {
         assert_eq!(pages, ["firstslide", "secondslide"], "{name}");
     }
     let out = pdf("a.pptx", &pptx());
-    let size = open(&out).expect("opens").GetPage(0).expect("page").Size().expect("size");
+    let size = open(&out)
+        .expect("opens")
+        .GetPage(0)
+        .expect("page")
+        .Size()
+        .expect("size");
     assert!(size.Width > size.Height, "the slide's own shape");
 }
 
@@ -335,7 +343,10 @@ fn sheets_start_pages_under_their_names_and_repeat_the_first_row() {
         }
     }
     for (name, text) in [("a.csv", "a,b\nc,d\n"), ("a.tsv", "a\tb\nc\td\n")] {
-        assert!(read(&pdf(name, text.as_bytes())).text().ends_with("abcd"), "{name}");
+        assert!(
+            read(&pdf(name, text.as_bytes())).text().ends_with("abcd"),
+            "{name}"
+        );
     }
 }
 
@@ -355,7 +366,12 @@ fn a_wide_table_goes_on_over_further_pages() {
     for c in 0..40 {
         assert!(text.contains(&format!("value-1-{c}")), "{c}");
     }
-    let size = open(&out).expect("opens").GetPage(0).expect("page").Size().expect("size");
+    let size = open(&out)
+        .expect("opens")
+        .GetPage(0)
+        .expect("page")
+        .Size()
+        .expect("size");
     assert!(size.Width > size.Height, "on its side");
 }
 
@@ -396,10 +412,12 @@ fn the_text_of_every_script_is_the_text_of_the_source() {
 #[test]
 fn a_word_document_has_its_table_picture_link_and_bookmarks() {
     let mut blocks = markup::md(SAMPLE);
-    blocks.push(super::super::doc::Block::Picture(super::super::doc::Picture {
-        bytes: png(400, 240),
-        alt: "shades".into(),
-    }));
+    blocks.push(super::super::doc::Block::Picture(
+        super::super::doc::Picture {
+            bytes: png(400, 240),
+            alt: "shades".into(),
+        },
+    ));
     let out = pdf("a.docx", &write::docx(&blocks).expect("docx"));
     shot(&out, "word");
     let doc = Document::load_mem(&out).expect("reads");
@@ -474,7 +492,10 @@ fn three_hundred_pages_are_quick() {
     let out = pdf("a.txt", text.as_bytes());
     let took = started.elapsed();
     let pages = open(&out).expect("opens").PageCount().expect("count");
-    eprintln!("{pages} pages, {} bytes, {took:?} with the checks", out.len());
+    eprintln!(
+        "{pages} pages, {} bytes, {took:?} with the checks",
+        out.len()
+    );
     assert!(pages >= 300, "{pages}");
     assert!(took.as_secs() < 20, "{took:?}");
 }

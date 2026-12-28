@@ -46,7 +46,10 @@ pub fn clean_jpeg(bytes: &[u8]) -> Option<(Vec<u8>, u8)> {
 }
 
 /// Width, height and pixels as blue, green, red, alpha.
-pub(super) fn decode(bytes: &[u8], max_pixels: u64) -> windows_core::Result<Option<(u32, u32, Vec<u8>)>> {
+pub(super) fn decode(
+    bytes: &[u8],
+    max_pixels: u64,
+) -> windows_core::Result<Option<(u32, u32, Vec<u8>)>> {
     // SAFETY: the stream borrows `bytes`, which outlives every use of it here.
     unsafe {
         let factory: IWICImagingFactory =

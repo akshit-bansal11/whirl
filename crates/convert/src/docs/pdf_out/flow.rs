@@ -204,12 +204,7 @@ impl<'a> Flow<'a> {
                 height - baseline - 2.0
             ));
             page.links.push((
-                [
-                    left,
-                    height - top - line.height,
-                    left + width,
-                    height - top,
-                ],
+                [left, height - top - line.height, left + width, height - top],
                 url.clone(),
             ));
         }
@@ -642,10 +637,7 @@ impl<'a> Flow<'a> {
         let mut pdf = self.pdf;
         let (root, info, tree, resources) = (pdf.id(), pdf.id(), pdf.id(), pdf.id());
         let fonts: Vec<usize> = self.shaper.fonts.list.iter().map(|_| pdf.id()).collect();
-        self.shaper
-            .fonts
-            .write(&mut pdf, &fonts)
-            .map_err(Error)?;
+        self.shaper.fonts.write(&mut pdf, &fonts).map_err(Error)?;
         let fonts: String = fonts
             .iter()
             .enumerate()
@@ -741,7 +733,10 @@ fn bookmarks(
     let mut parent = vec![top; top];
     let mut open: Vec<usize> = Vec::new();
     for (i, heading) in headings.iter().enumerate() {
-        while open.last().is_some_and(|&o| headings[o].level >= heading.level) {
+        while open
+            .last()
+            .is_some_and(|&o| headings[o].level >= heading.level)
+        {
             open.pop();
         }
         parent[i] = open.last().copied().unwrap_or(top);
@@ -749,13 +744,17 @@ fn bookmarks(
         open.push(i);
     }
     let ends = |list: &[usize]| {
-        list.first().zip(list.last()).map_or_else(String::new, |(&a, &b)| {
-            format!("/First {} 0 R /Last {} 0 R ", objects[a], objects[b])
-        })
+        list.first()
+            .zip(list.last())
+            .map_or_else(String::new, |(&a, &b)| {
+                format!("/First {} 0 R /Last {} 0 R ", objects[a], objects[b])
+            })
     };
     for (i, heading) in headings.iter().enumerate() {
         let siblings = &children[parent[i]];
-        let at = siblings.binary_search(&i).map_err(|_| "a bookmark is lost")?;
+        let at = siblings
+            .binary_search(&i)
+            .map_err(|_| "a bookmark is lost")?;
         let mut links = String::new();
         if at > 0 {
             links.push_str(&format!("/Prev {} 0 R ", objects[siblings[at - 1]]));
