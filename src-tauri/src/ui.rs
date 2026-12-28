@@ -357,15 +357,15 @@ impl Ui {
         };
         let alpha = (eased * 255.0).round() as u8;
         let colours = colours();
-        let mut paint = |surface: &Surface| {
+        let paint = |painter: &mut Painter, surface: &Surface| {
             painter
                 .draw(surface, &self.state, frame, &colours)
                 .and_then(|()| window::present(surface.dc, bounds, alpha))
         };
-        let drawn = paint(surface).or_else(|e| {
+        let drawn = paint(painter, surface).or_else(|e| {
             tracing::warn!("draw failed, trying a new surface: {e}");
             let new = painter.surface(bounds.size)?;
-            paint(&new)?;
+            paint(painter, &new)?;
             self.surface = Some(new);
             Ok::<_, windows::core::Error>(())
         });
