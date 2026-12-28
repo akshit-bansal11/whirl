@@ -1,6 +1,7 @@
 //! Whirl shell: one tray process with one pre-created, hidden wheel window.
 
 mod hotkey;
+mod run;
 mod tray;
 mod wheel;
 mod window;
@@ -10,15 +11,36 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use tauri::{Manager, WindowEvent};
+use whirl_core::defaults::defaults;
+use whirl_core::store::{self, Loaded};
 
 const LOG_LIMIT: u64 = 1024 * 1024;
 
+/// `%APPDATA%\Whirl`, where the config and the logs live.
+fn data_dir() -> Option<PathBuf> {
+    Some(PathBuf::from(std::env::var_os("APPDATA")?).join("Whirl"))
+}
+
+fn load_config() -> Loaded {
+    let loaded = data_dir().map_or_else(
+        || Loaded {
+            config: defaults(),
+            problem: None,
+        },
+        |dir| store::load(&dir),
+    );
+    // The reason can quote the file, so only the fact is logged.
+    if loaded.problem.is_some() {
+        tracing::warn!("config problem");
+    }
+    loaded
+}
+
 /// Writes to `%APPDATA%\Whirl\logs\whirl.log`. Without a usable file it runs unlogged.
 fn init_logging() {
-    let Some(appdata) = std::env::var_os("APPDATA") else {
+    let Some(dir) = data_dir().map(|d| d.join("logs")) else {
         return;
     };
-    let dir = PathBuf::from(appdata).join("Whirl").join("logs");
     if fs::create_dir_all(&dir).is_err() {
         return;
     }
@@ -56,9 +78,11 @@ pub fn run() {
         }))
         .plugin(hotkey::plugin())
         .setup(|app| {
-            app.manage(wheel::AppState::default());
+            let loaded = load_config();
+            let hotkey = loaded.config.hotkey.clone();
+            app.manage(wheel::AppState::new(loaded));
             tray::setup(app)?;
-            hotkey::register(app.handle());
+            hotkey::register(app.handle(), &hotkey);
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -66,7 +90,7 @@ pub fn run() {
                 return;
             }
             match event {
-                WindowEvent::Focused(false) => wheel::close(window.app_handle(), "blur"),
+                WindowEvent::Focused(false) => wheel::blur(window.app_handle()),
                 WindowEvent::CloseRequested { api, .. } => {
                     api.prevent_close();
                     wheel::close(window.app_handle(), "request");
@@ -77,7 +101,11 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             wheel::wheel_mounted,
             wheel::painted,
-            wheel::close_wheel
+            wheel::close_wheel,
+            wheel::set_ring,
+            wheel::begin_hold,
+            wheel::cancel_hold,
+            wheel::activate
         ])
         .run(context);
     if let Err(e) = result {

@@ -19,6 +19,8 @@ const HOLD_MS = 1600;
 const NOTE_MS = 5000;
 const GROOVES = [1, 2, 3, 4, 5, 6, 7, 8];
 const NOTE_SIDE = 224;
+// Outer labels sit this far past mid-ring, clear of the inner edge.
+const OUTER_SHIFT = 4;
 
 // Rust reports failures the user can act on as a note. A rejection left here is a stale session.
 const ignore = () => {};
@@ -49,7 +51,7 @@ function Sector({ id, item, hue, selected, r0, r1, a0, a1, gap }: SectorProps) {
   const path = sectorPath(r0, r1, a0, a1, gap);
   if (!item) return <path className="empty" d={path.body} />;
   const outer = gap > 2;
-  const [x, y] = pt((r0 + r1) / 2 + (outer ? 0 : r1 * 0.03), (a0 + a1) / 2);
+  const [x, y] = pt((r0 + r1) / 2 + (outer ? OUTER_SHIFT : r1 * 0.03), (a0 + a1) / 2);
   const size = outer ? 20 : 24;
   const Icon = iconFor(item.icon);
   const style: CSSProperties & { "--h"?: string } = { "--h": HUE[hue % HUE.length] };

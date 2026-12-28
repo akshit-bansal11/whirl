@@ -1,4 +1,4 @@
-//! Alt+Q opens and closes the wheel.
+//! The global shortcut that opens and closes the wheel.
 
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -8,7 +8,6 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use crate::{tray, wheel};
 
-const HOTKEY: &str = "Alt+KeyQ";
 const DEBOUNCE: Duration = Duration::from_millis(250);
 
 pub fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
@@ -31,9 +30,10 @@ pub fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
         .build()
 }
 
-pub fn register(app: &AppHandle) {
-    if let Err(e) = app.global_shortcut().register(HOTKEY) {
+pub fn register(app: &AppHandle, hotkey: &str) {
+    if let Err(e) = app.global_shortcut().register(hotkey) {
         tracing::warn!("hotkey unavailable: {e}");
-        tray::set_tooltip(app, "Whirl: shortcut Alt+Q is taken");
+        let name = hotkey.replace("Key", "");
+        tray::set_tooltip(app, &format!("Whirl: shortcut {name} is not available"));
     }
 }

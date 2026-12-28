@@ -8,6 +8,10 @@
     "core:event:allow-unlisten",
     "allow-wheel-mounted",
     "allow-painted",
-    "allow-close-wheel"
+    "allow-close-wheel",
+    "allow-set-ring",
+    "allow-begin-hold",
+    "allow-cancel-hold",
+    "allow-activate"
   ]
 }

@@ -123,105 +123,91 @@ async function captureWheelScreenshot(outFile) {
   fs.writeFileSync(outFile, Buffer.from(data, "base64"));
 }
 
-const item = ([label, icon, extra]) => ({
-  label,
-  icon,
-  hold: false,
-  lazy: false,
-  children: null,
-  defaultChild: null,
-  ...extra,
-});
-const ring = (label, icon, children) => item([label, icon, { children: children.map(item) }]);
-const hold = { hold: true };
-
-// Sample menu for the pictures only. The app does not send sets yet.
-const SAMPLE_SLOTS = [
-  ring("Apps", "LayoutGrid", [
-    ["Notepad", "StickyNote"],
-    ["Calc", "Calculator"],
-    ["Terminal", "Terminal"],
-    ["Tasks", "Activity"],
-    ["Explorer", "Folder"],
-  ]),
-  ring("Folders", "Folder", [["Downloads", "Download"]]),
-  ring("Run", "Terminal", [["Flush DNS", "RefreshCw"]]),
-  ring("Convert", "Repeat", [["Last file", "FileDown"]]),
-  item(["Snip", "Scan"]),
-  item(["Windows", "AppWindow", { lazy: true }]),
-  ring("Clips", "Clipboard", [["History", "History"]]),
-  ring("System", "Settings", [
-    ["Dark mode", "Moon"],
-    ["Mute", "VolumeX"],
-    ["Wi-Fi", "Wifi"],
-    ["Lock", "Lock"],
-    ["Sleep", "Moon"],
-    ["Restart", "Power", hold],
-    ["Shut down", "PowerOff", hold],
-  ]),
-];
-
-// Runs in the page: hands a wheel://model event to the callbacks Tauri holds for the app's
-// listeners, one by one, until the menu is drawn. The model listener is registered first.
-async function showModel(model) {
-  const event = { event: "wheel://model", id: 0, payload: model };
-  const expression = `(async () => {
-    const callbacks = window.__TAURI_INTERNALS__?.callbacks;
-    for (const callback of [...(callbacks?.values() ?? [])]) {
-      callback(${JSON.stringify(event)});
-      await new Promise((done) => setTimeout(done, 100));
-      if (document.querySelector('[role="menuitem"]')) return true;
-    }
-    return false;
-  })()`;
-  const reply = await cdp("Runtime.evaluate", {
-    expression,
-    awaitPromise: true,
-    returnByValue: true,
-  });
-  return reply.result?.value === true;
+async function keyEvent(type, key) {
+  await cdp("Input.dispatchKeyEvent", { type, key });
 }
 
-async function keyDown(key) {
-  await cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", key });
-}
-
-async function press(...keys) {
+async function tap(...keys) {
   for (const key of keys) {
-    await keyDown(key);
-    await cdp("Input.dispatchKeyEvent", { type: "keyUp", key });
+    runPs1(TAP_PS1, [key]);
+    await sleep(100);
   }
 }
 
-async function captureSampleMenu(session) {
-  const model = {
-    session,
-    mode: "hotkey",
-    title: "Everything",
-    waiting: false,
-    sets: [
-      { id: "everyday", name: "Everything", slots: SAMPLE_SLOTS },
-      { id: "more", name: "More", slots: SAMPLE_SLOTS.map(() => null) },
-    ],
-    activeSet: 0,
-    note: null,
-  };
-  if (!(await showModel(model))) {
-    console.log("Sample menu skipped: wheel://model could not be dispatched from CDP");
-    return;
-  }
-  const shot = async (name) => {
-    await sleep(400);
-    await captureWheelScreenshot(path.join(OUT_DIR, name));
-  };
+async function shot(name) {
+  await sleep(400);
+  await captureWheelScreenshot(path.join(OUT_DIR, name));
+}
+
+async function openWheel(offset, label) {
+  await sleep(DEBOUNCE_GAP_MS);
+  runPs1(TAP_PS1, ["alt+q"]);
+  return (await waitForMatch(offset, PAINTED_RE, 3000, `painted session= (${label})`)).nextOffset;
+}
+
+// Pictures of the real default menu. Nothing is picked here.
+async function captureMenu(offset) {
+  const opened = await openWheel(offset, "menu");
   await shot("wheel-full.png");
-  await press("ArrowRight", "ArrowUp");
+  await tap("right", "up");
   await shot("ring.png");
-  // Back to the first ring level, then System (8) and five steps right to Restart.
-  await press("Escape", "8", "ArrowRight", "ArrowRight", "ArrowRight", "ArrowRight", "ArrowRight");
-  await keyDown("Enter");
-  await sleep(700);
+  runPs1(SCREEN_PS1, [path.join(OUT_DIR, "desktop-ring.png")]);
+
+  // Close the ring, open System (8) and step to Restart.
+  await tap("esc", "8", "right", "right", "right", "right", "right");
+  // Enter goes through CDP so that its release is timed here: the hold must never complete.
+  await keyEvent("rawKeyDown", "Enter");
+  const released = sleep(800).then(() => keyEvent("keyUp", "Enter"));
+  await sleep(500);
   await captureWheelScreenshot(path.join(OUT_DIR, "hold.png"));
+  await released;
+
+  await tap("esc", "esc");
+  const closed = await waitForMatch(opened, CLOSE_RE, 3000, "close reason= (menu)");
+  if (readLog().slice(offset).includes("run kind=")) {
+    throw new Error("Something ran while the pictures were taken");
+  }
+  return closed.nextOffset;
+}
+
+function powershell(command) {
+  const res = spawnSync("powershell", ["-NoProfile", "-Command", command], { encoding: "utf8" });
+  return res.stdout.trim();
+}
+
+function notepadIds() {
+  const out = powershell("(Get-Process -Name notepad -ErrorAction SilentlyContinue).Id");
+  return out.split(/\s+/).filter(Boolean).map(Number);
+}
+
+// Printed for the record only: a runner does not promise which window is in front.
+function foregroundName() {
+  return powershell(
+    `Add-Type -Namespace W -Name F -MemberDefinition '[DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr h, out uint id);'; $id = 0; [void][W.F]::GetWindowThreadProcessId([W.F]::GetForegroundWindow(), [ref]$id); (Get-Process -Id $id).ProcessName`,
+  );
+}
+
+// Apps (1) opens its ring on Notepad, and Enter picks it.
+async function openNotepad(offset) {
+  const before = new Set(notepadIds());
+  await openWheel(offset, "notepad");
+  await tap("1", "enter");
+  await waitForMatch(offset, /run kind=open/, 3000, "run kind=open");
+  let started = [];
+  const deadline = Date.now() + 10000;
+  while (started.length === 0 && Date.now() < deadline) {
+    await sleep(250);
+    started = notepadIds().filter((id) => !before.has(id));
+  }
+  if (started.length === 0) {
+    throw new Error("Notepad did not start");
+  }
+  await sleep(1000);
+  console.log(readLog().slice(offset).trim());
+  console.log(`notepad started pid=${started.join(",")} foreground=${foregroundName()}`);
+  for (const id of started) {
+    process.kill(id);
+  }
 }
 
 function isSettingsUrl(url) {
@@ -306,10 +292,7 @@ async function main() {
       throw new Error(`Median paint latency ${med} ms exceeds limit of ${MEDIAN_LIMIT_MS} ms`);
     }
 
-    await sleep(DEBOUNCE_GAP_MS);
-    runPs1(TAP_PS1, ["alt+q"]);
-    const shown = await waitForMatch(offset, PAINTED_RE, 3000, "painted session= (sample menu)");
-    await captureSampleMenu(Number(shown.match[1]));
+    await openNotepad(await captureMenu(offset));
   } finally {
     stopChild(child);
   }

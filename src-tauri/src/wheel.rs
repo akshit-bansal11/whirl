@@ -1,20 +1,55 @@
-//! Wheel sessions. `open` and `close` are the only places one starts and ends.
+//! Wheel sessions. A session starts in `open` or `notify` and ends when it is taken.
 
 use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use tauri::{AppHandle, Emitter, Manager, State};
-use whirl_core::view::{Mode, WheelModel};
+use whirl_core::config::{Action, Config};
+use whirl_core::store::Loaded;
+use whirl_core::view::{
+    Context, Hold, ItemRef, Mode, Note, Session, SessionAction, WheelModel, config_session,
+    needs_hold,
+};
 
-use crate::window;
+use crate::{run, window};
 
-#[derive(Default)]
 pub struct AppState {
-    session: Mutex<Option<(u32, Mode)>>,
+    config: Mutex<Config>,
+    /// A config load problem, shown with the first wheel only.
+    problem: Mutex<Option<String>>,
+    session: Mutex<Option<Session>>,
+    hold: Mutex<Hold>,
     next: AtomicU32,
     previous: AtomicIsize,
+    /// Side of the shown window in physical px.
+    size: AtomicU32,
     t0: Mutex<Option<Instant>>,
+    started: Instant,
+}
+
+impl AppState {
+    pub fn new(loaded: Loaded) -> Self {
+        Self {
+            config: Mutex::new(loaded.config),
+            problem: Mutex::new(loaded.problem),
+            session: Mutex::default(),
+            hold: Mutex::default(),
+            next: AtomicU32::new(0),
+            previous: AtomicIsize::new(0),
+            size: AtomicU32::new(0),
+            t0: Mutex::default(),
+            started: Instant::now(),
+        }
+    }
+
+    fn now_ms(&self) -> u64 {
+        u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX)
+    }
+
+    fn next_session(&self) -> u32 {
+        self.next.fetch_add(1, Ordering::Relaxed) + 1
+    }
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -22,7 +57,25 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 fn current(state: &AppState) -> Option<u32> {
-    lock(&state.session).map(|(n, _)| n)
+    lock(&state.session).as_ref().map(|s| s.model.session)
+}
+
+/// Puts the window at the cursor without giving it focus.
+fn show(app: &AppHandle, state: &AppState) -> Option<isize> {
+    let (Some(hwnd), Some(bounds)) = (window::handle(app), window::place(app)) else {
+        tracing::warn!("open failed: no window or monitor");
+        return None;
+    };
+    state.size.store(bounds.size, Ordering::Relaxed);
+    window::set_region(hwnd, bounds.size, false);
+    window::show_noactivate(hwnd, bounds);
+    Some(hwnd)
+}
+
+fn send(app: &AppHandle, model: &WheelModel) {
+    if let Err(e) = app.emit_to(window::LABEL, "wheel://model", model) {
+        tracing::warn!("emit failed: {e}");
+    }
 }
 
 /// Opens the wheel at the cursor, or closes it when it is already open.
@@ -34,52 +87,73 @@ pub fn open(app: &AppHandle) {
         close(app, "toggle");
         return;
     }
+    lock(&state.hold).cancel();
     *lock(&state.t0) = Some(Instant::now());
-    state
-        .previous
-        .store(window::foreground(), Ordering::Relaxed);
-    let (Some(hwnd), Some(bounds)) = (window::handle(app), window::place(app)) else {
-        tracing::warn!("open failed: no window or monitor");
+    let foreground = window::foreground();
+    // The hidden wheel can still be the foreground window after it launched something.
+    if window::handle(app) != Some(foreground) {
+        state.previous.store(foreground, Ordering::Relaxed);
+    }
+    let Some(hwnd) = show(app, &state) else {
         return;
     };
-    window::set_region(hwnd, bounds.size, false);
-    window::show_noactivate(hwnd, bounds);
     // Tauri's set_focus does nothing here: it never saw the window being shown.
     window::set_foreground(hwnd);
     if window::foreground() != hwnd {
         tracing::warn!("focus refused");
     }
-    let session = state.next.fetch_add(1, Ordering::Relaxed) + 1;
-    *lock(&state.session) = Some((session, Mode::Hotkey));
+    let id = state.next_session();
+    let mut session = config_session(&lock(&state.config), Context::Everyday, id, Mode::Hotkey);
+    session.model.note = lock(&state.problem)
+        .take()
+        .map(|text| Note { text, undo: false });
+    let model = session.model.clone();
+    *lock(&state.session) = Some(session);
+    send(app, &model);
+    tracing::info!("open mode=hotkey session={id}");
+}
+
+/// Shows `text` in a wheel of its own, without taking focus. Main thread only.
+fn notify(app: &AppHandle, text: String) {
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+    // A wheel opened in the meantime is not replaced.
+    if current(&state).is_some() {
+        return;
+    }
+    let previous = state.previous.load(Ordering::Relaxed);
+    if window::handle(app) == Some(window::foreground()) && previous != 0 {
+        window::set_foreground(previous);
+    }
+    *lock(&state.t0) = None;
+    if show(app, &state).is_none() {
+        return;
+    }
     let model = WheelModel {
-        session,
+        session: state.next_session(),
         mode: Mode::Hotkey,
         title: "Whirl".to_owned(),
         waiting: false,
         sets: Vec::new(),
         active_set: 0,
-        note: None,
+        note: Some(Note { text, undo: false }),
     };
-    if let Err(e) = app.emit_to(window::LABEL, "wheel://model", model) {
-        tracing::warn!("emit failed: {e}");
-    }
-    tracing::info!("open mode=hotkey session={session}");
+    *lock(&state.session) = Some(Session {
+        model: model.clone(),
+        actions: Default::default(),
+    });
+    send(app, &model);
 }
 
-/// Ends the session, if any. Focus goes back only when the wheel still holds it.
-pub fn close(app: &AppHandle, reason: &str) {
-    let Some(state) = app.try_state::<AppState>() else {
-        return;
-    };
-    let taken = lock(&state.session).take();
-    if taken.is_none() {
-        return;
-    }
+/// Hides the window after its session was taken. Focus goes back only when the wheel holds it.
+fn finish(app: &AppHandle, state: &AppState, reason: &str, restore_focus: bool) {
+    lock(&state.hold).cancel();
     if let Some(hwnd) = window::handle(app) {
         let had_focus = window::foreground() == hwnd;
         window::hide(hwnd);
         let previous = state.previous.load(Ordering::Relaxed);
-        if had_focus && previous != 0 {
+        if restore_focus && had_focus && previous != 0 {
             window::set_foreground(previous);
         }
     }
@@ -87,6 +161,30 @@ pub fn close(app: &AppHandle, reason: &str) {
         tracing::warn!("emit failed: {e}");
     }
     tracing::info!("close reason={reason}");
+}
+
+/// Ends the session, if any.
+pub fn close(app: &AppHandle, reason: &str) {
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+    let taken = lock(&state.session).take();
+    if taken.is_some() {
+        finish(app, &state, reason, true);
+    }
+}
+
+/// The window lost focus. A notice never had it, and closes on its own timer.
+pub fn blur(app: &AppHandle) {
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+    let notice = lock(&state.session)
+        .as_ref()
+        .is_some_and(|s| s.model.sets.is_empty());
+    if !notice {
+        close(app, "blur");
+    }
 }
 
 #[tauri::command]
@@ -111,4 +209,77 @@ pub fn close_wheel(app: AppHandle, state: State<'_, AppState>, session: u32) {
     if current(&state) == Some(session) {
         close(&app, "esc");
     }
+}
+
+/// The action behind `item` in the open session, if both are real.
+fn lookup<'a>(
+    open: &'a Option<Session>,
+    session: u32,
+    item: &ItemRef,
+) -> Result<&'a SessionAction, String> {
+    let open = open
+        .as_ref()
+        .filter(|s| s.model.session == session)
+        .ok_or("Stale session")?;
+    Ok(open.actions.get(item).ok_or("Unknown item")?)
+}
+
+#[tauri::command]
+pub fn set_ring(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    session: u32,
+    open: bool,
+) -> Result<(), String> {
+    if current(&state) != Some(session) {
+        return Err("Stale session".to_owned());
+    }
+    let hwnd = window::handle(&app).ok_or("No window")?;
+    window::set_region(hwnd, state.size.load(Ordering::Relaxed), open);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn begin_hold(state: State<'_, AppState>, session: u32, item: ItemRef) -> Result<(), String> {
+    lookup(&lock(&state.session), session, &item)?;
+    lock(&state.hold).begin(item, state.now_ms());
+    Ok(())
+}
+
+#[tauri::command]
+pub fn cancel_hold(state: State<'_, AppState>) {
+    lock(&state.hold).cancel();
+}
+
+#[tauri::command]
+pub fn activate(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    session: u32,
+    item: ItemRef,
+) -> Result<(), String> {
+    // Checked and taken under one lock, so an action cannot run twice.
+    let (action, taken) = {
+        let mut open = lock(&state.session);
+        let action = lookup(&open, session, &item)?.clone();
+        if needs_hold(&action) && !lock(&state.hold).confirm(&item, state.now_ms()) {
+            return Err("Hold to confirm".to_owned());
+        }
+        (action, open.take().ok_or("Stale session")?)
+    };
+    let kind = run::kind(&action);
+    // Something being launched can only come to the front if focus was not handed back first.
+    let launches = matches!(action, SessionAction::Config(Action::Open { .. }));
+    finish(&app, &state, "run", !launches);
+    tracing::info!("run kind={kind}");
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Err(text) = run::run(&app, action, taken) {
+            tracing::warn!("run failed kind={kind}");
+            let handle = app.clone();
+            if let Err(e) = app.run_on_main_thread(move || notify(&handle, text)) {
+                tracing::warn!("notify failed: {e}");
+            }
+        }
+    });
+    Ok(())
 }
