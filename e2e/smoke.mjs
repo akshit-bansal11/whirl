@@ -233,17 +233,24 @@ async function openTextBox() {
   await tap("ctrl+a");
 }
 
+const WARM_UPS = 5;
+
 // Times the wheel over selected made-up text.
 async function measureSelection() {
   const offset = readLog().length;
   await openTextBox();
-  // The first read of a new window is printed and not counted: the app may still be building
-  // what UI Automation asks it for.
-  const warm = readLog().length;
-  await openWheel(warm, "selection warm-up");
-  console.log(readLog().slice(warm).trim());
-  await tap("esc");
-  await waitForMatch(warm, CLOSE_RE, 3000, "close reason= (selection warm-up)");
+  // The first reads of a new window are printed and not counted: the app under it may still be
+  // building what UI Automation asks it for, and a slow machine needs more than one open for that.
+  let ready = false;
+  for (let i = 1; i <= WARM_UPS && !ready; i += 1) {
+    const warm = readLog().length;
+    await openWheel(warm, `selection warm-up ${i}`);
+    const slice = readLog().slice(warm);
+    console.log(slice.trim());
+    ready = /context kind=text /.test(slice);
+    await tap("esc");
+    await waitForMatch(warm, CLOSE_RE, 3000, `close reason= (selection warm-up ${i})`);
+  }
   const samples = [];
   let text = 0;
   for (let i = 0; i <= REPEATS; i += 1) {
