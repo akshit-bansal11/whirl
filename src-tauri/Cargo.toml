@@ -1,0 +1,30 @@
+[package]
+name = "whirl"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "whirl_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = "2.7.3"
+
+[dependencies]
+tauri = { version = "2.12.4", features = ["tray-icon"] }
+tauri-plugin-global-shortcut = "2.4.1"
+tauri-plugin-single-instance = "2.5.4"
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+whirl-core.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+win.workspace = true
+index-apps.workspace = true
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_Graphics_Gdi"] }
+
+[features]
+e2e = []

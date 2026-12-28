@@ -1,0 +1,66 @@
+name: Lock
+
+# Regenerates pnpm-lock.yaml, Cargo.lock and app icons on GitHub, because nothing runs pnpm or cargo locally.
+on:
+  push:
+    paths:
+      - "**/package.json"
+      - "pnpm-workspace.yaml"
+      - "**/Cargo.toml"
+      - "assets/brand/whirl/icon.svg"
+      - ".github/workflows/lock.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.15.1
+
+      - name: Regenerate the lock files
+        run: |
+          pnpm install --lockfile-only --ignore-scripts
+          cargo metadata --format-version 1 > /dev/null
+          # Transitive only; keeps it at its newest compatible release (RUSTSEC-2026-0594).
+          cargo update -p cookie
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: locks
+          path: |
+            pnpm-lock.yaml
+            Cargo.lock
+
+      - name: Install JS dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate icons
+        run: pnpm tauri icon assets/brand/whirl/icon.svg -o src-tauri/icons
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: icons
+          path: |
+            src-tauri/icons/icon.ico
+            src-tauri/icons/icon.png
+            src-tauri/icons/32x32.png
+            src-tauri/icons/128x128.png
+            src-tauri/icons/128x128@2x.png
