@@ -136,11 +136,14 @@ pub fn install_filee() -> Result<(), String> {
     wheel::converting::install()
 }
 
-struct Shell(AppHandle);
+struct Shell {
+    app: AppHandle,
+    state: AppState,
+}
 
 impl App for Shell {
     fn config(&self) -> MutexGuard<'_, Config> {
-        self.0.state::<AppState>().inner().config()
+        self.state.config()
     }
 
     fn data_dir(&self) -> Option<PathBuf> {
@@ -152,29 +155,35 @@ impl App for Shell {
     }
 
     fn claim(&self, hotkey: &str) -> Result<bool, ()> {
-        hotkey::claim(&self.0, hotkey)
+        hotkey::claim(&self.app, hotkey)
     }
 
     fn release(&self, hotkey: &str) {
-        hotkey::release(&self.0, hotkey);
+        hotkey::release(&self.app, hotkey);
     }
 
     fn autostart(&self) -> Result<bool, String> {
-        self.0.autolaunch().is_enabled().map_err(|e| e.to_string())
+        self.app.autolaunch().is_enabled().map_err(|e| e.to_string())
     }
 
     fn set_autostart(&self, on: bool) -> Result<(), String> {
-        let manager = self.0.autolaunch();
+        let manager = self.app.autolaunch();
         if !on {
             return manager.disable().map_err(|e| e.to_string());
         }
         manager.enable().map_err(|e| e.to_string())?;
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        autostart::write_quoted(&self.0.package_info().name, &exe)
+        autostart::write_quoted(&self.app.package_info().name, &exe)
     }
 }
 
 /// Shows the settings window, creating it when there is none.
 pub fn open(app: &AppHandle) {
-    settings_ui::open(Arc::new(Shell(app.clone())));
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+    settings_ui::open(Arc::new(Shell {
+        app: app.clone(),
+        state: state.inner().clone(),
+    }));
 }

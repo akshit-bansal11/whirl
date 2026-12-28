@@ -9,7 +9,6 @@ const SCREEN_PS1 = path.resolve("e2e/screen.ps1");
 const SELECTION_PS1 = path.resolve("e2e/selection.ps1");
 const RENAME_PS1 = path.resolve("e2e/settings-rename.ps1");
 const LOG_PATH = path.join(process.env.APPDATA ?? "", "Whirl", "logs", "whirl.log");
-const CDP_URL = "http://127.0.0.1:9222/json/list";
 const CONFIG_PATH = path.join(process.env.APPDATA ?? "", "Whirl", "config.json");
 const REPEATS = 10;
 const MEDIAN_LIMIT_MS = 150;
@@ -59,75 +58,6 @@ function runPs1(script, args = []) {
   }
 }
 
-async function findPage() {
-  const deadline = Date.now() + 5000;
-  let targets = null;
-  let lastError = null;
-  while (Date.now() < deadline) {
-    try {
-      const res = await fetch(CDP_URL);
-      if (res.ok) {
-        targets = await res.json();
-        break;
-      }
-      lastError = new Error(`CDP HTTP ${res.status}`);
-    } catch (err) {
-      lastError = err;
-    }
-    await sleep(100);
-  }
-  if (!Array.isArray(targets)) {
-    throw new Error(`CDP target list unavailable: ${lastError?.message ?? "unknown"}`);
-  }
-  const page = targets.find((t) => t?.type === "page" && Boolean(t.webSocketDebuggerUrl));
-  if (!page) {
-    throw new Error("CDP page target for the wheel window is missing");
-  }
-  return page;
-}
-
-async function cdp(method, params = {}) {
-  const page = await findPage();
-  return new Promise((resolve, reject) => {
-    const ws = new WebSocket(page.webSocketDebuggerUrl);
-    const timer = setTimeout(() => {
-      ws.close();
-      reject(new Error(`Timed out waiting for ${method}`));
-    }, 10000);
-
-    ws.addEventListener("open", () => {
-      ws.send(JSON.stringify({ id: 1, method, params }));
-    });
-    ws.addEventListener("message", (event) => {
-      const text = typeof event.data === "string" ? event.data : String(event.data);
-      const msg = JSON.parse(text);
-      if (msg.id !== 1) {
-        return;
-      }
-      clearTimeout(timer);
-      ws.close();
-      if (msg.error || !msg.result) {
-        reject(new Error(`${method} failed: ${JSON.stringify(msg.error ?? msg)}`));
-        return;
-      }
-      resolve(msg.result);
-    });
-    ws.addEventListener("error", (event) => {
-      clearTimeout(timer);
-      reject(new Error(`CDP WebSocket error: ${event.message ?? "connection failed"}`));
-    });
-  });
-}
-
-async function captureWheelScreenshot(outFile) {
-  const { data } = await cdp("Page.captureScreenshot");
-  fs.writeFileSync(outFile, Buffer.from(data, "base64"));
-}
-
-async function keyEvent(type, key) {
-  await cdp("Input.dispatchKeyEvent", { type, key });
-}
-
 async function tap(...keys) {
   for (const key of keys) {
     runPs1(TAP_PS1, [key]);
@@ -135,9 +65,13 @@ async function tap(...keys) {
   }
 }
 
+function screen(name) {
+  runPs1(SCREEN_PS1, [path.join(OUT_DIR, name)]);
+}
+
 async function shot(name) {
   await sleep(400);
-  await captureWheelScreenshot(path.join(OUT_DIR, name));
+  screen(name);
 }
 
 async function openWheel(offset, label) {
@@ -152,17 +86,17 @@ async function captureMenu(offset) {
   await shot("wheel-full.png");
   await tap("right", "up");
   await shot("ring.png");
-  runPs1(SCREEN_PS1, [path.join(OUT_DIR, "desktop-ring.png")]);
 
   // Close the ring, open Clips (7) and step to Clear all. A hold that ran by accident here would
   // only empty the runner's clipboard history.
   await tap("esc", "7", "right");
-  // Enter goes through CDP so that its release is timed here: the hold must never complete.
-  await keyEvent("rawKeyDown", "Enter");
-  const released = sleep(800).then(() => keyEvent("keyUp", "Enter"));
-  await sleep(500);
-  await captureWheelScreenshot(path.join(OUT_DIR, "hold.png"));
-  await released;
+  // Enter is held down here and released long before the hold could complete.
+  const from = readLog().length;
+  runPs1(TAP_PS1, ["enter", "-Phase", "down"]);
+  await waitForMatch(from, /state .*holding=1/, 3000, "a hold");
+  screen("hold.png");
+  runPs1(TAP_PS1, ["enter", "-Phase", "up"]);
+  await waitForMatch(from, /state .*holding=1[\s\S]*state .*holding=0/, 3000, "the hold to end");
 
   // System (8) has the most slots and the longest labels.
   await tap("esc", "8");
@@ -260,12 +194,8 @@ async function measureSelection() {
     }
     if (i === 0) {
       console.log(slice.trim());
-      const { result } = await cdp("Runtime.evaluate", {
-        expression: "document.body.textContent",
-        returnByValue: true,
-      });
       await shot("text.png");
-      if (!String(result.value).includes("Search")) {
+      if (!/state .*Search@/.test(readLog().slice(from))) {
         throw new Error("The text wheel did not open over a selection");
       }
     } else {
@@ -306,19 +236,6 @@ async function openNotepad(offset) {
   }
 }
 
-// Runs `expression` in the wheel's page and returns its value.
-async function evaluate(expression) {
-  const { result, exceptionDetails } = await cdp("Runtime.evaluate", {
-    expression,
-    awaitPromise: true,
-    returnByValue: true,
-  });
-  if (exceptionDetails) {
-    throw new Error(`evaluate failed: ${exceptionDetails.exception?.description ?? "unknown"}`);
-  }
-  return result.value;
-}
-
 async function until(check, label) {
   const deadline = Date.now() + 15000;
   let last = null;
@@ -348,11 +265,9 @@ async function checkSettings() {
       "the renamed slot in config.json",
     );
     // The settings window is still open here, so this also proves Alt+Q works beside it.
-    await openWheel(readLog().length, "renamed");
-    await until(
-      () => evaluate(`Boolean(document.querySelector('[aria-label="Renamed"]'))`),
-      "the new name on the wheel",
-    );
+    const renamed = readLog().length;
+    await openWheel(renamed, "renamed");
+    await waitForMatch(renamed, /state .*Renamed@/, 3000, "the new name on the wheel");
     console.log("renamed slot shows at the next wheel open, no restart, settings still open");
     await tap("esc");
   } finally {
@@ -416,8 +331,7 @@ async function main() {
     samples.push(Number.parseFloat(first.match[2]));
     offset = first.nextOffset;
 
-    runPs1(SCREEN_PS1, [path.join(OUT_DIR, "desktop.png")]);
-    await captureWheelScreenshot(path.join(OUT_DIR, "wheel.png"));
+    await shot("wheel.png");
 
     runPs1(TAP_PS1, ["esc"]);
     const firstClose = await waitForMatch(offset, CLOSE_RE, 3000, "close reason=");
@@ -444,6 +358,7 @@ async function main() {
       throw new Error("No painted lines recorded");
     }
 
+    console.log(`first open after start: ms=${samples[0]}`);
     const med = report("speed.txt", samples);
     if (med > MEDIAN_LIMIT_MS) {
       throw new Error(`Median paint latency ${med} ms exceeds limit of ${MEDIAN_LIMIT_MS} ms`);

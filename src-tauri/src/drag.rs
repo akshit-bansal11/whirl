@@ -6,16 +6,14 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use tauri::{AppHandle, Emitter, Manager};
 use whirl_core::drag::{DragEffect, DragEvent, DragState, step};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
 use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_SWAPBUTTON};
 
-use crate::{wheel, window};
+use crate::ui;
+use crate::wheel::{self, AppState};
 
 const POLL: Duration = Duration::from_millis(30);
-/// Width of the wheel in the units the page draws in.
-const UNITS: f64 = 520.0;
 
 struct Active {
     session: u32,
@@ -53,7 +51,7 @@ pub fn end() {
 }
 
 /// Starts the drag session and the thread that watches the button and the time limits.
-pub fn watch(app: &AppHandle, session: u32) {
+pub fn watch(app: &AppState, session: u32) {
     *lock(&ACTIVE) = Some(Active {
         session,
         state: DragState::Waiting { since: 0 },
@@ -81,15 +79,11 @@ pub fn watch(app: &AppHandle, session: u32) {
                 effect
             };
             if effect == DragEffect::Close {
-                let handle = app.clone();
-                let closed = app.run_on_main_thread(move || {
+                app.post(move |app| {
                     if lock(&ACTIVE).as_ref().is_some_and(|d| d.session == session) {
-                        wheel::close(&handle, "drag");
+                        wheel::close(app, "drag");
                     }
                 });
-                if let Err(e) = closed {
-                    tracing::warn!("drag close failed: {e}");
-                }
                 return;
             }
         }
@@ -105,25 +99,8 @@ fn feed(event: DragEvent) -> Option<(u32, DragEffect)> {
     Some((drag.session, effect))
 }
 
-fn emit<T: serde::Serialize + Clone>(app: &AppHandle, event: &str, payload: T) {
-    if let Err(e) = app.emit_to(window::LABEL, event, payload) {
-        tracing::warn!("emit failed: {e}");
-    }
-}
-
-/// Window pixels to wheel units.
-fn point(app: &AppHandle, x: f64, y: f64) -> Option<serde_json::Value> {
-    let width = app
-        .get_webview_window(window::LABEL)?
-        .inner_size()
-        .ok()?
-        .width;
-    let scale = UNITS / f64::from(width.max(1));
-    Some(serde_json::json!({ "x": x * scale, "y": y * scale }))
-}
-
 /// A drag came over the wheel. `paths` is empty when a copy is not possible. True when taken.
-pub fn enter(app: &AppHandle, paths: Vec<PathBuf>) -> bool {
+pub fn enter(app: &AppState, paths: Vec<PathBuf>) -> bool {
     // Fed even for a refused drag: the wheel stays under it until the button is released.
     let Some((session, _)) = feed(DragEvent::Enter) else {
         return false;
@@ -138,15 +115,15 @@ pub fn enter(app: &AppHandle, paths: Vec<PathBuf>) -> bool {
 }
 
 /// The drag moved over the wheel, in window pixels.
-pub fn over(app: &AppHandle, x: f64, y: f64) {
-    if let Some(at) = point(app, x, y) {
-        emit(app, "wheel://drag", at);
+pub fn over(x: f64, y: f64) {
+    if let Some((x, y)) = ui::units(x, y) {
+        ui::pointer(x, y);
     }
 }
 
 /// The files were released on the wheel. With no `paths` the drop is ignored and the wheel
 /// closes; so does a drop before the formats are known. True when the files were taken.
-pub fn dropped(app: &AppHandle, paths: Vec<PathBuf>, at: Option<(f64, f64)>) -> bool {
+pub fn dropped(app: &AppState, paths: Vec<PathBuf>, at: Option<(f64, f64)>) -> bool {
     if feed(DragEvent::Drop).is_none() {
         return false;
     }
@@ -155,12 +132,12 @@ pub fn dropped(app: &AppHandle, paths: Vec<PathBuf>, at: Option<(f64, f64)>) -> 
         return false;
     }
     tracing::info!("drag drop files={}", paths.len());
-    let at = at.and_then(|(x, y)| point(app, x, y));
+    let at = at.and_then(|(x, y)| ui::units(x, y));
     match at {
-        Some(at) if wheel::converting::mark_dropped(app, &paths) => {
+        Some((x, y)) if wheel::converting::mark_dropped(app, &paths) => {
             // The drag is over: the wheel now waits for the page to pick.
             end();
-            emit(app, "wheel://drop", at);
+            ui::dropped(x, y);
         }
         _ => wheel::close(app, "drop"),
     }
@@ -168,11 +145,11 @@ pub fn dropped(app: &AppHandle, paths: Vec<PathBuf>, at: Option<(f64, f64)>) -> 
 }
 
 /// The drag left the wheel, or was released there after a refusal.
-pub fn leave(app: &AppHandle) {
+pub fn leave(app: &AppState) {
     let Some((_, effect)) = feed(DragEvent::Leave) else {
         return;
     };
-    emit(app, "wheel://leave", serde_json::json!({}));
+    ui::leave();
     if effect == DragEffect::Close {
         wheel::close(app, "drag");
     }

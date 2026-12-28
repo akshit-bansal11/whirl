@@ -8,7 +8,6 @@ Add-Type -AssemblyName System.Drawing
 $pictures = Join-Path $out 'convert'
 New-Item -ItemType Directory -Force $pictures | Out-Null
 $work = Join-Path $env:TEMP "whirl-convert-$PID"
-$cdp = Join-Path $PSScriptRoot 'cdp.mjs'
 
 # Noise does not compress, so converting it takes long enough to be seen.
 function New-Png($path, $seed) {
@@ -70,9 +69,23 @@ function Assert-Unchanged($what, $before, $after, $points) {
   Assert-Equal "$what pixels outside the slots" '' (@($changed) -join '; ')
 }
 
-function Invoke-Cdp {
-  node $cdp @args
-  if ($LASTEXITCODE -ne 0) { $failures.Add("cdp $($args[0]) $($args[1])") }
+# Clicks what the last state line of an e2e build puts at a label matching $label.
+function Invoke-Click($label, $picture) {
+  $until = (Get-Date).AddSeconds(10)
+  do {
+    $line = (Read-Log $whirlLog) -split "`n" | Where-Object { $_ -match ' state session=' } | Select-Object -Last 1
+    if ($line -match "[\[;]$label@(-?\d+),(-?\d+);") { break }
+    $line = $null
+    Start-Sleep -Milliseconds 100
+  } while ((Get-Date) -lt $until)
+  if (-not $line) { $failures.Add("nothing to click: $label"); return }
+  Write-Host "click $label at $($Matches[1]),$($Matches[2])"
+  [W.U]::SetCursorPos([int]$Matches[1], [int]$Matches[2]) | Out-Null
+  [W.U]::mouse_event(0x0001, 0, 0, 0, [UIntPtr]::Zero)
+  Start-Sleep -Milliseconds 100
+  Set-Button $true
+  Set-Button $false
+  if ($picture) { & (Join-Path $PSScriptRoot 'screen.ps1') -Out $picture }
 }
 
 function Start-Whirl {
@@ -94,7 +107,6 @@ $whirl = $null
 $source = $null
 try {
   $whirl = Start-Whirl
-  Assert-Line '0' $whirlLog 0 'wheel frame .* client=(\d+x\d+) window=\1\b'
 
   # 0: the everyday wheel with the Apps ring, which lies from -90 to 90 degrees.
   Move-Mouse 400 380
@@ -132,13 +144,13 @@ try {
   Save-Screen '2-pdf-ring.png'
   # The PDF ring lies from 54 to 126 degrees. The strip showed between radius 230 and 250 at the top.
   Assert-Unchanged '1' '1-before.png' '2-pdf-ring.png' @((245, 345), (245, 0), (245, 15), (240, 345), (210, 0), (240, 180), (230, 225), (230, 315))
-  Invoke-Cdp click 'document.querySelector(''[aria-label^=One] text'')' (Join-Path $pictures '3-progress.png')
+  Invoke-Click 'One[^@;]*' (Join-Path $pictures '3-progress.png')
   Assert-Line '1' $whirlLog $from 'convert done converted=2 failed=0' 120000
   Start-Sleep -Milliseconds 700
   Save-Screen '4-finished.png'
   Assert-Equal '1 files after converting' 'a.png,a_merged.pdf,b.png' (Get-Names $one)
   Assert-Equal '1 originals' $before (Get-Hashes $one)
-  Invoke-Cdp click '[...document.querySelectorAll(''button'')].find((b) => b.textContent === ''Undo'')'
+  Invoke-Click 'Undo'
   Assert-Line '1' $whirlLog $from 'undo done failed=0' 30000
   Assert-Equal '1 files after undo' 'a.png,b.png' (Get-Names $one)
   Assert-Equal '1 originals after undo' $before (Get-Hashes $one)

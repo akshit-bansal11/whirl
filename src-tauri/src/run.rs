@@ -9,7 +9,6 @@ use index_apps::AppsError;
 use index_apps::com::ComGuard;
 use index_apps::launch::{LaunchKind, open_path};
 use index_apps::run::run_typed;
-use tauri::AppHandle;
 use whirl_core::config::{Action, SystemCommand, TextOp};
 use whirl_core::view::{Session, SessionAction};
 use whirl_core::{keys, text};
@@ -19,7 +18,7 @@ use win::radios::RadioKind;
 use windows::ApplicationModel::DataTransfer::Clipboard;
 
 use crate::input::{self, NO_RETURN};
-use crate::settings;
+use crate::wheel::AppState;
 
 const FAILED: &str = "Could not open it";
 const NOT_FRONT: &str = "The app did not come to the front";
@@ -365,7 +364,7 @@ fn carry_out(
 
 /// Blocks, so call it off the main thread. A note or an error is text for the wheel to show.
 pub fn run(
-    app: &AppHandle,
+    app: &AppState,
     action: SessionAction,
     session: Session,
     previous: isize,
@@ -381,9 +380,9 @@ pub fn run(
         previous,
         BETWEEN_STEPS,
         |call, expected| match call {
-            // Needs the app handle, which `perform` does not take.
+            // Needs the app, which `perform` does not take.
             Call::System(SystemCommand::WhirlSettings) => {
-                settings::open(app);
+                app.host.open_settings();
                 Ok(Outcome::Done)
             }
             call => perform(call, expected),

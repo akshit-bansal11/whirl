@@ -3,15 +3,17 @@
 //! The state is behind a `RefCell`. A message that arrives while it is borrowed comes from the
 //! code that is changing the controls, so leaving it out is what stops the loop.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::sync::{Arc, OnceLock, mpsc};
 
+use whirl_core::config::Config;
 use whirl_core::editor;
 use whirl_core::store::CHANGED;
+use whirl_core::view::{Context, Mode, config_session};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    BeginPaint, CreateSolidBrush, DRAW_TEXT_FORMAT, DT_CALCRECT, DT_CENTER, DT_END_ELLIPSIS,
+    AlphaBlend, BLENDFUNCTION, BeginPaint, CreateSolidBrush, DRAW_TEXT_FORMAT, DT_CALCRECT, DT_CENTER, DT_END_ELLIPSIS,
     DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, DT_WORDBREAK, DeleteObject, DrawFocusRect, DrawTextW,
     EndPaint, FillRect, GetDC, HDC, HFONT, InvalidateRect, MapWindowPoints, PAINTSTRUCT, ReleaseDC,
     SelectObject, SetBkColor, SetBkMode, SetTextColor, TRANSPARENT,
@@ -40,6 +42,7 @@ use windows::core::{HSTRING, PCWSTR, PWSTR, Result, w};
 
 use super::form::{self, Cmd, Field, Item, Model, Tab, Value};
 use super::look::Look;
+use crate::paint::{Colours, Painter, Surface};
 use crate::settings::{self, App, AppChoice, FileeStatus, Seen};
 
 // Messages of our own, from WM_APP.
@@ -234,11 +237,23 @@ struct State {
     receive: mpsc::Receiver<Work>,
 }
 
+/// What is drawn with Direct2D, as the wheel draws it.
+#[derive(Default)]
+struct Art {
+    painter: Option<Painter>,
+    /// The icon of each slot row.
+    icons: Vec<Option<Surface>>,
+    preview: Option<Surface>,
+}
+
 struct Win {
     app: Arc<dyn App>,
     window: HWND,
     look: Look,
     state: RefCell<State>,
+    art: RefCell<Art>,
+    /// Where the preview goes; empty when there is none.
+    preview: Cell<RECT>,
 }
 
 fn win<'a>(window: HWND) -> Option<&'a Win> {
@@ -545,6 +560,8 @@ pub fn create(app: Arc<dyn App>, forced_dpi: Option<u32>) -> Result<HWND> {
         window,
         look,
         state: RefCell::new(state),
+        art: RefCell::default(),
+        preview: Cell::default(),
     });
     let pointer = Box::into_raw(data);
     // SAFETY: freed at WM_NCDESTROY.
@@ -891,6 +908,7 @@ fn refresh(win: &Win) {
     };
     sync_form(win, state, items);
     layout(win, state);
+    pictures(win, state);
     // A control that went away or was switched off must not keep the keyboard.
     // SAFETY: plain queries and focus changes on our own windows.
     unsafe {
@@ -990,6 +1008,113 @@ fn sync_top(state: &mut State) {
     set_text(top.down, &format!("Move {moved} down"));
     enable(top.up, model.slot > 0);
     enable(top.down, model.slot < 7);
+}
+
+/// The preview of the selected wheel and the icons of its slots.
+fn pictures(win: &Win, state: &State) {
+    let Ok(mut art) = win.art.try_borrow_mut() else {
+        return;
+    };
+    let art = &mut *art;
+    art.icons.clear();
+    art.preview = None;
+    let Some(model) = state.model.as_ref().filter(|m| m.tab == Tab::Wheels) else {
+        return;
+    };
+    if art.painter.is_none() {
+        art.painter = Painter::new()
+            .map_err(|e| tracing::warn!("no painter: {e}"))
+            .ok();
+    }
+    let Some(painter) = &mut art.painter else {
+        return;
+    };
+    let colours = if win.look.contrast {
+        Colours::system()
+    } else {
+        Colours::slate()
+    };
+    let config = model.config();
+    let side = u32::try_from(win.look.px(18)).unwrap_or(18);
+    art.icons = (0..8)
+        .map(|i| {
+            let slot = editor::slot(config, &model.wheel, i)?;
+            let (_, fore, bar) = win.look.row(i, i == model.slot);
+            let ink = if win.look.contrast { fore } else { bar };
+            // GDI keeps red low, `rgb` wants it high.
+            let ink = ((ink.0 & 0xff) << 16) | (ink.0 & 0xff00) | ((ink.0 >> 16) & 0xff);
+            painter.glyph(&slot.icon, side, crate::paint::rgb(ink)).ok()
+        })
+        .collect();
+    let area = win.preview.get();
+    let fit = (area.right - area.left).min(area.bottom - area.top);
+    // The picture has a margin around the disc, which is cut off when it is shown.
+    let size = u32::try_from(fit * 520 / 352).unwrap_or(0);
+    if size > 0 {
+        art.preview = draw_wheel(painter, config, model, size, &colours);
+    }
+}
+
+fn draw_wheel(
+    painter: &mut Painter,
+    config: &Config,
+    model: &Model,
+    size: u32,
+    colours: &Colours,
+) -> Option<Surface> {
+    let app = config.apps.iter().find(|a| a.set.id == model.wheel);
+    let (context, set) = if config.text.id == model.wheel {
+        (Context::Text, 0)
+    } else if let Some(app) = app {
+        (Context::App(&app.exe), 0)
+    } else {
+        let at = config.sets.iter().position(|s| s.id == model.wheel)?;
+        (Context::Everyday, at)
+    };
+    let view = config_session(config, context, 0, Mode::Hotkey).model;
+    painter
+        .preview(view, set, Some(model.slot), size, colours)
+        .map_err(|e| tracing::warn!("no preview: {e}"))
+        .ok()
+}
+
+/// Puts a premultiplied picture on `dc`, `side` pixels of it starting `skip` pixels in.
+fn blend(dc: HDC, picture: &Surface, x: i32, y: i32, side: i32, skip: i32) {
+    let function = BLENDFUNCTION {
+        BlendOp: 0, // AC_SRC_OVER
+        BlendFlags: 0,
+        SourceConstantAlpha: 255,
+        AlphaFormat: 1, // AC_SRC_ALPHA
+    };
+    // SAFETY: both DCs live through the call, and the source holds `skip + side` pixels.
+    let _ = unsafe {
+        AlphaBlend(
+            dc, x, y, side, side, picture.dc, skip, skip, side, side, function,
+        )
+    };
+}
+
+/// The card behind the preview, and the preview.
+fn paint_window(win: &Win) {
+    let mut paint = PAINTSTRUCT::default();
+    // SAFETY: between BeginPaint and EndPaint of our own window.
+    unsafe {
+        let dc = BeginPaint(win.window, &mut paint);
+        let area = win.preview.get();
+        if area.right > area.left {
+            FillRect(dc, &area, win.look.card_brush);
+            if let Ok(art) = win.art.try_borrow()
+                && let Some(picture) = &art.preview
+            {
+                let fit = (area.right - area.left).min(area.bottom - area.top);
+                let skip = (picture.size as i32 - fit) / 2;
+                let x = area.left + (area.right - area.left - fit) / 2;
+                let y = area.top + (area.bottom - area.top - fit) / 2;
+                blend(dc, picture, x, y, fit, skip);
+            }
+        }
+        let _ = EndPaint(win.window, &paint);
+    }
 }
 
 /// The wheel list's rows and the wheel of each.
@@ -1195,6 +1320,7 @@ fn layout(win: &Win, state: &mut State) {
     }
 
     let general = state.model.as_ref().is_some_and(|m| m.tab == Tab::General);
+    win.preview.set(RECT::default());
     let panel = if state.model.is_none() || general {
         RECT {
             left: margin,
@@ -1230,6 +1356,12 @@ fn layout(win: &Win, state: &mut State) {
         place(top.list, margin, columns, side, list);
         place(top.up, margin, columns + list + px(6), side, px(28));
         place(top.down, margin, columns + list + px(38), side, px(28));
+        win.preview.set(RECT {
+            left: width - margin - side,
+            top: columns,
+            right: width - margin,
+            bottom: height - margin,
+        });
         RECT {
             left: margin + side + px(12),
             top: columns,
@@ -1768,8 +1900,15 @@ fn draw_row(win: &Win, item: &DRAWITEMSTRUCT) {
         SetTextColor(dc, fore);
         let old = SelectObject(dc, win.look.fonts().body.into());
         let mut wide: Vec<u16> = text.encode_utf16().collect();
+        let icon = win.art.try_borrow().ok().and_then(|art| {
+            let icon = art.icons.get(index)?.as_ref()?;
+            let side = icon.size as i32;
+            let y = rect.top + (rect.bottom - rect.top - side) / 2;
+            blend(dc, icon, rect.left + px(12), y, side, 0);
+            Some(side)
+        });
         let mut inside = RECT {
-            left: rect.left + px(14),
+            left: rect.left + px(if icon.is_some() { 38 } else { 14 }),
             ..rect
         };
         let flags: DRAW_TEXT_FORMAT = DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS;
@@ -1865,6 +2004,10 @@ unsafe extern "system" fn procedure(
             LRESULT(0)
         }
         _ if is_form => default(),
+        WM_PAINT => {
+            paint_window(win);
+            LRESULT(0)
+        }
         WM_DRAWITEM => {
             // SAFETY: the pointer of this message is the item to draw.
             if let Some(item) = unsafe { (lparam.0 as *const DRAWITEMSTRUCT).as_ref() } {
