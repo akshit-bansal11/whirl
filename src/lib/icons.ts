@@ -122,6 +122,8 @@ const ICONS: Record<string, LucideIcon> = {
   Code,
 };
 
+export const ICON_NAMES = Object.keys(ICONS);
+
 export function iconFor(name: string): LucideIcon {
   return (Object.hasOwn(ICONS, name) ? ICONS[name] : undefined) ?? Circle;
 }

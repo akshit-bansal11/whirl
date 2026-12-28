@@ -1,0 +1,15 @@
+import { invoke } from "@tauri-apps/api/core";
+import type { Config } from "./types";
+
+export type ConfigSnapshot = { config: Config; problem: string | null };
+export type AppEntry = { name: string; target: string };
+export type FileeStatus = { path: string | null; version: string | null };
+
+export const getConfig = () => invoke<ConfigSnapshot>("get_config");
+export const saveConfig = (config: Config) => invoke<void>("save_config", { config });
+export const defaultConfig = () => invoke<Config>("default_config");
+export const listApps = () => invoke<AppEntry[]>("list_apps");
+export const getAutostart = () => invoke<boolean>("get_autostart");
+export const setAutostart = (on: boolean) => invoke<void>("set_autostart", { on });
+export const fileeStatus = () => invoke<FileeStatus>("filee_status");
+export const installFilee = () => invoke<void>("install_filee");
