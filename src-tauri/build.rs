@@ -31,6 +31,7 @@ fn main() {
         "activate",
         "cancel_convert",
         "undo_last",
+        "close_settings",
         "get_config",
         "save_config",
         "default_config",

@@ -6,6 +6,7 @@
   "permissions": [
     "core:event:allow-listen",
     "core:event:allow-unlisten",
+    "allow-close-settings",
     "allow-get-config",
     "allow-save-config",
     "allow-default-config",

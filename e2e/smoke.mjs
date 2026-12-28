@@ -7,6 +7,7 @@ const OUT_DIR = path.resolve("e2e/out");
 const TAP_PS1 = path.resolve("e2e/tap.ps1");
 const SCREEN_PS1 = path.resolve("e2e/screen.ps1");
 const SELECTION_PS1 = path.resolve("e2e/selection.ps1");
+const CLOSE_PS1 = path.resolve("e2e/close-settings.ps1");
 const LOG_PATH = path.join(process.env.APPDATA ?? "", "Whirl", "logs", "whirl.log");
 const CDP_URL = "http://127.0.0.1:9222/json/list";
 const CONFIG_PATH = path.join(process.env.APPDATA ?? "", "Whirl", "config.json");
@@ -352,6 +353,49 @@ function expectUnchanged(before, label) {
   }
 }
 
+// An edit, and the window closed before the autosave is due: the file must still get it.
+async function checkCloseSaves() {
+  const flag = path.join(OUT_DIR, "close-now");
+  fs.rmSync(flag, { force: true });
+  const closer = spawn(
+    "powershell",
+    [
+      ...["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", CLOSE_PS1],
+      ...["-Flag", flag, "-Config", CONFIG_PATH, "-Text", "Closed-at-once"],
+    ],
+    { stdio: ["ignore", "pipe", "inherit"] },
+  );
+  let said = "";
+  closer.stdout.on("data", (chunk) => {
+    said += chunk;
+  });
+  const exited = new Promise((resolve) => closer.on("exit", resolve));
+  await until(() => said.includes("ready"), "the window closer");
+  await evaluate(
+    `(() => {
+      const input = document.querySelector(".slot-fieldset input[type=text]");
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+      set.call(input, "Closed-at-once");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    })()`,
+    true,
+  );
+  fs.writeFileSync(flag, "");
+  await exited;
+  if (!said.includes("posted=True saved-before-close=False")) {
+    throw new Error(`The close did not come before the autosave: ${said}`);
+  }
+  await until(
+    () => fs.readFileSync(CONFIG_PATH, "utf8").includes('"Closed-at-once"'),
+    "the edit made just before the close",
+  );
+  await until(async () => {
+    const targets = await (await fetch("http://127.0.0.1:9222/json/list")).json();
+    return !targets.some((target) => isSettingsUrl(target.url));
+  }, "the settings window to close");
+  console.log(`closed at once, edit saved: ${said.trim().split(/\r?\n/).at(-1)}`);
+}
+
 // A second run of the app, started with the settings window open.
 async function checkSettings() {
   const original = fs.readFileSync(CONFIG_PATH);
@@ -414,6 +458,8 @@ async function checkSettings() {
       console.log(`${command} from the wheel page ${denied}`);
     }
     expectUnchanged(saved, "a save from the wheel page");
+
+    await checkCloseSaves();
   } finally {
     stopChild(child);
     fs.writeFileSync(CONFIG_PATH, original);

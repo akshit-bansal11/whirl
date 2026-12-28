@@ -14,6 +14,8 @@ const ipcMocks = vi.hoisted(() => ({
   fileeStatus: vi.fn<() => Promise<FileeStatus>>(),
   installFilee: vi.fn<() => Promise<void>>(),
   onSettingsFocus: vi.fn<(heard: () => void) => Promise<() => void>>(),
+  onSettingsClose: vi.fn<(heard: () => void) => Promise<() => void>>(),
+  closeSettings: vi.fn<() => Promise<void>>(),
 }));
 
 vi.mock("../lib/settings-ipc", () => ipcMocks);
@@ -181,6 +183,10 @@ describe("Settings", () => {
     ipcMocks.installFilee.mockReset();
     ipcMocks.onSettingsFocus.mockReset();
     ipcMocks.onSettingsFocus.mockResolvedValue(() => {});
+    ipcMocks.onSettingsClose.mockReset();
+    ipcMocks.onSettingsClose.mockResolvedValue(() => {});
+    ipcMocks.closeSettings.mockReset();
+    ipcMocks.closeSettings.mockResolvedValue(undefined);
 
     ipcMocks.getConfig.mockResolvedValue({ config: makeConfig(), problem: null });
     ipcMocks.saveConfig.mockResolvedValue(undefined);
@@ -585,6 +591,17 @@ describe("Settings", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     fireEvent.keyDown(shortcut, { key: "z", code: "KeyZ", ctrlKey: true });
     expect(shortcut.value).toBe("Alt+Q");
+  });
+
+  it("writes a pending edit before it lets the window close", async () => {
+    render(<Settings />);
+    await screen.findByRole("heading", { name: "Whirl settings" });
+    fireEvent.click(screen.getByRole("button", { name: "Add set" }));
+    expect(ipcMocks.saveConfig).not.toHaveBeenCalled();
+
+    await act(async () => ipcMocks.onSettingsClose.mock.lastCall?.[0]());
+    expect(ipcMocks.saveConfig).toHaveBeenCalledTimes(1);
+    expect(ipcMocks.closeSettings).toHaveBeenCalledTimes(1);
   });
 
   it("manages wheels, drag-swaps slots, and resets selection on delete", async () => {

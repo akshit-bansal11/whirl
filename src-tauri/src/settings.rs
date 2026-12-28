@@ -1,7 +1,9 @@
 //! The settings window and its commands. These are the only commands that write the config, so
 //! each one checks the calling window itself, on top of the capability file.
 
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
@@ -15,6 +17,10 @@ use crate::wheel::{self, AppState};
 use crate::{data_dir, filee, hotkey};
 
 pub const LABEL: &str = "settings";
+/// How long the page has to write a pending edit before the window goes anyway.
+const FLUSH_LIMIT: Duration = Duration::from_secs(2);
+/// Counts the windows built, so that a late timer leaves a newer one alone.
+static BUILT: AtomicU32 = AtomicU32::new(0);
 
 /// Held while the file and the memory copy change, so two saves cannot interleave. It holds the
 /// file as the page last saw it.
@@ -70,7 +76,39 @@ fn show(app: &AppHandle) -> tauri::Result<()> {
     #[cfg(feature = "e2e")]
     let builder = builder.additional_browser_args(crate::E2E_ARGS);
     builder.build()?;
+    BUILT.fetch_add(1, Ordering::SeqCst);
     tracing::info!("settings open");
+    Ok(())
+}
+
+fn destroy(window: &WebviewWindow) {
+    if let Err(e) = window.destroy() {
+        tracing::warn!("settings did not close: {e}");
+    }
+}
+
+/// The window was asked to close: the page first gets a moment to write what is pending.
+pub fn close_requested(app: &AppHandle) {
+    let app = app.clone();
+    let asked = BUILT.load(Ordering::SeqCst);
+    if let Err(e) = app.emit_to(LABEL, "settings://close", ()) {
+        tracing::warn!("emit failed: {e}");
+    }
+    std::thread::spawn(move || {
+        std::thread::sleep(FLUSH_LIMIT);
+        if BUILT.load(Ordering::SeqCst) == asked
+            && let Some(window) = app.get_webview_window(LABEL)
+        {
+            destroy(&window);
+        }
+    });
+}
+
+/// The page has written what it had.
+#[tauri::command]
+pub fn close_settings(window: WebviewWindow) -> Result<(), String> {
+    only_settings(&window)?;
+    destroy(&window);
     Ok(())
 }
 

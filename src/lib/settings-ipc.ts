@@ -16,3 +16,6 @@ export const fileeStatus = () => invoke<FileeStatus>("filee_status");
 export const installFilee = () => invoke<void>("install_filee");
 // The window was asked for again while open.
 export const onSettingsFocus = (heard: () => void) => listen("settings://focus", heard);
+// The window wants to close; it waits for `closeSettings` for a moment.
+export const onSettingsClose = (heard: () => void) => listen("settings://close", heard);
+export const closeSettings = () => invoke<void>("close_settings");

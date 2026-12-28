@@ -107,6 +107,13 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if window.label() == settings::LABEL {
+                if let WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    settings::close_requested(window.app_handle());
+                }
+                return;
+            }
             if window.label() != window::LABEL {
                 return;
             }
@@ -130,6 +137,7 @@ pub fn run() {
             wheel::activate,
             wheel::converting::cancel_convert,
             wheel::converting::undo_last,
+            settings::close_settings,
             settings::get_config,
             settings::save_config,
             settings::default_config,

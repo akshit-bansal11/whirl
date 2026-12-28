@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import {
   type AppEntry,
+  closeSettings,
   defaultConfig,
   type FileeStatus,
   fileeStatus,
@@ -8,6 +9,7 @@ import {
   getConfig,
   installFilee,
   listApps,
+  onSettingsClose,
   onSettingsFocus,
   saveConfig,
   setAutostart,
@@ -81,6 +83,9 @@ export function Settings() {
   const loadSeqRef = useRef(0);
   // An edit that is not in the file, because it is waiting, being written or was refused.
   const unsavedRef = useRef(false);
+  // The save that is waiting for its timer, and the last one sent.
+  const pendingRef = useRef<(() => void) | null>(null);
+  const sentRef = useRef<Promise<void>>(Promise.resolve());
   const wheelsTabRef = useRef<HTMLButtonElement>(null);
   const generalTabRef = useRef<HTMLButtonElement>(null);
 
@@ -89,6 +94,7 @@ export function Settings() {
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
     }
+    pendingRef.current = null;
   }, []);
 
   const scheduleAutosave = useCallback(
@@ -96,14 +102,14 @@ export function Settings() {
       clearSaveTimer();
       unsavedRef.current = true;
       setSaveStatus({ kind: "idle" });
-      timerRef.current = window.setTimeout(() => {
-        timerRef.current = null;
+      const write = () => {
+        clearSaveTimer();
         saveSeqRef.current += 1;
         const thisSave = saveSeqRef.current;
         const isOutdated = () =>
           !mountedRef.current || thisSave !== saveSeqRef.current || seq !== draftSeqRef.current;
         setSaveStatus({ kind: "saving" });
-        saveConfig(draft)
+        sentRef.current = saveConfig(draft)
           .then(() => {
             if (isOutdated()) return;
             unsavedRef.current = false;
@@ -118,7 +124,9 @@ export function Settings() {
             }));
             setSaveStatus({ kind: "error", errors });
           });
-      }, AUTOSAVE_MS);
+      };
+      pendingRef.current = write;
+      timerRef.current = window.setTimeout(write, AUTOSAVE_MS);
     },
     [clearSaveTimer],
   );
@@ -178,6 +186,17 @@ export function Settings() {
       off.then((stop) => stop()).catch(ignore);
     };
   }, [load]);
+
+  useEffect(() => {
+    const off = onSettingsClose(() => {
+      pendingRef.current?.();
+      sentRef.current.then(closeSettings).catch(ignore);
+    });
+    off.catch(ignore);
+    return () => {
+      off.then((stop) => stop()).catch(ignore);
+    };
+  }, []);
 
   const applyChange = useCallback(
     (change: Change, tag: string | null = null): Config => {
