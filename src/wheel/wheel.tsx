@@ -64,7 +64,7 @@ function Sector({ id, item, hue, selected, r0, r1, a0, a1, gap }: SectorProps) {
       className={selected ? "s on" : "s"}
       role="menuitem"
       tabIndex={-1}
-      aria-label={item.label}
+      aria-label={item.detail ? `${item.label}, ${item.detail}` : item.label}
       aria-haspopup={item.children || item.lazy ? "menu" : undefined}
       style={style}
     >
@@ -94,12 +94,13 @@ function hubLines(state: State) {
   const idle = query ? found : "Whirl";
   const middle = empty ? "No windows" : (picked?.label ?? idle);
   const pages = !query && model.sets.length > 1;
-  const low = picked?.hold
+  const hint = picked?.hold
     ? "hold"
     : !picked && pages
       ? `set ${state.set + 1} of ${model.sets.length}`
       : "";
-  return { top, middle, low };
+  const detail = picked?.detail;
+  return { top, middle, low: detail ? clip(detail, 15) : hint, detail };
 }
 
 export function Wheel() {
@@ -299,7 +300,7 @@ export function Wheel() {
     if (session !== undefined && undoable) undoButton.current?.focus();
   }, [session, undoable]);
   const items = shown(state);
-  const { top, middle, low } = hubLines(state);
+  const { top, middle, low, detail } = hubLines(state);
   const children = ring === null ? null : (items[ring]?.item.children ?? null);
   const arc = ring !== null && children ? childArc(ring, items.length, children.length) : null;
   const width = 360 / items.length;
@@ -446,7 +447,7 @@ export function Wheel() {
         </div>
       )}
       <output className="sr-only" aria-live="polite">
-        {model && !note ? middle : ""}
+        {model && !note ? (detail ? `${middle}, ${detail}` : middle) : ""}
       </output>
     </>
   );

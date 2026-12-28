@@ -1,18 +1,18 @@
 //! Wheel sessions. A session starts in `open` or `notify` and ends when it is taken.
 
-use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
-use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::time::Instant;
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager, State};
 use whirl_core::config::{Action, Config};
 use whirl_core::store::Loaded;
 use whirl_core::view::{
-    Context, Hold, ItemRef, Mode, Note, Session, SessionAction, ViewItem, WheelModel, add_windows,
-    config_session, lookup, take_action,
+    Hold, ItemRef, Mode, Note, Session, SessionAction, ViewItem, WheelModel, add_windows, lookup,
+    take_action,
 };
 
-use crate::{drag, drop_target, run, tray, window};
+use crate::{context, drag, drop_target, run, tray, window};
 
 pub mod converting;
 
@@ -32,6 +32,53 @@ pub struct AppState {
     dropped: AtomicU32,
     job: Mutex<Option<converting::Job>>,
     last: Mutex<Option<converting::Last>>,
+    reader: context::Reader,
+    /// An action is being carried out.
+    running: Arc<AtomicBool>,
+    page: Mutex<Page>,
+}
+
+/// How old a shortcut press may be and still open the wheel once the page is ready.
+const EARLY_PRESS: Duration = Duration::from_secs(2);
+
+/// Whether the wheel page can draw yet.
+#[derive(Default)]
+struct Page {
+    mounted: bool,
+    pressed: Option<Instant>,
+}
+
+impl Page {
+    /// True when the wheel may open now. An earlier press is remembered.
+    fn press(&mut self, now: Instant) -> bool {
+        if !self.mounted {
+            self.pressed = Some(now);
+        }
+        self.mounted
+    }
+
+    /// True when a press from just before the page was ready is waiting.
+    fn mount(&mut self, now: Instant) -> bool {
+        self.mounted = true;
+        self.pressed
+            .take()
+            .is_some_and(|at| now.saturating_duration_since(at) <= EARLY_PRESS)
+    }
+}
+
+/// Held while an action runs; dropping it lets the next one start.
+struct Running(Arc<AtomicBool>);
+
+impl Running {
+    fn claim(flag: &Arc<AtomicBool>) -> Option<Self> {
+        (!flag.swap(true, Ordering::SeqCst)).then(|| Self(Arc::clone(flag)))
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
 }
 
 impl AppState {
@@ -49,6 +96,9 @@ impl AppState {
             dropped: AtomicU32::new(0),
             job: Mutex::default(),
             last: Mutex::default(),
+            reader: context::Reader::start(),
+            running: Arc::default(),
+            page: Mutex::default(),
         }
     }
 
@@ -86,6 +136,21 @@ fn show(app: &AppHandle, state: &AppState) -> Option<isize> {
     Some(hwnd)
 }
 
+/// Brings `hwnd` to the front, trying a second way once. True when it is there.
+fn take_keyboard(
+    hwnd: isize,
+    first: impl FnOnce(),
+    retry: impl FnOnce(),
+    front: impl Fn() -> isize,
+) -> bool {
+    first();
+    if front() == hwnd {
+        return true;
+    }
+    retry();
+    front() == hwnd
+}
+
 fn send(app: &AppHandle, model: &WheelModel) {
     if let Err(e) = app.emit_to(window::LABEL, "wheel://model", model) {
         tracing::warn!("emit failed: {e}");
@@ -104,6 +169,10 @@ pub fn open(app: &AppHandle) {
         }
         return;
     }
+    // Before the page is ready the window would be invisible and still take the keyboard.
+    if !lock(&state.page).press(Instant::now()) {
+        return;
+    }
     lock(&state.hold).cancel();
     *lock(&state.t0) = Some(Instant::now());
     let foreground = window::foreground();
@@ -117,12 +186,10 @@ pub fn open(app: &AppHandle) {
         tray::set_tooltip(app, "Whirl: file drag is unavailable");
         return;
     }
-    let Some(hwnd) = show(app, &state) else {
-        return;
-    };
     let id = state.next_session();
-    // A drag wheel never takes focus: the drag belongs to the other program.
-    let session = if dragging {
+    // A drag wheel never takes focus and never reads the selection: the drag belongs to the other
+    // program. Otherwise the context is read before the wheel takes focus.
+    let mut session = if dragging {
         Session {
             model: WheelModel {
                 session: id,
@@ -135,19 +202,35 @@ pub fn open(app: &AppHandle) {
             },
             actions: Default::default(),
             files: Vec::new(),
+            selection: None,
         }
     } else {
+        context::session(&state.reader, &state.config, foreground, id)
+    };
+    let Some(hwnd) = show(app, &state) else {
+        return;
+    };
+    if !dragging {
         // Tauri's set_focus does nothing here: it never saw the window being shown.
-        window::set_foreground(hwnd);
-        if window::foreground() != hwnd {
-            tracing::warn!("focus refused");
+        let focused = take_keyboard(
+            hwnd,
+            || window::set_foreground(hwnd),
+            || {
+                // A refusal shows in the check that follows.
+                let _ = win::windows::focus(hwnd);
+            },
+            window::foreground,
+        );
+        // Without the keyboard, keys meant for the wheel would go into the user's document.
+        if !focused {
+            window::hide(hwnd);
+            tracing::info!("close reason=nofocus");
+            return;
         }
-        let mut session = config_session(&lock(&state.config), Context::Everyday, id, Mode::Hotkey);
         session.model.note = lock(&state.problem)
             .take()
             .map(|text| Note { text, undo: false });
-        session
-    };
+    }
     let model = session.model.clone();
     *lock(&state.session) = Some(session);
     send(app, &model);
@@ -189,6 +272,7 @@ fn notify(app: &AppHandle, text: String) {
         model: model.clone(),
         actions: Default::default(),
         files: Vec::new(),
+        selection: None,
     });
     send(app, &model);
 }
@@ -245,12 +329,16 @@ pub fn blur(app: &AppHandle) {
 }
 
 #[tauri::command]
-pub fn wheel_mounted(app: AppHandle) {
+pub fn wheel_mounted(app: AppHandle, state: State<'_, AppState>) {
     tracing::info!("ready");
-    // Here, not at startup: a reloaded page has new child windows.
+    // Here, not at startup: a reloaded page has new child windows. It goes first, so that a held
+    // press that opens now finds the drop target.
     let handle = app.clone();
     if let Err(e) = app.run_on_main_thread(move || drop_target::install(&handle)) {
         tracing::warn!("drop target not installed: {e}");
+    }
+    if lock(&state.page).mount(Instant::now()) {
+        open(&app);
     }
 }
 
@@ -317,11 +405,11 @@ pub fn ring_children(
     session: u32,
     item: ItemRef,
 ) -> Result<Vec<ViewItem>, String> {
-    let windows: Vec<(isize, String)> = win::windows::list_windows()
+    let windows: Vec<(isize, String, String)> = win::windows::list_windows()
         .map_err(|_| "Could not list the windows")?
         .into_iter()
         .filter(|w| !w.exe.eq_ignore_ascii_case("whirl.exe"))
-        .map(|w| (w.hwnd, w.title))
+        .map(|w| (w.hwnd, w.exe, w.title))
         .collect();
     let mut open = lock(&state.session);
     let open = open
@@ -372,13 +460,23 @@ pub fn activate(
         state.now_ms(),
     )?;
     let kind = run::kind(&action);
+    let running = Running::claim(&state.running);
     // Something being launched can only come to the front if focus was not handed back first.
-    finish(&app, &state, "run", !run::launches(&action));
+    let restore = running.is_none() || !run::launches(&action);
+    finish(&app, &state, "run", restore);
+    let Some(running) = running else {
+        notify(&app, "Still running the last action".to_owned());
+        return Ok(());
+    };
     let previous = state.previous.load(Ordering::Relaxed);
     tracing::info!("run kind={kind}");
     tauri::async_runtime::spawn_blocking(move || {
-        if let Err(text) = run::run(&app, action, taken, previous) {
+        let note = run::run(&app, action, taken, previous).unwrap_or_else(|text| {
             tracing::warn!("run failed kind={kind}");
+            Some(text)
+        });
+        drop(running);
+        if let Some(text) = note {
             let handle = app.clone();
             if let Err(e) = app.run_on_main_thread(move || notify(&handle, text)) {
                 tracing::warn!("notify failed: {e}");
@@ -386,4 +484,48 @@ pub fn activate(
         }
     });
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_press_before_the_page_is_ready_opens_once_when_recent() {
+        let start = Instant::now();
+        let mut page = Page::default();
+        assert!(!page.press(start));
+        assert!(page.mount(start + EARLY_PRESS));
+        assert!(!page.mount(start));
+        assert!(page.press(start));
+
+        let mut slow = Page::default();
+        assert!(!slow.press(start));
+        assert!(!slow.mount(start + EARLY_PRESS + Duration::from_millis(1)));
+    }
+
+    #[test]
+    fn a_refused_focus_is_tried_once_more() {
+        let front = std::cell::Cell::new(1);
+        assert!(take_keyboard(
+            5,
+            || front.set(5),
+            || panic!("retried"),
+            || front.get()
+        ));
+        front.set(1);
+        assert!(take_keyboard(5, || {}, || front.set(5), || front.get()));
+        front.set(1);
+        assert!(!take_keyboard(5, || {}, || {}, || front.get()));
+    }
+
+    #[test]
+    fn only_one_action_runs_at_a_time() {
+        let flag = Arc::default();
+        let first = Running::claim(&flag);
+        assert!(first.is_some());
+        assert!(Running::claim(&flag).is_none());
+        drop(first);
+        assert!(Running::claim(&flag).is_some());
+    }
 }

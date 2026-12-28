@@ -6,6 +6,7 @@ const EXE = path.resolve("target/release/whirl.exe");
 const OUT_DIR = path.resolve("e2e/out");
 const TAP_PS1 = path.resolve("e2e/tap.ps1");
 const SCREEN_PS1 = path.resolve("e2e/screen.ps1");
+const SELECTION_PS1 = path.resolve("e2e/selection.ps1");
 const LOG_PATH = path.join(process.env.APPDATA ?? "", "Whirl", "logs", "whirl.log");
 const CDP_URL = "http://127.0.0.1:9222/json/list";
 const CONFIG_PATH = path.join(process.env.APPDATA ?? "", "Whirl", "config.json");
@@ -199,6 +200,78 @@ async function captureWindows(offset) {
   await waitForMatch(opened, CLOSE_RE, 3000, "close reason= (windows)");
 }
 
+// Stopped in main's `finally`: left running, it would keep a failed test from ending.
+let textBox = null;
+
+// A window of its own with a text box: the runner's Notepad shows UI Automation no selection.
+// A click brings it to the front, then everything in the box is selected.
+async function openTextBox() {
+  textBox = spawn(
+    "powershell",
+    ["-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-File", SELECTION_PS1],
+    { stdio: "ignore" },
+  );
+  const deadline = Date.now() + 20000;
+  let front = "";
+  while (front !== "powershell" && Date.now() < deadline) {
+    await sleep(500);
+    powershell(
+      `Add-Type -Namespace W -Name M -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, System.UIntPtr e);'; [void][W.M]::SetCursorPos(200, 120); [W.M]::mouse_event(2,0,0,0,[UIntPtr]::Zero); [W.M]::mouse_event(4,0,0,0,[UIntPtr]::Zero)`,
+    );
+    front = foregroundName();
+  }
+  console.log(`text box foreground=${front}`);
+  // Away from the screen edge, so the wheel opens centred on the pointer and no item is under it:
+  // a hovered item would open its ring, and the first Escape would only close that.
+  powershell(
+    `Add-Type -Namespace W -Name M -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);'; [void][W.M]::SetCursorPos(512, 384)`,
+  );
+  await tap("ctrl+a");
+}
+
+// Times the wheel over selected made-up text.
+async function measureSelection() {
+  const offset = readLog().length;
+  await openTextBox();
+  // The first read of a new window is printed and not counted: the app may still be building
+  // what UI Automation asks it for.
+  const warm = readLog().length;
+  await openWheel(warm, "selection warm-up");
+  console.log(readLog().slice(warm).trim());
+  await tap("esc");
+  await waitForMatch(warm, CLOSE_RE, 3000, "close reason= (selection warm-up)");
+  const samples = [];
+  let text = 0;
+  for (let i = 0; i <= REPEATS; i += 1) {
+    const from = readLog().length;
+    await openWheel(from, `selection ${i}`);
+    const slice = readLog().slice(from);
+    if (/context kind=text /.test(slice)) {
+      text += 1;
+    }
+    if (i === 0) {
+      console.log(slice.trim());
+      const { result } = await cdp("Runtime.evaluate", {
+        expression: "document.body.textContent",
+        returnByValue: true,
+      });
+      await shot("text.png");
+      if (!String(result.value).includes("Search")) {
+        throw new Error("The text wheel did not open over a selection");
+      }
+    } else {
+      samples.push(Number.parseFloat(slice.match(PAINTED_RE)[2]));
+    }
+    await tap("esc");
+    await waitForMatch(from, CLOSE_RE, 3000, `close reason= (selection ${i})`);
+  }
+  report("speed-selection.txt", samples);
+  console.log(`selection read in ${text} of ${REPEATS + 1} opens`);
+  if (readLog().slice(offset).includes("qqqq")) {
+    throw new Error("The selected text reached the log");
+  }
+}
+
 // Apps (1) opens its ring on Notepad, and Enter picks it.
 async function openNotepad(offset) {
   const before = new Set(notepadIds());
@@ -350,6 +423,21 @@ function percentile95(sorted) {
   return sorted[index];
 }
 
+// Writes the samples with their median and 95th percentile, and returns the median.
+function report(name, samples) {
+  const sorted = [...samples].sort((a, b) => a - b);
+  const med = median(sorted);
+  const lines = [
+    ...samples.map((ms) => `ms=${ms}`),
+    `median=${med}`,
+    `p95=${percentile95(sorted)}`,
+    "",
+  ];
+  fs.writeFileSync(path.join(OUT_DIR, name), lines.join("\n"), "utf8");
+  console.log(`${name}: ${lines.join(" ").trim()}`);
+  return med;
+}
+
 function stopChild(child) {
   if (!child || child.pid === undefined || child.exitCode !== null) {
     return;
@@ -404,19 +492,19 @@ async function main() {
       throw new Error("No painted lines recorded");
     }
 
-    const sorted = [...samples].sort((a, b) => a - b);
-    const med = median(sorted);
-    const p95 = percentile95(sorted);
-    const lines = [...samples.map((ms) => `ms=${ms}`), `median=${med}`, `p95=${p95}`, ""];
-    fs.writeFileSync(path.join(OUT_DIR, "speed.txt"), lines.join("\n"), "utf8");
-    console.log(lines.join("\n").trim());
-
+    const med = report("speed.txt", samples);
     if (med > MEDIAN_LIMIT_MS) {
       throw new Error(`Median paint latency ${med} ms exceeds limit of ${MEDIAN_LIMIT_MS} ms`);
     }
 
     await openNotepad(await captureMenu(offset));
+    await measureSelection();
+  } catch (err) {
+    console.log(readLog().slice(initialOffset).split("\n").slice(-12).join("\n"));
+    runPs1(SCREEN_PS1, [path.join(OUT_DIR, "desktop-failed.png")]);
+    throw err;
   } finally {
+    stopChild(textBox);
     stopChild(child);
   }
 

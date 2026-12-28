@@ -6,11 +6,15 @@ use std::time::Duration;
 
 use whirl_core::keys::{Chord, is_extended};
 use win::clipboard;
+use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
     KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY,
 };
-use windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
+use windows::Win32::UI::WindowsAndMessaging::{
+    EnumWindows, GetWindowThreadProcessId, IsWindowVisible,
+};
+use windows::core::BOOL;
 
 use crate::window;
 
@@ -28,6 +32,26 @@ struct Key {
     up: bool,
 }
 
+unsafe extern "system" fn collect(hwnd: HWND, list: LPARAM) -> BOOL {
+    // SAFETY: `list` is the `Vec` that `top_level_windows` passes in; the calls are synchronous.
+    unsafe { &mut *(list.0 as *mut Vec<isize>) }.push(hwnd.0 as isize);
+    BOOL(1)
+}
+
+/// Every top-level window there is now, hidden ones too.
+pub fn top_level_windows() -> Result<Vec<isize>, String> {
+    let mut found: Vec<isize> = Vec::new();
+    // SAFETY: `collect` matches the callback type and `found` outlives the call.
+    unsafe { EnumWindows(Some(collect), LPARAM((&raw mut found) as isize)) }
+        .map_err(|_| "Could not list the windows".to_owned())?;
+    Ok(found)
+}
+
+pub fn is_visible(hwnd: isize) -> bool {
+    // SAFETY: any handle value is accepted.
+    unsafe { IsWindowVisible(HWND(hwnd as *mut _)) }.as_bool()
+}
+
 /// The window in front, and whether it is one of Whirl's.
 pub fn foreground() -> (isize, bool) {
     let hwnd = window::foreground();
@@ -37,12 +61,7 @@ pub fn foreground() -> (isize, bool) {
 pub fn is_ours(hwnd: isize) -> bool {
     let mut pid = 0;
     // SAFETY: any handle value is accepted, and `pid` outlives the call.
-    unsafe {
-        GetWindowThreadProcessId(
-            windows::Win32::Foundation::HWND(hwnd as *mut _),
-            Some(&mut pid),
-        )
-    };
+    unsafe { GetWindowThreadProcessId(HWND(hwnd as *mut _), Some(&mut pid)) };
     pid == std::process::id()
 }
 
@@ -96,15 +115,36 @@ fn input(key: Key) -> INPUT {
     }
 }
 
-fn send(keys: &[Key]) -> Result<(), String> {
+/// Returns how many of the events Windows accepted.
+fn send_input(keys: &[Key]) -> usize {
     let inputs: Vec<INPUT> = keys.iter().copied().map(input).collect();
     // SAFETY: `inputs` is a valid slice of INPUT and the size argument is that of INPUT.
     let sent = unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) };
-    if sent as usize == inputs.len() {
-        Ok(())
-    } else {
-        Err(BLOCKED.to_owned())
+    sent as usize
+}
+
+/// Sends one batch. When only part of it gets through, every key it put down is let up again, so
+/// that no modifier stays stuck.
+fn send_batch(keys: &[Key], mut raw: impl FnMut(&[Key]) -> usize) -> Result<(), String> {
+    let sent = raw(keys);
+    if sent == keys.len() {
+        return Ok(());
     }
+    let undo: Vec<Key> = keys
+        .iter()
+        .take(sent)
+        .rev()
+        .filter(|key| !key.up)
+        .map(|key| Key { up: true, ..*key })
+        .collect();
+    if !undo.is_empty() {
+        raw(&undo);
+    }
+    Err(BLOCKED.to_owned())
+}
+
+fn send(keys: &[Key]) -> Result<(), String> {
+    send_batch(keys, send_input)
 }
 
 /// Releases held modifiers, then presses the chords in order, looking at the window in front
@@ -228,6 +268,22 @@ mod tests {
             |_| panic!("keys were sent"),
         );
         assert_eq!(got, Err(NO_RETURN.to_owned()));
+    }
+
+    #[test]
+    fn a_partly_accepted_batch_lets_its_keys_up_again() {
+        let batch = events(&Chord {
+            mods: vec![0x11, 0x10],
+            key: 0x50,
+        });
+        let mut calls = Vec::new();
+        let got = send_batch(&batch, |keys| {
+            calls.push(keys.to_vec());
+            2
+        });
+        assert_eq!(got, Err(BLOCKED.to_owned()));
+        let up = |vk| Key { vk, up: true };
+        assert_eq!(calls[1..], [vec![up(0x10), up(0x11)]]);
     }
 
     #[test]

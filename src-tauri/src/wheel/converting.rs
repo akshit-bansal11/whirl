@@ -97,6 +97,7 @@ fn show_in(app: &AppHandle, state: &AppState, id: u32, text: String, undo: bool)
         model,
         actions: Default::default(),
         files: Vec::new(),
+        selection: None,
     };
     replace(app, state, id, next);
 }
@@ -140,6 +141,7 @@ fn build(app: &AppHandle, state: &AppState, id: u32, mode: Mode) -> bool {
         model: bare(id, mode, title(&files), true),
         actions: Default::default(),
         files: Vec::new(),
+        selection: None,
     };
     replace(app, state, id, waiting);
     let app = app.clone();
@@ -235,6 +237,7 @@ fn open_for(app: &AppHandle, files: Vec<PathBuf>) {
         model: bare(id, Mode::Hotkey, title(&files), true),
         actions: Default::default(),
         files,
+        selection: None,
     });
     build(app, &state, id, Mode::Hotkey);
 }
@@ -442,6 +445,7 @@ fn reshow(app: &AppHandle, state: &AppState, bounds: Option<Bounds>, text: Strin
         model: model.clone(),
         actions: Default::default(),
         files: Vec::new(),
+        selection: None,
     });
     send(app, &model);
 }

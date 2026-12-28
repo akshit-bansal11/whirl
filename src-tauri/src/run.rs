@@ -10,9 +10,10 @@ use index_apps::com::ComGuard;
 use index_apps::launch::{LaunchKind, open_path};
 use index_apps::run::run_typed;
 use tauri::AppHandle;
-use whirl_core::config::{Action, SystemCommand};
-use whirl_core::keys;
+use whirl_core::config::{Action, SystemCommand, TextOp};
 use whirl_core::view::{Session, SessionAction};
+use whirl_core::{keys, text};
+use win::clipboard;
 use win::media::MediaCmd;
 use win::radios::RadioKind;
 use windows::ApplicationModel::DataTransfer::Clipboard;
@@ -23,6 +24,10 @@ use crate::settings;
 const FAILED: &str = "Could not open it";
 const NOT_FRONT: &str = "The app did not come to the front";
 const NOT_YET: &str = "Not available yet";
+const NO_TEXT: &str = "No text selected";
+const TOO_LONG: &str = "The selection is too long";
+/// Where the selection reader stops, so text this long may be cut short.
+const READ_CAP: usize = 32 * 1024;
 const VK_VOLUME_MUTE: u16 = 0xAD;
 /// Time for a window to take the keyboard after it was focused.
 const FOCUS_SETTLE: Duration = Duration::from_millis(80);
@@ -45,10 +50,13 @@ enum Call {
     Paste(String),
     Keys(String),
     Snip,
-    /// Note which window is in front, before a launch.
+    /// Note which windows there are, before a launch.
     Front,
-    /// Wait for a window other than this one to come to the front.
-    Await(isize),
+    /// Wait for a new window to come to the front. `front` was in front before the launch.
+    Await {
+        front: isize,
+        open: Vec<isize>,
+    },
     Unavailable,
 }
 
@@ -60,6 +68,8 @@ enum Outcome {
     Cancelled,
     /// Done, and this window is now the one to type into. 0 is none.
     Window(isize),
+    /// The window in front, 0 for none or Whirl's, and every window there is.
+    Before(isize, Vec<isize>),
 }
 
 fn call(action: &Action) -> Call {
@@ -101,11 +111,60 @@ fn plan(action: &SessionAction, previous: isize) -> Vec<Vec<Call>> {
 
 /// True when the action starts by bringing something else to the front.
 pub fn launches(action: &SessionAction) -> bool {
-    matches!(
-        plan(action, 0).first().and_then(|step| step.first()),
-        Some(Call::Open(_) | Call::Run(_) | Call::Switch(_) | Call::Focus(_) | Call::Snip)
-            | Some(Call::System(SystemCommand::WhirlSettings))
-    )
+    let search = Action::Text { op: TextOp::Search };
+    matches!(action, SessionAction::Config(action) if *action == search)
+        || matches!(
+            plan(action, 0).first().and_then(|step| step.first()),
+            Some(Call::Open(_) | Call::Run(_) | Call::Switch(_) | Call::Focus(_) | Call::Snip)
+                | Some(Call::System(SystemCommand::WhirlSettings))
+        )
+}
+
+/// What a text action does with the selection.
+#[derive(Debug, PartialEq)]
+enum TextStep {
+    Search(String),
+    Copy(String),
+    /// Type this over the selection.
+    Replace(String),
+    Count(String),
+}
+
+fn text_step(op: TextOp, selection: Option<&str>) -> Result<TextStep, String> {
+    let selected = selection.ok_or(NO_TEXT)?;
+    // A search only takes the start. Anything else would silently lose the rest.
+    if op != TextOp::Search && selected.chars().count() >= READ_CAP {
+        return Err(TOO_LONG.to_owned());
+    }
+    let changed = match op {
+        TextOp::Search => return Ok(TextStep::Search(text::search_url(selected))),
+        TextOp::Copy => return Ok(TextStep::Copy(selected.to_owned())),
+        TextOp::Count => return Ok(TextStep::Count(text::count(selected))),
+        TextOp::Upper => text::upper(selected),
+        TextOp::Lower => text::lower(selected),
+        TextOp::Title => text::title(selected),
+        TextOp::Kebab => text::kebab(selected),
+    };
+    // Typing nothing over a selection could delete it.
+    if changed.is_empty() {
+        return Err("Nothing to change".to_owned());
+    }
+    Ok(TextStep::Replace(changed))
+}
+
+/// Returns a note for the wheel to show.
+fn text_action(step: TextStep, previous: isize) -> Result<Option<String>, String> {
+    match step {
+        TextStep::Search(url) => launch(|| open_path(Path::new(&url))).map(|_| None),
+        TextStep::Copy(text) => clipboard::write_text(&text)
+            .map(|()| Some("Copied".to_owned()))
+            .map_err(|_| "Could not copy it".to_owned()),
+        TextStep::Replace(text) => {
+            focus(previous, NO_RETURN)?;
+            input::paste(&text, previous).map(|()| None)
+        }
+        TextStep::Count(counted) => Ok(Some(counted)),
+    }
 }
 
 /// The launch errors hold the target, so they are replaced, never passed on.
@@ -179,23 +238,41 @@ fn focus(hwnd: isize, failed: &str) -> Result<Outcome, String> {
     Ok(Outcome::Window(hwnd))
 }
 
-/// True when `now` is a window that appeared: real, not Whirl's and not the one from before.
-fn is_newcomer(before: isize, now: isize, ours: bool) -> bool {
-    now != 0 && !ours && now != before
+/// What the window now in front means while a launch is waited for.
+#[derive(Debug, PartialEq)]
+enum Seen {
+    Wait,
+    /// A new window: type into this one.
+    Take,
+    /// The user went to a window that was already open, so nothing is typed.
+    Stop,
 }
 
-fn await_window(before: isize) -> Result<Outcome, String> {
+/// `front` was in front before the launch and `open` holds every window from then.
+fn judge(front: isize, open: &[isize], now: isize, ours: bool, visible: bool) -> Seen {
+    if now == 0 || ours || now == front {
+        Seen::Wait
+    } else if open.contains(&now) {
+        Seen::Stop
+    } else if visible {
+        Seen::Take
+    } else {
+        Seen::Wait
+    }
+}
+
+fn await_window(front: isize, open: &[isize]) -> Result<Outcome, String> {
     let end = Instant::now() + APP_WAIT;
     loop {
         let (now, ours) = input::foreground();
-        if is_newcomer(before, now, ours) {
-            thread::sleep(FOCUS_SETTLE);
-            return Ok(Outcome::Window(now));
+        match judge(front, open, now, ours, input::is_visible(now)) {
+            Seen::Take => {
+                thread::sleep(FOCUS_SETTLE);
+                return Ok(Outcome::Window(now));
+            }
+            Seen::Wait if Instant::now() < end => thread::sleep(APP_POLL),
+            Seen::Wait | Seen::Stop => return Err(NOT_FRONT.to_owned()),
         }
-        if Instant::now() >= end {
-            return Err(NOT_FRONT.to_owned());
-        }
-        thread::sleep(APP_POLL);
     }
 }
 
@@ -218,9 +295,10 @@ fn perform(call: Call, expected: isize) -> Result<Outcome, String> {
         Call::Keys(written) => input::send_chords(&chords(&written)?, expected).map(done),
         Call::Front => {
             let (now, ours) = input::foreground();
-            Ok(Outcome::Window(if ours { 0 } else { now }))
+            let front = if ours { 0 } else { now };
+            Ok(Outcome::Before(front, input::top_level_windows()?))
         }
-        Call::Await(before) => await_window(before),
+        Call::Await { front, open } => await_window(front, &open),
         Call::Unavailable => Err(NOT_YET.to_owned()),
     }
 }
@@ -260,19 +338,24 @@ fn carry_out(
             let awaits = matches!(call, Call::Open(_) | Call::Run(_))
                 && types_later(steps.get(i + 1..).unwrap_or_default());
             let mut before = previous;
-            if awaits {
+            let mut open = Vec::new();
+            if awaits && let Outcome::Before(front, windows) = make(Call::Front, expected)? {
                 // The hidden wheel may still be in front; the user's window is then `previous`.
-                match make(Call::Front, expected)? {
-                    Outcome::Window(front) if front != 0 => before = front,
-                    _ => {}
+                if front != 0 {
+                    before = front;
                 }
+                open = windows;
             }
             match make(call.clone(), expected)? {
                 Outcome::Cancelled => return Ok(()),
                 Outcome::Window(hwnd) => expected = hwnd,
-                Outcome::Done => {}
+                Outcome::Done | Outcome::Before(..) => {}
             }
-            if awaits && let Outcome::Window(hwnd) = make(Call::Await(before), expected)? {
+            let wait = Call::Await {
+                front: before,
+                open,
+            };
+            if awaits && let Outcome::Window(hwnd) = make(wait, expected)? {
                 expected = hwnd;
             }
         }
@@ -280,13 +363,16 @@ fn carry_out(
     Ok(())
 }
 
-/// Blocks, so call it off the main thread. The error is text for the wheel to show.
+/// Blocks, so call it off the main thread. A note or an error is text for the wheel to show.
 pub fn run(
     app: &AppHandle,
     action: SessionAction,
-    _session: Session,
+    session: Session,
     previous: isize,
-) -> Result<(), String> {
+) -> Result<Option<String>, String> {
+    if let SessionAction::Config(Action::Text { op }) = action {
+        return text_action(text_step(op, session.selection.as_deref())?, previous);
+    }
     let combo = matches!(action, SessionAction::Config(Action::Combo { .. }));
     let steps = plan(&action, previous);
     carry_out(
@@ -303,6 +389,7 @@ pub fn run(
             call => perform(call, expected),
         },
     )
+    .map(|()| None)
 }
 
 /// The only thing about an action that goes into the log.
@@ -417,8 +504,8 @@ mod tests {
         Ok(match call {
             Call::Return(hwnd) => Outcome::Window(*hwnd),
             Call::Switch(_) => Outcome::Window(7),
-            Call::Front => Outcome::Window(0),
-            Call::Await(_) => Outcome::Window(8),
+            Call::Front => Outcome::Before(0, vec![PREVIOUS, 9]),
+            Call::Await { .. } => Outcome::Window(8),
             _ => Outcome::Done,
         })
     }
@@ -459,12 +546,28 @@ mod tests {
     fn a_launch_waits_for_the_window_it_brings_forward() {
         assert_eq!(typed_into(vec![run_action(), keys_action()]), 8);
         let (_, made) = drive(vec![run_action(), keys_action()], desktop);
-        // With only the wheel in front, the previous window does not count as new.
-        assert_eq!(made[2].0, Call::Await(PREVIOUS));
-        assert!(!is_newcomer(PREVIOUS, PREVIOUS, false));
-        assert!(!is_newcomer(PREVIOUS, 0, false));
-        assert!(!is_newcomer(PREVIOUS, 9, true));
-        assert!(is_newcomer(PREVIOUS, 9, false));
+        // With only the wheel in front, the previous window is the one from before.
+        let wait = Call::Await {
+            front: PREVIOUS,
+            open: vec![PREVIOUS, 9],
+        };
+        assert_eq!(made[2].0, wait);
+    }
+
+    #[test]
+    fn only_a_new_visible_window_is_typed_into() {
+        let open = [PREVIOUS, 9];
+        for (now, ours, visible, want) in [
+            (PREVIOUS, false, true, Seen::Wait),
+            (0, false, false, Seen::Wait),
+            (10, true, true, Seen::Wait),
+            (10, false, false, Seen::Wait),
+            (10, false, true, Seen::Take),
+            // Such as a chat window the user clicks while the app is still starting.
+            (9, false, true, Seen::Stop),
+        ] {
+            assert_eq!(judge(PREVIOUS, &open, now, ours, visible), want, "{now}");
+        }
     }
 
     #[test]
@@ -476,11 +579,11 @@ mod tests {
     #[test]
     fn an_app_that_never_comes_forward_stops_the_combo() {
         let (got, made) = drive(vec![run_action(), keys_action()], |call| match call {
-            Call::Await(_) => Err(NOT_FRONT.to_owned()),
+            Call::Await { .. } => Err(NOT_FRONT.to_owned()),
             call => desktop(call),
         });
         assert_eq!(got, Err(format!("Step 1 failed: {NOT_FRONT}")));
-        assert!(matches!(made.last(), Some((Call::Await(_), _))));
+        assert!(matches!(made.last(), Some((Call::Await { .. }, _))));
     }
 
     #[test]
@@ -514,6 +617,27 @@ mod tests {
         );
         assert_eq!(got, Err("Step 2 failed: no".to_owned()));
         assert_eq!(made.len(), 2);
+    }
+
+    #[test]
+    fn text_actions_need_a_whole_selection() {
+        assert_eq!(text_step(TextOp::Copy, None), Err(NO_TEXT.to_owned()));
+        assert_eq!(
+            text_step(TextOp::Upper, Some("ab")),
+            Ok(TextStep::Replace("AB".to_owned()))
+        );
+        assert!(text_step(TextOp::Kebab, Some("!!")).is_err());
+        let long = "a".repeat(READ_CAP);
+        for op in [TextOp::Copy, TextOp::Upper, TextOp::Count] {
+            assert_eq!(text_step(op, Some(&long)), Err(TOO_LONG.to_owned()));
+        }
+        assert!(matches!(
+            text_step(TextOp::Search, Some(&long)),
+            Ok(TextStep::Search(_))
+        ));
+        assert!(launches(&SessionAction::Config(Action::Text {
+            op: TextOp::Search
+        })));
     }
 
     #[test]

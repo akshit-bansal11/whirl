@@ -52,6 +52,9 @@ pub struct ViewItem {
     pub lazy: bool,
     pub children: Option<Vec<ViewItem>>,
     pub default_child: Option<u8>,
+    /// A longer line shown for the highlighted item, such as a window title.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -75,8 +78,12 @@ pub enum SessionAction {
 
 /// Which wheel to build.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Context {
+pub enum Context<'a> {
     Everyday,
+    /// Text is selected.
+    Text,
+    /// A listed app is in front: its exe name, lowercased.
+    App(&'a str),
 }
 
 /// One showing of the wheel: what is drawn, and what each item runs.
@@ -86,6 +93,8 @@ pub struct Session {
     pub actions: HashMap<ItemRef, SessionAction>,
     /// The files to convert. They never reach the wheel page or the log.
     pub files: Vec<PathBuf>,
+    /// The selected text the text actions work on. It is gone when the session is.
+    pub selection: Option<String>,
 }
 
 /// Actions that destroy work or data are confirmed by holding.
@@ -136,12 +145,31 @@ pub fn take_action(
 const MAX_WINDOWS: usize = 8;
 const LABEL_CHARS: usize = 10;
 
-/// Fills the open-windows ring at `item` with `windows` (handle and title), replacing what an
+/// The program's name: its exe without ".exe", capitalised and cut to a label.
+fn program_name(exe: &str) -> String {
+    let stem = exe
+        .rsplit_once('.')
+        .filter(|(_, end)| end.eq_ignore_ascii_case("exe"))
+        .map_or(exe, |(stem, _)| stem);
+    let mut chars = stem.chars();
+    chars.next().map_or_else(
+        || "Window".to_owned(),
+        |first| {
+            first
+                .to_uppercase()
+                .chain(chars)
+                .take(LABEL_CHARS)
+                .collect()
+        },
+    )
+}
+
+/// Fills the open-windows ring at `item` with `windows` (handle, exe and title), replacing what an
 /// earlier call put there. Windows without a title are left out.
 pub fn add_windows(
     open: &mut Session,
     item: &ItemRef,
-    windows: &[(isize, String)],
+    windows: &[(isize, String, String)],
 ) -> Result<Vec<ViewItem>, String> {
     let lazy = item.child.is_none()
         && open
@@ -156,37 +184,47 @@ pub fn add_windows(
     }
     open.actions
         .retain(|at, _| at.set != item.set || at.slot != item.slot);
-    let titled = windows.iter().filter(|(_, title)| !title.trim().is_empty());
+    let titled = windows
+        .iter()
+        .filter(|(_, _, title)| !title.trim().is_empty());
     Ok((0u8..)
         .zip(titled.take(MAX_WINDOWS))
-        .map(|(index, (hwnd, title))| {
+        .map(|(index, (hwnd, exe, title))| {
             let at = ItemRef {
                 child: Some(index),
                 ..item.clone()
             };
             open.actions.insert(at, SessionAction::Focus(*hwnd));
             ViewItem {
-                label: title.trim().chars().take(LABEL_CHARS).collect(),
+                label: program_name(exe),
                 icon: "AppWindow".to_owned(),
                 hold: false,
                 lazy: false,
                 children: None,
                 default_child: None,
+                detail: Some(title.trim().to_owned()),
             }
         })
         .collect())
 }
 
-pub fn config_session(cfg: &Config, ctx: Context, session: u32, mode: Mode) -> Session {
-    let defs = match ctx {
-        Context::Everyday => &cfg.sets,
+pub fn config_session(cfg: &Config, ctx: Context<'_>, session: u32, mode: Mode) -> Session {
+    // The wheel for the moment comes first, with the everyday sets behind it.
+    let first = match ctx {
+        Context::Everyday => None,
+        Context::Text => Some(&cfg.text),
+        Context::App(exe) => cfg.apps.iter().find(|a| a.exe == exe).map(|a| &a.set),
     };
     let mut actions = HashMap::new();
-    let sets = defs.iter().map(|set| view_set(set, &mut actions)).collect();
+    let sets = first
+        .into_iter()
+        .chain(&cfg.sets)
+        .map(|set| view_set(set, &mut actions))
+        .collect();
     let model = WheelModel {
         session,
         mode,
-        title: "Whirl".to_owned(),
+        title: first.map_or_else(|| "Whirl".to_owned(), |set| set.name.clone()),
         waiting: false,
         sets,
         active_set: 0,
@@ -196,6 +234,7 @@ pub fn config_session(cfg: &Config, ctx: Context, session: u32, mode: Mode) -> S
         model,
         actions,
         files: Vec::new(),
+        selection: None,
     }
 }
 
@@ -230,6 +269,7 @@ fn plain(label: &str, icon: &str) -> ViewItem {
         lazy: false,
         children: None,
         default_child: None,
+        detail: None,
     }
 }
 
@@ -268,6 +308,7 @@ pub fn convert_session(items: &[ConvertItem], title: String, session: u32, mode:
         model: one_set(SET, title, slots, session, mode),
         actions,
         files: Vec::new(),
+        selection: None,
     }
 }
 
@@ -284,6 +325,7 @@ pub fn install_session(session: u32, mode: Mode) -> Session {
         model: one_set(SET, "Needs Filee".to_owned(), slots, session, mode),
         actions: HashMap::from([(at, SessionAction::InstallFilee)]),
         files: Vec::new(),
+        selection: None,
     }
 }
 
@@ -314,6 +356,7 @@ fn view_slot(slot: &Slot, at: ItemRef, actions: &mut HashMap<ItemRef, SessionAct
         lazy: false,
         children: None,
         default_child: None,
+        detail: None,
     };
     match &slot.body {
         Body::Action(action) => item.hold = register(action, at, actions),
@@ -330,6 +373,7 @@ fn view_slot(slot: &Slot, at: ItemRef, actions: &mut HashMap<ItemRef, SessionAct
                     lazy: false,
                     children: None,
                     default_child: None,
+                    detail: None,
                 }
             });
             item.children = Some(children.collect());
@@ -449,6 +493,27 @@ mod tests {
     }
 
     #[test]
+    fn selected_text_and_listed_apps_get_their_own_first_set() {
+        let cfg = defaults();
+        for (context, id, title) in [
+            (Context::Text, "text", "Selected text"),
+            (Context::App("code.exe"), "vscode", "VS Code"),
+            (Context::App("other.exe"), "everyday", "Whirl"),
+        ] {
+            let model = config_session(&cfg, context, 7, Mode::Hotkey).model;
+            let mut ids: Vec<&str> = model.sets.iter().map(|s| s.id.as_str()).collect();
+            assert_eq!((model.active_set, model.title.as_str()), (0, title));
+            assert_eq!(ids.remove(0), id);
+            let behind: &[&str] = if id == "everyday" {
+                &["more"]
+            } else {
+                &["everyday", "more"]
+            };
+            assert_eq!(ids, behind);
+        }
+    }
+
+    #[test]
     fn refs_resolve_to_their_action() {
         let session = everyday(&defaults());
         let notepad = SessionAction::Config(Action::Open {
@@ -559,12 +624,20 @@ mod tests {
     fn open_windows_fill_the_lazy_ring() {
         let mut session = everyday(&defaults());
         let ring = at("everyday", 5, None);
-        let mut windows = vec![(1, " ".to_owned()), (2, "Ünïcödé window".to_owned())];
-        windows.extend((3..20).map(|n| (n, format!("w{n}"))));
+        let window = |n, exe: &str, title: &str| (n, exe.to_owned(), title.to_owned());
+        let mut windows = vec![
+            window(1, "a.exe", " "),
+            window(2, "windowsterminal.EXE", " C:\\Program Files "),
+        ];
+        windows.extend((3..20).map(|n| window(n, "code.exe", "w")));
 
         let items = add_windows(&mut session, &ring, &windows).unwrap();
         assert_eq!(items.len(), MAX_WINDOWS);
-        assert_eq!(items[0].label, "Ünïcödé wi");
+        assert_eq!(items[0].label, "Windowster");
+        assert_eq!(items[0].detail.as_deref(), Some("C:\\Program Files"));
+        assert_eq!(items[1].label, "Code");
+        assert_eq!(program_name("éclair"), "Éclair");
+        assert_eq!(program_name(""), "Window");
         assert_eq!(
             session.actions.get(&at("everyday", 5, Some(0))),
             Some(&SessionAction::Focus(2))
@@ -577,7 +650,7 @@ mod tests {
     #[test]
     fn only_the_open_windows_ring_takes_windows() {
         let mut session = everyday(&defaults());
-        let windows = [(1, "a".to_owned())];
+        let windows = [(1, "a.exe".to_owned(), "a".to_owned())];
         for item in [
             at("everyday", 0, None),
             at("everyday", 4, None),
