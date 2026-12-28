@@ -64,9 +64,10 @@ fn run(busy: bool, stuck: bool) -> ExitCode {
             Event::Command(command) => tracing::info!("event {command:?}"),
         },
         || {
-            shell_hotkey::register(HOTKEY);
+            // A second shortcut taken and given back first: the last claim is the one remembered.
             let spare = shell_hotkey::claim(SPARE);
             shell_hotkey::release(SPARE);
+            shell_hotkey::register(HOTKEY);
             let held = shell_hotkey::registered();
             let next = shell_hotkey::needed(held.as_deref(), HOTKEY, SPARE);
             tracing::info!(

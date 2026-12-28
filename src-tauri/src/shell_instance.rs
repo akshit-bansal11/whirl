@@ -61,9 +61,7 @@ fn signal() {
                 GetWindowThreadProcessId(window, Some(&mut process));
                 // So that the wheel may come to the front. Refusal only costs the focus.
                 let _ = AllowSetForegroundWindow(process);
-                if let Err(e) =
-                    PostMessageW(Some(window), open_message(), WPARAM(0), LPARAM(0))
-                {
+                if let Err(e) = PostMessageW(Some(window), open_message(), WPARAM(0), LPARAM(0)) {
                     tracing::warn!("second start not passed on: {e}");
                 }
             }

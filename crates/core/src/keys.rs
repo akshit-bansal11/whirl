@@ -294,7 +294,14 @@ mod tests {
         assert_eq!(accelerator("Alt+Numpad7"), Ok((0x1, 0x67)));
         assert_eq!(accelerator("Alt+ArrowUp"), Ok((0x1, 0x26)));
         assert_eq!(accelerator("Ctrl+Pause"), Ok((0x2, 0x03)));
-        for bad in ["", "Alt+", "Foo+KeyQ", "Alt+F25", "Alt+Ctrl", "Alt+Numpad10"] {
+        for bad in [
+            "",
+            "Alt+",
+            "Foo+KeyQ",
+            "Alt+F25",
+            "Alt+Ctrl",
+            "Alt+Numpad10",
+        ] {
             assert!(accelerator(bad).is_err(), "{bad:?}");
         }
     }

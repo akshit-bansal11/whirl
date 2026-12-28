@@ -38,9 +38,7 @@ pub fn set(name: &str, exe: &Path, on: bool) -> Result<(), String> {
 pub fn enabled(name: &str) -> bool {
     let name = HSTRING::from(name);
     // SAFETY: NUL-terminated strings; no data is asked for.
-    let run = unsafe {
-        RegGetValueW(HKEY_CURRENT_USER, RUN, &name, RRF_RT_ANY, None, None, None)
-    };
+    let run = unsafe { RegGetValueW(HKEY_CURRENT_USER, RUN, &name, RRF_RT_ANY, None, None, None) };
     if run.0 != 0 {
         return false;
     }

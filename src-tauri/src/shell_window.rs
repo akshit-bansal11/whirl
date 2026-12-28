@@ -160,7 +160,9 @@ fn close(window: HWND) {
 
 /// Quit: at once, or after the conversion has tidied up.
 fn request_quit(window: HWND) {
-    let mut by = QUIT_BY.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut by = QUIT_BY
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     if by.is_some() {
         return;
     }
@@ -177,7 +179,9 @@ fn request_quit(window: HWND) {
 }
 
 fn quit_due() -> bool {
-    let by = *QUIT_BY.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let by = *QUIT_BY
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     !shell_tray::converting() || by.is_some_and(|by| Instant::now() >= by)
 }
 
@@ -259,7 +263,9 @@ unsafe extern "system" fn procedure(
             shell_tray::remove(window);
             shell_hotkey::forget();
             WINDOW.store(0, Ordering::SeqCst);
-            *QUIT_BY.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+            *QUIT_BY
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
             ENDING.store(false, Ordering::SeqCst);
             // SAFETY: ends this thread's loop.
             unsafe { PostQuitMessage(0) };

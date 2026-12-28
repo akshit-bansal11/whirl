@@ -12,6 +12,8 @@ mod autostart;
 #[path = "../../../src-tauri/src/logfile.rs"]
 mod logfile;
 #[cfg(windows)]
+mod program;
+#[cfg(windows)]
 #[path = "../../../src-tauri/src/shell_autostart.rs"]
 mod shell_autostart;
 #[cfg(windows)]
@@ -26,8 +28,6 @@ mod shell_tray;
 #[cfg(windows)]
 #[path = "../../../src-tauri/src/shell_window.rs"]
 mod shell_window;
-#[cfg(windows)]
-mod program;
 
 #[cfg(windows)]
 fn main() -> std::process::ExitCode {

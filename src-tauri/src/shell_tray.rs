@@ -14,8 +14,8 @@ use windows::Win32::UI::Shell::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, DestroyIcon, DestroyMenu, HICON, IDI_APPLICATION, IMAGE_ICON,
-    LR_DEFAULTCOLOR, LoadIconW, LoadImageW, MF_GRAYED, MF_STRING, PostMessageW,
-    SM_CXSMICON, SM_CYSMICON, SetForegroundWindow, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON,
+    LR_DEFAULTCOLOR, LoadIconW, LoadImageW, MF_GRAYED, MF_STRING, PostMessageW, SM_CXSMICON,
+    SM_CYSMICON, SetForegroundWindow, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON,
     TrackPopupMenuEx, WM_APP, WM_NULL,
 };
 use windows::core::{HSTRING, PCWSTR};
@@ -85,7 +85,11 @@ fn data(window: HWND) -> NOTIFYICONDATAW {
 
 fn fill_tip(data: &mut NOTIFYICONDATAW) {
     let text = TOOLTIP.lock().unwrap_or_else(PoisonError::into_inner);
-    let text = if text.is_empty() { "Whirl" } else { text.as_str() };
+    let text = if text.is_empty() {
+        "Whirl"
+    } else {
+        text.as_str()
+    };
     // The last unit stays zero.
     let room = data.szTip.len() - 1;
     for (to, from) in data.szTip[..room].iter_mut().zip(text.encode_utf16()) {
@@ -171,7 +175,11 @@ fn items(converting: bool, undo: bool, licences: bool) -> [(Command, &'static st
 
 /// Shows the menu at `(x, y)` and waits for a choice.
 fn menu(window: HWND, x: i32, y: i32) -> Option<Command> {
-    let items = items(converting(), UNDO.load(Ordering::SeqCst), notices().is_some());
+    let items = items(
+        converting(),
+        UNDO.load(Ordering::SeqCst),
+        notices().is_some(),
+    );
     // SAFETY: the menu is created, used and destroyed here, on the window's thread.
     unsafe {
         let menu = CreatePopupMenu().ok()?;
@@ -191,7 +199,9 @@ fn menu(window: HWND, x: i32, y: i32) -> Option<Command> {
         let chosen = TrackPopupMenuEx(menu, flags.0, x, y, window, None).0;
         let _ = PostMessageW(Some(window), WM_NULL, WPARAM(0), LPARAM(0));
         let _ = DestroyMenu(menu);
-        items.get(usize::try_from(chosen).ok()?.checked_sub(1)?).map(|i| i.0)
+        items
+            .get(usize::try_from(chosen).ok()?.checked_sub(1)?)
+            .map(|i| i.0)
     }
 }
 
