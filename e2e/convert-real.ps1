@@ -173,8 +173,17 @@ function Set-WebpQuality($value) {
   } while ($hwnd -eq [IntPtr]::Zero -and (Get-Date) -lt $until)
   $window = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
   [W.U]::SetForegroundWindow($hwnd) | Out-Null
-  $tab = & $named $window ([System.Windows.Automation.AutomationElement]::NameProperty) 'Converter'
-  $tab.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+  $until = (Get-Date).AddSeconds(15)
+  do {
+    Start-Sleep -Milliseconds 300
+    $tabs = & $named $window ([System.Windows.Automation.AutomationElement]::ClassNameProperty) 'SysTabControl32'
+  } while (-not $tabs -and (Get-Date) -lt $until)
+  if (-not $tabs) { throw 'the settings window has no tabs' }
+  # Converter is the third tab: the arrow keys change tabs, as for a person.
+  $tabs.SetFocus()
+  Send-Keys 'right'
+  Start-Sleep -Milliseconds 500
+  Send-Keys 'right'
   $edit = $null
   $until = (Get-Date).AddSeconds(15)
   do {
