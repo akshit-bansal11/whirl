@@ -912,7 +912,10 @@ fn every_action_is_filled_and_read_back() {
     };
     let steps = vec![open("one.exe"), open("two.exe")];
     until("Combo", || {
-        saved() == Some(Action::Combo { steps: steps.clone() })
+        saved()
+            == Some(Action::Combo {
+                steps: steps.clone(),
+            })
     });
     discard();
 }
