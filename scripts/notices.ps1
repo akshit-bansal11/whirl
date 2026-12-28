@@ -16,7 +16,7 @@ function Get-LicenceFiles($dir) {
 }
 
 # Crates that publish no licence file have their repository's text in scripts/licences.
-$unpackaged = @{ 'webview2-com' = 'webview2-rs.txt'; 'webview2-com-macros' = 'webview2-rs.txt'; 'webview2-com-sys' = 'webview2-rs.txt'; 'wuff' = 'wuff.txt' }
+$unpackaged = @{ 'webview2-com' = 'webview2-rs.txt'; 'webview2-com-macros' = 'webview2-rs.txt'; 'webview2-com-sys' = 'webview2-rs.txt'; 'wuff' = 'wuff.txt'; 'alloc-stdlib' = 'alloc-stdlib.txt' }
 
 $json = cargo metadata --format-version 1 --locked --filter-platform $target
 if ($LASTEXITCODE -ne 0) { throw 'cargo metadata failed' }
