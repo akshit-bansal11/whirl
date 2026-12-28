@@ -470,6 +470,19 @@ pub(super) fn wind_down(app: &AppState) {
     });
 }
 
+#[cfg(test)]
+pub(crate) fn arm_undo(app: &AppState) {
+    *lock(&app.last) = Some(Last {
+        created: Vec::new(),
+        sources: Vec::new(),
+    });
+}
+
+#[cfg(test)]
+pub(crate) fn undo_armed(app: &AppState) -> bool {
+    lock(&app.last).is_some()
+}
+
 /// Ends the running conversion. Groups already finished stay, and undo covers them.
 pub fn cancel(app: &impl Handle) {
     if let Some(state) = app.state()

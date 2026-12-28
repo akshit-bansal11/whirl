@@ -654,7 +654,7 @@ fn key(key: Key, repeat: bool) {
     }
     // The Undo button takes its own keys.
     if undo && matches!(key, Key::Enter | Key::Char(' ')) {
-        if let Some(app) = app() {
+        if !repeat && let Some(app) = app() {
             wheel::converting::undo(&app);
         }
         return;
@@ -889,6 +889,15 @@ mod tests {
         let answer = send(WM_SYSKEYUP, usize::from(VK_RETURN.0), 0);
         assert_eq!(answer, Some(LRESULT(0)));
         assert!(!holding());
+    }
+
+    #[test]
+    fn a_repeated_enter_does_not_undo() {
+        let app = open();
+        wheel::converting::arm_undo(&app);
+        let _ = with(|ui| ui.undo_focused = true);
+        send(WM_KEYDOWN, usize::from(VK_RETURN.0), 1 << 30);
+        assert!(wheel::converting::undo_armed(&app));
     }
 
     #[test]
