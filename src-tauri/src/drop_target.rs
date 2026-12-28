@@ -10,14 +10,16 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use tauri::AppHandle;
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, POINTL};
 use windows::Win32::Graphics::Gdi::ScreenToClient;
-use windows::Win32::System::Com::{CoTaskMemFree, IDataObject};
+use windows::Win32::System::Com::{
+    CoTaskMemFree, DVASPECT_CONTENT, FORMATETC, IDataObject, TYMED_HGLOBAL,
+};
 use windows::Win32::System::Ole::{
-    DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_NONE, IDropTarget, IDropTarget_Impl, RegisterDragDrop,
-    RevokeDragDrop,
+    CF_HDROP, DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_NONE, IDropTarget, IDropTarget_Impl,
+    RegisterDragDrop, ReleaseStgMedium, RevokeDragDrop,
 };
 use windows::Win32::System::SystemServices::MODIFIERKEYS_FLAGS;
 use windows::Win32::UI::Shell::{
-    IShellItemArray, SHCreateShellItemArrayFromDataObject, SIGDN_FILESYSPATH,
+    DragQueryFileW, HDROP, IShellItemArray, SHCreateShellItemArrayFromDataObject, SIGDN_FILESYSPATH,
 };
 use windows::Win32::UI::WindowsAndMessaging::EnumChildWindows;
 use windows::core::{BOOL, implement};
@@ -99,16 +101,31 @@ fn answer(effect: *mut DROPEFFECT, body: impl FnOnce(bool) -> bool) {
     }
 }
 
-/// The file-system paths in the dragged data. Unlike `CF_HDROP` this has no 260 character limit.
+/// The file-system paths in the dragged data. The shell item array comes first because it has no
+/// 260 character limit; `CF_HDROP` covers sources the shell reads nothing from.
 fn read_paths(data: Option<&IDataObject>) -> Vec<PathBuf> {
-    let mut paths = Vec::new();
     let Some(data) = data else {
-        return paths;
+        return Vec::new();
     };
+    let paths = shell_paths(data);
+    if paths.is_empty() {
+        hdrop_paths(data)
+    } else {
+        paths
+    }
+}
+
+fn shell_paths(data: &IDataObject) -> Vec<PathBuf> {
+    let mut paths = Vec::new();
     // SAFETY: plain COM calls; each returned string is freed once, after it is copied.
     unsafe {
-        let Ok(items) = SHCreateShellItemArrayFromDataObject::<_, IShellItemArray>(data) else {
-            return paths;
+        let items = match SHCreateShellItemArrayFromDataObject::<_, IShellItemArray>(data) {
+            Ok(items) => items,
+            Err(e) => {
+                // The code only: the message could name a file.
+                tracing::info!("no shell items: {:#010x}", e.code().0);
+                return paths;
+            }
         };
         for i in 0..items.GetCount().unwrap_or(0) {
             // Items with no file path (virtual or device items) fail here and are skipped.
@@ -121,6 +138,31 @@ fn read_paths(data: Option<&IDataObject>) -> Vec<PathBuf> {
             paths.push(PathBuf::from(OsString::from_wide(name.as_wide())));
             CoTaskMemFree(Some(name.0 as *const c_void));
         }
+    }
+    paths
+}
+
+fn hdrop_paths(data: &IDataObject) -> Vec<PathBuf> {
+    let format = FORMATETC {
+        cfFormat: CF_HDROP.0,
+        ptd: std::ptr::null_mut(),
+        dwAspect: DVASPECT_CONTENT.0,
+        lindex: -1,
+        tymed: TYMED_HGLOBAL.0 as u32,
+    };
+    let mut paths = Vec::new();
+    // SAFETY: a `CF_HDROP` medium holds an `HDROP`; it is released once, after the reads.
+    unsafe {
+        let Ok(mut medium) = data.GetData(&raw const format) else {
+            return paths;
+        };
+        let hdrop = HDROP(medium.u.hGlobal.0);
+        for i in 0..DragQueryFileW(hdrop, u32::MAX, None) {
+            let mut name = vec![0; DragQueryFileW(hdrop, i, None) as usize + 1];
+            let length = DragQueryFileW(hdrop, i, Some(&mut name)) as usize;
+            paths.push(PathBuf::from(OsString::from_wide(&name[..length])));
+        }
+        ReleaseStgMedium(&raw mut medium);
     }
     paths
 }
