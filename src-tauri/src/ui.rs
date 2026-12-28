@@ -48,6 +48,8 @@ const ENTER_MS: f32 = 160.0;
 const FIRST_OPACITY: f32 = 0.6;
 const SPIN_MS: f32 = 260.0;
 const DWELL_MS: u32 = 180;
+/// A drag resting on a page mark turns to it: the mouse button is busy.
+const TURN_MS: u32 = 1000;
 const HOLD_MS: u32 = 1600;
 const NOTE_MS: u32 = 5000;
 const UNDO_NOTE_MS: u32 = 10_000;
@@ -69,7 +71,8 @@ struct Ui {
     entered: Option<Instant>,
     /// The way the last set turned in, and when.
     spin: Option<(f32, Instant)>,
-    dwell: Option<usize>,
+    /// The slot or page mark the pointer rests on.
+    dwell: Option<Hit>,
     ring_sent: (Option<u32>, bool),
     hold: Option<(u32, ItemRef)>,
     lazy: Option<(u32, usize)>,
@@ -436,6 +439,12 @@ impl Ui {
             let (x, y) = screen(place.x, place.icon_y);
             at.push_str(&format!("{}@{x},{y};", place.label));
         }
+        // Page marks, as Page1, Page2.
+        let marks = whirl_core::wheel_state::marks(&self.state);
+        for (i, (mx, my)) in whirl_core::geometry::page_marks(marks).enumerate() {
+            let (x, y) = screen(mx as f32, my as f32);
+            at.push_str(&format!("Page{}@{x},{y};", i + 1));
+        }
         if let Some([left, top, right, bottom]) = self
             .painter
             .as_mut()
@@ -633,11 +642,15 @@ pub fn pointer(x: f32, y: f32) {
     let _ = with(|ui| {
         ui.restart_idle();
         match under {
-            Hit::Slot(slot) if ui.dwell != Some(slot) => {
-                ui.dwell = Some(slot);
+            Hit::Slot(_) | Hit::Page(_) if ui.dwell == Some(under) => {}
+            Hit::Slot(_) => {
+                ui.dwell = Some(under);
                 timer(DWELL, DWELL_MS);
             }
-            Hit::Slot(_) => {}
+            Hit::Page(_) => {
+                ui.dwell = Some(under);
+                timer(DWELL, TURN_MS);
+            }
             _ => ui.stop_dwell(),
         }
     });
@@ -745,8 +758,14 @@ fn tick(id: usize) {
         }
         DWELL => {
             stop(DWELL);
-            if let Some(Some(slot)) = with(|ui| ui.dwell) {
-                dispatch(Event::Dwell(slot));
+            match with(|ui| ui.dwell).flatten() {
+                Some(Hit::Slot(slot)) => {
+                    dispatch(Event::Dwell(slot));
+                }
+                Some(Hit::Page(page)) => {
+                    dispatch(Event::Turn(page));
+                }
+                _ => {}
             }
         }
         HOLD => {

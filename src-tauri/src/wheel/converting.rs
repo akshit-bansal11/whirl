@@ -1,29 +1,23 @@
 //! From dragged or picked files to new files next to them: the converter wheel, the one running
 //! conversion, and undo. File paths stay in Rust, and nothing here logs one.
 
-use std::ffi::OsString;
 use std::fs;
-use std::os::windows::process::CommandExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use whirl_core::config::ConvertSource;
-use whirl_core::convert::{ConvertOp, FormatInfo, Report, extension, menu, newest, summary};
+use whirl_core::convert::{ConvertOp, Menu, extension, newest, summary};
 use whirl_core::layout::Bounds;
 use whirl_core::undo::{Created, plan};
-use whirl_core::view::{Mode, Note, Session, WheelModel, convert_session, install_session};
-
-use windows::Win32::UI::Shell::FOLDERID_LocalAppData;
+use whirl_core::view::{Mode, Note, Session, WheelModel, convert_session};
 
 use super::{AppState, Handle, current, lock, notify, show};
-use crate::{drag, filee, shell, ui, window};
+use crate::{converter, drag, shell, ui, window};
 
 const MAX_FILES: usize = 200;
-const CREATE_NEW_CONSOLE: u32 = 0x10;
-const NO_WINGET: &str = "winget is missing. Get Filee from github.com/KnifeLemon/Filee";
 const NO_FORMAT: &str = "No shared format";
 
 /// The conversion that is running.
@@ -114,7 +108,7 @@ fn build(app: &AppState, state: &AppState, id: u32, mode: Mode) -> bool {
             .collect::<Option<Vec<_>>>()
             .ok_or(NO_FORMAT)
     };
-    let mut exts = match exts {
+    let exts = match exts {
         Ok(exts) => exts,
         Err(text) => {
             // The note closes on its own timer, not with the drag.
@@ -123,11 +117,11 @@ fn build(app: &AppState, state: &AppState, id: u32, mode: Mode) -> bool {
             return false;
         }
     };
-    exts.sort_unstable();
-    exts.dedup();
-    let Some(cli) = filee::find() else {
-        replace(state, id, install_session(id, mode));
-        return true;
+    let count = files.len();
+    let Some(exe) = converter::find() else {
+        drag::end();
+        show_in(state, id, converter::MISSING.to_owned(), false);
+        return false;
     };
     let waiting = Session {
         model: bare(id, mode, title(&files), true),
@@ -138,15 +132,14 @@ fn build(app: &AppState, state: &AppState, id: u32, mode: Mode) -> bool {
     replace(state, id, waiting);
     let app = app.clone();
     thread::spawn(move || {
-        let infos: Result<Vec<FormatInfo>, String> =
-            exts.iter().map(|ext| filee::formats(&cli, ext)).collect();
-        app.post(move |app| offer(app, id, infos));
+        let menu = converter::menu(&exe, &exts, count);
+        app.post(move |app| offer(app, id, menu));
     });
     true
 }
 
-/// The formats arrived. Dropped when another wheel is open by now.
-fn offer(app: &AppState, id: u32, infos: Result<Vec<FormatInfo>, String>) {
+/// The menu arrived. Dropped when another wheel is open by now.
+fn offer(app: &AppState, id: u32, menu: Result<Menu, String>) {
     let state = app;
     let Some((mode, files)) = lock(&state.session)
         .as_ref()
@@ -155,11 +148,11 @@ fn offer(app: &AppState, id: u32, infos: Result<Vec<FormatInfo>, String>) {
     else {
         return;
     };
-    let items = infos.map(|infos| menu(&infos, files.len()));
-    match items {
-        Ok(items) if !items.is_empty() => {
-            tracing::info!("menu items={}", items.len());
-            replace(state, id, convert_session(&items, title(&files), id, mode));
+    match menu {
+        Ok(menu) if !menu.pages.is_empty() => {
+            let items: usize = menu.pages.iter().map(|p| p.items.len()).sum();
+            tracing::info!("menu pages={} items={items}", menu.pages.len());
+            replace(state, id, convert_session(&menu, title(&files), id, mode));
         }
         other => {
             drag::end();
@@ -271,30 +264,6 @@ pub fn from_source(app: &AppState, source: ConvertSource) {
     });
 }
 
-/// What `cmd` is told. `/s` strips only the outer quotes, so the quoted path survives spaces and
-/// `&`; `/d` skips AutoRun; `/k` keeps the console open so the result can be read.
-fn install_line(winget: &Path) -> OsString {
-    let mut line = OsString::from("/d /s /k \"\"");
-    line.push(winget);
-    line.push("\" install --id KnifeLemon.Filee -e\"");
-    line
-}
-
-/// Fixed arguments only: the person sees and answers winget's own prompts.
-pub fn install() -> Result<(), String> {
-    let winget = shell::known_folder(&FOLDERID_LocalAppData)
-        .map(|base| base.join(r"Microsoft\WindowsApps\winget.exe"))
-        // An app alias cannot be opened, only seen.
-        .filter(|path| path.symlink_metadata().is_ok())
-        .ok_or(NO_WINGET)?;
-    let mut cmd = shell::system_command("cmd.exe").ok_or("Could not start the install")?;
-    cmd.raw_arg(install_line(&winget))
-        .creation_flags(CREATE_NEW_CONSOLE)
-        .spawn()
-        .map_err(|_| "Could not start the install")?;
-    Ok(())
-}
-
 /// Starts the conversion of session `id`. The wheel stays and shows its progress.
 pub fn start(app: &AppState, state: &AppState, id: u32, op: ConvertOp) -> Result<(), String> {
     let mut job = lock(&state.job);
@@ -316,9 +285,9 @@ pub fn start(app: &AppState, state: &AppState, id: u32, op: ConvertOp) -> Result
     if files.is_empty() {
         return Err("Unknown item".to_owned());
     }
-    if !filee::fits(&op, &files) {
+    if !converter::fits(&op, &files) {
         drop(job);
-        let text = "Too many files for one PDF".to_owned();
+        let text = "Too many files to join".to_owned();
         show_in(state, id, text, false);
         return Ok(());
     }
@@ -333,10 +302,12 @@ pub fn start(app: &AppState, state: &AppState, id: u32, op: ConvertOp) -> Result
     app.host.set_converting(true);
     ui::progress(0.0);
     tracing::info!("run kind=convert");
+    // Read now: a change in Settings does not alter a run that has started.
+    let values = app.config().convert.clone();
     let app = app.clone();
     thread::spawn(move || {
-        let outcome = filee::find().map(|cli| {
-            filee::run_conversion(&cli, &op, &files, &cancel, &mut |fraction| {
+        let outcome = converter::find().map(|exe| {
+            converter::run_conversion(&exe, &op, &files, &values, &cancel, &mut |fraction| {
                 if current(&app) == Some(id) {
                     progress(&app, fraction);
                 }
@@ -353,20 +324,20 @@ fn progress(app: &AppState, fraction: f64) {
 }
 
 /// The line the wheel shows for a finished run. It holds file names at most, never a path.
-fn note_text(report: &Report, saved: &[String], cancelled: bool) -> String {
+fn note_text(failed: usize, error: Option<&str>, saved: &[String], cancelled: bool) -> String {
     if cancelled {
         return match saved.len() {
             0 => "Conversion cancelled".to_owned(),
             n => format!("Cancelled, saved {n}"),
         };
     }
-    let mut text = summary(report, saved);
-    // Filee's own error text may quote a path.
+    let mut text = summary(failed, error, saved);
+    // An error text may quote a path.
     if text.contains('\\') || text.contains('/') {
-        text = "Filee could not convert it".to_owned();
+        text = "The file could not be converted".to_owned();
     }
-    if saved.is_empty() && report.failed > 0 {
-        text = format!("{text} ({} failed)", report.failed);
+    if saved.is_empty() && failed > 0 {
+        text = format!("{text} ({failed} failed)");
     }
     text
 }
@@ -378,28 +349,26 @@ fn remember(last: &mut Option<Last>, created: Vec<Created>, sources: Vec<PathBuf
     }
 }
 
-fn done(app: &AppState, outcome: Option<filee::Outcome>, sources: Vec<PathBuf>) {
+fn done(app: &AppState, outcome: Option<converter::Outcome>, sources: Vec<PathBuf>) {
     let state = app;
     let Some(job) = lock(&state.job).take() else {
         return;
     };
     app.host.set_converting(false);
     let (text, undo) = match outcome {
-        None => ("Needs Filee".to_owned(), false),
+        None => (converter::MISSING.to_owned(), false),
         Some(outcome) => {
-            let report = &outcome.report;
-            tracing::info!(
-                "convert done converted={} failed={}",
-                report.converted,
-                report.failed
-            );
+            let failed = outcome.failed;
+            let made = outcome.created.len();
+            tracing::info!("convert done converted={made} failed={failed}");
             let saved: Vec<String> = outcome
                 .created
                 .iter()
                 .filter_map(|c| c.path.file_name())
                 .map(|name| name.to_string_lossy().into_owned())
                 .collect();
-            let mut text = note_text(report, &saved, job.cancel.load(Ordering::SeqCst));
+            let cancelled = job.cancel.load(Ordering::SeqCst);
+            let mut text = note_text(failed, outcome.error.as_deref(), &saved, cancelled);
             if let Some(leftover) = outcome.leftover {
                 text = format!("{text}. {leftover}");
             }
@@ -558,48 +527,9 @@ fn undone(app: &AppState, result: Result<usize, String>, last: Last) {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::*;
-
-    fn report(failed: u32) -> Report {
-        Report {
-            converted: 0,
-            skipped: 0,
-            failed,
-            files: Vec::new(),
-        }
-    }
-
-    #[test]
-    fn the_install_line_survives_spaces_and_ampersands() {
-        let winget = Path::new(r"C:\Users\A & B\AppData\Local\Microsoft\WindowsApps\winget.exe");
-        assert_eq!(
-            install_line(winget),
-            r#"/d /s /k ""C:\Users\A & B\AppData\Local\Microsoft\WindowsApps\winget.exe" install --id KnifeLemon.Filee -e""#
-        );
-    }
-
-    /// The same line, run for real against a stand-in that only echoes.
-    #[test]
-    fn cmd_runs_the_quoted_path() {
-        let dir = std::env::temp_dir().join(format!("whirl A & B {}", std::process::id()));
-        fs::create_dir_all(&dir).expect("temp dir");
-        let fake = dir.join("fake winget.cmd");
-        fs::write(&fake, "@echo ran %*\r\n").expect("write");
-        let line = install_line(&fake)
-            .to_string_lossy()
-            .replacen("/k", "/c", 1);
-        let output = shell::system_command("cmd.exe")
-            .expect("system folder")
-            .raw_arg(line)
-            .output()
-            .expect("cmd");
-        // Left for the system to clear if something still holds it.
-        let _ = fs::remove_dir_all(&dir);
-        assert_eq!(
-            String::from_utf8_lossy(&output.stdout).trim(),
-            "ran install --id KnifeLemon.Filee -e"
-        );
-    }
 
     struct NoHost;
 
@@ -652,13 +582,10 @@ mod tests {
     #[test]
     fn a_note_says_how_many_failed() {
         let saved = ["a.jpg".to_owned()];
-        assert_eq!(note_text(&report(2), &saved, false), "Saved 1, 2 failed");
-        assert_eq!(
-            note_text(&report(3), &[], false),
-            "Nothing saved (3 failed)"
-        );
-        assert_eq!(note_text(&report(1), &saved, true), "Cancelled, saved 1");
-        assert_eq!(note_text(&report(1), &[], true), "Conversion cancelled");
+        assert_eq!(note_text(2, None, &saved, false), "Saved 1, 2 failed");
+        assert_eq!(note_text(3, None, &[], false), "Nothing saved (3 failed)");
+        assert_eq!(note_text(1, None, &saved, true), "Cancelled, saved 1");
+        assert_eq!(note_text(1, None, &[], true), "Conversion cancelled");
     }
 
     #[test]

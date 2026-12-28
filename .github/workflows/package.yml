@@ -43,7 +43,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force .tmp | Out-Null
-          cargo about generate --fail --locked -m src-tauri/Cargo.toml -o .tmp/rust-notices.txt about.hbs
+          cargo about generate --fail --locked --workspace -m Cargo.toml -o .tmp/rust-notices.txt about.hbs
           if ($LASTEXITCODE -ne 0) { throw 'cargo about failed' }
           ./scripts/notices.ps1 -Rust .tmp/rust-notices.txt
 
@@ -59,7 +59,7 @@ jobs:
 
       # The real release profile, and never the e2e feature.
       - name: Build
-        run: cargo build --locked --release -p whirl
+        run: cargo build --locked --release -p whirl -p whirl-convert
 
       - name: Build the installer, name it and write its checksum
         shell: pwsh
@@ -69,7 +69,7 @@ jobs:
             throw "Tag $env:GITHUB_REF_NAME does not match version $version."
           }
           New-Item -ItemType Directory -Force .tmp/stage, dist-installer | Out-Null
-          Copy-Item target/release/whirl.exe, LICENSE, THIRD-PARTY-NOTICES.txt .tmp/stage
+          Copy-Item target/release/whirl.exe, target/release/whirl-convert.exe, LICENSE, THIRD-PARTY-NOTICES.txt .tmp/stage
           $makensis = ./installer/get-nsis.ps1 -To .tmp/nsis
           $out = Join-Path (Resolve-Path dist-installer) "Whirl-$version-x64-setup.exe"
           & $makensis /V2 /WX "/DVERSION=$version" "/DSTAGE=$(Resolve-Path .tmp/stage)" "/DOUTFILE=$out" installer/whirl.nsi
@@ -78,11 +78,13 @@ jobs:
           Set-Content dist-installer/SHA256SUMS "$hash  $(Split-Path $out -Leaf)"
           Get-Content dist-installer/SHA256SUMS
 
-      - name: No WebView2 and no Visual C++ runtime in the exe
+      - name: No WebView2 and no Visual C++ runtime in the programs
         shell: pwsh
         run: |
-          $text = [System.Text.Encoding]::GetEncoding(28591).GetString([System.IO.File]::ReadAllBytes('target/release/whirl.exe'))
-          if ($text -match '(?i)webview2loader|embeddedbrowserwebview|vcruntime\d+\.dll|msvcp\d+\.dll|api-ms-win-crt') { throw "the exe names $($Matches[0])" }
+          foreach ($exe in 'whirl.exe', 'whirl-convert.exe') {
+            $text = [System.Text.Encoding]::GetEncoding(28591).GetString([System.IO.File]::ReadAllBytes("target/release/$exe"))
+            if ($text -match '(?i)webview2loader|embeddedbrowserwebview|vcruntime\d+\.dll|msvcp\d+\.dll|api-ms-win-crt') { throw "$exe names $($Matches[0])" }
+          }
 
       - name: Install, measure, upgrade and uninstall
         shell: pwsh

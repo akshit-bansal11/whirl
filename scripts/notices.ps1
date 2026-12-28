@@ -5,7 +5,7 @@ param([Parameter(Mandatory)][string]$Rust)
 $ErrorActionPreference = 'Stop'
 $target = 'x86_64-pc-windows-msvc'
 $cratesIo = 'registry+https://github.com/rust-lang/crates.io-index'
-$own = 'whirl', 'whirl-core'
+$own = 'whirl', 'whirl-core', 'whirl-convert'
 $rule = '=' * 80
 
 function Read-Text($path) { ([System.IO.File]::ReadAllText((Resolve-Path -LiteralPath $path)) -replace "`r`n", "`n").Trim() }
@@ -48,7 +48,7 @@ $lines = (Read-Text $Rust) -split "`n" | ForEach-Object {
 $rustText = $lines -join "`n"
 
 # The crates really built for the target, as cargo itself sees them.
-$tree = cargo tree -p whirl --locked --target $target -e normal --prefix none
+$tree = cargo tree -p whirl -p whirl-convert --locked --target $target -e normal --prefix none
 if ($LASTEXITCODE -ne 0) { throw 'cargo tree failed' }
 $crates = @($tree | ForEach-Object { if ($_ -match '^(\S+) v(\S+)' -and $Matches[1] -notin $own) { "$($Matches[1]) $($Matches[2])" } } | Sort-Object -Unique)
 if (-not $crates.Count) { throw 'no crates found' }

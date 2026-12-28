@@ -92,7 +92,7 @@ fn plan(action: &SessionAction, previous: isize) -> Vec<Vec<Call>> {
         SessionAction::Config(Action::Combo { steps }) => steps.as_slice(),
         SessionAction::Config(action) => std::slice::from_ref(action),
         // Carried out by the converter, never here.
-        SessionAction::Convert(_) | SessionAction::InstallFilee => return Vec::new(),
+        SessionAction::Convert(_) => return Vec::new(),
     };
     steps
         .iter()
@@ -399,7 +399,6 @@ pub fn kind(action: &SessionAction) -> &'static str {
         SessionAction::Config(action) => action,
         SessionAction::Focus(_) => return "focus",
         SessionAction::Convert(_) => return "convert",
-        SessionAction::InstallFilee => return "install",
     };
     match action {
         Action::Open { .. } => "open",

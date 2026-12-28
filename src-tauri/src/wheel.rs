@@ -472,20 +472,6 @@ pub fn activate(app: &AppState, session: u32, item: &ItemRef) -> Result<(), Stri
     let found = lookup(lock(&state.session).as_ref(), session, item)?.clone();
     match found {
         SessionAction::Convert(op) => return converting::start(app, state, session, op),
-        SessionAction::InstallFilee => {
-            let dragging = lock(&state.session)
-                .as_ref()
-                .is_some_and(|s| s.model.mode == Mode::Drag);
-            finish_session(state, "run", false);
-            // A drag wheel is never clicked, so this came from a drop, which installs nothing.
-            if !dragging {
-                tracing::info!("run kind=install");
-                if let Err(text) = converting::install() {
-                    notify(app, text);
-                }
-            }
-            return Ok(());
-        }
         SessionAction::Config(Action::Convert { source }) => {
             finish_session(state, "run", false);
             tracing::info!("run kind=convert");

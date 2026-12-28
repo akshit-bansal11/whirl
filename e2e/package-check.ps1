@@ -59,7 +59,7 @@ Start-Installer "/D=$elsewhere"
 if (Test-Path $elsewhere) { throw 'the installer followed /D=' }
 $dir = (Get-ItemProperty $key).InstallLocation.Trim('"')
 if (-not $dir.StartsWith($env:LOCALAPPDATA)) { throw "Not a per-user install: $dir" }
-foreach ($name in 'whirl.exe', 'LICENSE', 'THIRD-PARTY-NOTICES.txt', 'uninstall.exe') {
+foreach ($name in 'whirl.exe', 'whirl-convert.exe', 'LICENSE', 'THIRD-PARTY-NOTICES.txt', 'uninstall.exe') {
   if (-not (Test-Path (Join-Path $dir $name))) { throw "$name is not in the install folder" }
 }
 if ((Get-FileHash (Join-Path $dir 'THIRD-PARTY-NOTICES.txt')).Hash -ne (Get-FileHash THIRD-PARTY-NOTICES.txt).Hash) {
@@ -69,6 +69,7 @@ if (-not (Test-Path $link)) { throw 'no Start menu entry' }
 $exe = Join-Path $dir 'whirl.exe'
 $size = (Get-ChildItem -LiteralPath $dir -Recurse -File | Measure-Object Length -Sum).Sum
 Write-Host "MEASURE sizes (bytes): exe $((Get-Item $exe).Length), installer $((Get-Item $Setup).Length), installed $size"
+Get-ChildItem -LiteralPath $dir -Recurse -File | Sort-Object Name | ForEach-Object { Write-Host "MEASURE file $($_.Name): $($_.Length) bytes" }
 
 $from = Get-Count
 $app = Start-Process $exe -PassThru

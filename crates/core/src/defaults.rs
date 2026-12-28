@@ -7,6 +7,7 @@ use crate::config::{
 
 pub fn defaults() -> Config {
     Config {
+        convert: Default::default(),
         version: CONFIG_VERSION,
         hotkey: "Alt+KeyQ".to_string(),
         sets: vec![everyday(), more()],
