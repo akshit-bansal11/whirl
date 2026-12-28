@@ -22,8 +22,8 @@ use crate::{Ctx, Error};
 const MAX_ENTRIES: usize = 100_000;
 
 pub const ARCHIVES: &[&str] = &[
-    "zip", "7z", "rar", "tar", "tar.gz", "tgz", "tar.bz2", "tar.xz", "tar.zst", "gz", "xz",
-    "zst", "iso", "cab",
+    "zip", "7z", "rar", "tar", "tar.gz", "tgz", "tar.bz2", "tar.xz", "tar.zst", "gz", "xz", "zst",
+    "iso", "cab",
 ];
 
 /// A name from an archive as a relative path that stays where it is put.

@@ -404,7 +404,10 @@ mod tests {
         assert_eq!(again, value);
         let table = read(b"name;n\nx;2\n", "csv").unwrap();
         assert_eq!(table[0]["n"], 2.0);
-        assert_eq!(csv::write(&to_sheet(&table).unwrap().strings(), ','), "name,n\r\nx,2\r\n");
+        assert_eq!(
+            csv::write(&to_sheet(&table).unwrap().strings(), ','),
+            "name,n\r\nx,2\r\n"
+        );
     }
 
     #[test]
