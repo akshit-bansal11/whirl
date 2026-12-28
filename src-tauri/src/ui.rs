@@ -889,9 +889,7 @@ pub fn message(hwnd: isize, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
 mod tests {
     use super::*;
     use crate::wheel::{converting, fake};
-    use windows::Win32::UI::WindowsAndMessaging::{
-        DispatchMessageW, MSG, PM_REMOVE, PeekMessageW,
-    };
+    use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, MSG, PM_REMOVE, PeekMessageW};
 
     /// The everyday wheel, as the window thread holds it. There is no window.
     fn open() -> AppState {
@@ -929,7 +927,7 @@ mod tests {
         init(&app).expect("window");
         converting::arm_job(&app);
         let theirs = app.clone();
-        std::thread::spawn(move || theirs.post(|app| converting::quit(app)))
+        std::thread::spawn(move || theirs.post(converting::quit))
             .join()
             .expect("posted");
         let said = || {

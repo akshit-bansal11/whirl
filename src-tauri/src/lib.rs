@@ -53,6 +53,7 @@ fn load_config() -> Loaded {
         || Loaded {
             config: defaults(),
             problem: None,
+            bytes: None,
         },
         |dir| store::load(&dir),
     );
@@ -129,9 +130,13 @@ fn on_command(command: Command) {
             // Off this thread: a last save may need it for the shortcut.
             let state = state.clone();
             std::thread::spawn(move || {
-                settings_ui::close();
-                // The wheel belongs to the main thread.
-                state.post(|app| wheel::converting::quit(app));
+                // Not while there is an edit the person still wants to fix. The wheel belongs to
+                // the main thread.
+                if settings_ui::close() {
+                    state.post(wheel::converting::quit);
+                } else {
+                    state.post(|app| app.set_quitting(false));
+                }
             });
         }
     }

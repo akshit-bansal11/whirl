@@ -19,10 +19,23 @@ pub trait App: Send + Sync {
     /// The shortcut Windows really holds for Whirl.
     fn registered(&self) -> Option<String>;
     /// Registers a shortcut if it is not yet. `Ok(true)` means this call did it.
-    fn claim(&self, hotkey: &str) -> Result<bool, ()>;
-    fn release(&self, hotkey: &str);
+    fn claim(&self, hotkey: &str) -> Result<bool, &'static str>;
+    fn release(&self, hotkey: &str) -> Result<(), &'static str>;
     fn autostart(&self) -> Result<bool, String>;
     fn set_autostart(&self, on: bool) -> Result<(), String>;
+    /// Slow: not for the window's thread.
+    fn filee_status(&self) -> FileeStatus;
+    fn install_filee(&self) -> Result<(), String>;
+}
+
+pub const TAKEN: &str = "Shortcut is taken by another app";
+pub const LATE: &str = "Whirl did not answer in time. Try again.";
+
+fn message(failed: shell_hotkey::Failed) -> &'static str {
+    match failed {
+        shell_hotkey::Failed::Taken => TAKEN,
+        shell_hotkey::Failed::Late => LATE,
+    }
 }
 
 /// The file as the window last saw it. `None` before the first load.
@@ -47,17 +60,22 @@ pub struct FileeStatus {
 pub fn load(app: &dyn App, seen: &mut Seen) -> Result<ConfigView, String> {
     let dir = app.data_dir().ok_or("No settings folder")?;
     let loaded = store::load(&dir);
-    *seen = store::snapshot(&dir).ok();
+    // Not shown as defaults: an edit would replace a file nobody has read.
+    let Some(bytes) = loaded.bytes else {
+        return Err("config.json could not be read. Your file is unchanged.".to_owned());
+    };
+    *seen = Some(bytes);
     let wanted = &loaded.config.hotkey;
     let old = app.registered();
     // A hand-edited shortcut takes over only when it can be registered.
+    let mut problem = loaded.problem;
     if old.as_ref() != Some(wanted)
         && app.claim(wanted) == Ok(true)
         && let Some(old) = &old
+        && let Err(e) = app.release(old)
     {
-        app.release(old);
+        problem = problem.or_else(|| Some(e.to_owned()));
     }
-    let mut problem = loaded.problem;
     if app.registered().is_none() {
         let text = format!("The shortcut {wanted} could not be registered. Pick another.");
         problem = Some(problem.map_or(text.clone(), |first| format!("{first} {text}")));
@@ -70,35 +88,51 @@ pub fn load(app: &dyn App, seen: &mut Seen) -> Result<ConfigView, String> {
 }
 
 /// Validates, registers a changed shortcut while the old one still works, writes, then swaps.
-pub fn save(app: &dyn App, seen: &mut Seen, config: &Config) -> Result<(), Vec<String>> {
+/// `Ok(Some)` is saved, with something to show.
+pub fn save(
+    app: &dyn App,
+    seen: &mut Seen,
+    config: &Config,
+) -> Result<Option<&'static str>, Vec<String>> {
     validate(config)?;
     let dir = app
         .data_dir()
         .ok_or_else(|| vec!["No settings folder".to_owned()])?;
     let old = app.registered();
-    let taken = || vec!["Shortcut is taken by another app".to_owned()];
     let stored = app.config().hotkey.clone();
     // False when nothing new was registered.
     let claimed = match shell_hotkey::needed(old.as_deref(), &stored, &config.hotkey) {
         shell_hotkey::Claim::Keep => false,
-        shell_hotkey::Claim::Must => app.claim(&config.hotkey).map_err(|()| taken())?,
+        shell_hotkey::Claim::Must => app.claim(&config.hotkey).map_err(|e| vec![e.to_owned()])?,
         shell_hotkey::Claim::Try => app.claim(&config.hotkey).unwrap_or(false),
     };
     // Nothing seen yet means the file was never loaded.
     let before = seen.clone().unwrap_or_default();
-    if let Err(errors) = store::save_unchanged(&dir, config, &before) {
-        if claimed {
-            app.release(&config.hotkey);
+    match store::save_unchanged(&dir, config, &before) {
+        Ok(written) => *seen = Some(Some(written)),
+        Err(errors) => {
+            let mut errors = errors;
+            if app.registered() != old {
+                // The old one is held again and the new one is not.
+                if let Err(e) = app.release(&config.hotkey) {
+                    errors.push(e.to_owned());
+                }
+                if let Some(old) = &old
+                    && let Err(e) = app.claim(old)
+                {
+                    errors.push(e.to_owned());
+                }
+            }
+            return Err(errors);
         }
-        return Err(errors);
     }
-    *seen = store::snapshot(&dir).ok();
     *app.config() = config.clone();
+    let mut warning = None;
     if claimed && let Some(old) = old {
-        app.release(&old);
+        warning = app.release(&old).err();
     }
     tracing::info!("config saved");
-    Ok(())
+    Ok(warning)
 }
 
 /// The installed apps, by name. Slow: not for the window's thread.
@@ -152,12 +186,13 @@ impl App for Shell {
         shell_hotkey::registered()
     }
 
-    fn claim(&self, hotkey: &str) -> Result<bool, ()> {
-        shell_hotkey::claim(hotkey)
+    // The main thread does the work, and is waited for two seconds at most.
+    fn claim(&self, hotkey: &str) -> Result<bool, &'static str> {
+        shell_hotkey::claim(hotkey).map_err(message)
     }
 
-    fn release(&self, hotkey: &str) {
-        shell_hotkey::release(hotkey);
+    fn release(&self, hotkey: &str) -> Result<(), &'static str> {
+        shell_hotkey::release(hotkey).map_err(message)
     }
 
     fn autostart(&self) -> Result<bool, String> {
@@ -168,6 +203,14 @@ impl App for Shell {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         shell_autostart::set(RUN_NAME, &exe, on)
     }
+
+    fn filee_status(&self) -> FileeStatus {
+        filee_status()
+    }
+
+    fn install_filee(&self) -> Result<(), String> {
+        install_filee()
+    }
 }
 
 /// Shows the settings window, creating it when there is none.
@@ -176,6 +219,6 @@ pub fn open(state: &AppState) {
         return;
     }
     let app = Arc::new(Shell(state.clone()));
-    // Not on this thread: the new window may claim the shortcut, which this thread has to serve.
-    std::thread::spawn(move || settings_ui::open(app));
+    // Returns at once: the window has a thread of its own, and asks this one for the shortcut.
+    settings_ui::open(app);
 }

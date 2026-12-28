@@ -77,7 +77,7 @@ fn run(args: &[&str]) -> ExitCode {
         move || {
             // A second shortcut taken and given back first: the last claim is the one remembered.
             let spare = shell_hotkey::claim(SPARE);
-            shell_hotkey::release(SPARE);
+            let _ = shell_hotkey::release(SPARE);
             shell_hotkey::register(HOTKEY);
             let held = shell_hotkey::registered();
             let next = shell_hotkey::needed(held.as_deref(), HOTKEY, SPARE);

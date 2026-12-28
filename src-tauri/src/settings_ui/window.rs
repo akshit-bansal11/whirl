@@ -5,42 +5,48 @@
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, OnceLock, mpsc};
 
 use whirl_core::config::Config;
 use whirl_core::editor;
 use whirl_core::store::CHANGED;
+use whirl_core::validate::validate;
 use whirl_core::view::{Context, Mode, config_session};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    AlphaBlend, BLENDFUNCTION, BeginPaint, CreateSolidBrush, DRAW_TEXT_FORMAT, DT_CALCRECT,
-    DT_CENTER, DT_END_ELLIPSIS, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, DT_WORDBREAK, DeleteObject,
-    DrawFocusRect, DrawTextW, EndPaint, FillRect, GetDC, HDC, HFONT, InvalidateRect,
-    MapWindowPoints, PAINTSTRUCT, ReleaseDC, SelectObject, SetBkColor, SetBkMode, SetTextColor,
-    TRANSPARENT,
+    AlphaBlend, BLENDFUNCTION, BeginPaint, CreatePen, CreateSolidBrush, DRAW_TEXT_FORMAT,
+    DT_CALCRECT, DT_CENTER, DT_END_ELLIPSIS, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, DT_WORDBREAK,
+    DeleteObject, DrawFocusRect, DrawTextW, EndPaint, FillRect, FrameRect, GetDC, HDC, HFONT,
+    InvalidateRect, LineTo, MapWindowPoints, MoveToEx, PAINTSTRUCT, PS_SOLID, ReleaseDC,
+    SelectObject, SetBkColor, SetBkMode, SetTextColor, TRANSPARENT,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::Controls::{DRAWITEMSTRUCT, NMHDR, TCIF_TEXT, TCITEMW};
+use windows::Win32::UI::Controls::{
+    CDDS_PREPAINT, CDIS_FOCUS, DRAWITEMSTRUCT, NM_CUSTOMDRAW, NMCUSTOMDRAW, NMHDR, TCIF_TEXT,
+    TCITEMW,
+};
 use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     EnableWindow, GetFocus, GetKeyState, IsWindowEnabled, SetFocus,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallWindowProcW, CreateWindowExW, DefWindowProcW, DestroyWindow, GWLP_USERDATA, GWLP_WNDPROC,
-    GetClassNameW, GetClientRect, GetNextDlgTabItem, GetParent, GetWindowLongPtrW, GetWindowRect,
-    GetWindowTextLengthW, GetWindowTextW, IDC_ARROW, IsChild, IsIconic, KillTimer, LoadCursorW,
-    LoadIconW, MINMAXINFO, MSG, MoveWindow, PostMessageW, PostQuitMessage, RegisterClassExW,
-    SPI_GETWORKAREA, SW_HIDE, SW_RESTORE, SW_SHOW, SWP_NOACTIVATE, SWP_NOZORDER,
-    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SendMessageW, SetForegroundWindow, SetTimer,
-    SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow, SystemParametersInfoW,
-    WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN, WM_CTLCOLOREDIT,
-    WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC, WM_DESTROY, WM_DPICHANGED, WM_DRAWITEM, WM_ERASEBKGND,
-    WM_GETDLGCODE, WM_GETMINMAXINFO, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEWHEEL,
-    WM_NCDESTROY, WM_NOTIFY, WM_PAINT, WM_QUERYENDSESSION, WM_SIZE, WM_SYSKEYDOWN, WM_TIMER,
-    WM_VSCROLL, WNDCLASSEXW, WNDPROC,
+    CallWindowProcW, CreateWindowExW, DefWindowProcW, DestroyWindow, GA_ROOT, GWLP_USERDATA,
+    GWLP_WNDPROC, GetAncestor, GetClassNameW, GetClientRect, GetNextDlgTabItem, GetParent,
+    GetWindowLongPtrW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW, IDC_ARROW, IsChild,
+    IsIconic, KillTimer, LoadCursorW, LoadIconW, MINMAXINFO, MSG, MoveWindow, PostMessageW,
+    PostQuitMessage, RegisterClassExW, SPI_GETWORKAREA, SW_HIDE, SW_RESTORE, SW_SHOW,
+    SWP_NOACTIVATE, SWP_NOZORDER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SendMessageW,
+    SetForegroundWindow, SetTimer, SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow,
+    SystemParametersInfoW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN,
+    WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC, WM_DESTROY, WM_DPICHANGED, WM_DRAWITEM,
+    WM_ERASEBKGND, WM_GETDLGCODE, WM_GETMINMAXINFO, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    WM_MOUSEWHEEL, WM_NCDESTROY, WM_NOTIFY, WM_PAINT, WM_QUERYENDSESSION, WM_SIZE, WM_SYSKEYDOWN,
+    WM_TIMER, WM_VSCROLL, WNDCLASSEXW, WNDPROC,
 };
 use windows::core::{HSTRING, PCWSTR, PWSTR, Result, w};
 
+use super::Shared;
 use super::form::{self, Cmd, Field, Item, Model, Tab, Value};
 use super::look::Look;
 use crate::paint::{Colours, Painter, Surface};
@@ -51,6 +57,12 @@ pub const APP_SHOW: u32 = 0x8001;
 const APP_REFRESH: u32 = 0x8002;
 const APP_WORK: u32 = 0x8003;
 const APP_DRAG: u32 = 0x8004;
+/// Takes the keyboard off the controls, as Windows does to a window in the background.
+#[cfg(test)]
+pub const APP_BLUR: u32 = 0x8006;
+/// Makes the window's code fail.
+#[cfg(test)]
+pub const APP_PANIC: u32 = 0x8007;
 /// A chord for the shortcut field, as if it had been pressed: the tests cannot hold keys down.
 #[cfg(test)]
 pub const APP_CHORD: u32 = 0x8005;
@@ -71,6 +83,8 @@ const ID_LIST: usize = 109;
 const ID_UP: usize = 110;
 const ID_DOWN: usize = 111;
 const ID_PANEL: usize = 112;
+const ID_KEEP: usize = 113;
+const ID_DISCARD: usize = 114;
 /// The form's controls are this plus their place in it.
 const ID_FORM: usize = 1000;
 /// The text beside a check box is this plus the box's place.
@@ -134,6 +148,8 @@ const TCM_INSERTITEMW: u32 = 0x133e;
 // Notifications.
 const EN_CHANGE: u32 = 0x300;
 const CBN_SELCHANGE: u32 = 1;
+const CBN_SELENDOK: u32 = 9;
+const CBN_SELENDCANCEL: u32 = 10;
 const LBN_SELCHANGE: u32 = 1;
 const CLICKED: u32 = 0;
 const TCN_SELCHANGE: u32 = -551i32 as u32;
@@ -156,6 +172,8 @@ struct Top {
     undo: HWND,
     banner: HWND,
     reload: HWND,
+    keep: HWND,
+    discard: HWND,
     wheel_label: HWND,
     wheel: HWND,
     name_label: HWND,
@@ -202,6 +220,8 @@ impl Top {
             self.undo,
             self.banner,
             self.reload,
+            self.keep,
+            self.discard,
             self.panel,
         ]
         .into_iter()
@@ -223,8 +243,14 @@ struct State {
     seen: Seen,
     /// What was wrong with the file when it was loaded.
     problem: Option<String>,
-    /// An edit waits for its timer.
+    /// An edit is not in the file: it waits for its timer, or its save failed.
     pending: bool,
+    /// The last edited config that passed validation, for a shutdown.
+    valid: Option<Config>,
+    /// "Close without saving?" is showing.
+    asking: bool,
+    /// What a screen reader was told last.
+    said: String,
     saved: bool,
     /// What is typed in the app field.
     exe: String,
@@ -234,6 +260,8 @@ struct State {
     /// The height of the form, to scroll it.
     height: i32,
     focused: HWND,
+    /// The button of an item that was moved, to take the keyboard after the form is drawn.
+    refocus: Option<Cmd>,
     send: mpsc::Sender<Work>,
     receive: mpsc::Receiver<Work>,
 }
@@ -251,6 +279,9 @@ struct Win {
     app: Arc<dyn App>,
     window: HWND,
     look: Look,
+    shared: Arc<Shared>,
+    /// The control that had the keyboard when another window took over.
+    last: Cell<HWND>,
     state: RefCell<State>,
     art: RefCell<Art>,
     /// Where the preview goes; empty when there is none.
@@ -338,6 +369,10 @@ fn set_selected(window: HWND, selected: Option<usize>, list: bool) {
     } else {
         (CB_GETCURSEL, CB_SETCURSEL)
     };
+    // The row the person is on in an open list is left alone.
+    if !list && send(window, CB_GETDROPPEDSTATE, 0, 0) != 0 {
+        return;
+    }
     let wanted = selected.map_or(-1, |i| i as isize);
     if send(window, get, 0, 0) != wanted {
         send(window, set, wanted as usize, 0);
@@ -511,7 +546,7 @@ pub fn outer_size(width: i32, height: i32, dpi: u32) -> (i32, i32) {
     (rect.right - rect.left, rect.bottom - rect.top)
 }
 
-pub fn create(app: Arc<dyn App>, forced_dpi: Option<u32>) -> Result<HWND> {
+pub fn create(app: Arc<dyn App>, forced_dpi: Option<u32>, shared: Arc<Shared>) -> Result<HWND> {
     classes();
     // SAFETY: our own class.
     let window = unsafe {
@@ -550,6 +585,9 @@ pub fn create(app: Arc<dyn App>, forced_dpi: Option<u32>) -> Result<HWND> {
         seen: None,
         problem: None,
         pending: false,
+        valid: None,
+        asking: false,
+        said: String::new(),
         saved: false,
         exe: String::new(),
         form: Vec::new(),
@@ -557,6 +595,7 @@ pub fn create(app: Arc<dyn App>, forced_dpi: Option<u32>) -> Result<HWND> {
         scroll: 0,
         height: 0,
         focused: HWND::default(),
+        refocus: None,
         send,
         receive,
     };
@@ -564,6 +603,8 @@ pub fn create(app: Arc<dyn App>, forced_dpi: Option<u32>) -> Result<HWND> {
         app,
         window,
         look,
+        shared,
+        last: Cell::default(),
         state: RefCell::new(state),
         art: RefCell::default(),
         preview: Cell::default(),
@@ -635,6 +676,8 @@ fn build(look: &Look, window: HWND) -> Result<Top> {
     let undo = button(look, window, "Undo", ID_UNDO)?;
     let banner = label(look, window, "", ERROR, 0)?;
     let reload = button(look, window, "Reload", ID_RELOAD)?;
+    let keep = button(look, window, "Keep editing", ID_KEEP)?;
+    let discard = button(look, window, "Close without saving", ID_DISCARD)?;
     let wheel_label = label(look, window, "Wheel", PLAIN, 0)?;
     let wheel = combo(look, window, ID_WHEEL)?;
     let name_label = label(look, window, "Wheel name", PLAIN, 0)?;
@@ -678,6 +721,8 @@ fn build(look: &Look, window: HWND) -> Result<Top> {
         undo,
         banner,
         reload,
+        keep,
+        discard,
         wheel_label,
         wheel,
         name_label,
@@ -817,6 +862,8 @@ fn load(win: &Win) {
     let state = &mut *state;
     stop_timer(win);
     state.pending = false;
+    state.valid = None;
+    state.asking = false;
     state.saved = false;
     let tab = state.model.as_ref().map_or_else(Tab::default, |m| m.tab);
     match settings::load(&*win.app, &mut state.seen) {
@@ -831,7 +878,8 @@ fn load(win: &Win) {
             slow(win.window, send.clone(), || {
                 Work::Apps(settings::list_apps().unwrap_or_default())
             });
-            slow(win.window, send, || Work::Filee(settings::filee_status()));
+            let app = win.app.clone();
+            slow(win.window, send, move || Work::Filee(app.filee_status()));
         }
         Err(e) => {
             state.model = None;
@@ -876,17 +924,73 @@ fn flush(win: &Win) {
     let Some(model) = &mut state.model else {
         return;
     };
-    if !std::mem::take(&mut state.pending) {
+    if !state.pending {
         return;
     }
     match settings::save(&*win.app, &mut state.seen, model.config()) {
-        Ok(()) => {
+        Ok(warning) => {
+            state.pending = false;
+            state.asking = false;
             state.saved = true;
-            state.problem = None;
+            state.problem = warning.map(str::to_owned);
             model.errors.clear();
         }
         Err(errors) => model.errors = errors,
     }
+}
+
+/// Windows is shutting down and nobody can be asked: writes the last edit that is valid.
+fn save_what_is_valid(win: &Win) {
+    flush(win);
+    let Ok(mut state) = win.state.try_borrow_mut() else {
+        return;
+    };
+    let state = &mut *state;
+    if state.pending
+        && let Some(valid) = &state.valid
+        && let Err(errors) = settings::save(&*win.app, &mut state.seen, valid)
+    {
+        tracing::warn!("not saved at shutdown, errors={}", errors.len());
+    }
+}
+
+/// Saves and closes. With an edit that cannot be saved it asks first.
+fn close_window(win: &Win) {
+    flush(win);
+    let ask = {
+        let Ok(mut state) = win.state.try_borrow_mut() else {
+            return;
+        };
+        state.asking = state.pending;
+        state.asking.then_some(state.top.keep)
+    };
+    let Some(keep) = ask else {
+        // SAFETY: our own window.
+        let _ = unsafe { DestroyWindow(win.window) };
+        return;
+    };
+    refresh(win);
+    // SAFETY: our own window and control.
+    unsafe {
+        if IsIconic(win.window).as_bool() {
+            let _ = ShowWindow(win.window, SW_RESTORE);
+        }
+        let _ = SetForegroundWindow(win.window);
+        let _ = SetFocus(Some(keep));
+    }
+}
+
+fn keep_editing(win: &Win) {
+    {
+        let Ok(mut state) = win.state.try_borrow_mut() else {
+            return;
+        };
+        state.asking = false;
+        // SAFETY: our own control.
+        let _ = unsafe { SetFocus(Some(state.top.tabs)) };
+    }
+    win.shared.kept.store(true, Ordering::SeqCst);
+    post(win.window, APP_REFRESH, 0, 0);
 }
 
 /// Brings every control in line with the state.
@@ -912,6 +1016,8 @@ fn refresh(win: &Win) {
         ],
     };
     sync_form(win, state, items);
+    follow_move(state);
+    say(win, state);
     layout(win, state);
     pictures(win, state);
     // A control that went away or was switched off must not keep the keyboard.
@@ -933,6 +1039,74 @@ fn refresh(win: &Win) {
     }
 }
 
+/// Where the button just pressed is now that its item moved, and the one to take when that item
+/// is at an end.
+fn after_move(cmd: Cmd) -> Option<(Cmd, Cmd)> {
+    let at = |at: editor::ActionAt, step: usize| editor::ActionAt {
+        step: Some(step),
+        ..at
+    };
+    Some(match cmd {
+        Cmd::ChildUp(i) => (Cmd::ChildUp(i.checked_sub(1)?), Cmd::ChildDown(i - 1)),
+        Cmd::ChildDown(i) => (Cmd::ChildDown(i + 1), Cmd::ChildUp(i + 1)),
+        Cmd::StepUp(here) => {
+            let step = here.step?.checked_sub(1)?;
+            (Cmd::StepUp(at(here, step)), Cmd::StepDown(at(here, step)))
+        }
+        Cmd::StepDown(here) => {
+            let step = here.step? + 1;
+            (Cmd::StepDown(at(here, step)), Cmd::StepUp(at(here, step)))
+        }
+        _ => return None,
+    })
+}
+
+fn follow_move(state: &mut State) {
+    let Some((wanted, other)) = state.refocus.take().and_then(after_move) else {
+        return;
+    };
+    let target = [wanted, other].into_iter().find_map(|cmd| {
+        state
+            .controls
+            .iter()
+            .map(|c| (c.key, c.window))
+            // SAFETY: a plain query.
+            .find(|(key, window)| {
+                key.2 == Some(cmd) && unsafe { IsWindowEnabled(*window) }.as_bool()
+            })
+            .map(|(_, window)| window)
+    });
+    if let Some(window) = target {
+        // SAFETY: our own control.
+        let _ = unsafe { SetFocus(Some(window)) };
+    }
+}
+
+/// Tells a screen reader of "Saved", "Not saved" and errors, once each time they change.
+fn say(win: &Win, state: &mut State) {
+    let mut lines = vec![text_of(state.top.status), text_of(state.top.banner)];
+    lines.extend(state.form.iter().filter_map(|item| match item {
+        Item::Error(text) => Some(text.clone()),
+        _ => None,
+    }));
+    lines.retain(|line| !line.is_empty());
+    let said = lines.join(". ");
+    if said != state.said {
+        if !said.is_empty() {
+            crate::uia::announce(win.window.0 as isize, &said);
+            #[cfg(test)]
+            SAID.lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(said.clone());
+        }
+        state.said = said;
+    }
+}
+
+/// What was announced, for the tests: there is no screen reader to ask.
+#[cfg(test)]
+pub static SAID: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
 fn sync_top(state: &mut State) {
     let top = &state.top;
     let model = state.model.as_ref();
@@ -952,15 +1126,19 @@ fn sync_top(state: &mut State) {
     };
     set_text(top.status, status);
     enable(top.undo, model.is_some_and(|m| m.editor.can_undo()));
-    let lines: Vec<&str> = state
-        .problem
-        .iter()
-        .chain(errors)
-        .map(String::as_str)
+    let question = state.asking.then_some("Close without saving?");
+    let lines: Vec<&str> = question
+        .into_iter()
+        .chain(state.problem.iter().chain(errors).map(String::as_str))
         .collect();
     set_text(top.banner, &lines.join("\r\n"));
     show(top.banner, !lines.is_empty());
-    show(top.reload, errors.iter().any(|e| e == CHANGED));
+    show(
+        top.reload,
+        !state.asking && errors.iter().any(|e| e == CHANGED),
+    );
+    show(top.keep, state.asking);
+    show(top.discard, state.asking);
     let Some(model) = model else {
         return;
     };
@@ -1317,10 +1495,18 @@ fn layout(win: &Win, state: &mut State) {
     let banner = text_of(top.banner);
     if !banner.is_empty() {
         let room = width - 2 * margin - px(100);
+        let asking = state.asking;
+        let room = if asking {
+            width - 2 * margin - px(300)
+        } else {
+            room
+        };
         let (_, h) = measure(win.window, look.fonts().body, &banner, room);
         let h = h.min(px(64));
         place(top.banner, margin, y + px(4), room, h);
         place(top.reload, width - margin - px(88), y, px(88), px(28));
+        place(top.keep, width - margin - px(288), y, px(108), px(28));
+        place(top.discard, width - margin - px(172), y, px(172), px(28));
         y += h.max(px(28)) + px(8);
     }
 
@@ -1338,12 +1524,12 @@ fn layout(win: &Win, state: &mut State) {
         place(top.wheel_label, margin, row + px(4), px(44), px(22));
         place(top.wheel, px(64), row, px(160), px(320));
         place(top.name_label, px(236), row + px(4), px(84), px(22));
-        place(top.name, px(324), row, px(160), px(28));
+        place(top.name, px(324), row + px(2), px(160), px(24));
         place(top.add_set, px(496), row, px(80), px(28));
         place(top.remove, px(584), row, px(120), px(28));
         let row = row + px(36);
         place(top.exe_label, margin, row + px(4), px(44), px(22));
-        place(top.exe, px(64), row, px(160), px(28));
+        place(top.exe, px(64), row + px(2), px(160), px(24));
         place(top.add_app, px(236), row, px(124), px(28));
         place(
             top.exe_hint,
@@ -1422,9 +1608,13 @@ fn layout_form(win: &Win, state: &mut State, width: i32, visible: i32) {
                 y += h + px(8);
             }
             Item::Edit { lines, .. } => {
-                let h = if *lines > 1 { px(72) } else { px(28) };
-                places.push((window, pad, y, inner, h));
-                y += h + px(10);
+                let (above, h) = if *lines > 1 {
+                    (0, px(72))
+                } else {
+                    (px(2), px(24))
+                };
+                places.push((window, pad, y + above, inner, h));
+                y += above + h + above + px(10);
             }
             Item::Choice { .. } => {
                 // The height is that of the open list.
@@ -1432,11 +1622,8 @@ fn layout_form(win: &Win, state: &mut State, width: i32, visible: i32) {
                 y += px(38);
             }
             Item::Check { .. } => {
-                // Only as wide as the box, which the theme draws at the monitor's own scale.
-                // SAFETY: a plain query.
-                let dpi = unsafe { GetDpiForWindow(win.window) };
-                let side = i32::try_from(14 * dpi / 96).unwrap_or(14);
-                places.push((window, pad, y, side, px(22)));
+                // Only as wide as the box and its focus frame: the text is beside it.
+                places.push((window, pad, y, px(18), px(22)));
                 if let Some(text) = control.text {
                     places.push((text, pad + px(26), y + px(1), inner - px(26), px(22)));
                 }
@@ -1545,6 +1732,22 @@ fn modifiers() -> [bool; 4] {
     [held(0x11), held(0x12), held(0x10), held(0x5b) || held(0x5c)]
 }
 
+fn class_of(window: HWND) -> String {
+    let mut class = [0u16; 16];
+    // SAFETY: the buffer is given with its length.
+    let length = unsafe { GetClassNameW(window, &mut class) };
+    String::from_utf16_lossy(&class[..usize::try_from(length).unwrap_or(0)])
+}
+
+/// Whether it is an edit of several lines.
+fn paragraph(window: HWND) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::GWL_STYLE;
+    // SAFETY: a plain query.
+    let style = unsafe { GetWindowLongPtrW(window, GWL_STYLE) };
+    // ES_MULTILINE
+    class_of(window) == "Edit" && style & 0x4 != 0
+}
+
 /// The keys that are ours before the dialog keys: recording a shortcut, Undo and the wheel.
 pub fn before_dialog(window: HWND, message: &MSG) -> bool {
     let Some(win) = win(window) else {
@@ -1587,6 +1790,33 @@ pub fn before_dialog(window: HWND, message: &MSG) -> bool {
         }
         return true;
     }
+    // A held Enter presses nothing more. In a field of several lines it is a new line.
+    let repeated = message.lParam.0 & (1 << 30) != 0;
+    if key == 0xd && repeated && !paragraph(message.hwnd) {
+        return true;
+    }
+    // Enter and Escape belong to an open list. The dialog keys would take Enter from it.
+    if (key == 0xd || key == 0x1b)
+        && class_of(message.hwnd) == "ComboBox"
+        && send(message.hwnd, CB_GETDROPPEDSTATE, 0, 0) != 0
+    {
+        send(message.hwnd, WM_KEYDOWN, key as usize, message.lParam.0);
+        return true;
+    }
+    // A multi-line field keeps Tab and Escape to itself. They do here what they do elsewhere.
+    if (key == 0x9 || key == 0x1b) && !ctrl && !alt && paragraph(message.hwnd) {
+        if key == 0x1b {
+            command(win, ID_ESCAPE, CLICKED, HWND::default());
+            return true;
+        }
+        // SAFETY: moves on from our own control.
+        unsafe {
+            if let Ok(next) = GetNextDlgTabItem(window, Some(message.hwnd), shift) {
+                let _ = SetFocus(Some(next));
+            }
+        }
+        return true;
+    }
     if key == u32::from(b'Z') && ctrl && !alt && !shift && !windows {
         undo(win);
         return true;
@@ -1606,10 +1836,7 @@ fn wheel(win: &Win, message: &MSG) -> bool {
     let x = i32::from((message.lParam.0 & 0xffff) as u16 as i16);
     let y = i32::from(((message.lParam.0 >> 16) & 0xffff) as u16 as i16);
     let over = x >= frame.left && x < frame.right && y >= frame.top && y < frame.bottom;
-    let mut class = [0u16; 16];
-    // SAFETY: the buffer is given with its length.
-    let length = unsafe { GetClassNameW(message.hwnd, &mut class) };
-    let class = String::from_utf16_lossy(&class[..usize::try_from(length).unwrap_or(0)]);
+    let class = class_of(message.hwnd);
     let dropped = class == "ComboBox" && send(message.hwnd, CB_GETDROPPEDSTATE, 0, 0) != 0;
     // An open list and a list of its own scroll themselves.
     if !over || dropped || class == "ComboLBox" {
@@ -1650,16 +1877,37 @@ fn edit_model(win: &Win, change: impl FnOnce(&mut Model)) {
         change(model);
         model.settle();
         if *model.config() != before {
+            if validate(model.config()).is_ok() {
+                state.valid = Some(model.config().clone());
+            }
             schedule(win, state);
         }
     }
     post(win.window, APP_REFRESH, 0, 0);
 }
 
+/// Whether this tells of a row that was chosen, not only passed over in an open list.
+fn chosen(code: u32, control: HWND) -> bool {
+    code == CBN_SELENDOK || (code == CBN_SELCHANGE && send(control, CB_GETDROPPEDSTATE, 0, 0) == 0)
+}
+
 fn command(win: &Win, id: usize, code: u32, control: HWND) {
+    // A list left without a choice goes back to the value it had.
+    if code == CBN_SELENDCANCEL && class_of(control) == "ComboBox" {
+        return post(win.window, APP_REFRESH, 0, 0);
+    }
     match (id, code) {
         (ID_ENTER, CLICKED) => return enter(win),
+        (ID_KEEP, CLICKED) => return keep_editing(win),
+        (ID_DISCARD, CLICKED) => {
+            // SAFETY: our own window.
+            let _ = unsafe { DestroyWindow(win.window) };
+            return;
+        }
         (ID_ESCAPE, CLICKED) => {
+            if win.state.try_borrow().is_ok_and(|state| state.asking) {
+                return keep_editing(win);
+            }
             return edit_model(win, |model| model.confirm_reset = false);
         }
         (ID_UNDO, CLICKED) => return undo(win),
@@ -1703,7 +1951,7 @@ fn command(win: &Win, id: usize, code: u32, control: HWND) {
                     .apply(None, |c| editor::remove_wheel(c, &wheel));
             });
         }
-        (ID_WHEEL, CBN_SELCHANGE) => {
+        (ID_WHEEL, _) if chosen(code, control) => {
             let index = send(control, CB_GETCURSEL, 0, 0);
             return edit_model(win, |model| {
                 let ids = wheel_rows(model).1;
@@ -1774,7 +2022,7 @@ fn form_command(win: &Win, index: usize, code: u32, control: HWND) {
             let text = text_of(control).replace("\r\n", "\n");
             edit_model(win, |m| form::change(m, field, Value::Text(text)));
         }
-        Some((3, Some(field), _)) if code == CBN_SELCHANGE => {
+        Some((3, Some(field), _)) if chosen(code, control) => {
             if let Ok(i) = usize::try_from(send(control, CB_GETCURSEL, 0, 0)) {
                 edit_model(win, |m| form::change(m, field, Value::Index(i)));
             }
@@ -1802,15 +2050,18 @@ fn press(win: &Win, cmd: Cmd) {
             post(win.window, APP_REFRESH, 0, 0);
         }
         Cmd::InstallFilee => {
-            let result = settings::install_filee();
-            if result.is_ok()
-                && let Ok(state) = win.state.try_borrow()
-            {
-                slow(win.window, state.send.clone(), || {
-                    Work::Filee(settings::filee_status())
+            let result = win.app.install_filee();
+            let started = result.is_ok();
+            edit_model(win, |m| {
+                m.installing = started;
+                m.filee_error = result.err();
+            });
+            if started && let Ok(state) = win.state.try_borrow() {
+                let app = win.app.clone();
+                slow(win.window, state.send.clone(), move || {
+                    Work::Filee(app.filee_status())
                 });
             }
-            edit_model(win, |m| m.filee_error = result.err());
         }
         Cmd::Reset => edit_model(win, |m| m.confirm_reset = true),
         Cmd::ResetNo => edit_model(win, |m| m.confirm_reset = false),
@@ -1819,7 +2070,14 @@ fn press(win: &Win, cmd: Cmd) {
             m.editor
                 .apply(None, |c| *c = whirl_core::defaults::defaults());
         }),
-        _ => edit_model(win, |m| form::command(m, cmd)),
+        _ => {
+            if after_move(cmd).is_some()
+                && let Ok(mut state) = win.state.try_borrow_mut()
+            {
+                state.refocus = Some(cmd);
+            }
+            edit_model(win, |m| form::command(m, cmd));
+        }
     }
 }
 
@@ -1834,10 +2092,7 @@ fn enter(win: &Win) {
     if exe {
         return add_app(win);
     }
-    let mut class = [0u16; 16];
-    // SAFETY: the buffer is given with its length.
-    let length = unsafe { GetClassNameW(focus, &mut class) };
-    if String::from_utf16_lossy(&class[..usize::try_from(length).unwrap_or(0)]) == "Button" {
+    if class_of(focus) == "Button" {
         send(focus, BM_CLICK, 0, 0);
     }
 }
@@ -1929,6 +2184,65 @@ fn draw_row(win: &Win, item: &DRAWITEMSTRUCT) {
     }
 }
 
+/// The box of a check box at the window's own scale: Windows draws it at the monitor's.
+fn draw_check(win: &Win, draw: &NMCUSTOMDRAW) -> bool {
+    // Only a check box, and before anything of it is drawn.
+    let style = send_style(draw.hdr.hwndFrom);
+    if draw.dwDrawStage != CDDS_PREPAINT
+        || class_of(draw.hdr.hwndFrom) != "Button"
+        || style & 0xf != BS_CHECK as isize
+    {
+        return false;
+    }
+    let look = &win.look;
+    let (dc, area) = (draw.hdc, draw.rc);
+    let side = look.px(15);
+    let top = area.top + (area.bottom - area.top - side) / 2;
+    let square = RECT {
+        left: area.left + look.px(1),
+        top,
+        right: area.left + look.px(1) + side,
+        bottom: top + side,
+    };
+    let on = send(draw.hdr.hwndFrom, BM_GETCHECK, 0, 0) == 1;
+    // SAFETY: GDI calls on the DC we were given; what is made here is deleted here.
+    unsafe {
+        FillRect(dc, &area, look.card_brush);
+        if on {
+            // Blue, as 0x00bbggrr.
+            let fill = CreateSolidBrush(COLORREF(0x00ff_cd60));
+            FillRect(dc, &square, fill);
+            let _ = DeleteObject(fill.into());
+            let pen = CreatePen(PS_SOLID, look.px(2), look.background);
+            let old = SelectObject(dc, pen.into());
+            let at = |x: i32, y: i32| (square.left + side * x / 15, square.top + side * y / 15);
+            let (x, y) = at(3, 7);
+            let _ = MoveToEx(dc, x, y, None);
+            for (x, y) in [at(6, 10), at(12, 4)] {
+                let _ = LineTo(dc, x, y);
+            }
+            SelectObject(dc, old);
+            let _ = DeleteObject(pen.into());
+        } else {
+            let edge = CreateSolidBrush(look.hint);
+            FrameRect(dc, &square, edge);
+            let _ = DeleteObject(edge.into());
+        }
+        if draw.uItemState.0 & CDIS_FOCUS.0 != 0 {
+            SetTextColor(dc, look.text);
+            SetBkColor(dc, look.card);
+            let _ = DrawFocusRect(dc, &area);
+        }
+    }
+    true
+}
+
+fn send_style(window: HWND) -> isize {
+    use windows::Win32::UI::WindowsAndMessaging::GWL_STYLE;
+    // SAFETY: a plain query.
+    unsafe { GetWindowLongPtrW(window, GWL_STYLE) }
+}
+
 /// The colours of the controls, for the form and the window alike.
 fn colours(win: &Win, parent: HWND, message: u32, dc: HDC, control: HWND) -> LRESULT {
     let look = &win.look;
@@ -1969,6 +2283,16 @@ unsafe extern "system" fn procedure(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
+    // A panic must not cross into Windows. It closes the settings and nothing else.
+    std::panic::catch_unwind(|| handle(window, message, wparam, lparam)).unwrap_or_else(|_| {
+        tracing::warn!("settings window failed");
+        // SAFETY: the window at the top of this one, on its own thread.
+        let _ = unsafe { DestroyWindow(GetAncestor(window, GA_ROOT)) };
+        LRESULT(0)
+    })
+}
+
+fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     // SAFETY: the default for what is not handled.
     let default = || unsafe { DefWindowProcW(window, message, wparam, lparam) };
     // SAFETY: a plain query. The form is a child of the window and hands its messages up.
@@ -2012,6 +2336,21 @@ unsafe extern "system" fn procedure(
             vertical(win, (wparam.0 & 0xffff) as u32);
             LRESULT(0)
         }
+        // A multi-line field sends this to its parent on Escape, which would destroy the form.
+        WM_CLOSE if is_form => LRESULT(0),
+        WM_NOTIFY if is_form && !win.look.contrast => {
+            // SAFETY: the pointer of this message is its header, and for custom draw the rest.
+            let drawn = unsafe {
+                (lparam.0 as *const NMHDR)
+                    .as_ref()
+                    .is_some_and(|header| header.code == NM_CUSTOMDRAW)
+                    && (lparam.0 as *const NMCUSTOMDRAW)
+                        .as_ref()
+                        .is_some_and(|draw| draw_check(win, draw))
+            };
+            // CDRF_SKIPDEFAULT
+            if drawn { LRESULT(4) } else { default() }
+        }
         _ if is_form => default(),
         WM_PAINT => {
             paint_window(win);
@@ -2029,6 +2368,31 @@ unsafe extern "system" fn procedure(
             if let Some(header) = unsafe { (lparam.0 as *const NMHDR).as_ref() } {
                 notify(win, header);
             }
+            LRESULT(0)
+        }
+        // WM_ACTIVATE. The default gives the keyboard to the window, not to where it was.
+        0x6 => {
+            // SAFETY: our own windows.
+            unsafe {
+                if wparam.0 & 0xffff == 0 {
+                    let focus = GetFocus();
+                    if IsChild(window, focus).as_bool() {
+                        win.last.set(focus);
+                    }
+                } else if IsChild(window, win.last.get()).as_bool() {
+                    let _ = SetFocus(Some(win.last.get()));
+                } else {
+                    return default();
+                }
+            }
+            LRESULT(0)
+        }
+        #[cfg(test)]
+        APP_PANIC => panic!("asked to by a test"),
+        #[cfg(test)]
+        APP_BLUR => {
+            // SAFETY: our own window.
+            let _ = unsafe { SetFocus(Some(window)) };
             LRESULT(0)
         }
         WM_GETDLGCODE => default(),
@@ -2111,13 +2475,11 @@ unsafe extern "system" fn procedure(
             LRESULT(0)
         }
         WM_QUERYENDSESSION => {
-            flush(win);
+            save_what_is_valid(win);
             LRESULT(1)
         }
         WM_CLOSE => {
-            flush(win);
-            // SAFETY: our own window.
-            let _ = unsafe { DestroyWindow(window) };
+            close_window(win);
             LRESULT(0)
         }
         WM_DESTROY => {
@@ -2179,7 +2541,10 @@ fn work(win: &Win) {
         if let Some(model) = &mut state.model {
             match done {
                 Work::Apps(apps) => model.apps = apps,
-                Work::Filee(filee) => model.filee = Some(filee),
+                Work::Filee(filee) => {
+                    model.filee = Some(filee);
+                    model.installing = false;
+                }
             }
         }
     }

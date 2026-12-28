@@ -616,6 +616,7 @@ mod tests {
         let loaded = whirl_core::store::Loaded {
             config: whirl_core::defaults::defaults(),
             problem: None,
+            bytes: None,
         };
         let state = AppState::new(loaded, Box::new(NoHost));
         let files = || vec![PathBuf::from("a.png")];
@@ -684,6 +685,7 @@ mod tests {
             let loaded = whirl_core::store::Loaded {
                 config: whirl_core::defaults::defaults(),
                 problem: None,
+                bytes: None,
             };
             let quit = Arc::new(AtomicBool::new(false));
             let state = AppState::new(loaded, Box::new(Quits(Arc::clone(&quit))));

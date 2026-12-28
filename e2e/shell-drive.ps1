@@ -116,7 +116,7 @@ try {
   Check 'take F23' ([W.S]::RegisterHotKey([IntPtr]::Zero, 1, 3, 0x86))
   $from = (Read-Log $whirlLog).Length
   $shell = Start-Shell '--swap'
-  Assert-Line 'swap' $whirlLog $from 'swap next=Ok\(true\) taken=Err\(\(\)\) held=Some\("Ctrl\+Alt\+F24"\)'
+  Assert-Line 'swap' $whirlLog $from 'swap next=Ok\(true\) taken=Err\(Taken\) held=Some\("Ctrl\+Alt\+F24"\)'
   Check 'the replaced shortcut is free' (Test-Free 1 0x51)
   Check 'the new shortcut is held' (-not (Test-Free 3 0x87))
   Stop-Shell $shell
@@ -125,7 +125,7 @@ try {
   # A request that times out leaves nothing registered, even when it is read later.
   $from = (Read-Log $whirlLog).Length
   $shell = Start-Shell '--late'
-  Assert-Line 'late' $whirlLog $from 'late=Ok\(Err\(\(\)\)\)' 10000
+  Assert-Line 'late' $whirlLog $from 'late=Ok\(Err\(Late\)\)' 10000
   Start-Sleep -Seconds 1
   Check 'no shortcut after a late request' (Test-Free 3 0x87)
   Check 'the first shortcut is still held' (-not (Test-Free 1 0x51))
@@ -145,7 +145,8 @@ try {
   [W.S]::PostMessageW((Get-ShellWindow), 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
   Start-Sleep -Milliseconds 300
   $next = Start-Shell
-  Assert-Exit 'quit' $shell 5000
+  # The new one has a window by now, so only the old process is checked.
+  Check 'the old one exits' ($shell.WaitForExit(5000))
   Stop-Shell $next
 
   $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'

@@ -20,6 +20,15 @@ const DEBOUNCE: Duration = Duration::from_millis(250);
 const ANSWER: Duration = Duration::from_secs(2);
 pub const REQUEST: u32 = WM_APP + 2;
 
+/// Why a shortcut was not taken or given back.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Failed {
+    /// Windows refused it, or it cannot be written.
+    Taken,
+    /// The main thread did not answer in time.
+    Late,
+}
+
 /// A shortcut as written, and the flags and key behind it.
 #[derive(Clone)]
 struct Shortcut {
@@ -55,7 +64,7 @@ enum Answer {
     Waiting,
     /// The asker gave up: the request must not be carried out.
     Abandoned,
-    Done(Result<bool, ()>),
+    Done(Result<bool, Failed>),
 }
 
 type Reply = Arc<(Mutex<Answer>, Condvar)>;
@@ -113,7 +122,7 @@ fn remove(window: HWND) {
 }
 
 /// On the window's thread.
-fn apply(window: HWND, op: Op) -> Result<bool, ()> {
+fn apply(window: HWND, op: Op) -> Result<bool, Failed> {
     let mut state = lock(&STATE);
     match op {
         Op::Claim(new) => {
@@ -130,7 +139,7 @@ fn apply(window: HWND, op: Op) -> Result<bool, ()> {
                 Ok(true)
             } else {
                 state.held = old.filter(|old| add(window, old.chord));
-                Err(())
+                Err(Failed::Taken)
             }
         }
         Op::Release(chord) => {
@@ -147,8 +156,8 @@ fn apply(window: HWND, op: Op) -> Result<bool, ()> {
     }
 }
 
-fn ask(op: Op) -> Result<bool, ()> {
-    let window = shell_window::handle().ok_or(())?;
+fn ask(op: Op) -> Result<bool, Failed> {
+    let window = shell_window::handle().ok_or(Failed::Late)?;
     // SAFETY: plain queries.
     if unsafe { GetWindowThreadProcessId(window, None) == GetCurrentThreadId() } {
         return apply(window, op);
@@ -171,7 +180,7 @@ fn ask(op: Op) -> Result<bool, ()> {
         _ => {
             *answer = Answer::Abandoned;
             tracing::warn!("hotkey request timed out");
-            Err(())
+            Err(Failed::Late)
         }
     }
 }
@@ -190,9 +199,10 @@ pub fn serve(window: HWND) {
     }
 }
 
-fn shortcut(hotkey: &str) -> Result<Shortcut, ()> {
+fn shortcut(hotkey: &str) -> Result<Shortcut, Failed> {
     let chord = accelerator(hotkey).map_err(|e| {
         tracing::warn!("hotkey unavailable: {e}");
+        Failed::Taken
     })?;
     Ok(Shortcut {
         text: hotkey.to_owned(),
@@ -201,7 +211,7 @@ fn shortcut(hotkey: &str) -> Result<Shortcut, ()> {
 }
 
 /// Holds `hotkey` in place of the current one. `Ok(true)` means this call registered it.
-pub fn claim(hotkey: &str) -> Result<bool, ()> {
+pub fn claim(hotkey: &str) -> Result<bool, Failed> {
     let done = ask(Op::Claim(shortcut(hotkey)?))?;
     if done {
         // A failure at startup may have left its message on the tray.
@@ -211,11 +221,8 @@ pub fn claim(hotkey: &str) -> Result<bool, ()> {
 }
 
 /// Gives `hotkey` back. The one it replaced, if not released since, is held again.
-pub fn release(hotkey: &str) {
-    if let Ok(shortcut) = shortcut(hotkey) {
-        // A failure is logged where it happens.
-        let _ = ask(Op::Release(shortcut.chord));
-    }
+pub fn release(hotkey: &str) -> Result<(), Failed> {
+    ask(Op::Release(shortcut(hotkey)?.chord)).map(drop)
 }
 
 /// The shortcut at startup: a failure is told on the tray.
@@ -244,6 +251,16 @@ pub fn forget() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_claim_of_the_held_shortcut_keeps_it_recorded() {
+        let held = shortcut("Alt+KeyJ").expect("a shortcut");
+        lock(&STATE).held = Some(held.clone());
+        // Nothing is registered anew, so no window is needed.
+        assert_eq!(apply(HWND::default(), Op::Claim(held)), Ok(false));
+        assert_eq!(registered().as_deref(), Some("Alt+KeyJ"));
+        forget();
+    }
 
     #[test]
     fn a_save_compares_with_what_is_really_registered() {

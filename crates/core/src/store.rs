@@ -18,36 +18,67 @@ pub const CHANGED: &str = "config.json was changed outside Whirl. Reload to cont
 pub struct Loaded {
     pub config: Config,
     pub problem: Option<String>,
+    /// Exactly what the file held when this was made, `Some(None)` when there is none. `None`
+    /// when a file is there and cannot be read.
+    pub bytes: Option<Option<Vec<u8>>>,
 }
 
 /// Reads the config in `dir`. Writes the defaults there if there is no file.
 pub fn load(dir: &Path) -> Loaded {
-    match read(&dir.join(FILE)) {
-        Ok(Some(config)) => Loaded {
-            config,
-            problem: None,
+    let unusable = |reason: String| {
+        Some(format!(
+            "config.json could not be used: {reason}. Defaults are loaded. Your file is unchanged."
+        ))
+    };
+    match snapshot(dir) {
+        Err(reason) => Loaded {
+            config: defaults(),
+            problem: unusable(reason),
+            bytes: None,
         },
         Ok(None) => {
             let config = defaults();
-            let problem = encode(&config)
-                .and_then(|bytes| write(dir, &bytes).map_err(|e| e.to_string()))
-                .err()
-                .map(|e| format!("config.json could not be written: {e}. Defaults are loaded."));
-            Loaded { config, problem }
+            let written = encode(&config).and_then(|bytes| {
+                write(dir, &bytes, Some(&None))?;
+                Ok(bytes)
+            });
+            let (problem, bytes) = match written {
+                Ok(bytes) => (None, Some(bytes)),
+                Err(e) => (
+                    Some(format!(
+                        "config.json could not be written: {e}. Defaults are loaded."
+                    )),
+                    None,
+                ),
+            };
+            Loaded {
+                config,
+                problem,
+                bytes: Some(bytes),
+            }
         }
-        Err(reason) => Loaded {
-            config: defaults(),
-            problem: Some(format!(
-                "config.json could not be used: {reason}. Defaults are loaded. Your file is unchanged."
-            )),
-        },
+        Ok(Some(bytes)) => {
+            let (config, problem) = match usable(&bytes) {
+                Ok(config) => (config, None),
+                Err(reason) => (defaults(), unusable(reason)),
+            };
+            Loaded {
+                config,
+                problem,
+                bytes: Some(Some(bytes)),
+            }
+        }
     }
 }
 
 /// The bytes of the file as it is now, `None` when there is none. Kept to notice a change made
 /// outside Whirl.
 pub fn snapshot(dir: &Path) -> Result<Option<Vec<u8>>, String> {
-    let file = match File::open(dir.join(FILE)) {
+    contents(&dir.join(FILE))
+}
+
+fn contents(path: &Path) -> Result<Option<Vec<u8>>, String> {
+    let file = match File::open(path) {
         Ok(file) => file,
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(e.to_string()),
@@ -64,15 +95,24 @@ pub fn save_unchanged(
     dir: &Path,
     config: &Config,
     seen: &Option<Vec<u8>>,
-) -> Result<(), Vec<String>> {
+) -> Result<Vec<u8>, Vec<String>> {
     if snapshot(dir).ok().as_ref() != Some(seen) {
         return Err(vec![CHANGED.to_string()]);
     }
-    save(dir, config)
+    replace(dir, config, Some(seen))
 }
 
-/// Validates and writes `config`, keeping a copy of an unusable current file.
-pub fn save(dir: &Path, config: &Config) -> Result<(), Vec<String>> {
+/// Validates and writes `config`, keeping a copy of an unusable current file. Gives back what it
+/// wrote.
+pub fn save(dir: &Path, config: &Config) -> Result<Vec<u8>, Vec<String>> {
+    replace(dir, config, None)
+}
+
+fn replace(
+    dir: &Path,
+    config: &Config,
+    expected: Option<&Option<Vec<u8>>>,
+) -> Result<Vec<u8>, Vec<String>> {
     validate(config)?;
     let bytes = encode(config).map_err(|e| vec![e])?;
     let current = dir.join(FILE);
@@ -83,24 +123,23 @@ pub fn save(dir: &Path, config: &Config) -> Result<(), Vec<String>> {
         let backup = dir.join(format!("config.broken-{seconds}.json"));
         fs::copy(&current, backup).map_err(|e| vec![format!("backup failed: {e}")])?;
     }
-    write(dir, &bytes).map_err(|e| vec![format!("save failed: {e}")])
+    match write(dir, &bytes, expected) {
+        Ok(()) => Ok(bytes),
+        Err(e) if e == CHANGED => Err(vec![e]),
+        Err(e) => Err(vec![format!("save failed: {e}")]),
+    }
 }
 
 /// `Ok(None)` means there is no file.
 fn read(path: &Path) -> Result<Option<Config>, String> {
-    let file = match File::open(path) {
-        Ok(file) => file,
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(e.to_string()),
-    };
-    let mut bytes = Vec::new();
-    file.take(MAX_BYTES + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|e| e.to_string())?;
+    contents(path)?.map(|bytes| usable(&bytes)).transpose()
+}
+
+fn usable(bytes: &[u8]) -> Result<Config, String> {
     if bytes.len() as u64 > MAX_BYTES {
         return Err("it is larger than 1 MiB".to_string());
     }
-    parse(&bytes).map(Some)
+    parse(bytes)
 }
 
 fn parse(bytes: &[u8]) -> Result<Config, String> {
@@ -127,15 +166,22 @@ fn encode(config: &Config) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-fn write(dir: &Path, bytes: &[u8]) -> io::Result<()> {
-    fs::create_dir_all(dir)?;
+/// With `expected`, the file must still hold that just before it is replaced.
+fn write(dir: &Path, bytes: &[u8], expected: Option<&Option<Vec<u8>>>) -> Result<(), String> {
+    let text = |e: io::Error| e.to_string();
+    fs::create_dir_all(dir).map_err(text)?;
     let temp = dir.join("config.json.tmp");
-    let mut file = File::create(&temp)?;
-    file.write_all(bytes)?;
-    file.sync_all()?;
+    let mut file = File::create(&temp).map_err(text)?;
+    file.write_all(bytes).map_err(text)?;
+    file.sync_all().map_err(text)?;
     drop(file);
+    // Writing took a while: look again.
+    if expected.is_some_and(|seen| snapshot(dir).ok().as_ref() != Some(seen)) {
+        let _ = fs::remove_file(temp);
+        return Err(CHANGED.to_string());
+    }
     // Replaces an existing file, on Windows too.
-    fs::rename(temp, dir.join(FILE))
+    fs::rename(temp, dir.join(FILE)).map_err(text)
 }
 
 #[cfg(test)]
@@ -163,6 +209,33 @@ mod tests {
         assert_eq!(loaded.config, defaults());
         assert_eq!(fs::read(dir.path().join(FILE)).unwrap(), bytes);
         loaded.problem.unwrap()
+    }
+
+    #[test]
+    fn load_and_save_give_the_exact_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join(FILE);
+        let loaded = load(dir.path());
+        assert_eq!(loaded.bytes, Some(Some(fs::read(&file).unwrap())));
+        let written = save(dir.path(), &defaults()).unwrap();
+        assert_eq!(written, fs::read(&file).unwrap());
+        // Changed between the first look and the rename.
+        let stale = Some(b"older".to_vec());
+        assert_eq!(
+            write(dir.path(), b"mine", Some(&stale)),
+            Err(CHANGED.to_string())
+        );
+        assert_eq!(fs::read(&file).unwrap(), written);
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_is_told_apart() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join(FILE)).unwrap();
+        let loaded = load(dir.path());
+        assert_eq!(loaded.bytes, None);
+        assert!(loaded.problem.is_some());
+        assert!(dir.path().join(FILE).is_dir());
     }
 
     #[test]

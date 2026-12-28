@@ -9,9 +9,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use whirl_core::config::Config;
+use whirl_core::config::{Action, Body, Config};
 use whirl_core::defaults::defaults;
-use whirl_core::store;
+use whirl_core::{editor, store};
 use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleBitmap, CreateCompatibleDC,
@@ -34,7 +34,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{BOOL, HSTRING};
 
-use super::window::{self, APP_CHORD, APP_SHOW};
+use super::window::{self, APP_BLUR, APP_CHORD, APP_PANIC, APP_SHOW};
 use crate::settings::App;
 
 struct Fake {
@@ -42,6 +42,14 @@ struct Fake {
     config: Mutex<Config>,
     hotkey: Mutex<Option<String>>,
     autostart: AtomicBool,
+    /// While set, `claim` waits, as it does for a main thread that is busy.
+    busy: AtomicBool,
+    /// Every shortcut registered now.
+    held: Mutex<Vec<String>>,
+    /// Shortcuts another app has.
+    taken: Mutex<Vec<String>>,
+    /// While set, the status of Filee is not known yet.
+    slow: AtomicBool,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -61,12 +69,31 @@ impl App for Fake {
         lock(&self.hotkey).clone()
     }
 
-    fn claim(&self, hotkey: &str) -> Result<bool, ()> {
+    fn claim(&self, hotkey: &str) -> Result<bool, &'static str> {
+        let end = Instant::now() + Duration::from_secs(5);
+        while self.busy.load(Ordering::SeqCst) && Instant::now() < end {
+            sleep(Duration::from_millis(20));
+        }
+        if lock(&self.taken).iter().any(|k| k == hotkey) {
+            return Err(crate::settings::TAKEN);
+        }
+        let mut held = lock(&self.held);
+        let new = !held.iter().any(|k| k == hotkey);
+        if new {
+            held.push(hotkey.to_owned());
+        }
         *lock(&self.hotkey) = Some(hotkey.to_owned());
-        Ok(true)
+        Ok(new)
     }
 
-    fn release(&self, _: &str) {}
+    fn release(&self, hotkey: &str) -> Result<(), &'static str> {
+        lock(&self.held).retain(|k| k != hotkey);
+        let mut registered = lock(&self.hotkey);
+        if registered.as_deref() == Some(hotkey) {
+            *registered = None;
+        }
+        Ok(())
+    }
 
     fn autostart(&self) -> Result<bool, String> {
         Ok(self.autostart.load(Ordering::SeqCst))
@@ -74,6 +101,21 @@ impl App for Fake {
 
     fn set_autostart(&self, on: bool) -> Result<(), String> {
         self.autostart.store(on, Ordering::SeqCst);
+        Ok(())
+    }
+
+    fn filee_status(&self) -> crate::settings::FileeStatus {
+        let end = Instant::now() + Duration::from_secs(10);
+        while self.slow.load(Ordering::SeqCst) && Instant::now() < end {
+            sleep(Duration::from_millis(20));
+        }
+        crate::settings::FileeStatus {
+            path: None,
+            version: None,
+        }
+    }
+
+    fn install_filee(&self) -> Result<(), String> {
         Ok(())
     }
 }
@@ -87,6 +129,10 @@ fn fake(name: &str) -> Arc<Fake> {
         config: Mutex::new(defaults()),
         hotkey: Mutex::new(None),
         autostart: AtomicBool::new(false),
+        busy: AtomicBool::new(false),
+        held: Mutex::new(Vec::new()),
+        taken: Mutex::new(Vec::new()),
+        slow: AtomicBool::new(false),
     })
 }
 
@@ -171,7 +217,14 @@ fn labelled(window: HWND, label: &str) -> HWND {
     let at = all
         .iter()
         .position(|c| shown(*c) && class(*c) == "Static" && text(*c) == label)
-        .unwrap_or_else(|| panic!("no label {label}"));
+        .unwrap_or_else(|| {
+            let there: Vec<String> = all
+                .iter()
+                .filter(|c| shown(**c))
+                .map(|c| text(*c))
+                .collect();
+            panic!("no label {label} among {there:?}")
+        });
     all[at + 1]
 }
 
@@ -198,8 +251,32 @@ fn pick(control: HWND, index: usize) {
     send(parent, 0x111, (1 << 16) | id as usize, control.0 as isize);
 }
 
+/// There is one window at a time, so there is one test with a window at a time.
+static SERIAL: Mutex<()> = Mutex::new(());
+
+/// Closes whatever window there is, without saving and without being asked: a test may end with
+/// an edit that cannot be saved, or fail and leave its window behind.
+fn discard() {
+    let window = super::lock()
+        .as_ref()
+        .map_or(0, |running| running.shared.window.load(Ordering::SeqCst));
+    if window != 0 {
+        // SAFETY: posting to a window that is gone only fails.
+        let _ = unsafe { PostMessageW(Some(h(window)), APP_PANIC, WPARAM(0), LPARAM(0)) };
+    }
+    let _ = super::close();
+}
+
+fn serial() -> MutexGuard<'static, ()> {
+    let guard = lock(&SERIAL);
+    discard();
+    guard
+}
+
 fn open(app: &Arc<Fake>, dpi: Option<u32>) -> HWND {
-    let window = h(super::open_at(app.clone(), dpi).expect("window"));
+    let shared = super::open_at(app.clone(), dpi).expect("thread");
+    until("the window", || shared.window.load(Ordering::SeqCst) != 0);
+    let window = h(shared.window.load(Ordering::SeqCst));
     until("the controls", || named(window, "Undo").is_some());
     window
 }
@@ -390,7 +467,452 @@ fn unreached(window: HWND) -> Vec<String> {
 }
 
 #[test]
+fn opening_never_waits_for_the_window() {
+    let _serial = serial();
+    let app = fake("busy");
+    // The shortcut is not registered, so the window claims it while it opens.
+    app.busy.store(true, Ordering::SeqCst);
+    let started = Instant::now();
+    super::open(app.clone());
+    super::open(app.clone());
+    assert!(started.elapsed() < Duration::from_secs(1), "open waited");
+    app.busy.store(false, Ordering::SeqCst);
+    let window = open(&app, None);
+    assert!(named(window, "Undo").is_some());
+    let _ = super::close();
+}
+
+#[test]
+fn a_refused_save_holds_the_old_shortcut_only() {
+    let app = fake("claim");
+    let mut seen = None;
+    let mut config = crate::settings::load(&*app, &mut seen)
+        .expect("load")
+        .config;
+    let old = config.hotkey.clone();
+    assert_eq!(lock(&app.held).as_slice(), std::slice::from_ref(&old));
+    // The file changes outside, so the save is refused after the new shortcut was claimed.
+    let mut outside = config.clone();
+    outside.sets[0].name = "Outside".to_owned();
+    store::save(&app.dir, &outside).expect("outside");
+    config.hotkey = "Ctrl+Alt+KeyK".to_owned();
+    assert!(crate::settings::save(&*app, &mut seen, &config).is_err());
+    assert_eq!(lock(&app.held).as_slice(), std::slice::from_ref(&old));
+    assert_eq!(app.registered(), Some(old.clone()));
+    // One that another app has is refused, and the old one stays.
+    crate::settings::load(&*app, &mut seen).expect("load");
+    lock(&app.taken).push(config.hotkey.clone());
+    let refused = crate::settings::save(&*app, &mut seen, &config);
+    assert_eq!(refused, Err(vec![crate::settings::TAKEN.to_owned()]));
+    assert_eq!(*lock(&app.held), [old]);
+}
+
+/// A key pressed in `control`, as the message loop gets it.
+fn key(control: HWND, code: usize) {
+    post(control, 0x100, code, 1);
+}
+
+/// Tabs until `target` has the keyboard.
+fn focus_on(window: HWND, target: HWND) {
+    for _ in 0..200 {
+        let at = focused(window);
+        if at == target {
+            return;
+        }
+        key(at, 0x9);
+        until("the focus to move", || focused(window) != at);
+    }
+    panic!("Tab never got there");
+}
+
+/// Makes slot 1 a single action of the kind in this row of the Action list.
+fn action(window: HWND, kind: usize) {
+    pick(labelled(window, "Type"), 1);
+    until("the action", || named(window, "Action").is_some());
+    pick(labelled(window, "Action"), kind);
+}
+
+#[test]
+fn escape_and_tab_leave_the_paste_field() {
+    let _serial = serial();
+    let app = fake("paste");
+    let window = open(&app, None);
+    action(window, 4);
+    // An empty text cannot be saved. The form is made again when that shows.
+    until("the refusal", || named(window, "Not saved").is_some());
+    let field = labelled(window, "Text");
+    focus_on(window, field);
+    key(field, 0x1b);
+    sleep(Duration::from_millis(500));
+    assert!(named(window, "Text").is_some_and(shown), "the form is gone");
+    key(field, 0x9);
+    until("Tab to leave", || focused(window) != field);
+    discard();
+}
+
+fn label_of(c: &Config) -> String {
+    c.sets[0].slots[0]
+        .as_ref()
+        .map(|s| s.label.clone())
+        .unwrap_or_default()
+}
+
+#[test]
+fn an_edit_that_cannot_be_saved_is_asked_about() {
+    let _serial = serial();
+    let app = fake("ask");
+    let window = open(&app, None);
+    type_in(labelled(window, "Label"), "");
+    until("the refusal", || named(window, "Not saved").is_some());
+
+    // Tray Quit: it asks, with "Keep editing" focused, and Quit is called off.
+    let quit = std::thread::spawn(super::close);
+    until("the question", || named(window, "Keep editing").is_some());
+    let keep = named(window, "Keep editing").expect("keep");
+    assert_eq!(focused(window), keep);
+    click(window, "Keep editing");
+    assert!(!quit.join().expect("quit"));
+    until("the question to go", || {
+        named(window, "Keep editing").is_none()
+    });
+
+    // Windows shutting down: nothing is asked, and the last valid edit is written.
+    type_in(labelled(window, "Label"), "Good");
+    // The form is made again when the error under the field goes.
+    until("the error to go", || {
+        named(window, "must be 1 to 10 characters").is_none()
+    });
+    type_in(labelled(window, "Label"), "");
+    send(window, 0x11, 0, 0);
+    assert_eq!(label_of(&store::load(&app.dir).config), "Good");
+    assert!(named(window, "Keep editing").is_none());
+
+    post(window, 0x10, 0, 0);
+    until("the question", || named(window, "Keep editing").is_some());
+    click(window, "Close without saving");
+    assert!(super::close());
+    assert_eq!(label_of(&store::load(&app.dir).config), "Good");
+}
+
+fn general(window: HWND) {
+    let tabs = named(window, "Settings sections").expect("tabs");
+    post(tabs, 0x100, 0x27, 0x014d_0001);
+    until("the General tab", || {
+        named(window, "Reset to defaults").is_some()
+    });
+}
+
+fn enabled(window: HWND) -> bool {
+    // SAFETY: a plain query.
+    unsafe { windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(window) }.as_bool()
+}
+
+#[test]
+fn a_held_key_and_a_second_click_do_nothing() {
+    let _serial = serial();
+    let app = fake("repeat");
+    let window = open(&app, None);
+    let add = named(window, "Add set").expect("add");
+    focus_on(window, add);
+    // Bit 30: the key was down already.
+    post(add, 0x100, 0xd, 0x401c_0001);
+    sleep(Duration::from_millis(500));
+    assert_eq!(app.config().sets.len(), 2, "a held Enter pressed");
+    key(add, 0xd);
+    until("Enter", || app.config().sets.len() == 3);
+
+    general(window);
+    until("the status", || {
+        named(window, "Filee: not installed").is_some()
+    });
+    app.slow.store(true, Ordering::SeqCst);
+    click(window, "Install Filee");
+    let install = named(window, "Install Filee").expect("install");
+    until("the button to be off", || !enabled(install));
+    app.slow.store(false, Ordering::SeqCst);
+    until("the button to be on", || enabled(install));
+    let _ = super::close();
+}
+
+#[test]
+fn an_open_list_changes_nothing_until_accepted() {
+    let _serial = serial();
+    let app = fake("list");
+    let window = open(&app, None);
+    let list = labelled(window, "Type");
+    focus_on(window, list);
+    let before = app.config().clone();
+    let row = || send(list, 0x147, 0, 0);
+    let was = row();
+    // Open, one row up, Escape.
+    send(list, 0x14f, 1, 0);
+    key(list, 0x26);
+    until("the row", || row() != was);
+    sleep(Duration::from_millis(500));
+    assert!(*app.config() == before, "browsing changed the slot");
+    key(list, 0x1b);
+    until("the list to close", || send(list, 0x157, 0, 0) == 0);
+    until("the old row", || row() == was);
+    assert!(*app.config() == before, "Escape changed the slot");
+    // The same, with Enter.
+    send(list, 0x14f, 1, 0);
+    key(list, 0x26);
+    until("the row", || row() != was);
+    key(list, 0xd);
+    until("the choice", || *app.config() != before);
+    let _ = super::close();
+}
+
+#[test]
+fn the_keyboard_comes_back_to_where_it_was() {
+    let _serial = serial();
+    let app = fake("activate");
+    let window = open(&app, None);
+    let add = named(window, "Add set").expect("add");
+    focus_on(window, add);
+    // Away and back.
+    send(window, 0x6, 0, 0);
+    send(window, APP_BLUR, 0, 0);
+    send(window, 0x6, 1, 0);
+    assert_eq!(focused(window), add);
+    let _ = super::close();
+}
+
+#[test]
+fn saved_and_errors_are_announced() {
+    let _serial = serial();
+    let app = fake("say");
+    let window = open(&app, None);
+    lock(&window::SAID).clear();
+    let said = |part: &str| lock(&window::SAID).iter().any(|s| s.contains(part));
+    type_in(labelled(window, "Label"), "Spoken");
+    until("Saved", || said("Saved"));
+    type_in(labelled(window, "Label"), "");
+    until("the error", || {
+        said("Not saved") && said("must be 1 to 10 characters")
+    });
+    type_in(labelled(window, "Label"), "Fixed");
+    until("the fix", || label_of(&app.config()) == "Fixed");
+    let _ = super::close();
+}
+
+#[test]
+fn the_keyboard_follows_a_moved_item() {
+    let _serial = serial();
+    let app = fake("move");
+    let window = open(&app, None);
+    let on = |name: &str| named(window, name) == Some(focused(window));
+    click(window, "Move Notepad down");
+    until("the ring item", || on("Move Notepad down"));
+    // At the top, "up" is off, so "down" of the same item takes the keyboard.
+    click(window, "Move Notepad up");
+    until("the top", || on("Move Notepad down"));
+    action(window, 9);
+    until("the steps", || named(window, "Add step").is_some());
+    click(window, "Add step");
+    until("three steps", || named(window, "Move step 3 up").is_some());
+    click(window, "Move step 1 down");
+    until("the step", || on("Move step 2 down"));
+    discard();
+}
+
+#[test]
+fn a_panic_closes_the_window_and_no_more() {
+    let _serial = serial();
+    let app = fake("panic");
+    let window = open(&app, None);
+    post(window, APP_PANIC, 0, 0);
+    // SAFETY: a plain query.
+    until("the window to go", || {
+        !unsafe { windows::Win32::UI::WindowsAndMessaging::IsWindow(Some(window)) }.as_bool()
+    });
+    assert!(super::close());
+    let window = open(&app, None);
+    assert!(named(window, "Undo").is_some());
+    let _ = super::close();
+}
+
+#[test]
+fn a_file_that_cannot_be_read_is_shown_with_retry() {
+    let _serial = serial();
+    let app = fake("unreadable");
+    // A folder where the file should be cannot be read.
+    let file = app.dir.join("config.json");
+    fs::remove_file(&file).expect("remove");
+    fs::create_dir(&file).expect("folder");
+    let shared = super::open_at(app.clone(), None).expect("thread");
+    until("the window", || shared.window.load(Ordering::SeqCst) != 0);
+    let window = h(shared.window.load(Ordering::SeqCst));
+    until("Retry", || named(window, "Retry").is_some());
+    assert!(named(window, "Undo").is_none(), "defaults are shown");
+    fs::remove_dir(&file).expect("remove");
+    let mut config = defaults();
+    config.sets[0].name = "Mine".to_owned();
+    store::save(&app.dir, &config).expect("config");
+    click(window, "Retry");
+    until("the file", || named(window, "Undo").is_some());
+    assert_eq!(text(labelled(window, "Wheel name")), "Mine");
+    let _ = super::close();
+}
+
+#[test]
+fn fields_and_the_check_box_follow_the_scale() {
+    let _serial = serial();
+    let app = fake("scale");
+    let window = open(&app, Some(144));
+    let frame = |control: HWND| {
+        let mut rect = RECT::default();
+        // SAFETY: the out pointer is valid.
+        unsafe { GetWindowRect(control, &mut rect) }.expect("rect");
+        (rect.right - rect.left, rect.bottom - rect.top)
+    };
+    // 24 units at 150 %: little more than the text, so the text is in the middle.
+    assert_eq!(frame(labelled(window, "Label")).1, 36);
+    assert_eq!(frame(labelled(window, "Wheel name")).1, 36);
+    general(window);
+    let check = children(window)
+        .into_iter()
+        .find(|c| class(*c) == "Button" && text(*c) == "Start with Windows")
+        .expect("check box");
+    assert_eq!(frame(check), (27, 33));
+    let _ = super::close();
+}
+
+#[test]
+fn every_action_is_filled_and_read_back() {
+    let _serial = serial();
+    let app = fake("actions");
+    let window = open(&app, None);
+    pick(labelled(window, "Type"), 1);
+    until("the action", || labelled_now(window, "Action"));
+    let saved = || {
+        store::load(&app.dir).config.sets[0].slots[0]
+            .as_ref()
+            .and_then(|slot| match &slot.body {
+                Body::Action(action) => Some(action.clone()),
+                _ => None,
+            })
+    };
+    // The row of each kind, its field, what is typed, and what must be in the file.
+    let typed: [(usize, &str, &str, Action); 5] = [
+        (
+            0,
+            "Target",
+            "calc.exe",
+            Action::Open {
+                target: "calc.exe".into(),
+            },
+        ),
+        (
+            1,
+            "Command",
+            "echo hi",
+            Action::Run {
+                command: "echo hi".into(),
+            },
+        ),
+        (
+            3,
+            "Program",
+            "code.exe",
+            Action::Switch {
+                exe: "code.exe".into(),
+            },
+        ),
+        (
+            4,
+            "Text",
+            "hello",
+            Action::Paste {
+                text: "hello".into(),
+            },
+        ),
+        (
+            6,
+            "Keys",
+            "Ctrl+Shift+Esc",
+            Action::Keys {
+                keys: "Ctrl+Shift+Esc".into(),
+            },
+        ),
+    ];
+    for (kind, field, value, expected) in typed {
+        pick(labelled(window, "Action"), kind);
+        until("the field", || labelled_now(window, field));
+        type_in(labelled(window, field), value);
+        until(field, || saved().as_ref() == Some(&expected));
+        assert_eq!(text(labelled(window, field)), value);
+    }
+    let picked: [(usize, &str, Action); 3] = [
+        (
+            2,
+            "System command",
+            Action::System {
+                command: editor::SYSTEM_COMMANDS[1].0,
+            },
+        ),
+        (
+            7,
+            "Operation",
+            Action::Text {
+                op: editor::TEXT_OPS[1].0,
+            },
+        ),
+        (
+            8,
+            "Source",
+            Action::Convert {
+                source: editor::CONVERT_SOURCES[1].0,
+            },
+        ),
+    ];
+    for (kind, field, expected) in picked {
+        pick(labelled(window, "Action"), kind);
+        until("the list", || labelled_now(window, field));
+        pick(labelled(window, field), 1);
+        until(field, || saved().as_ref() == Some(&expected));
+        assert_eq!(send(labelled(window, field), 0x147, 0, 0), 1);
+    }
+    pick(labelled(window, "Action"), 5);
+    until("Snip", || saved() == Some(Action::Snip));
+    // A new combo has two steps that open something, and is saved once both say what.
+    pick(labelled(window, "Action"), 9);
+    until("the steps", || named(window, "Add step").is_some());
+    for (i, target) in ["one.exe", "two.exe"].into_iter().enumerate() {
+        let fields: Vec<HWND> = {
+            let all = children(window);
+            all.windows(2)
+                .filter(|pair| shown(pair[0]) && text(pair[0]) == "Target")
+                .map(|pair| pair[1])
+                .collect()
+        };
+        type_in(fields[i], target);
+        // Saved or refused, and the form made again for it.
+        sleep(Duration::from_secs(1));
+    }
+    let open = |target: &str| Action::Open {
+        target: target.into(),
+    };
+    let steps = vec![open("one.exe"), open("two.exe")];
+    until("Combo", || {
+        saved()
+            == Some(Action::Combo {
+                steps: steps.clone(),
+            })
+    });
+    discard();
+}
+
+/// Whether a shown label has this text.
+fn labelled_now(window: HWND, label: &str) -> bool {
+    children(window)
+        .into_iter()
+        .any(|c| shown(c) && class(c) == "Static" && text(c) == label)
+}
+
+#[test]
 fn the_window() {
+    let _serial = serial();
     let app = fake("window");
 
     // A renamed slot is saved, and in memory for the next wheel.
@@ -417,7 +939,7 @@ fn the_window() {
     // Closing at once keeps the edit.
     type_in(labelled(window, "Label"), "AtClose");
     assert!(!String::from_utf8_lossy(&file(&app)).contains("AtClose"));
-    super::close();
+    let _ = super::close();
     assert!(String::from_utf8_lossy(&file(&app)).contains("AtClose"));
 
     // A change from outside is not overwritten.
@@ -496,6 +1018,8 @@ fn the_window() {
     until("the question", || named(window, "Cancel").is_some());
     click(window, "Reset");
     until("the reset", || app.config().sets.len() == 2);
+    click(window, "Undo");
+    until("the undo of Reset", || app.config().sets.len() == 3);
 
     assert_eq!(unreached(window), Vec::<String>::new(), "General tab");
 
@@ -504,7 +1028,7 @@ fn the_window() {
 }
 
 fn pictures(app: &Arc<Fake>) {
-    super::close();
+    let _ = super::close();
     store::save(&app.dir, &defaults()).expect("defaults");
     for (dpi, width, height) in [
         (96, 960, 640),
@@ -523,7 +1047,7 @@ fn pictures(app: &Arc<Fake>) {
             named(window, "Reset to defaults").is_some()
         });
         picture(window, &format!("general-{width}x{height}-{percent}.png"));
-        super::close();
+        let _ = super::close();
     }
 }
 
@@ -531,7 +1055,7 @@ fn opens_and_closes(app: &Arc<Fake>) {
     let cycle = || {
         open(app, None);
         // The worker threads of the lists end by themselves.
-        super::close();
+        let _ = super::close();
     };
     let cold = private_bytes();
     cycle();
@@ -546,7 +1070,7 @@ fn opens_and_closes(app: &Arc<Fake>) {
     open(app, None);
     sleep(Duration::from_secs(3));
     let opened = private_bytes();
-    super::close();
+    let _ = super::close();
     for _ in 0..30 {
         cycle();
     }
