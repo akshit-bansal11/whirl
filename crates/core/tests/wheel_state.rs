@@ -670,7 +670,8 @@ fn a_shorter_lazy_list_highlights_nothing_past_its_end() {
 
 #[test]
 fn clip_keeps_characters_whole_and_wide_ones_count_twice() {
-    assert_eq!(clip("abcdefghi🎉jk", 11), "abcdefghi🎉…");
-    assert_eq!(clip("🎉🎉🎉", 3), "🎉🎉🎉");
+    assert_eq!(clip("abcdefghi🎉jk", 11), "abcdefghi…");
+    assert_eq!(clip("🎉🎉🎉", 6), "🎉🎉🎉");
+    assert_eq!(clip("日本語のとても長いラベル", 10), "日本語の…");
     assert_eq!(label_width("a日🎉"), 5);
 }

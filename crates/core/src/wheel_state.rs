@@ -85,38 +85,53 @@ pub fn opens(item: &ViewItem) -> bool {
     item.lazy || item.children.is_some()
 }
 
-/// Cuts `text` to `max` characters, the last one an ellipsis.
+/// Cuts `text` to `max` places of [`label_width`], the last one an ellipsis, and never inside a
+/// character.
 pub fn clip(text: &str, max: usize) -> String {
-    if text.chars().count() <= max {
+    if label_width(text) <= max {
         return text.to_owned();
     }
-    let mut cut: String = text.chars().take(max.saturating_sub(1)).collect();
+    // One place is the ellipsis.
+    let mut left = max.saturating_sub(1);
+    let mut cut: String = text
+        .chars()
+        .take_while(|&c| {
+            let fits = char_width(c) <= left;
+            if fits {
+                left -= char_width(c);
+            }
+            fits
+        })
+        .collect();
     cut.push('…');
     cut
 }
 
-/// How many places of the monospaced wheel font `text` takes: two for a wide character, such as
-/// CJK or emoji, else one. This is the `chars` that [`geometry::outer_label`] takes.
+/// Two for a wide character, such as CJK or emoji, else one.
 // ponytail: the common wide blocks, and a joined emoji counts each part. A Unicode width table is
 // the upgrade if a label is ever placed wrong.
+fn char_width(c: char) -> usize {
+    match u32::from(c) {
+        0x1100..=0x115f
+        | 0x2e80..=0x303e
+        | 0x3041..=0x33ff
+        | 0x3400..=0x4dbf
+        | 0x4e00..=0xa4cf
+        | 0xac00..=0xd7a3
+        | 0xf900..=0xfaff
+        | 0xfe30..=0xfe4f
+        | 0xff00..=0xff60
+        | 0xffe0..=0xffe6
+        | 0x1f300..=0x1faff
+        | 0x20000..=0x3fffd => 2,
+        _ => 1,
+    }
+}
+
+/// How many places of the monospaced wheel font `text` takes. This is the `chars` that
+/// [`geometry::outer_label`] takes.
 pub fn label_width(text: &str) -> usize {
-    text.chars()
-        .map(|c| match u32::from(c) {
-            0x1100..=0x115f
-            | 0x2e80..=0x303e
-            | 0x3041..=0x33ff
-            | 0x3400..=0x4dbf
-            | 0x4e00..=0xa4cf
-            | 0xac00..=0xd7a3
-            | 0xf900..=0xfaff
-            | 0xfe30..=0xfe4f
-            | 0xff00..=0xff60
-            | 0xffe0..=0xffe6
-            | 0x1f300..=0x1faff
-            | 0x20000..=0x3fffd => 2,
-            _ => 1,
-        })
-        .sum()
+    text.chars().map(char_width).sum()
 }
 
 /// The label drawn on an outer sector. An inner one shows its whole label.
