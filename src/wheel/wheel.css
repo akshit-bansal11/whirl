@@ -185,3 +185,65 @@ body {
     animation: none;
   }
 }
+
+/* Windows contrast themes. System colours only; selection keeps its thicker rim. */
+@media (forced-colors: active) {
+  .wheel {
+    forced-color-adjust: none;
+  }
+
+  .disc,
+  .empty,
+  .hub,
+  .s .b {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+
+  .groove {
+    display: none;
+  }
+
+  .rim,
+  .hold,
+  .progress,
+  .s .r {
+    stroke: CanvasText;
+  }
+
+  .s {
+    color: CanvasText;
+  }
+
+  .s text,
+  .wheel .hub-top,
+  .wheel .hub-low,
+  .wheel .hub-middle {
+    fill: CanvasText;
+  }
+
+  .s.on {
+    color: HighlightText;
+  }
+
+  .s.on .b {
+    fill: Highlight;
+  }
+
+  .s.on .r {
+    stroke: Highlight;
+  }
+
+  .s.on text {
+    fill: HighlightText;
+  }
+
+  .wheel:focus-visible .rim {
+    stroke: Highlight;
+    stroke-width: 3;
+  }
+
+  .note {
+    color: CanvasText;
+  }
+}
