@@ -5,9 +5,16 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+default = ["woff2-write"]
+# The brotli encoder. Without it WOFF2 is only read.
+woff2-write = ["dep:brotli"]
+
 [dependencies]
 serde.workspace = true
 serde_json = { workspace = true, features = ["preserve_order"] }
+brotli = { version = "9", optional = true }
+bzip2 = "0.6"
 calamine = "0.41"
 encoding_rs = "0.8"
 flate2 = "1"
@@ -15,6 +22,7 @@ lzma-rust2 = { version = "0.27", default-features = false, features = ["std", "e
 ruzstd = "0.9"
 tar = { version = "0.4", default-features = false }
 toml = "0.8"
+wuff = { version = "0.2", default-features = false, features = ["brotli"] }
 yaml-rust2 = "=0.9.0"
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 

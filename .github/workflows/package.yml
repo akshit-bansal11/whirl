@@ -46,6 +46,7 @@ jobs:
           cargo about generate --fail --locked --workspace -m Cargo.toml -o .tmp/rust-notices.txt about.hbs
           if ($LASTEXITCODE -ne 0) { throw 'cargo about failed' }
           ./scripts/notices.ps1 -Rust .tmp/rust-notices.txt
+          if (-not (Select-String -LiteralPath THIRD-PARTY-NOTICES.txt -Pattern 'Julian R Seward' -Quiet)) { throw 'the bzip2 licence text is missing' }
 
       # CI runs these side by side on every push; a release tag runs them here again.
       - name: Clippy

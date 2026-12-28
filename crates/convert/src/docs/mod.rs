@@ -7,10 +7,14 @@ mod csv;
 mod data;
 mod doc;
 mod document;
+mod font;
 mod layout;
 mod markup;
+mod mobi;
 mod pack;
 mod read;
+#[cfg(test)]
+mod samples;
 mod sheet;
 mod text;
 mod write;
@@ -78,6 +82,8 @@ pub(crate) const FAMILY: Family = Family {
 };
 
 const BOOKS: &[&str] = &["xlsx", "xlsm", "xls", "xlsb", "ods"];
+/// What can go into a comic book.
+const PAGES: &[&str] = &["jpg", "png", "gif", "webp", "bmp", "tiff", "avif", "jxl"];
 
 /// What one kind of input can become, best first.
 fn targets(kind: &str) -> &'static [&'static str] {
@@ -95,15 +101,15 @@ fn targets(kind: &str) -> &'static [&'static str] {
 
 fn offer(id: &'static str) -> Offer {
     match id {
-        "xlsx" => Offer::format(id, "XLSX", "FileText"),
-        "ods" => Offer::format(id, "ODS", "FileText"),
-        "csv" => Offer::format(id, "CSV", "FileText").options(&[
+        "xlsx" => Offer::format(id, "XLSX", "FileSpreadsheet"),
+        "ods" => Offer::format(id, "ODS", "FileSpreadsheet"),
+        "csv" => Offer::format(id, "CSV", "FileSpreadsheet").options(&[
             ("comma", "Comma"),
             ("semicolon", "Semicolon"),
             ("tab", "Tab"),
             ("pipe", "Pipe"),
         ]),
-        "tsv" => Offer::format(id, "TSV", "FileText"),
+        "tsv" => Offer::format(id, "TSV", "FileSpreadsheet"),
         "json" => Offer::format(id, "JSON", "FileText")
             .options(&[("format", "Formatted"), ("minify", "Minified")]),
         "jsonl" => Offer::format(id, "JSONL", "FileText"),
@@ -125,11 +131,16 @@ fn packed(id: &'static str) -> Offer {
         "tar.xz" => "TAR.XZ",
         _ => "TAR.ZST",
     };
-    Offer::format(id, label, "Files")
+    Offer::format(id, label, "Archive")
 }
 
 fn archive_offers(inputs: &[Kind]) -> Vec<Offer> {
-    let mut offers = vec![Offer::format("extract", "Extract", "FolderOpen")];
+    // A comic book is a ZIP of pictures, so unpacking it gives them.
+    let mut offers = vec![if inputs.iter().all(|k| k.ext() == "cbz") {
+        Offer::format("extract", "Pictures out", "Image")
+    } else {
+        Offer::format("extract", "Extract", "FolderOpen")
+    }];
     offers.extend(
         PACKED
             .iter()
@@ -160,6 +171,7 @@ fn archives(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
     let source = &job.inputs[0];
     let kind = Kind::of(source);
     let repack = kind.is_any(archive::ARCHIVES) && job.inputs.len() == 1;
+    let level = if job.to == "cbz" { "store" } else { level };
     if job.to != "extract" && !repack {
         let target = ctx.output(source, job.to);
         archive::create(job.inputs, job.to, level, &target).inspect_err(|_| {
@@ -204,6 +216,9 @@ fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
     if inputs.iter().all(|k| k.is_any(archive::ARCHIVES)) {
         return archive_offers(inputs);
     }
+    if inputs.iter().all(font::is_font) {
+        return font::offers(inputs);
+    }
     let mut offers: Vec<Offer> = targets(first.ext())
         .iter()
         .filter(|id| inputs.iter().all(|k| targets(k.ext()).contains(id)))
@@ -211,6 +226,12 @@ fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
         .map(|id| offer(id))
         .collect();
     offers.extend(document::offers(inputs));
+    if inputs.iter().all(|k| k.is_any(PAGES)) {
+        offers.push(Offer {
+            join: true,
+            ..Offer::format("cbz", "CBZ", "BookOpen")
+        });
+    }
     if inputs
         .iter()
         .all(|k| k.is_any(&["json", "yaml", "toml", "xml"]))
@@ -234,14 +255,16 @@ fn separator(name: &str) -> char {
 }
 
 fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
-    if job.to == "extract" || PACKED.contains(&job.to) {
+    if job.to == "extract" || job.to == "cbz" || PACKED.contains(&job.to) {
         return archives(job, ctx);
     }
     let mut outputs = Vec::new();
     for source in job.inputs {
         let bytes = ctx.read(source)?;
         let kind = Kind::of(source);
-        outputs.extend(if document::targets(kind.ext()).is_empty() {
+        outputs.extend(if font::is_font(&kind) {
+            vec![font::convert(job, ctx, source, &bytes)?]
+        } else if document::targets(kind.ext()).is_empty() {
             convert(job, ctx, source, bytes)?
         } else {
             document::convert(job, ctx, source, bytes)?

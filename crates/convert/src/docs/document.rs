@@ -3,11 +3,11 @@
 use std::path::{Path, PathBuf};
 
 use super::doc::Block;
-use super::{markup, read, text, write};
+use super::{markup, mobi, read, text, write};
 use crate::{Ctx, Error, Job, Kind, Offer};
 
 const DOCUMENTS: &[&str] = &[
-    "docx", "docm", "odt", "rtf", "eml", "md", "html", "txt", "epub", "fb2",
+    "docx", "docm", "odt", "rtf", "eml", "md", "html", "txt", "epub", "fb2", "mobi", "azw3", "azw",
 ];
 const SLIDES: &[&str] = &["pptx", "odp"];
 const WRITTEN: &[&str] = &["docx", "odt", "html", "md", "txt", "epub", "rtf"];
@@ -36,7 +36,7 @@ pub fn offers(inputs: &[Kind]) -> Vec<Offer> {
             "odt" => Offer::format(id, "ODT", "FileText"),
             "html" => Offer::format(id, "HTML", "FileText"),
             "md" => Offer::format(id, "Markdown", "FileText"),
-            "epub" => Offer::format(id, "EPUB", "FileText"),
+            "epub" => Offer::format(id, "EPUB", "BookOpen"),
             "rtf" => Offer::format(id, "RTF", "FileText"),
             "pictures" => Offer::tool(id, "Pictures out", "Image"),
             _ => Offer::format("txt", "TXT", "FileText"),
@@ -51,6 +51,7 @@ pub fn load(bytes: Vec<u8>, kind: &str) -> Result<Vec<Block>, String> {
         "pptx" => read::pptx(bytes),
         "epub" => read::epub(bytes),
         "fb2" => read::fb2(&bytes),
+        "mobi" | "azw3" | "azw" => mobi::read(&bytes),
         "rtf" => read::rtf(&bytes),
         "eml" => read::eml(&bytes),
         "md" => Ok(markup::md(&text::decode(&bytes))),

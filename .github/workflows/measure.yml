@@ -49,3 +49,32 @@ jobs:
           Start-Sleep -Seconds 20
           Show-Footprint "Kando $($release.tag_name), 20 s after start" $app.Id
           Get-Process Kando -ErrorAction SilentlyContinue | Stop-Process -Force
+
+  # What each crate of the converter costs, and what writing WOFF2 adds.
+  converter:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      CARGO_PROFILE_RELEASE_STRIP: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-bloat
+
+      - name: Size with and without writing WOFF2
+        shell: pwsh
+        run: |
+          foreach ($flags in @(@(), @('--no-default-features'))) {
+            cargo build --locked --release -p whirl-convert @flags
+            if ($LASTEXITCODE -ne 0) { throw 'build failed' }
+            Write-Host "whirl-convert $flags : $((Get-Item target/release/whirl-convert.exe).Length) bytes"
+          }
+
+      - name: Code bytes by crate
+        run: cargo bloat --locked --release -p whirl-convert --crates -n 60
