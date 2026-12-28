@@ -37,7 +37,9 @@ fn entry<'a>(doc: &'a Document, dictionary: &'a Dictionary, key: &str) -> &'a Ob
 
 fn utf16(bytes: &[u8]) -> String {
     let units: Vec<u16> = bytes
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|b| u16::from_be_bytes([b[0], b[1]]))
         .collect();
     String::from_utf16_lossy(&units)
@@ -173,7 +175,7 @@ fn shot(bytes: &[u8], name: &str) {
     let (_, _, pixels) = picture::decode(&png, 100_000_000)
         .expect("decodes")
         .expect("size");
-    let dark = pixels.chunks_exact(4).filter(|p| p[0] < 128).count();
+    let dark = pixels.as_chunks::<4>().0.iter().filter(|p| p[0] < 128).count();
     assert!(dark > 50, "{name} is an empty page");
     if let Some(folder) = std::env::var_os("WHIRL_PDF_SHOTS") {
         let folder = std::path::PathBuf::from(folder);

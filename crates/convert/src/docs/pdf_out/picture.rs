@@ -118,13 +118,14 @@ pub fn image(
     let Ok(Some((w, h, pixels))) = decode(bytes, max_pixels) else {
         return Ok(None);
     };
+    let pixels = pixels.as_chunks::<4>().0;
     let rgb: Vec<u8> = pixels
-        .chunks_exact(4)
+        .iter()
         .flat_map(|p| [p[2], p[1], p[0]])
         .collect();
     let mut entries = dictionary(w, h, "DeviceRGB");
-    if pixels.chunks_exact(4).any(|p| p[3] != 255) {
-        let alpha: Vec<u8> = pixels.chunks_exact(4).map(|p| p[3]).collect();
+    if pixels.iter().any(|p| p[3] != 255) {
+        let alpha: Vec<u8> = pixels.iter().map(|p| p[3]).collect();
         let mask = pdf.id();
         pdf.stream(mask, &dictionary(w, h, "DeviceGray"), &alpha)?;
         entries.push_str(&format!(" /SMask {mask} 0 R"));

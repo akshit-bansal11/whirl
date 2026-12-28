@@ -37,7 +37,6 @@ pub struct Run {
 pub struct Line {
     pub height: f32,
     pub baseline: f32,
-    pub width: f32,
     /// In logical order.
     pub runs: Vec<Run>,
     /// Link areas: x, width, address. Each covers the line's height.
@@ -349,7 +348,6 @@ impl Shaper {
             lines.push(Line {
                 height: m.height,
                 baseline: m.baseline,
-                width,
                 ..Line::default()
             });
         }
