@@ -4,7 +4,7 @@
 
 use std::collections::HashSet;
 use std::fs::{self, File};
-use std::io::{self, Read, Write};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -197,33 +197,88 @@ pub fn extract(ctx: &Ctx, source: &Path, kind: &str, root: &Path) -> Result<(), 
             };
             sink.put(&name, false, &mut from)
         }
-        _ => {
-            let mut child = tar_exe()?
-                .args([
-                    "--format=pax",
-                    "--options=pax:hdrcharset=UTF-8",
-                    "-cf",
-                    "-",
-                    "@-",
-                ])
-                .stdin(File::open(source)?)
-                .stdout(Stdio::piped())
-                .spawn()?;
-            let out = child
-                .stdout
-                .take()
-                .ok_or_else(|| Error::new("The archive could not be read"))?;
-            let read = sink.tar(out);
-            if read.is_err() {
-                let _ = child.kill();
-            }
-            let status = child.wait()?;
-            read?;
-            if status.success() {
-                Ok(())
-            } else {
-                Err(Error::new("The archive is damaged or has a password"))
-            }
+        _ => sink.through_tar(source, kind),
+    }?;
+    if sink.entries == 0 {
+        return Err(Error::new("There is nothing to take out of the archive"));
+    }
+    Ok(())
+}
+
+/// An ISO 9660 image starts with 32 KiB that belong to whoever made it.
+const ISO_SYSTEM_AREA: usize = 32 << 10;
+
+/// `tar.exe` picks the format from the content, and one of those it knows (`mtree`) is a list of
+/// files on this computer or a server to read. So it only gets a file that starts as the named
+/// format does; the start of an ISO image says nothing, so it is blanked on the way.
+fn signed(source: &Path, kind: &str) -> Result<File, Error> {
+    let mut file = File::open(source)?;
+    let mut head = Vec::new();
+    (&mut file)
+        .take(ISO_SYSTEM_AREA as u64 + 6)
+        .read_to_end(&mut head)?;
+    let good = match kind {
+        "rar" => {
+            head.starts_with(b"Rar!\x1a\x07\0") || head.starts_with(b"Rar!\x1a\x07\x01\0")
+        }
+        "7z" => head.starts_with(b"7z\xbc\xaf\x27\x1c"),
+        "cab" => head.starts_with(b"MSCF\0\0\0\0"),
+        "iso" => head.get(ISO_SYSTEM_AREA + 1..) == Some(b"CD001"),
+        _ => false,
+    };
+    if !good {
+        return Err(Error::new("The file is damaged or is not what its name says"));
+    }
+    file.seek(SeekFrom::Start(0))?;
+    Ok(file)
+}
+
+impl Sink<'_> {
+    fn through_tar(&mut self, source: &Path, kind: &str) -> Result<(), Error> {
+        let mut file = signed(source, kind)?;
+        let mut command = tar_exe()?;
+        command
+            .args([
+                "--format=pax",
+                "--options=pax:hdrcharset=UTF-8",
+                "-cf",
+                "-",
+                "@-",
+            ])
+            .stdout(Stdio::piped());
+        let iso = kind == "iso";
+        if iso {
+            file.seek(SeekFrom::Start(ISO_SYSTEM_AREA as u64))?;
+            command.stdin(Stdio::piped());
+        } else {
+            command.stdin(file.try_clone()?);
+        }
+        let mut child = command.spawn()?;
+        let feed = child.stdin.take().map(|mut to| {
+            std::thread::spawn(move || {
+                // A reader that stops early has said why through its exit code.
+                let _ = to
+                    .write_all(&[0; ISO_SYSTEM_AREA])
+                    .and_then(|()| io::copy(&mut file, &mut to));
+            })
+        });
+        let out = child
+            .stdout
+            .take()
+            .ok_or_else(|| Error::new("The archive could not be read"))?;
+        let read = self.tar(out);
+        if read.is_err() {
+            let _ = child.kill();
+        }
+        let status = child.wait()?;
+        if let Some(feed) = feed {
+            let _ = feed.join();
+        }
+        read?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(Error::new("The archive is damaged or has a password"))
         }
     }
 }
@@ -408,6 +463,65 @@ mod tests {
                 let again = Bench::new(&[(&format!("x.{to}"), &bytes)]);
                 let out = again.run(other, None).expect(other);
                 unpack(&again, &out[0]);
+            }
+        }
+    }
+
+    /// An `mtree` list names files for `tar.exe` to read. The first half shows what the runner's
+    /// `tar.exe` does with one; the second that none of it reaches an output.
+    #[cfg(windows)]
+    #[test]
+    fn a_list_in_disguise_reads_no_file() {
+        const SECRET: &str = "planted-secret-7f3a";
+        let dir = tempfile::tempdir().unwrap();
+        let secret = dir.path().join("secret.txt");
+        fs::write(&secret, SECRET).unwrap();
+        let local = secret.to_string_lossy().replace('\\', "/");
+        let (drive, rest) = local.split_once(":/").unwrap();
+        let unc = format!("//localhost/{drive}$/{rest}");
+        let holds = |bytes: &[u8]| bytes.windows(SECRET.len()).any(|w| w == SECRET.as_bytes());
+
+        for path in [&local, &unc] {
+            let list = format!("#mtree\n./taken.txt type=file content={path}\n");
+            let mut iso = list.clone().into_bytes();
+            iso.resize(ISO_SYSTEM_AREA + 1, b'\n');
+            iso.extend_from_slice(b"CD001");
+            // With a true signature in front of the list, too.
+            let after = |signature: &[u8]| [signature, b"\n", list.as_bytes()].concat();
+            let samples = [
+                ("a.rar", list.clone().into_bytes()),
+                ("a.7z", list.clone().into_bytes()),
+                ("a.cab", list.clone().into_bytes()),
+                ("a.iso", list.clone().into_bytes()),
+                ("b.iso", iso),
+                ("b.rar", after(b"Rar!\x1a\x07\0")),
+                ("c.rar", after(b"Rar!\x1a\x07\x01\0")),
+                ("b.7z", after(b"7z\xbc\xaf\x27\x1c")),
+                ("b.cab", after(b"MSCF\0\0\0\0")),
+            ];
+            for (name, bytes) in &samples {
+                let file = dir.path().join(name);
+                fs::write(&file, bytes).unwrap();
+                let raw = tar_exe()
+                    .unwrap()
+                    .args(["--format=pax", "-cf", "-", "@-"])
+                    .stdin(File::open(&file).unwrap())
+                    .output()
+                    .unwrap();
+                println!(
+                    "tar.exe unguarded, {name}, unc={}: exit {:?}, secret read: {}",
+                    path == &unc,
+                    raw.status.code(),
+                    holds(&raw.stdout)
+                );
+                for to in ["extract", "zip", "tar"] {
+                    if name.ends_with(to) {
+                        continue;
+                    }
+                    let bench = Bench::new(&[(name, bytes)]);
+                    assert!(bench.run(to, None).is_err(), "{name} {to} {path}");
+                    assert_eq!(fs::read_dir(&bench.out).unwrap().count(), 0, "{name} {to}");
+                }
             }
         }
     }
