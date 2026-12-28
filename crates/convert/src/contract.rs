@@ -352,6 +352,9 @@ impl Ctx<'_> {
         } else if status.success() {
             Ok(errors)
         } else {
+            // Shown by the tests only: it holds paths.
+            #[cfg(test)]
+            eprintln!("{errors}");
             Err(Error::new("The file could not be converted"))
         }
     }

@@ -121,7 +121,13 @@ mod video {
                 assert_eq!(got_sound, [sound], "{name} to {to}");
             }
             if matches!(to, "mp4" | "mkv" | "mov" | "webm" | "avi" | "gif") {
-                let v = info.video().unwrap_or_else(|| panic!("{name} to {to}: {info:?}"));
+                let v = info
+                    .video()
+                    .unwrap_or_else(|| {
+                        let out = one(&bench, to, None);
+                        let out = out.to_str().expect("path");
+                        panic!("{name} to {to}: {}", ffmpeg(&["-i", out]).1)
+                    });
                 assert_eq!((v.width, v.height), (320, 240), "{name} to {to}");
             }
         }
