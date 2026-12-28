@@ -1,49 +1,77 @@
-//! The global shortcut, through `RegisterHotKey`. Windows ties it to the shell window, so other
-//! threads reach it with a message.
+//! The global shortcut, through `RegisterHotKey`. Windows ties it to the thread that registers,
+//! so other threads ask the shell window's thread, and never wait longer than [`ANSWER`].
+//! At most one shortcut is held: a new one replaces it, and one that fails leaves it in place.
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use whirl_core::keys::accelerator;
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     HOT_KEY_MODIFIERS, MOD_NOREPEAT, RegisterHotKey, UnregisterHotKey,
 };
-use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, WM_APP};
+use windows::Win32::UI::WindowsAndMessaging::{GetWindowThreadProcessId, PostMessageW, WM_APP};
 
 use crate::{shell_tray, shell_window};
 
 const DEBOUNCE: Duration = Duration::from_millis(250);
-pub const REGISTER: u32 = WM_APP + 2;
-pub const UNREGISTER: u32 = WM_APP + 3;
+/// The longest another thread waits for the window's thread.
+const ANSWER: Duration = Duration::from_secs(2);
+pub const REQUEST: u32 = WM_APP + 2;
 
-/// What Windows holds for us: the id, and the flags and key behind it.
-struct Held {
-    id: i32,
+/// A shortcut as written, and the flags and key behind it.
+#[derive(Clone)]
+struct Shortcut {
+    text: String,
     chord: (u32, u16),
 }
 
 struct State {
-    held: Vec<Held>,
-    next: i32,
-    /// The shortcut as written. It differs from the config's after a failure.
-    registered: Option<String>,
+    held: Option<Shortcut>,
+    /// What `held` replaced, until the replacement is kept or given back.
+    previous: Option<Shortcut>,
     last: Option<Instant>,
+    queue: Vec<Request>,
 }
 
 static STATE: Mutex<State> = Mutex::new(State {
-    held: Vec::new(),
-    next: 1,
-    registered: None,
+    held: None,
+    previous: None,
     last: None,
+    queue: Vec::new(),
 });
 
-fn state() -> MutexGuard<'static, State> {
-    STATE.lock().unwrap_or_else(PoisonError::into_inner)
+/// There is one shortcut, so one id.
+const ID: i32 = 1;
+
+enum Op {
+    Claim(Shortcut),
+    Release((u32, u16)),
 }
 
+#[derive(Clone, Copy)]
+enum Answer {
+    Waiting,
+    /// The asker gave up: the request must not be carried out.
+    Abandoned,
+    Done(Result<bool, ()>),
+}
+
+type Reply = Arc<(Mutex<Answer>, Condvar)>;
+
+struct Request {
+    op: Op,
+    reply: Reply,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The shortcut Windows really holds for Whirl. It differs from the config's after a failure.
 pub fn registered() -> Option<String> {
-    state().registered.clone()
+    lock(&STATE).held.as_ref().map(|h| h.text.clone())
 }
 
 /// What a save has to do about the shortcut.
@@ -67,81 +95,126 @@ pub fn needed(registered: Option<&str>, stored: &str, new: &str) -> Claim {
     }
 }
 
-fn send(message: u32, id: i32, chord: (u32, u16)) -> bool {
-    let Some(window) = shell_window::handle() else {
-        return false;
-    };
-    let packed = (chord.0 as isize) | ((chord.1 as isize) << 16);
-    // SAFETY: our own window; both values are plain numbers.
-    let result = unsafe {
-        SendMessageW(
-            window,
-            message,
-            Some(WPARAM(id as usize)),
-            Some(LPARAM(packed)),
-        )
-    };
-    result.0 != 0
-}
-
-/// The window's side of [`send`].
-pub fn on_message(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    let id = wparam.0 as i32;
-    let done = if message == REGISTER {
-        let mods = HOT_KEY_MODIFIERS((lparam.0 & 0xFFFF) as u32) | MOD_NOREPEAT;
-        let vk = ((lparam.0 >> 16) & 0xFFFF) as u32;
-        // SAFETY: called on the thread that owns `window`.
-        unsafe { RegisterHotKey(Some(window), id, mods, vk) }
-    } else {
-        // SAFETY: as above.
-        unsafe { UnregisterHotKey(Some(window), id) }
-    };
+fn add(window: HWND, chord: (u32, u16)) -> bool {
+    let mods = HOT_KEY_MODIFIERS(chord.0) | MOD_NOREPEAT;
+    // SAFETY: only called on the thread that owns `window`.
+    let done = unsafe { RegisterHotKey(Some(window), ID, mods, u32::from(chord.1)) };
     if let Err(e) = &done {
-        tracing::warn!("hotkey: {e}");
+        tracing::warn!("hotkey unavailable: {e}");
     }
-    LRESULT(isize::from(done.is_ok()))
+    done.is_ok()
 }
 
-/// Registers `hotkey` if it is not yet. `Ok(true)` means this call did it.
-pub fn claim(hotkey: &str) -> Result<bool, ()> {
+fn remove(window: HWND) {
+    // SAFETY: as above.
+    if let Err(e) = unsafe { UnregisterHotKey(Some(window), ID) } {
+        tracing::warn!("hotkey not released: {e}");
+    }
+}
+
+/// On the window's thread.
+fn apply(window: HWND, op: Op) -> Result<bool, ()> {
+    let mut state = lock(&STATE);
+    match op {
+        Op::Claim(new) => {
+            if state.held.as_ref().is_some_and(|h| h.chord == new.chord) {
+                return Ok(false);
+            }
+            let old = state.held.take();
+            if old.is_some() {
+                remove(window);
+            }
+            if add(window, new.chord) {
+                state.held = Some(new);
+                state.previous = old;
+                Ok(true)
+            } else {
+                state.held = old.filter(|old| add(window, old.chord));
+                Err(())
+            }
+        }
+        Op::Release(chord) => {
+            if state.held.as_ref().is_some_and(|h| h.chord == chord) {
+                remove(window);
+                let previous = state.previous.take();
+                state.held = previous.filter(|p| add(window, p.chord));
+            } else if state.previous.as_ref().is_some_and(|p| p.chord == chord) {
+                // The replacement is kept.
+                state.previous = None;
+            }
+            Ok(true)
+        }
+    }
+}
+
+fn ask(op: Op) -> Result<bool, ()> {
+    let window = shell_window::handle().ok_or(())?;
+    // SAFETY: plain queries.
+    if unsafe { GetWindowThreadProcessId(window, None) == GetCurrentThreadId() } {
+        return apply(window, op);
+    }
+    let reply: Reply = Arc::new((Mutex::new(Answer::Waiting), Condvar::new()));
+    lock(&STATE).queue.push(Request {
+        op,
+        reply: Arc::clone(&reply),
+    });
+    // SAFETY: our own window; the message carries nothing.
+    if let Err(e) = unsafe { PostMessageW(Some(window), REQUEST, WPARAM(0), LPARAM(0)) } {
+        tracing::warn!("hotkey request not sent: {e}");
+    }
+    let (answer, arrived) = &*reply;
+    let (mut answer, _) = arrived
+        .wait_timeout_while(lock(answer), ANSWER, |a| matches!(a, Answer::Waiting))
+        .unwrap_or_else(PoisonError::into_inner);
+    match *answer {
+        Answer::Done(done) => done,
+        _ => {
+            *answer = Answer::Abandoned;
+            tracing::warn!("hotkey request timed out");
+            Err(())
+        }
+    }
+}
+
+/// The window's side of [`ask`].
+pub fn serve(window: HWND) {
+    let queue = std::mem::take(&mut lock(&STATE).queue);
+    for Request { op, reply } in queue {
+        let (answer, arrived) = &*reply;
+        // Held while applying, so that the asker cannot give up half way.
+        let mut answer = lock(answer);
+        if matches!(*answer, Answer::Waiting) {
+            *answer = Answer::Done(apply(window, op));
+            arrived.notify_one();
+        }
+    }
+}
+
+fn shortcut(hotkey: &str) -> Result<Shortcut, ()> {
     let chord = accelerator(hotkey).map_err(|e| {
         tracing::warn!("hotkey unavailable: {e}");
     })?;
-    let id = {
-        let mut state = state();
-        if state.held.iter().any(|h| h.chord == chord) {
-            return Ok(false);
-        }
-        state.next += 1;
-        state.next
-    };
-    // Not under the lock: the window's thread may be waiting for it.
-    if !send(REGISTER, id, chord) {
-        return Err(());
-    }
-    {
-        let mut state = state();
-        state.held.push(Held { id, chord });
-        state.registered = Some(hotkey.to_owned());
-    }
-    // A failure at startup may have left its message on the tray.
-    shell_tray::set_tooltip("Whirl");
-    Ok(true)
+    Ok(Shortcut {
+        text: hotkey.to_owned(),
+        chord,
+    })
 }
 
-pub fn release(hotkey: &str) {
-    let Ok(chord) = accelerator(hotkey) else {
-        return;
-    };
-    let held = state().held.iter().find(|h| h.chord == chord).map(|h| h.id);
-    if let Some(id) = held
-        && send(UNREGISTER, id, chord)
-    {
-        state().held.retain(|h| h.id != id);
+/// Holds `hotkey` in place of the current one. `Ok(true)` means this call registered it.
+pub fn claim(hotkey: &str) -> Result<bool, ()> {
+    let done = ask(Op::Claim(shortcut(hotkey)?))?;
+    if done {
+        // A failure at startup may have left its message on the tray.
+        shell_tray::set_tooltip("Whirl");
     }
-    let mut state = state();
-    if state.registered.as_deref() == Some(hotkey) {
-        state.registered = None;
+    Ok(done)
+}
+
+/// Gives `hotkey` back. The one it replaced, if not released since, is held again.
+pub fn release(hotkey: &str) {
+    if let Ok(shortcut) = shortcut(hotkey) {
+        // A failure is logged where it happens.
+        let _ = ask(Op::Release(shortcut.chord));
     }
 }
 
@@ -156,15 +229,16 @@ pub fn register(hotkey: &str) {
 /// Whether a press counts, or follows the last one too closely.
 pub fn pressed() -> bool {
     let now = Instant::now();
-    let previous = state().last.replace(now);
+    let previous = lock(&STATE).last.replace(now);
     previous.is_none_or(|p| now.duration_since(p) >= DEBOUNCE)
 }
 
-/// Forgets everything when the window goes, which takes its shortcuts with it.
+/// Forgets everything when the window goes, which takes its shortcut with it.
 pub fn forget() {
-    let mut state = state();
-    state.held.clear();
-    state.registered = None;
+    let mut state = lock(&STATE);
+    state.held = None;
+    state.previous = None;
+    state.queue.clear();
 }
 
 #[cfg(test)]

@@ -12,6 +12,8 @@ use crate::{logfile, shell_autostart, shell_hotkey, shell_instance, shell_tray, 
 
 const HOTKEY: &str = "Alt+KeyQ";
 const SPARE: &str = "Ctrl+Alt+F24";
+/// Held by the test script, so claiming it fails.
+const TAKEN: &str = "Ctrl+Alt+F23";
 
 pub fn main() -> ExitCode {
     if let Some(data) = std::env::var_os("APPDATA") {
@@ -26,7 +28,7 @@ pub fn main() -> ExitCode {
             let Some(_instance) = shell_instance::claim() else {
                 return ExitCode::SUCCESS;
             };
-            run(args.contains(&"--busy"), args.contains(&"--stuck"))
+            run(&args)
         }
     }
 }
@@ -45,7 +47,9 @@ fn autostart(what: &str) -> ExitCode {
     done.map_or(ExitCode::FAILURE, |()| ExitCode::SUCCESS)
 }
 
-fn run(busy: bool, stuck: bool) -> ExitCode {
+fn run(args: &[&str]) -> ExitCode {
+    let (busy, stuck) = (args.contains(&"--busy"), args.contains(&"--stuck"));
+    let (swap, late) = (args.contains(&"--swap"), args.contains(&"--late"));
     shell_tray::set_converting(busy || stuck);
     shell_tray::set_undo(false);
     let result = shell_window::run(
@@ -62,7 +66,7 @@ fn run(busy: bool, stuck: bool) -> ExitCode {
                 _ => {}
             }
         },
-        || {
+        move || {
             // A second shortcut taken and given back first: the last claim is the one remembered.
             let spare = shell_hotkey::claim(SPARE);
             shell_hotkey::release(SPARE);
@@ -73,6 +77,17 @@ fn run(busy: bool, stuck: bool) -> ExitCode {
                 "ready held={held:?} spare={spare:?} next={next:?} notices={}",
                 shell_tray::notices().is_some()
             );
+            if swap {
+                let next = shell_hotkey::claim(SPARE);
+                let taken = shell_hotkey::claim(TAKEN);
+                let held = shell_hotkey::registered();
+                tracing::info!("swap next={next:?} taken={taken:?} held={held:?}");
+            }
+            if late {
+                // This thread serves no messages while it waits, so the request times out.
+                let asked = thread::spawn(|| shell_hotkey::claim(SPARE)).join();
+                tracing::info!("late={asked:?}");
+            }
         },
     );
     match result {

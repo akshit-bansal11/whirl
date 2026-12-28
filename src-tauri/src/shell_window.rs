@@ -182,9 +182,7 @@ unsafe extern "system" fn procedure(
                 emit(chosen);
             }
         }
-        shell_hotkey::REGISTER | shell_hotkey::UNREGISTER => {
-            return shell_hotkey::on_message(window, message, wparam, lparam);
-        }
+        shell_hotkey::REQUEST => shell_hotkey::serve(window),
         WM_HOTKEY => {
             if shell_hotkey::pressed() {
                 emit(Command::Open);

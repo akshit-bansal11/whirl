@@ -10,6 +10,8 @@ Add-Type -Namespace W -Name S -MemberDefinition @'
 [DllImport("user32.dll")] public static extern System.IntPtr SendMessageW(System.IntPtr hwnd, uint msg, System.IntPtr w, System.IntPtr l);
 [StructLayout(LayoutKind.Sequential)] public struct ICONID { public int size; public System.IntPtr hwnd; public uint id; public System.Guid guid; }
 [StructLayout(LayoutKind.Sequential)] public struct RECT { public int l, t, r, b; }
+[DllImport("user32.dll")] public static extern bool RegisterHotKey(System.IntPtr hwnd, int id, uint mods, uint vk);
+[DllImport("user32.dll")] public static extern bool UnregisterHotKey(System.IntPtr hwnd, int id);
 [DllImport("shell32.dll")] public static extern int Shell_NotifyIconGetRect(ref ICONID id, out RECT rect);
 '@
 
@@ -98,6 +100,45 @@ try {
     if ($mode -eq '--stuck') { Check 'a stuck shutdown waits about 10 s' ($clock.ElapsedMilliseconds -ge 9000) }
     else { Check 'a busy shutdown ends when the conversion does' ($clock.ElapsedMilliseconds -lt 8000) }
   }
+
+  # Whether nobody holds a shortcut: taken for a moment and given back. 3 is Ctrl+Alt, 1 Alt.
+  function Test-Free($mods, $vk) {
+    $free = [W.S]::RegisterHotKey([IntPtr]::Zero, 9, $mods, $vk)
+    if ($free) { [W.S]::UnregisterHotKey([IntPtr]::Zero, 9) | Out-Null }
+    $free
+  }
+  function Stop-Shell($process) {
+    [W.S]::PostMessageW((Get-ShellWindow), 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+    Assert-Exit 'quit' $process 5000
+  }
+
+  # One shortcut at a time, and the old one is held again when the new one is taken.
+  Check 'take F23' ([W.S]::RegisterHotKey([IntPtr]::Zero, 1, 3, 0x86))
+  $from = (Read-Log $whirlLog).Length
+  $shell = Start-Shell '--swap'
+  Assert-Line 'swap' $whirlLog $from 'swap next=Ok\(true\) taken=Err\(\(\)\) held=Some\("Ctrl\+Alt\+F24"\)'
+  Check 'the replaced shortcut is free' (Test-Free 1 0x51)
+  Check 'the new shortcut is held' (-not (Test-Free 3 0x87))
+  Stop-Shell $shell
+  [W.S]::UnregisterHotKey([IntPtr]::Zero, 1) | Out-Null
+
+  # A request that times out leaves nothing registered, even when it is read later.
+  $from = (Read-Log $whirlLog).Length
+  $shell = Start-Shell '--late'
+  Assert-Line 'late' $whirlLog $from 'late=Ok\(Err\(\(\)\)\)' 10000
+  Start-Sleep -Seconds 1
+  Check 'no shortcut after a late request' (Test-Free 3 0x87)
+  Check 'the first shortcut is still held' (-not (Test-Free 1 0x51))
+  Stop-Shell $shell
+
+  # Another program owns Alt+Q: the shell starts and says so.
+  Check 'take Alt+Q' ([W.S]::RegisterHotKey([IntPtr]::Zero, 2, 1, 0x51))
+  $from = (Read-Log $whirlLog).Length
+  $shell = Start-Process $Exe -PassThru
+  $null = $shell.Handle
+  Assert-Line 'taken at start' $whirlLog $from 'hotkey unavailable[\s\S]*ready held=None' 15000
+  Stop-Shell $shell
+  [W.S]::UnregisterHotKey([IntPtr]::Zero, 2) | Out-Null
 
   $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
   function Invoke-Shell($arguments) { (Start-Process $Exe -ArgumentList $arguments -Wait -PassThru).ExitCode }
