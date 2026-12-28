@@ -59,7 +59,8 @@ function runPs1(script, args = []) {
   }
 }
 
-async function findPage(settings) {
+// The settings window is the only web page left.
+async function findPage() {
   const deadline = Date.now() + 5000;
   let targets = null;
   let lastError = null;
@@ -80,17 +81,16 @@ async function findPage(settings) {
     throw new Error(`CDP target list unavailable: ${lastError?.message ?? "unknown"}`);
   }
   const page = targets.find(
-    (t) =>
-      t?.type === "page" && Boolean(t.webSocketDebuggerUrl) && isSettingsUrl(t.url) === settings,
+    (t) => t?.type === "page" && Boolean(t.webSocketDebuggerUrl) && isSettingsUrl(t.url),
   );
   if (!page) {
-    throw new Error(`CDP page target for ${settings ? "settings" : "wheel"} window is missing`);
+    throw new Error("CDP page target for the settings window is missing");
   }
   return page;
 }
 
-async function cdp(method, params = {}, settings = false) {
-  const page = await findPage(settings);
+async function cdp(method, params = {}) {
+  const page = await findPage();
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(page.webSocketDebuggerUrl);
     const timer = setTimeout(() => {
@@ -122,15 +122,6 @@ async function cdp(method, params = {}, settings = false) {
   });
 }
 
-async function captureWheelScreenshot(outFile) {
-  const { data } = await cdp("Page.captureScreenshot");
-  fs.writeFileSync(outFile, Buffer.from(data, "base64"));
-}
-
-async function keyEvent(type, key) {
-  await cdp("Input.dispatchKeyEvent", { type, key });
-}
-
 async function tap(...keys) {
   for (const key of keys) {
     runPs1(TAP_PS1, [key]);
@@ -138,9 +129,13 @@ async function tap(...keys) {
   }
 }
 
+function screen(name) {
+  runPs1(SCREEN_PS1, [path.join(OUT_DIR, name)]);
+}
+
 async function shot(name) {
   await sleep(400);
-  await captureWheelScreenshot(path.join(OUT_DIR, name));
+  screen(name);
 }
 
 async function openWheel(offset, label) {
@@ -155,17 +150,17 @@ async function captureMenu(offset) {
   await shot("wheel-full.png");
   await tap("right", "up");
   await shot("ring.png");
-  runPs1(SCREEN_PS1, [path.join(OUT_DIR, "desktop-ring.png")]);
 
   // Close the ring, open Clips (7) and step to Clear all. A hold that ran by accident here would
   // only empty the runner's clipboard history.
   await tap("esc", "7", "right");
-  // Enter goes through CDP so that its release is timed here: the hold must never complete.
-  await keyEvent("rawKeyDown", "Enter");
-  const released = sleep(800).then(() => keyEvent("keyUp", "Enter"));
-  await sleep(500);
-  await captureWheelScreenshot(path.join(OUT_DIR, "hold.png"));
-  await released;
+  // Enter is held down here and released long before the hold could complete.
+  const from = readLog().length;
+  runPs1(TAP_PS1, ["enter", "-Phase", "down"]);
+  await waitForMatch(from, /state .*holding=1/, 3000, "a hold");
+  screen("hold.png");
+  runPs1(TAP_PS1, ["enter", "-Phase", "up"]);
+  await waitForMatch(from, /state .*holding=1[\s\S]*state .*holding=0/, 3000, "the hold to end");
 
   // System (8) has the most slots and the longest labels.
   await tap("esc", "8");
@@ -263,12 +258,8 @@ async function measureSelection() {
     }
     if (i === 0) {
       console.log(slice.trim());
-      const { result } = await cdp("Runtime.evaluate", {
-        expression: "document.body.textContent",
-        returnByValue: true,
-      });
       await shot("text.png");
-      if (!String(result.value).includes("Search")) {
+      if (!/state .*Search@/.test(readLog().slice(from))) {
         throw new Error("The text wheel did not open over a selection");
       }
     } else {
@@ -313,13 +304,13 @@ function isSettingsUrl(url) {
   return String(url ?? "").includes("settings");
 }
 
-// Runs `expression` in one of the two pages and returns its value.
-async function evaluate(expression, settings) {
-  const { result, exceptionDetails } = await cdp(
-    "Runtime.evaluate",
-    { expression, awaitPromise: true, returnByValue: true },
-    settings,
-  );
+// Runs `expression` in the settings page and returns its value.
+async function evaluate(expression) {
+  const { result, exceptionDetails } = await cdp("Runtime.evaluate", {
+    expression,
+    awaitPromise: true,
+    returnByValue: true,
+  });
   if (exceptionDetails) {
     throw new Error(`evaluate failed: ${exceptionDetails.exception?.description ?? "unknown"}`);
   }
@@ -378,7 +369,6 @@ async function checkCloseSaves() {
       set.call(input, "AtClose");
       input.dispatchEvent(new Event("input", { bubbles: true }));
     })()`,
-    true,
   );
   fs.writeFileSync(flag, "");
   await exited;
@@ -405,12 +395,12 @@ async function checkSettings() {
     await waitForMatch(start, READY_RE, 30000, "ready (settings)");
     const slots = `[...document.querySelectorAll('ol[aria-label="Slots"] li .slot-btn')]`;
     const names = await until(
-      () => evaluate(`${slots}.length === 8 && ${slots}.map((b) => b.textContent)`, true),
+      () => evaluate(`${slots}.length === 8 && ${slots}.map((b) => b.textContent)`),
       "eight slot buttons",
     );
     console.log(`settings window open, slot buttons=${names.length}: ${names.join(" | ")}`);
     await sleep(500);
-    const { data } = await cdp("Page.captureScreenshot", {}, true);
+    const { data } = await cdp("Page.captureScreenshot");
     fs.writeFileSync(path.join(OUT_DIR, "settings.png"), Buffer.from(data, "base64"));
 
     // Typed into the page, so the change goes through its own autosave.
@@ -421,18 +411,15 @@ async function checkSettings() {
         set.call(input, "Renamed");
         input.dispatchEvent(new Event("input", { bubbles: true }));
       })()`,
-      true,
     );
     await until(
       () => fs.readFileSync(CONFIG_PATH, "utf8").includes('"Renamed"'),
       "the renamed slot in config.json",
     );
     // The settings window is still open here, so this also proves Alt+Q works beside it.
-    await openWheel(readLog().length, "renamed");
-    await until(
-      () => evaluate(`Boolean(document.querySelector('[aria-label="Renamed"]'))`, false),
-      "the new name on the wheel",
-    );
+    const renamed = readLog().length;
+    await openWheel(renamed, "renamed");
+    await waitForMatch(renamed, /state .*Renamed@/, 3000, "the new name on the wheel");
     console.log("renamed slot shows at the next wheel open, no restart, settings still open");
     await tap("esc");
 
@@ -440,24 +427,10 @@ async function checkSettings() {
     const config = JSON.parse(saved.toString("utf8"));
     const invalid = structuredClone(config);
     invalid.sets[0].slots = [];
-    const refused = await evaluate(invokeText("save_config", { config: invalid }), true);
+    const refused = await evaluate(invokeText("save_config", { config: invalid }));
     if (!refused.startsWith("rejected")) throw new Error("An invalid config was saved");
     expectUnchanged(saved, "an invalid save");
     console.log(`invalid config ${refused}, file byte-identical`);
-
-    const valid = structuredClone(config);
-    valid.sets[0].name = "From wheel";
-    for (const [command, args] of [
-      ["save_config", { config: valid }],
-      ["get_config", {}],
-    ]) {
-      const denied = await evaluate(invokeText(command, args), false);
-      if (!/^rejected.*not allowed/i.test(denied)) {
-        throw new Error(`${command} from the wheel page: ${denied}`);
-      }
-      console.log(`${command} from the wheel page ${denied}`);
-    }
-    expectUnchanged(saved, "a save from the wheel page");
 
     await checkCloseSaves();
   } finally {
@@ -521,8 +494,7 @@ async function main() {
     samples.push(Number.parseFloat(first.match[2]));
     offset = first.nextOffset;
 
-    runPs1(SCREEN_PS1, [path.join(OUT_DIR, "desktop.png")]);
-    await captureWheelScreenshot(path.join(OUT_DIR, "wheel.png"));
+    await shot("wheel.png");
 
     runPs1(TAP_PS1, ["esc"]);
     const firstClose = await waitForMatch(offset, CLOSE_RE, 3000, "close reason=");
@@ -549,6 +521,7 @@ async function main() {
       throw new Error("No painted lines recorded");
     }
 
+    console.log(`first open after start: ms=${samples[0]}`);
     const med = report("speed.txt", samples);
     if (med > MEDIAN_LIMIT_MS) {
       throw new Error(`Median paint latency ${med} ms exceeds limit of ${MEDIAN_LIMIT_MS} ms`);
