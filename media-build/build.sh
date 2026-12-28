@@ -67,7 +67,7 @@ mapfile -t flags < <(tr -d '\r' < "$here/configure.txt")
   --extra-ldflags="-L$prefix/lib -static -Wl,--gc-sections" \
   --extra-ldexeflags="-Wl,-Map,$work/link.map" 2>&1 | tee "$work/configure.log" || { tail -60 ffbuild/config.log; exit 1; }
 # A misspelt component is only a warning to configure.
-! grep 'did not match anything' "$work/configure.log"
+if grep 'did not match anything' "$work/configure.log"; then exit 1; fi
 make -j"$jobs"
 cp ffmpeg.exe "$out/whirl-media.exe"
 $host-strip --strip-all "$out/whirl-media.exe"
