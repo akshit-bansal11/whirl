@@ -406,7 +406,11 @@ mod tests {
         };
         let items = [
             item("PNG", Some(op("png")), Vec::new()),
-            item("PDF", None, vec![item("Separate", Some(op("pdf")), Vec::new())]),
+            item(
+                "PDF",
+                None,
+                vec![item("Separate", Some(op("pdf")), Vec::new())],
+            ),
         ];
         let session = convert_session(&items, "2 files".to_owned(), 3, Mode::Drag);
         assert_eq!(session.model.sets.len(), 1);

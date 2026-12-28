@@ -8,9 +8,7 @@
     {
       "source": "C:\\t\\a.png",
       "state": "done",
-      "outputs": [
-        "C:\\t\\j\\a.jpg"
-      ]
+      "outputs": ["C:\\t\\j\\a.jpg"]
     }
   ]
 }

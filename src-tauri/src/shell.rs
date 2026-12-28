@@ -86,7 +86,8 @@ pub fn known_folder(id: &GUID) -> Option<PathBuf> {
 }
 
 pub fn downloads() -> Result<PathBuf, String> {
-    known_folder(&FOLDERID_Downloads).ok_or_else(|| "Could not find the Downloads folder".to_string())
+    known_folder(&FOLDERID_Downloads)
+        .ok_or_else(|| "Could not find the Downloads folder".to_string())
 }
 
 /// The Windows system folder, asked of Windows, not read from a variable.

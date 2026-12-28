@@ -13,9 +13,7 @@ use whirl_core::config::ConvertSource;
 use whirl_core::convert::{ConvertOp, FormatInfo, Report, extension, menu, newest, summary};
 use whirl_core::layout::Bounds;
 use whirl_core::undo::{Created, plan};
-use whirl_core::view::{
-    Mode, Note, Session, WheelModel, convert_session, install_session,
-};
+use whirl_core::view::{Mode, Note, Session, WheelModel, convert_session, install_session};
 
 use windows::Win32::UI::Shell::FOLDERID_LocalAppData;
 
@@ -167,7 +165,12 @@ fn offer(app: &AppHandle, id: u32, infos: Result<Vec<FormatInfo>, String>) {
     match items {
         Ok(items) if !items.is_empty() => {
             tracing::info!("menu items={}", items.len());
-            replace(app, &state, id, convert_session(&items, title(&files), id, mode));
+            replace(
+                app,
+                &state,
+                id,
+                convert_session(&items, title(&files), id, mode),
+            );
         }
         other => {
             drag::end();
@@ -515,7 +518,8 @@ mod tests {
 
     #[test]
     fn the_install_line_survives_spaces_and_ampersands() {
-        let winget = Path::new(r"C:\Users\A & B\AppData\Local\Microsoft\WindowsApps\winget.exe");
+        let winget =
+            Path::new(r"C:\Users\A & B\AppData\Local\Microsoft\WindowsApps\winget.exe");
         assert_eq!(
             install_line(winget),
             r#"/d /s /k ""C:\Users\A & B\AppData\Local\Microsoft\WindowsApps\winget.exe" install --id KnifeLemon.Filee -e""#
@@ -549,7 +553,10 @@ mod tests {
     fn a_note_says_how_many_failed() {
         let saved = ["a.jpg".to_owned()];
         assert_eq!(note_text(&report(2), &saved, false), "Saved 1, 2 failed");
-        assert_eq!(note_text(&report(3), &[], false), "Nothing saved (3 failed)");
+        assert_eq!(
+            note_text(&report(3), &[], false),
+            "Nothing saved (3 failed)"
+        );
         assert_eq!(note_text(&report(1), &saved, true), "Cancelled, saved 1");
         assert_eq!(note_text(&report(1), &[], true), "Conversion cancelled");
     }

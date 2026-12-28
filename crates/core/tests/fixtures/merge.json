@@ -8,9 +8,7 @@
     {
       "source": "C:\\t\\a.png",
       "state": "done",
-      "outputs": [
-        "C:\\t\\m\\a_merged.pdf"
-      ]
+      "outputs": ["C:\\t\\m\\a_merged.pdf"]
     },
     {
       "source": "C:\\t\\b.png",
