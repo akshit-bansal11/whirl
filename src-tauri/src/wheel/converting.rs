@@ -372,6 +372,9 @@ fn done(app: &AppState, outcome: Option<converter::Outcome>, sources: Vec<PathBu
             if let Some(leftover) = outcome.leftover {
                 text = format!("{text}. {leftover}");
             }
+            if outcome.incomplete {
+                text = format!("{text}. The source looks incomplete");
+            }
             let undo = !outcome.created.is_empty();
             let mut last = lock(&state.last);
             remember(&mut last, outcome.created, sources);

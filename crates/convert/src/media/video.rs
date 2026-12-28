@@ -4,8 +4,11 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use super::ffmpeg::{Info, args, input, probe, push, write, write_checked};
+use super::ffmpeg::{Info, args, compare, input, probe, push, write, write_checked};
 use crate::{Ctx, Error, Job};
+
+/// The most pictures "take out pictures" writes.
+const MOST_FRAMES: u32 = 20_000;
 
 const TEXT_SUBTITLES: &[&str] = &["subrip", "srt", "ass", "ssa", "mov_text", "webvtt", "text"];
 
@@ -120,7 +123,7 @@ fn bit_rate(info: &Info, target: &Target) -> u64 {
 }
 
 /// The encoder's arguments. `hardware` only matters for the Media Foundation ones.
-fn encoder(codec: &str, rate: u64, hardware: bool) -> Vec<OsString> {
+pub(super) fn encoder(codec: &str, rate: u64, hardware: bool) -> Vec<OsString> {
     let rate = rate.to_string();
     match codec {
         "vp9" => args([
@@ -316,11 +319,16 @@ fn encode(
     } else {
         info.duration
     };
+    let claim = if target.speed > 0.0 {
+        info.claim() / target.speed
+    } else {
+        info.claim()
+    };
     let too_large = target.height > 0 && video.width.min(video.height) > target.height;
     let copy = !target.recompress && !too_large && keeps(target.ext, "Video", &video.codec);
     if copy {
         let all = command(ctx, source, info, target, true, false)?;
-        match write_checked(ctx, all, out, duration) {
+        match write_checked(ctx, all, out, duration, claim) {
             Ok(path) => return Ok(path),
             Err(error) if ctx.cancelled() => return Err(error),
             // Some streams cannot be moved as they are; recompressing them still works.
@@ -331,7 +339,7 @@ fn encode(
     let mut last = Error::new("The file could not be converted");
     for hardware in [true, false] {
         let all = command(ctx, source, info, target, false, hardware && mf)?;
-        match write_checked(ctx, all, out, duration) {
+        match write_checked(ctx, all, out, duration, claim) {
             Ok(path) => return Ok(path),
             Err(error) if ctx.cancelled() => return Err(error),
             Err(error) => last = error,
@@ -437,25 +445,83 @@ fn animation(
             ],
         );
     }
-    // Our own build opens no animated WEBP, so this one is not probed again.
-    write(ctx, all, out, info.duration)
+    let path = write(ctx, all, out, info.duration)?;
+    // Our own build opens no animated WEBP, so its frame times are added up here.
+    let made = if ext == "gif" {
+        gif_seconds(&path)
+    } else {
+        webp_seconds(&ctx.read(&path)?)
+    };
+    compare(ctx, info.claim(), made);
+    Ok(path)
+}
+
+/// How long a GIF plays, 0 if it cannot be told. Our readers for video open no GIF.
+fn gif_seconds(path: &Path) -> f64 {
+    let Ok(mut gif) = fs::File::open(path)
+        .map_err(drop)
+        .and_then(|file| gif::DecodeOptions::new().read_info(file).map_err(drop))
+    else {
+        return 0.0;
+    };
+    let mut hundredths = 0u64;
+    while let Ok(Some(frame)) = gif.next_frame_info() {
+        hundredths += u64::from(frame.delay);
+    }
+    hundredths as f64 / 100.0
+}
+
+/// How long an animated WEBP plays: the sum of the durations of its `ANMF` chunks.
+fn webp_seconds(bytes: &[u8]) -> f64 {
+    let mut rest = bytes.get(12..).unwrap_or_default();
+    let mut ms = 0u64;
+    while rest.len() >= 8 {
+        let size = u32::from_le_bytes([rest[4], rest[5], rest[6], rest[7]]) as usize;
+        if rest.starts_with(b"ANMF")
+            && let Some(&[a, b, c]) = rest.get(20..23)
+        {
+            ms += u64::from(u32::from_le_bytes([a, b, c, 0]));
+        }
+        // Chunks start at even places.
+        rest = rest.get(8 + size + size % 2..).unwrap_or_default();
+    }
+    ms as f64 / 1000.0
+}
+
+fn too_many_frames() -> Error {
+    Error::new(
+        "That would make more than 20,000 pictures. Choose fewer pictures or a shorter video",
+    )
+}
+
+/// `-fps_mode` or the filter for a choice, and how many pictures a second it makes, 0 if the
+/// video does not say.
+fn every(option: &str, fps: f64) -> ([&'static str; 2], f64) {
+    match option {
+        "all" => (["-fps_mode", "passthrough"], fps),
+        "ten" => (["-vf", "fps=1/10:round=up"], 0.1),
+        _ => (["-vf", "fps=1:round=up"], 1.0),
+    }
 }
 
 fn frames(ctx: &Ctx, source: &Path, info: &Info, option: &str) -> Result<PathBuf, Error> {
     let video = info
         .video()
         .ok_or_else(|| Error::new("There is no picture in the file"))?;
+    let (choice, rate) = every(option, video.fps);
+    // Refused before anything is written, when the video says enough.
+    if info.claim() * rate > f64::from(MOST_FRAMES) {
+        return Err(too_many_frames());
+    }
     let folder = ctx.output(source, "frames");
     fs::create_dir(&folder)?;
     let mut all = Vec::new();
     input(&mut all, ctx, source)?;
     push(&mut all, ["-map", &format!("0:{}", video.index)]);
-    match option {
-        "all" => push(&mut all, ["-fps_mode", "passthrough"]),
-        "ten" => push(&mut all, ["-vf", "fps=1/10:round=up"]),
-        _ => push(&mut all, ["-vf", "fps=1:round=up"]),
-    }
-    push(&mut all, ["-frames:v", "20000", "-f", "image2"]);
+    push(&mut all, choice);
+    // One more than allowed, so that too many shows.
+    let stop = (MOST_FRAMES + 1).to_string();
+    push(&mut all, ["-frames:v", &stop, "-f", "image2"]);
     // The muxer reads `%` in the whole name as a number to fill in.
     let mut pattern = OsString::from("file:");
     let absolute = std::path::absolute(&folder)?;
@@ -463,16 +529,20 @@ fn frames(ctx: &Ctx, source: &Path, info: &Info, option: &str) -> Result<PathBuf
     pattern.push("\\frame-%05d.png");
     all.push(pattern);
     let result = ctx.media(&all, &mut |_| {});
-    let empty = fs::read_dir(&folder)?.next().is_none();
-    match result {
-        Ok(_) if !empty => Ok(folder),
-        other => {
-            let _ = fs::remove_dir_all(&folder);
-            Err(other
-                .err()
-                .unwrap_or_else(|| Error::new("No picture could be taken")))
+    let made = fs::read_dir(&folder)?.count();
+    let error = match result {
+        Ok(_) if made > MOST_FRAMES as usize => too_many_frames(),
+        Ok(_) if made > 0 => {
+            if rate > 0.0 {
+                compare(ctx, info.claim(), made as f64 / rate);
+            }
+            return Ok(folder);
         }
-    }
+        Ok(_) => Error::new("No picture could be taken"),
+        Err(error) => error,
+    };
+    let _ = fs::remove_dir_all(&folder);
+    Err(error)
 }
 
 fn subtitle_files(ctx: &Ctx, source: &Path, info: &Info) -> Result<Vec<PathBuf>, Error> {
@@ -584,13 +654,15 @@ fn join(job: &Job, ctx: &Ctx) -> Result<PathBuf, Error> {
     };
     let rate = bit_rate(&infos[0], &target);
     let duration = infos.iter().map(|i| i.duration).sum();
+    let certain = infos.iter().all(|i| !i.guessed);
+    let claim = if certain { duration } else { 0.0 };
     let out = ctx.output(&inputs[0], "mp4");
     let mut last = None;
     for hardware in [true, false] {
         let mut one = all.clone();
         one.extend(encoder("h264", rate, hardware));
         push(&mut one, ["-movflags", "+faststart"]);
-        match write_checked(ctx, one, &out, duration) {
+        match write_checked(ctx, one, &out, duration, claim) {
             Ok(path) => return Ok(path),
             Err(error) if ctx.cancelled() => return Err(error),
             Err(error) => last = Some(error),

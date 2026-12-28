@@ -440,17 +440,21 @@ fn ttml(text: &str) -> Result<Cues, Error> {
     };
     let mut cues = Cues::default();
     let mut rest = text;
-    while let Some(at) = rest.find('<') {
-        rest = &rest[at + 1..];
-        let Some(close) = rest.find('>') else {
-            break;
+    // From each `>` back to the last `<` before it, so no text is gone over twice however many
+    // `<` there are.
+    while let Some(close) = rest.find('>') {
+        let (head, after) = (&rest[..close], &rest[close + 1..]);
+        let Some(at) = head.rfind('<') else {
+            rest = after;
+            continue;
         };
-        let tag = &rest[..close];
+        let tag = &head[at + 1..];
         let name = tag.split([' ', '\n', '\t', '/']).next().unwrap_or("");
         if name != "p" && name != "tt:p" || tag.ends_with('/') {
+            rest = after;
             continue;
         }
-        let inner = &rest[close + 1..];
+        let inner = after;
         let (body, after) = inner.split_at(paragraph_end(inner));
         rest = after;
         let Some(start) = attribute(tag, "begin").and_then(time) else {

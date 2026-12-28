@@ -419,6 +419,9 @@ mod video {
             limits: LIMITS,
             cancel: &cancel,
             report: &report,
+            alive: &|| {},
+            beaten: &Default::default(),
+            incomplete: &Default::default(),
         };
         let values = Map::<String, Value>::new();
         let job = Job {
@@ -433,6 +436,111 @@ mod video {
         let error = super::super::run(&job, &ctx).expect_err("cancelled");
         assert_eq!(error.0, "Conversion cancelled");
         assert_eq!(std::fs::read_dir(out.path()).expect("out").count(), 0);
+    }
+
+    /// Whether the wheel would be told that the source looks incomplete.
+    fn incomplete(name: &str, bytes: &[u8], to: &str) -> bool {
+        let bench = Bench::new(&[(name, bytes)]);
+        let lines = std::cell::RefCell::new(Vec::new());
+        crate::run(to, None, &bench.inputs, &bench.out, &Map::new(), &|line| {
+            lines.borrow_mut().push(line)
+        })
+        .unwrap_or_else(|e| panic!("{to} of {name}: {}", e.0));
+        let lines = lines.into_inner();
+        assert!(std::fs::read_dir(&bench.out).expect("out").count() > 0);
+        lines.iter().any(|l| l.contains(r#""incomplete":true"#))
+    }
+
+    #[test]
+    fn a_half_downloaded_source_is_said_to_be_one() {
+        let dir = folder();
+        let mkv = make(dir.path(), "a.mkv", 30.0, "160x120", MPEG4);
+        let ts = make(dir.path(), "a.ts", 30.0, "160x120", MPEG2);
+        for to in ["mp4", "mp3", "gif", "webp"] {
+            assert!(!incomplete("a.mkv", &mkv, to), "whole MKV to {to}");
+            assert!(incomplete("a.mkv", &mkv[..mkv.len() / 2], to), "cut MKV to {to}");
+        }
+        // A TS says nothing about its whole length, so a cut one is just shorter.
+        assert!(!incomplete("a.ts", &ts, "mp4"));
+        assert!(!incomplete("a.ts", &ts[..ts.len() / 2 / 188 * 188], "mp4"));
+    }
+
+    #[test]
+    fn a_sound_file_is_not_called_incomplete_by_mistake() {
+        let dir = folder();
+        let flac = make(dir.path(), "a.flac", 30.0, "", &["-c:a", "flac"]);
+        assert!(!incomplete("a.flac", &flac, "mp3"));
+        assert!(incomplete("a.flac", &flac[..flac.len() / 2], "mp3"));
+        // Without its header an MP3 of changing bit rate only lets its length be guessed.
+        let path = dir.path().join("v.mp3");
+        let (ok, log) = ffmpeg(&[
+            "-filter_complex",
+            "anoisesrc=d=15:a=0.001[x];anoisesrc=d=15:a=1[y];[x][y]concat=v=0:a=1[a]",
+            "-map",
+            "[a]",
+            "-c:a",
+            "libmp3lame",
+            "-q:a",
+            "4",
+            "-write_xing",
+            "0",
+            path.to_str().expect("path"),
+        ]);
+        assert!(ok, "{log}");
+        let mp3 = std::fs::read(path).expect("sample");
+        for to in ["wav", "aac"] {
+            assert!(!incomplete("v.mp3", &mp3, to), "{to}");
+        }
+    }
+
+    #[test]
+    fn every_frame_of_a_long_video_is_refused() {
+        let dir = folder();
+        // 20,025 pictures; the second copy does not say how long it is.
+        for (name, options) in [("a.mkv", &[][..]), ("b.mkv", &["-live", "1"][..])] {
+            let path = dir.path().join(name);
+            let mut args = vec![
+                "-filter_complex",
+                "color=s=16x16:r=25:d=801[v]",
+                "-map",
+                "[v]",
+                "-c:v",
+                "mpeg4",
+            ];
+            args.extend(options);
+            args.push(path.to_str().expect("path"));
+            let (ok, log) = ffmpeg(&args);
+            assert!(ok, "{log}");
+            assert_eq!(look(&path).duration > 0.0, options.is_empty(), "{name}");
+            let bench = Bench::new(&[(name, &std::fs::read(&path).expect("sample"))]);
+            let error = bench.run("frames", Some("all")).expect_err(name);
+            assert!(error.0.contains("20,000"), "{}", error.0);
+            assert_eq!(std::fs::read_dir(&bench.out).expect("out").count(), 0);
+        }
+    }
+
+    /// whirl.exe gives the converter and its encoders 2 GB at the least.
+    #[test]
+    fn four_k_stays_under_the_memory_limit() {
+        let dir = folder();
+        make(dir.path(), "a.mp4", 3.0, "3840x2160", MPEG4);
+        let source = format!("file:{}", dir.path().join("a.mp4").display());
+        for codec in ["vp9", "h264"] {
+            let encoder = super::super::video::encoder(codec, 20_000_000, false);
+            let mut args = vec!["-benchmark", "-i", &source, "-vf", "format=yuv420p"];
+            args.extend(encoder.iter().map(|a| a.to_str().expect("text")));
+            args.extend(["-c:a", "aac", "-f", "null", "-"]);
+            let (ok, log) = ffmpeg(&args);
+            assert!(ok, "{codec}: {log}");
+            let peak: u64 = log
+                .split_once("maxrss=")
+                .and_then(|(_, rest)| rest.split(|c: char| !c.is_ascii_digit()).next())
+                .and_then(|kib| kib.parse().ok())
+                .unwrap_or_else(|| panic!("no maxrss: {log}"));
+            println!("MEMORY 4K to {codec}: {} MB", peak / 1024);
+            // The rest is for the converter itself.
+            assert!(peak < 1_536 * 1024, "{codec}: {peak} KiB");
+        }
     }
 
     #[test]
@@ -621,6 +729,18 @@ mod subtitles {
             assert_eq!(error.0, "The file is too large", "{name}");
             assert_eq!(std::fs::read_dir(&bench.out).expect("out").count(), 0);
         }
+    }
+
+    #[test]
+    fn many_opening_brackets_take_no_longer() {
+        let mut text = "<".repeat((16 << 20) - 1);
+        text.push('>');
+        let start = std::time::Instant::now();
+        assert!(parse("ttml", &text).expect("parsed").is_empty());
+        assert!(start.elapsed().as_secs_f32() < 2.0, "{:?}", start.elapsed());
+        // The paragraph after stray brackets is still found.
+        let found = parse("ttml", "< <<p begin=\"1s\">one</p>").expect("parsed");
+        assert_eq!(found.len(), 1);
     }
 
     #[test]

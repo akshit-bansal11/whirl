@@ -1,5 +1,6 @@
 //! The types every family is written against.
 
+use std::cell::Cell;
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
@@ -252,6 +253,10 @@ pub struct Job<'a> {
     pub settings: Settings<'a>,
 }
 
+/// How often a long step says it is still at work. whirl.exe ends a converter that says nothing
+/// for ten minutes.
+const BEAT: Duration = Duration::from_secs(30);
+
 /// What a job may use.
 pub struct Ctx<'a> {
     /// The only folder a job writes in.
@@ -259,16 +264,31 @@ pub struct Ctx<'a> {
     pub limits: Limits,
     pub(crate) cancel: &'a AtomicBool,
     pub(crate) report: &'a dyn Fn(f32),
+    pub(crate) alive: &'a dyn Fn(),
+    /// When `alive` was last called.
+    pub(crate) beaten: &'a Cell<Option<Instant>>,
+    /// A result is clearly shorter than its source says it is.
+    pub(crate) incomplete: &'a Cell<bool>,
 }
 
 impl Ctx<'_> {
     /// How far this job is, from 0 to 1.
     pub fn progress(&self, fraction: f32) {
+        self.beat();
         (self.report)(fraction.clamp(0.0, 1.0));
     }
 
+    /// Every long loop asks this, so it is also where a sign of life is given.
     pub fn cancelled(&self) -> bool {
+        self.beat();
         self.cancel.load(Ordering::Relaxed)
+    }
+
+    fn beat(&self) {
+        if self.beaten.get().is_none_or(|last| last.elapsed() >= BEAT) {
+            self.beaten.set(Some(Instant::now()));
+            (self.alive)();
+        }
     }
 
     /// A whole input, if it is within `limits.input`.

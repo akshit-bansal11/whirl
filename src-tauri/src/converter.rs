@@ -3,9 +3,11 @@
 //! path.
 
 use std::collections::{HashMap, HashSet};
+use std::ffi::OsString;
 use std::fs;
-use std::io::{BufRead, BufReader, Read};
-use std::os::windows::ffi::OsStrExt;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::os::windows::ffi::{OsStrExt, OsStringExt};
+use std::os::windows::fs::MetadataExt;
 use std::os::windows::io::AsRawHandle;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -13,18 +15,34 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Map, Value};
 use whirl_core::convert::{ConvertOp, Line, Menu, menu_args, parse_line, patterned, run_args};
 use whirl_core::undo::{Created, fingerprint};
-use windows::Win32::Foundation::{CloseHandle, HANDLE};
-use windows::Win32::System::JobObjects::{
-    AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
-    SetInformationJobObject, TerminateJobObject,
+use win::ComGuard;
+use windows::Win32::Foundation::{
+    CloseHandle, E_ABORT, ERROR_INVALID_PARAMETER, HANDLE, INVALID_HANDLE_VALUE, WAIT_OBJECT_0,
 };
-use windows::core::PCWSTR;
+use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance};
+use windows::Win32::System::IO::{CreateIoCompletionPort, GetQueuedCompletionStatus, OVERLAPPED};
+use windows::Win32::System::JobObjects::{
+    AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_JOB_MEMORY,
+    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_ASSOCIATE_COMPLETION_PORT,
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectAssociateCompletionPortInformation,
+    JobObjectExtendedLimitInformation, SetInformationJobObject, TerminateJobObject,
+};
+use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+use windows::Win32::System::SystemServices::JOB_OBJECT_MSG_JOB_MEMORY_LIMIT;
+use windows::Win32::System::Threading::{
+    OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, WaitForSingleObject,
+};
+use windows::Win32::UI::Shell::{
+    FOF_ALLOWUNDO, FOF_NO_UI, FOFX_RECYCLEONDELETE, FileOperation, IFileOperation,
+    IFileOperationProgressSink, IFileOperationProgressSink_Impl, IShellItem,
+    SHCreateItemFromParsingName, TSF_DELETE_RECYCLE_IF_POSSIBLE,
+};
+use windows::core::{HRESULT, PCWSTR, Ref, implement};
 
 use crate::shell::move_new;
 
@@ -35,6 +53,8 @@ const CANCELLED: &str = "Conversion cancelled";
 const MENU_LIMIT: Duration = Duration::from_secs(10);
 /// Windows takes 32,767 characters on a command line; this leaves room to spare.
 const LINE_LIMIT: usize = 30_000;
+const STOPPED: &str = "The conversion stopped responding";
+const TOO_LONG: &str = "The conversion took too long";
 pub const MISSING: &str = "The converter is missing. Install Whirl again.";
 const BROKEN: &str = "The converter does not work. Install Whirl again.";
 
@@ -49,6 +69,8 @@ pub struct Outcome {
     pub created: Vec<Created>,
     /// Names every staging folder that still holds something.
     pub leftover: Option<String>,
+    /// A result is clearly shorter than its source says it is.
+    pub incomplete: bool,
 }
 
 /// The converter beside this program, and nowhere else: a file of its name found elsewhere could
@@ -81,40 +103,125 @@ pub fn settings_list(exe: &Path) -> Result<String, String> {
     answer(ask, MENU_LIMIT)
 }
 
+/// Half of this PC's memory, at least 2 GB and at most 4 GB, for the converter and all it starts.
+fn memory_limit(physical: u64) -> u64 {
+    (physical / 2).clamp(2 << 30, 4 << 30)
+}
+
+fn physical_memory() -> u64 {
+    let mut status = MEMORYSTATUSEX {
+        dwLength: size_of::<MEMORYSTATUSEX>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: the structure says its own size. A failure leaves zero, which gives the least limit.
+    let _ = unsafe { GlobalMemoryStatusEx(&mut status) };
+    status.ullTotalPhys
+}
+
 /// A job that holds the converter and every encoder it starts. Closing it ends them all.
-struct Job(HANDLE);
+struct Job {
+    handle: HANDLE,
+    /// Where Windows says that the memory limit was hit.
+    port: HANDLE,
+}
 
 impl Job {
-    fn holding(child: &Child) -> windows::core::Result<Self> {
-        // SAFETY: no attributes and no name; the handle is owned by `Job` from here on.
-        let job = Self(unsafe { CreateJobObjectW(None, PCWSTR::null()) }?);
+    fn holding(child: &Child, memory: u64) -> windows::core::Result<Self> {
+        // SAFETY: a port of its own, tied to no file.
+        let port = unsafe { CreateIoCompletionPort(INVALID_HANDLE_VALUE, None, 0, 1) }?;
+        // SAFETY: no attributes and no name; both handles are owned by `Job` from here on.
+        let handle = match unsafe { CreateJobObjectW(None, PCWSTR::null()) } {
+            Ok(handle) => handle,
+            Err(error) => {
+                // SAFETY: the port is ours and nothing else holds it.
+                let _ = unsafe { CloseHandle(port) };
+                return Err(error);
+            }
+        };
+        let job = Self { handle, port };
         let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        // SAFETY: `limits` is the structure this class takes, with its size. The process handle
+        limits.BasicLimitInformation.LimitFlags =
+            JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_JOB_MEMORY;
+        limits.JobMemoryLimit = usize::try_from(memory).unwrap_or(usize::MAX);
+        let messages = JOBOBJECT_ASSOCIATE_COMPLETION_PORT {
+            CompletionKey: std::ptr::null_mut(),
+            CompletionPort: port,
+        };
+        // SAFETY: each structure is the one its class takes, with its size. The process handle
         // is open for as long as `child` is.
         unsafe {
             SetInformationJobObject(
-                job.0,
+                job.handle,
                 JobObjectExtendedLimitInformation,
                 (&raw const limits).cast(),
                 size_of_val(&limits) as u32,
             )?;
-            AssignProcessToJobObject(job.0, HANDLE(child.as_raw_handle()))?;
+            SetInformationJobObject(
+                job.handle,
+                JobObjectAssociateCompletionPortInformation,
+                (&raw const messages).cast(),
+                size_of_val(&messages) as u32,
+            )?;
+            AssignProcessToJobObject(job.handle, HANDLE(child.as_raw_handle()))?;
         }
         Ok(job)
     }
 
     fn end(&self) {
         // SAFETY: the handle is open. A failure is followed by the close, which also ends it.
-        let _ = unsafe { TerminateJobObject(self.0, 1) };
+        let _ = unsafe { TerminateJobObject(self.handle, 1) };
+    }
+
+    /// Whether something in the job was refused memory because of the limit.
+    fn out_of_memory(&self) -> bool {
+        let (mut message, mut key) = (0u32, 0usize);
+        let mut detail: *mut OVERLAPPED = std::ptr::null_mut();
+        // SAFETY: the port is open and the three places are ours. It gives up after a moment.
+        while unsafe {
+            GetQueuedCompletionStatus(self.port, &mut message, &mut key, &mut detail, 100)
+        }
+        .is_ok()
+        {
+            if message == JOB_OBJECT_MSG_JOB_MEMORY_LIMIT {
+                return true;
+            }
+        }
+        false
     }
 }
 
 impl Drop for Job {
     fn drop(&mut self) {
-        // SAFETY: the handle is ours and closed only here.
-        let _ = unsafe { CloseHandle(self.0) };
+        // SAFETY: both handles are ours and closed only here.
+        unsafe {
+            let _ = CloseHandle(self.handle);
+            let _ = CloseHandle(self.port);
+        }
     }
+}
+
+/// Starts `command` inside a job. The converter does nothing until it has read its settings from
+/// stdin, and `settings` is sent only once the job holds it, so nothing it starts can escape.
+fn start(
+    mut command: Command,
+    settings: Vec<u8>,
+    hold: impl FnOnce(&Child) -> windows::core::Result<Job>,
+) -> Option<(Child, Job)> {
+    let mut child = command.stdin(Stdio::piped()).spawn().ok()?;
+    let Ok(job) = hold(&child) else {
+        // Without the job it could not be stopped for certain, so it does not run.
+        let _ = child.kill();
+        let _ = child.wait();
+        return None;
+    };
+    if let Some(mut pipe) = child.stdin.take() {
+        // On its own thread, so a converter that does not read cannot hold up Cancel. If it does
+        // not get the whole line it fails by itself.
+        thread::spawn(move || {
+            let _ = pipe.write_all(&settings);
+        });
+    }
+    Some((child, job))
 }
 
 /// What `command` prints, from within a job that is ended when `limit` passes.
@@ -125,7 +232,7 @@ fn answer(mut command: Command, limit: Duration) -> Result<String, String> {
         .stderr(Stdio::null())
         .spawn()
         .map_err(|_| failed())?;
-    let Ok(job) = Job::holding(&child) else {
+    let Ok(job) = Job::holding(&child, memory_limit(physical_memory())) else {
         let _ = child.kill();
         let _ = child.wait();
         return Err(failed());
@@ -172,6 +279,7 @@ struct Run {
     error: Option<String>,
     /// The program ran to its end and reported no problem.
     success: bool,
+    incomplete: bool,
 }
 
 impl Run {
@@ -183,90 +291,154 @@ impl Run {
     }
 }
 
+/// What one run of the converter may take, whatever it or its encoders print.
+struct Watch {
+    /// Without a single line from the converter.
+    silent: Duration,
+    /// For one job, from the end of the one before.
+    total: Duration,
+    memory: u64,
+}
+
+impl Watch {
+    fn new() -> Watch {
+        Watch {
+            silent: Duration::from_secs(10 * 60),
+            total: Duration::from_secs(6 * 60 * 60),
+            memory: memory_limit(physical_memory()),
+        }
+    }
+}
+
 /// One run into `staging`. Setting `cancelled` ends the process. `on_fraction` gets the progress
 /// over all `jobs`.
 fn convert(
     exe: &Path,
-    args: &[std::ffi::OsString],
+    args: &[OsString],
+    settings: &[u8],
     jobs: usize,
+    watch: &Watch,
     cancelled: &AtomicBool,
     on_fraction: &mut dyn FnMut(f64),
 ) -> Run {
-    let Ok(mut child) = command(exe)
+    let mut program = command(exe);
+    program
         .args(args)
         .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .spawn()
-    else {
-        return Run::failed(BROKEN);
-    };
-    let Ok(job) = Job::holding(&child) else {
-        // Without the job it could not be stopped for certain, so it does not run.
-        let _ = child.kill();
-        let _ = child.wait();
+        .stderr(Stdio::piped());
+    let hold = |child: &Child| Job::holding(child, watch.memory);
+    let Some((mut child, job)) = start(program, settings.to_vec(), hold) else {
         return Run::failed(BROKEN);
     };
 
     // The pipe is drained on its own thread, so it cannot fill up and stall the converter.
     let (send, lines) = mpsc::channel::<String>();
-    let stderr = child.stderr.take().map(|pipe| {
+    if let Some(pipe) = child.stderr.take() {
+        // Never joined: nothing may make Cancel or Quit wait for a pipe.
         thread::spawn(move || {
             each_line(BufReader::new(pipe), |line| send.send(line).is_ok());
-        })
-    });
+        });
+    }
 
     let mut latest: HashMap<String, f64> = HashMap::new();
     let mut run = Run::default();
-    let mut read = |line: String| match parse_line(&line) {
-        Some(Line::Progress { source, fraction }) => {
-            latest.insert(source, fraction.clamp(0.0, 1.0));
-            on_fraction(latest.values().sum::<f64>() / jobs.max(1) as f64);
-        }
-        Some(Line::File {
-            state,
-            outputs,
-            error,
-            ..
-        }) => {
-            if state == "done" {
-                run.done += 1;
-                run.outputs.extend(outputs);
-            } else if run.error.is_none() {
-                run.error = error;
+    // True when a job ended.
+    let mut read = |line: String| {
+        match parse_line(&line) {
+            Some(Line::Progress { source, fraction }) => {
+                latest.insert(source, fraction.clamp(0.0, 1.0));
+                on_fraction(latest.values().sum::<f64>() / jobs.max(1) as f64);
             }
+            Some(Line::File {
+                state,
+                outputs,
+                error,
+                incomplete,
+                ..
+            }) => {
+                if state == "done" {
+                    run.done += 1;
+                    run.outputs.extend(outputs);
+                    run.incomplete |= incomplete;
+                } else if run.error.is_none() {
+                    run.error = error;
+                }
+                return true;
+            }
+            Some(Line::Error { message }) => {
+                run.error.get_or_insert(message);
+            }
+            // A sign of life, or anything else. It could quote a path, so it is not kept.
+            None => {}
         }
-        Some(Line::Error { message }) => {
-            run.error.get_or_insert(message);
-        }
-        // Anything else could quote a path, so it is not kept.
-        None => {}
+        false
     };
+    let mut ended = None;
     let mut killed = false;
+    let (mut seen, mut since, mut tick) = (Instant::now(), Instant::now(), Instant::now());
     let status = loop {
         match child.try_wait() {
             Ok(None) => {}
             status => break status.ok().flatten(),
         }
-        if !killed && cancelled.load(Ordering::SeqCst) {
-            job.end();
-            killed = true;
+        let now = Instant::now();
+        // A gap this long is the PC having slept, which is not the converter's silence.
+        let gap = now - tick;
+        if gap > Duration::from_secs(60) {
+            seen += gap;
+            since += gap;
+        }
+        tick = now;
+        if !killed {
+            ended = if now.saturating_duration_since(seen) > watch.silent {
+                Some(STOPPED)
+            } else if now.saturating_duration_since(since) > watch.total {
+                Some(TOO_LONG)
+            } else {
+                None
+            };
+            if ended.is_some() || cancelled.load(Ordering::SeqCst) {
+                job.end();
+                killed = true;
+            }
         }
         if let Ok(line) = lines.recv_timeout(Duration::from_millis(50)) {
-            read(line);
+            seen = Instant::now();
+            if read(line) {
+                since = seen;
+            }
         } else {
             // Also reached at once when stderr is closed, so this never spins.
             thread::sleep(Duration::from_millis(10));
         }
     };
-    // An encoder that outlived the converter holds the pipe open, so it goes before the join.
+    run_out(&lines, &mut read);
+    let success = status.is_some_and(|s| s.success());
+    let full = !success && !cancelled.load(Ordering::SeqCst) && job.out_of_memory();
+    // An encoder that outlived the converter holds the pipe open, so the job goes first.
     drop(job);
-    if let Some(thread) = stderr {
-        // A reader that panicked has nothing left to give.
-        let _ = thread.join();
+    run_out(&lines, &mut read);
+    run.success = success && ended.is_none();
+    if full {
+        run.error = Some(format!(
+            "This needs more memory than Whirl may use ({} GB). Try a smaller file or size",
+            watch.memory >> 30
+        ));
+    } else if let Some(why) = ended {
+        run.error = Some(why.to_string());
     }
-    lines.try_iter().for_each(&mut read);
-    run.success = status.is_some_and(|s| s.success());
     run
+}
+
+/// Reads what is still on its way, for a moment at most.
+fn run_out(lines: &mpsc::Receiver<String>, read: &mut impl FnMut(String) -> bool) {
+    let end = Instant::now() + Duration::from_millis(500);
+    while let Ok(line) = lines.recv_timeout(Duration::from_millis(100)) {
+        read(line);
+        if Instant::now() > end {
+            break;
+        }
+    }
 }
 
 /// What these files add to a command line, quotes and spaces included.
@@ -322,13 +494,247 @@ fn groups(op: &ConvertOp, files: &[PathBuf], into: Option<&Path>) -> Vec<(PathBu
     groups
 }
 
-fn create_staging(dest: &Path) -> Result<PathBuf, String> {
+/// Where each staging folder is noted while it is in use, one file each.
+#[cfg(not(test))]
+fn records() -> Option<PathBuf> {
+    crate::data_dir().map(|dir| dir.join("staging"))
+}
+
+/// Tests keep theirs away from the person's own.
+#[cfg(test)]
+fn records() -> Option<PathBuf> {
+    Some(std::env::var_os("WHIRL_TEST_RECORDS").map_or_else(
+        || std::env::temp_dir().join(format!("whirl-records-{}", std::process::id())),
+        PathBuf::from,
+    ))
+}
+
+/// A new staging folder in `dest`, and the record of it, which is written first.
+fn create_staging(dest: &Path) -> Result<(PathBuf, PathBuf), String> {
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
-    let staging = dest.join(format!("{STAGING_PREFIX}{}-{n}", std::process::id()));
+    let name = format!("{}-{n}", std::process::id());
+    let staging = dest.join(format!("{STAGING_PREFIX}{name}"));
+    let failed = |_| "Can't write next to the files".to_string();
+    let time = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |t| t.as_nanos());
+    let records = records().ok_or("Can't write Whirl's data folder")?;
+    let record = records.join(format!("{name}-{time}"));
+    let bytes: Vec<u8> = staging
+        .as_os_str()
+        .encode_wide()
+        .flat_map(u16::to_le_bytes)
+        .collect();
+    fs::create_dir_all(&records)
+        .and_then(|()| fs::write(&record, bytes))
+        .map_err(|_| "Can't write Whirl's data folder".to_string())?;
     // `create_dir` fails on an existing folder, so the folder is always this run's own.
-    fs::create_dir(&staging).map_err(|_| "Can't write next to the files".to_string())?;
-    Ok(staging)
+    if let Err(error) = fs::create_dir(&staging) {
+        let _ = fs::remove_file(&record);
+        return Err(failed(error));
+    }
+    Ok((staging, record))
+}
+
+/// The process id in a name of the exact form `.whirl-tmp-<pid>-<n>`.
+fn owner(name: &str) -> Option<u32> {
+    let (pid, n) = name.strip_prefix(STAGING_PREFIX)?.split_once('-')?;
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    (digits(pid) && digits(n)).then(|| pid.parse().ok())?
+}
+
+fn running(pid: u32) -> bool {
+    let access = PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE;
+    // SAFETY: no inherited handle; it is closed below.
+    match unsafe { OpenProcess(access, false, pid) } {
+        Ok(process) => {
+            // SAFETY: the handle is open.
+            let ended = unsafe { WaitForSingleObject(process, 0) } == WAIT_OBJECT_0;
+            // SAFETY: the handle is ours and closed only here.
+            let _ = unsafe { CloseHandle(process) };
+            !ended
+        }
+        // No such process. Any other refusal means there is one.
+        Err(error) => error.code() != ERROR_INVALID_PARAMETER.to_hresult(),
+    }
+}
+
+/// Lets an item go only when Windows says it goes to the Recycle Bin.
+#[implement(IFileOperationProgressSink)]
+struct RecycleOnly;
+
+impl IFileOperationProgressSink_Impl for RecycleOnly_Impl {
+    fn StartOperations(&self) -> windows::core::Result<()> {
+        Ok(())
+    }
+    fn FinishOperations(&self, _: HRESULT) -> windows::core::Result<()> {
+        Ok(())
+    }
+    fn PreRenameItem(&self, _: u32, _: Ref<IShellItem>, _: &PCWSTR) -> windows::core::Result<()> {
+        Ok(())
+    }
+    fn PostRenameItem(
+        &self,
+        _: u32,
+        _: Ref<IShellItem>,
+        _: &PCWSTR,
+        _: HRESULT,
+        _: Ref<IShellItem>,
+    ) -> windows::core::Result<()> {
+        Ok(())
+    }
+    fn PreMoveItem(
+        &self,
+        _: u32,
+        _: Ref<IShellItem>,
+        _: Ref<IShellItem>,
+        _: &PCWSTR,
+    ) -> windows::core::Result<()> {
+        Ok(())
+    }
+    fn PostMoveItem(
+        &self,
+        _: u32,
+        _: Ref<IShellItem>,
+        _: Ref<IShellItem>,
+        _: &PCWSTR,
+        _: HRESULT,
+        _: Ref<IShellItem>,
+    ) -> windows::core::Result<()> {
+        Ok(())
+    }
+    fn PreCopyItem(
+        &self,
+        _: u32,
+        _: Ref<IShellItem>,
+        _: Ref<IShellItem>,
+        _: &PCWSTR,
+    ) -> windows::core::Result<()> {
+        Ok(())
+    }
+    fn PostCopyItem(
+        &self,
+        _: u32,
+        _: Ref<IShellItem>,
+        _: Ref<IShellItem>,
+        _: &PCWSTR,
+        _: HRESULT,
+        _: Ref<IShellItem>,
+    ) -> windows::core::Result<()> {
+        Ok(())
+    }
+    fn PreDeleteItem(&self, flags: u32, _: Ref<IShellItem>) -> windows::core::Result<()> {
+        if flags & TSF_DELETE_RECYCLE_IF_POSSIBLE.0 as u32 == 0 {
+            return Err(E_ABORT.into());
+        }
+        Ok(())
+    }
+    fn PostDeleteItem(
+        &self,
+        _: u32,
+        _: Ref<IShellItem>,
+        _: HRESULT,
+        _: Ref<IShellItem>,
+    ) -> windows::core::Result<()> {
+        Ok(())
+    }
+    fn PreNewItem(&self, _: u32, _: Ref<IShellItem>, _: &PCWSTR) -> windows::core::Result<()> {
+        Ok(())
+    }
+    fn PostNewItem(
+        &self,
+        _: u32,
+        _: Ref<IShellItem>,
+        _: &PCWSTR,
+        _: &PCWSTR,
+        _: u32,
+        _: HRESULT,
+        _: Ref<IShellItem>,
+    ) -> windows::core::Result<()> {
+        Ok(())
+    }
+    fn UpdateProgress(&self, _: u32, _: u32) -> windows::core::Result<()> {
+        Ok(())
+    }
+    fn ResetTimer(&self) -> windows::core::Result<()> {
+        Ok(())
+    }
+    fn PauseTimer(&self) -> windows::core::Result<()> {
+        Ok(())
+    }
+    fn ResumeTimer(&self) -> windows::core::Result<()> {
+        Ok(())
+    }
+}
+
+/// Sends a folder to the Recycle Bin, or leaves it. It is never deleted for good.
+fn recycle_folder(folder: &Path) -> windows::core::Result<()> {
+    let _com = ComGuard::new().map_err(|_| windows::core::Error::from(E_ABORT))?;
+    let name: Vec<u16> = folder.as_os_str().encode_wide().chain(Some(0)).collect();
+    // SAFETY: COM is initialised for this thread by the guard, which outlives every interface,
+    // and `name` is NUL-terminated and outlives the calls.
+    unsafe {
+        let operation: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
+        operation.SetOperationFlags(FOF_ALLOWUNDO | FOF_NO_UI | FOFX_RECYCLEONDELETE)?;
+        let item: IShellItem = SHCreateItemFromParsingName(PCWSTR(name.as_ptr()), None)?;
+        let sink: IFileOperationProgressSink = RecycleOnly.into();
+        operation.DeleteItem(&item, &sink)?;
+        operation.PerformOperations()
+    }
+}
+
+/// Recycles the recorded staging folders of runs that never cleaned up, and says how many.
+/// Only a real folder of the exact name, whose Whirl no longer runs, is touched.
+fn sweep(records: &Path) -> usize {
+    const REPARSE_POINT: u32 = 0x400;
+    let mut recycled = 0;
+    for entry in fs::read_dir(records).into_iter().flatten().flatten() {
+        let record = entry.path();
+        let Ok(bytes) = fs::read(&record) else {
+            continue;
+        };
+        let wide: Vec<u16> = bytes
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&pair| u16::from_le_bytes(pair))
+            .collect();
+        let folder = PathBuf::from(OsString::from_wide(&wide));
+        let pid = folder
+            .file_name()
+            .and_then(|name| owner(&name.to_string_lossy()))
+            .filter(|_| folder.is_absolute());
+        let forget = match (pid, fs::symlink_metadata(&folder)) {
+            (None, _) => true,
+            (Some(pid), _) if running(pid) => false,
+            (Some(_), Ok(found)) if found.is_dir() && found.file_attributes() & REPARSE_POINT == 0 => {
+                let gone = recycle_folder(&folder).is_ok() && !folder.exists();
+                recycled += usize::from(gone);
+                gone
+            }
+            // A link or a file: not ours to touch.
+            (Some(_), Ok(_)) => true,
+            // Gone, unless its whole place is away for now, as on a drive that is unplugged.
+            (Some(_), Err(_)) => folder.parent().is_some_and(Path::is_dir),
+        };
+        if forget {
+            let _ = fs::remove_file(&record);
+        }
+    }
+    recycled
+}
+
+/// At the start of Whirl, off the main thread.
+pub fn sweep_leftovers() {
+    thread::spawn(|| {
+        if let Some(records) = records() {
+            let recycled = sweep(&records);
+            if recycled > 0 {
+                tracing::info!("leftovers recycled={recycled}");
+            }
+        }
+    });
 }
 
 /// Collects what may be moved from `dir`. True when everything in it is finished output.
@@ -365,6 +771,7 @@ fn finished(dir: &Path, wanted: &HashSet<PathBuf>, out: &mut Vec<PathBuf>) -> bo
 /// run it is something unexpected and stays. True when the folder is still there.
 fn settle(
     staging: &Path,
+    record: &Path,
     dest: &Path,
     outputs: &[&String],
     clean: bool,
@@ -403,7 +810,12 @@ fn settle(
             fs::remove_dir_all(staging)
         };
     }
-    staging.exists()
+    let left = staging.exists();
+    // What the person is told about is theirs to look at, so no later start touches it.
+    if !left || clean || stuck {
+        let _ = fs::remove_file(record);
+    }
+    left
 }
 
 /// A leftover folder as the note names it: its own name and the one above, never the path.
@@ -415,20 +827,6 @@ fn named(staging: &Path) -> String {
             .into_owned()
     };
     format!("{} in {}", name(Some(staging)), name(staging.parent()))
-}
-
-/// The stored settings as a file for the converter, if there are any.
-fn settings_file(values: &Map<String, Value>) -> Option<PathBuf> {
-    static NEXT: AtomicU32 = AtomicU32::new(0);
-    if values.is_empty() {
-        return None;
-    }
-    let n = NEXT.fetch_add(1, Ordering::Relaxed);
-    let name = format!("whirl-settings-{}-{n}.json", std::process::id());
-    let path = std::env::temp_dir().join(name);
-    // Without it the defaults are used.
-    let bytes = serde_json::to_vec(values).ok()?;
-    fs::write(&path, bytes).ok().map(|()| path)
 }
 
 /// One whole conversion, group by group. Groups finished before a cancel are kept. `values` is
@@ -453,7 +851,10 @@ pub fn run_conversion(
         outcome.error = Some("The output folder in Settings is not there".to_string());
         return outcome;
     }
-    let settings = settings_file(values);
+    // One line, so the converter knows it has all of them.
+    let mut settings = serde_json::to_vec(values).unwrap_or_default();
+    settings.push(b'\n');
+    let watch = Watch::new();
     let total = files.len().max(1) as f64;
     let mut done = 0;
     let mut leftovers = Vec::new();
@@ -461,8 +862,8 @@ pub fn run_conversion(
         if cancelled.load(Ordering::SeqCst) {
             break;
         }
-        let staging = match create_staging(&dest) {
-            Ok(staging) => staging,
+        let (staging, record) = match create_staging(&dest) {
+            Ok(made) => made,
             Err(error) => {
                 outcome.failed += jobs(&group);
                 outcome.error.get_or_insert(error);
@@ -472,10 +873,12 @@ pub fn run_conversion(
         };
         let share = group.len() as f64 / total;
         let before = done as f64 / total;
-        let args = run_args(op, &group, &staging, settings.as_deref());
-        let run = convert(exe, &args, jobs(&group), cancelled, &mut |fraction| {
-            on_fraction(before + share * fraction);
+        let args = run_args(op, &group, &staging);
+        let count = jobs(&group);
+        let run = convert(exe, &args, &settings, count, &watch, cancelled, &mut |f| {
+            on_fraction(before + share * f);
         });
+        outcome.incomplete |= run.incomplete;
         done += group.len();
         let stopped = cancelled.load(Ordering::SeqCst);
         let failed = jobs(&group).saturating_sub(run.done);
@@ -494,6 +897,7 @@ pub fn run_conversion(
         let outputs: Vec<&String> = run.outputs.iter().collect();
         if settle(
             &staging,
+            &record,
             &dest,
             &outputs,
             clean,
@@ -502,10 +906,6 @@ pub fn run_conversion(
         ) {
             leftovers.push(named(&staging));
         }
-    }
-    if let Some(file) = settings {
-        // Left for the system to clear if it is held.
-        let _ = fs::remove_file(file);
     }
     if !leftovers.is_empty() {
         outcome.leftover = Some(format!("Some files are still in {}", leftovers.join(", ")));
@@ -599,7 +999,9 @@ pub(crate) mod tests {
 
     /// A stand-in converter. The fifth argument of a run is the output folder.
     fn fake(dir: &Temp, script: &str) -> PathBuf {
-        dir.file("fake.cmd", format!("@echo off\r\n{script}\r\n").as_bytes())
+        // Like the converter, it waits for its settings before it does anything.
+        let script = format!("@echo off\r\nset /p settings=\r\n{script}\r\n");
+        dir.file("fake.cmd", script.as_bytes())
     }
 
     /// Writes `name` into the output folder and says on stderr that it is finished.
@@ -710,7 +1112,6 @@ pub(crate) mod tests {
         let dir = Temp::new("chosen");
         let into = dir.path().join("into");
         fs::create_dir_all(&into).expect("folder");
-        // The stand-in gets `--settings FILE` too, so its output folder is still the fifth.
         let exe = fake(&dir, &done_line("a.jpg"));
         let source = dir.file("a.png", b"source");
         let mut values = Map::new();
@@ -802,6 +1203,186 @@ pub(crate) mod tests {
         });
         assert_eq!(outcome.error.as_deref(), Some(CANCELLED));
         assert!(outcome.created.is_empty());
+    }
+
+    #[test]
+    fn nothing_runs_until_the_job_holds_the_converter() {
+        let dir = Temp::new("held");
+        let marker = dir.path().join("ran");
+        let exe = fake(&dir, &format!("echo x> \"{}\"", marker.display()));
+        let mut program = command(&exe);
+        program.stdout(Stdio::null()).stderr(Stdio::null());
+        let started = start(program, b"{}\n".to_vec(), |_| {
+            thread::sleep(Duration::from_secs(2));
+            assert!(!marker.exists(), "ran before the job held it");
+            // The job cannot be had: the converter must end without having done anything.
+            Err(E_ABORT.into())
+        });
+        assert!(started.is_none());
+        thread::sleep(Duration::from_secs(1));
+        assert!(!marker.exists());
+    }
+
+    #[test]
+    fn the_settings_go_through_the_pipe() {
+        let dir = Temp::new("piped");
+        let said = dir.path().join("said");
+        let exe = fake(
+            &dir,
+            &format!("echo %settings%> \"{}\"\r\n{}", said.display(), done_line("a.jpg")),
+        );
+        let source = dir.file("a.png", b"source");
+        let mut values = Map::new();
+        values.insert("jpg.metadata".into(), "remove".into());
+        let outcome = plain(&exe, &[source], &values);
+        assert_eq!(outcome.failed, 0);
+        let said = fs::read_to_string(said).expect("read");
+        assert_eq!(said.trim(), r#"{"jpg.metadata":"remove"}"#);
+    }
+
+    fn watched(exe: &Path, silent: u64, total: u64, memory: u64) -> Run {
+        let watch = Watch {
+            silent: Duration::from_secs(silent),
+            total: Duration::from_secs(total),
+            memory,
+        };
+        let args: Vec<OsString> = Vec::new();
+        let started = Instant::now();
+        let go = AtomicBool::new(false);
+        let run = convert(exe, &args, b"{}\n", 1, &watch, &go, &mut |_| {});
+        assert!(started.elapsed() < Duration::from_secs(40));
+        run
+    }
+
+    #[test]
+    fn a_silent_or_endless_run_is_ended() {
+        let dir = Temp::new("watched");
+        let exe = fake(&dir, "ping -n 60 127.0.0.1 >nul");
+        let run = watched(&exe, 3, 60, 2 << 30);
+        assert_eq!(run.error.as_deref(), Some(STOPPED));
+        assert!(!run.success);
+        // Signs of life do not stretch the total time.
+        let exe = fake(
+            &dir,
+            "for /l %%i in (1,1,60) do (\r\necho {\"event\":\"alive\"} 1>&2\r\n\
+             ping -n 2 127.0.0.1 >nul\r\n)",
+        );
+        let run = watched(&exe, 20, 4, 2 << 30);
+        assert_eq!(run.error.as_deref(), Some(TOO_LONG));
+    }
+
+    #[test]
+    fn the_memory_limit_is_kept_and_said() {
+        assert_eq!(memory_limit(0), 2 << 30);
+        assert_eq!(memory_limit(6 << 30), 3 << 30);
+        assert_eq!(memory_limit(64 << 30), 4 << 30);
+        let dir = Temp::new("memory");
+        let exe = fake(
+            &dir,
+            "powershell -NoProfile -Command \"$a = New-Object byte[] 900MB\"\r\nexit /b 1",
+        );
+        let run = watched(&exe, 60, 60, 400 << 20);
+        let error = run.error.expect("error");
+        assert!(error.contains("more memory"), "{error}");
+    }
+
+    #[test]
+    fn an_incomplete_source_is_passed_on() {
+        let dir = Temp::new("short");
+        let line = done_line("a.jpg").replace("\"state\":\"done\",", "\"state\":\"done\",\"incomplete\":true,");
+        let exe = fake(&dir, &line);
+        let outcome = run(&dir, &exe, &AtomicBool::new(false));
+        assert!(outcome.incomplete);
+    }
+
+    /// Run by the next test in a process of its own, which it kills.
+    #[test]
+    fn killed_helper() {
+        let Some(dir) = std::env::var_os("WHIRL_TEST_KILLED") else {
+            return;
+        };
+        let dir = PathBuf::from(dir);
+        let go = AtomicBool::new(false);
+        let source = [dir.join("a.png")];
+        run_conversion(&dir.join("fake.cmd"), &to_jpg(), &source, &Map::new(), &go, &mut |_| {});
+    }
+
+    #[test]
+    fn what_a_killed_whirl_left_is_recycled_at_the_next_start() {
+        let dir = Temp::new("killed");
+        let records = dir.path().join("records");
+        fake(&dir, "echo part> \"%~5\\half.jpg\"\r\nping -n 60 127.0.0.1 >nul");
+        let source = dir.file("a.png", b"source");
+        let this = std::env::current_exe().expect("test program");
+        let mut whirl = Command::new(this)
+            .args(["--exact", "converter::tests::killed_helper"])
+            .env("WHIRL_TEST_KILLED", dir.path())
+            .env("WHIRL_TEST_RECORDS", &records)
+            .stdout(Stdio::null())
+            .spawn()
+            .expect("helper");
+        let staging = dir.path().join(format!("{STAGING_PREFIX}{}-0", whirl.id()));
+        let until = Instant::now() + Duration::from_secs(30);
+        while !staging.join("half.jpg").exists() && Instant::now() < until {
+            thread::sleep(Duration::from_millis(100));
+        }
+        assert!(staging.join("half.jpg").exists());
+        // While it runs, its folder is left alone.
+        assert_eq!(sweep(&records), 0);
+        assert!(staging.exists());
+        whirl.kill().expect("kill");
+        whirl.wait().expect("wait");
+        // The converter goes with its job a moment later and lets go of the folder.
+        let until = Instant::now() + Duration::from_secs(30);
+        while sweep(&records) == 0 && Instant::now() < until {
+            thread::sleep(Duration::from_millis(500));
+        }
+        assert!(!staging.exists());
+        assert_eq!(fs::read_dir(&records).expect("records").count(), 0);
+        assert_eq!(fs::read(source).expect("read"), b"source");
+    }
+
+    #[test]
+    fn only_a_dead_runs_own_folder_is_recycled() {
+        assert_eq!(owner(".whirl-tmp-12-3"), Some(12));
+        for name in [".whirl-tmp-12", ".whirl-tmp-12-3 (2)", ".whirl-tmp--3", "x.whirl-tmp-1-2"] {
+            assert_eq!(owner(name), None, "{name}");
+        }
+        assert!(running(std::process::id()));
+        let dir = Temp::new("sweep");
+        let records = dir.path().join("records");
+        fs::create_dir(&records).expect("records");
+        // No process has this id: ids are multiples of four.
+        let dead = format!("{STAGING_PREFIX}4294967291");
+        let named = dir.path().join("keep-me");
+        let live = dir.path().join(format!("{STAGING_PREFIX}{}-9", std::process::id()));
+        let target = dir.path().join("target");
+        for folder in [&named, &live, &target] {
+            fs::create_dir(folder).expect("folder");
+        }
+        fs::write(target.join("mine"), b"mine").expect("write");
+        let link = dir.path().join(format!("{dead}-1"));
+        let made = crate::shell::system_command("cmd.exe")
+            .expect("system folder")
+            .args(["/d", "/c", "mklink", "/J"])
+            .arg(&link)
+            .arg(&target)
+            .status()
+            .expect("mklink");
+        assert!(made.success());
+        for (i, folder) in [&named, &live, &link].into_iter().enumerate() {
+            let bytes: Vec<u8> = folder
+                .as_os_str()
+                .encode_wide()
+                .flat_map(u16::to_le_bytes)
+                .collect();
+            fs::write(records.join(i.to_string()), bytes).expect("record");
+        }
+        assert_eq!(sweep(&records), 0);
+        assert!(named.is_dir() && live.is_dir() && link.join("mine").is_file());
+        // Only the record of the running process is still wanted.
+        assert_eq!(fs::read_dir(&records).expect("records").count(), 1);
+        fs::remove_dir(&link).expect("unlink");
     }
 
     #[test]

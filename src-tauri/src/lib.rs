@@ -153,6 +153,7 @@ fn start() -> bool {
         return false;
     }
     shell_hotkey::register(&hotkey);
+    converter::sweep_leftovers();
     tracing::info!("ready");
     #[cfg(feature = "e2e")]
     if std::env::args().any(|arg| arg == "--settings") {

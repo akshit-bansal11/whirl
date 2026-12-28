@@ -125,6 +125,7 @@ fn join(job: &Job, ctx: &Ctx) -> Result<PathBuf, Error> {
     let mut graph = String::new();
     let mut pads = String::new();
     let mut duration = 0.0;
+    let mut certain = true;
     for (n, path) in inputs.iter().enumerate() {
         let info = probe(ctx, path)?;
         let audio = info
@@ -138,6 +139,7 @@ fn join(job: &Job, ctx: &Ctx) -> Result<PathBuf, Error> {
         );
         pads += &format!("[a{n}]");
         duration += info.duration;
+        certain &= !info.guessed;
     }
     graph += &format!("{pads}concat=n={}:v=0:a=1[a]", inputs.len());
     push(&mut all, ["-filter_complex", &graph, "-map", "[a]"]);
@@ -145,7 +147,8 @@ fn join(job: &Job, ctx: &Ctx) -> Result<PathBuf, Error> {
     if ext == "m4r" {
         push(&mut all, ["-f", "ipod"]);
     }
-    write_checked(ctx, all, &ctx.output(&inputs[0], ext), duration)
+    let claim = if certain { duration } else { 0.0 };
+    write_checked(ctx, all, &ctx.output(&inputs[0], ext), duration, claim)
 }
 
 pub(super) fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
@@ -175,7 +178,8 @@ pub(super) fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
             &mut all,
             ["-map", "0:a", "-c", "copy", "-map_metadata", "0"],
         );
-        return write_checked(ctx, all, &ctx.output(source, ext), info.duration).map(|p| vec![p]);
+        let out = ctx.output(source, ext);
+        return write_checked(ctx, all, &out, info.duration, info.claim()).map(|p| vec![p]);
     }
 
     let kind = Kind::of(source);
@@ -185,6 +189,7 @@ pub(super) fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
         .copied()
         .unwrap_or("mp3");
     let mut duration = info.duration;
+    let mut claim = info.claim();
     let mut filter = None;
     let mut mono = false;
     let ext = match job.to {
@@ -200,6 +205,7 @@ pub(super) fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
             let speed: f64 = option.parse().unwrap_or(2.0);
             filter = Some(tempo(speed));
             duration /= speed;
+            claim /= speed;
             same
         }
         "compress" => {
@@ -223,6 +229,7 @@ pub(super) fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
     if ext == "m4r" {
         push(&mut all, ["-t", "30"]);
         duration = duration.min(30.0);
+        claim = claim.min(30.0);
     }
     let shaped = shape(settings, ext, mono);
     let untouched = matches!(
@@ -243,5 +250,5 @@ pub(super) fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
     }
     let tags_on_track = kind.is_any(&["ogg", "opus"]) && !matches!(ext, "ogg" | "opus");
     all.extend(wrapping(ext, &info, tags_on_track));
-    write_checked(ctx, all, &ctx.output(source, ext), duration).map(|p| vec![p])
+    write_checked(ctx, all, &ctx.output(source, ext), duration, claim).map(|p| vec![p])
 }

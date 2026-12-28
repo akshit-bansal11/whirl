@@ -54,12 +54,19 @@ pub(super) struct Stream {
 pub(super) struct Info {
     /// Seconds, 0 if unknown.
     pub duration: f64,
+    /// The duration is only FFmpeg's guess from the bit rate.
+    pub guessed: bool,
     pub streams: Vec<Stream>,
     /// Bytes of the file.
     pub size: u64,
 }
 
 impl Info {
+    /// How long the source says it is, 0 if it does not say for certain.
+    pub fn claim(&self) -> f64 {
+        if self.guessed { 0.0 } else { self.duration }
+    }
+
     pub fn video(&self) -> Option<&Stream> {
         self.streams.iter().find(|s| s.kind == "Video" && !s.cover)
     }
@@ -88,7 +95,9 @@ pub(super) fn parse(log: &str) -> Info {
         if line.starts_with("Output #") || line.starts_with("Stream mapping") {
             break;
         }
-        if let Some(rest) = line.strip_prefix("  Duration: ") {
+        if line.contains("Estimating duration from bitrate") {
+            info.guessed = true;
+        } else if let Some(rest) = line.strip_prefix("  Duration: ") {
             info.duration = seconds(rest.split(',').next().unwrap_or(""));
         } else if line.starts_with("  Stream group #0:") {
             grouped = true;
@@ -208,17 +217,30 @@ pub(super) fn write(
     }
 }
 
-/// `write`, then the result is opened again before it counts.
+/// Notes a result that is shorter than the source claims by more than 2 seconds and 2 percent.
+/// A length that is not known, 0, says nothing.
+pub(super) fn compare(ctx: &Ctx, claim: f64, got: f64) {
+    if claim > 0.0 && got > 0.0 && claim - got > (claim * 0.02).max(2.0) {
+        ctx.incomplete.set(true);
+    }
+}
+
+/// `write`, then the result is opened again before it counts, and its length compared with
+/// `claim`.
 pub(super) fn write_checked(
     ctx: &Ctx,
     all: Vec<OsString>,
     out: &Path,
     duration: f64,
+    claim: f64,
 ) -> Result<PathBuf, Error> {
     let path = write(ctx, all, out, duration)?;
-    if let Err(error) = probe(ctx, &path) {
-        let _ = fs::remove_file(&path);
-        return Err(error);
+    match probe(ctx, &path) {
+        Ok(made) => compare(ctx, claim, made.claim()),
+        Err(error) => {
+            let _ = fs::remove_file(&path);
+            return Err(error);
+        }
     }
     Ok(path)
 }
@@ -242,5 +264,10 @@ mod tests {
             ("h264", 640, 360, 29.97)
         );
         assert_eq!(info.cover().map(|s| s.index), Some(2));
+        assert_eq!(info.claim(), 62.5);
+        let guess = parse(
+            "[mp3 @ 0] Estimating duration from bitrate, this may be inaccurate\n  Duration: 00:01:00.00\n",
+        );
+        assert_eq!((guess.duration, guess.claim()), (60.0, 0.0));
     }
 }

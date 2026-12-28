@@ -1,5 +1,7 @@
 //! `menu`, `settings` and `run`: what the command line does.
 
+use std::cell::Cell;
+use std::io::{BufRead, Read};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
@@ -9,6 +11,24 @@ use serde_json::{Map, Value, json};
 use crate::{Ctx, Error, FAMILIES, Family, Input, Job, Kind, LIMITS, Offer, Setting, Settings};
 
 const SLOTS: usize = 8;
+/// The most bytes of settings that are read.
+const SETTINGS_LIMIT: u64 = 1 << 20;
+
+/// The stored settings: one line of JSON, sent by whirl.exe once the converter is held by its
+/// job, so this also waits for that. Never the defaults instead: a choice such as "remove
+/// metadata" would be dropped without a word.
+pub fn settings_from(from: impl BufRead) -> Result<Map<String, Value>, Error> {
+    let failed = || Error::new("The converter settings could not be read");
+    let mut line = Vec::new();
+    from.take(SETTINGS_LIMIT + 1)
+        .read_until(b'\n', &mut line)
+        .map_err(|_| failed())?;
+    // Without its end the line was cut short, or is too long.
+    if line.pop() != Some(b'\n') {
+        return Err(failed());
+    }
+    serde_json::from_slice(&line).map_err(|_| failed())
+}
 
 /// Read by whirl.exe itself, when it moves the results to their place.
 const OUTPUT: &[Setting] = &[
@@ -146,11 +166,16 @@ pub fn run(
         let report = |fraction: f32| {
             emit(json!({"event": "progress", "source": source, "fraction": fraction}).to_string());
         };
+        let alive = || emit(json!({"event": "alive"}).to_string());
+        let (beaten, incomplete) = (Cell::new(None), Cell::new(false));
         let ctx = Ctx {
             out,
             limits: LIMITS,
             cancel: &cancel,
             report: &report,
+            alive: &alive,
+            beaten: &beaten,
+            incomplete: &incomplete,
         };
         let job = Job {
             to,
@@ -173,10 +198,12 @@ pub fn run(
         match result {
             Ok(outputs) => {
                 let outputs: Vec<_> = outputs.iter().map(|o| o.to_string_lossy()).collect();
-                emit(
-                    json!({"event": "file", "source": source, "state": "done", "outputs": outputs})
-                        .to_string(),
-                );
+                let mut done = json!({"event": "file", "source": source, "state": "done"});
+                done["outputs"] = json!(outputs);
+                if incomplete.get() {
+                    done["incomplete"] = true.into();
+                }
+                emit(done.to_string());
             }
             Err(error) => {
                 emit(
@@ -193,6 +220,35 @@ pub fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn settings_are_read_whole_or_not_at_all() {
+        let values = settings_from(&b"{\"a\":1}\nrest"[..]).expect("settings");
+        assert_eq!(values["a"], 1);
+        let long = format!("{{\"a\":\"{}\"}}\n", "x".repeat(1 << 20));
+        for bad in ["", "{}", "{\"a\":1", "[1]\n", "nonsense\n", &long] {
+            assert!(settings_from(bad.as_bytes()).is_err(), "{:.20}", bad);
+        }
+    }
+
+    #[test]
+    fn a_long_step_gives_a_sign_of_life() {
+        let beats = Cell::new(0);
+        let alive = || beats.set(beats.get() + 1);
+        let ctx = Ctx {
+            out: Path::new("."),
+            limits: LIMITS,
+            cancel: &AtomicBool::new(false),
+            report: &|_| {},
+            alive: &alive,
+            beaten: &Cell::new(None),
+            incomplete: &Cell::new(false),
+        };
+        ctx.cancelled();
+        ctx.cancelled();
+        ctx.progress(0.5);
+        assert_eq!(beats.get(), 1, "once, then not again for a while");
+    }
 
     #[test]
     fn menu_names_pages_and_options() {

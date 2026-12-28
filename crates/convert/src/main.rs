@@ -1,12 +1,12 @@
 //! `whirl-convert menu --count N --ext a,b`, `whirl-convert settings`,
-//! `whirl-convert run --to ID [--option ID] --out DIR [--settings FILE] -- files...`
+//! `whirl-convert run --to ID [--option ID] --out DIR -- files...`, with the settings as one line on stdin
 
 use std::ffi::OsString;
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use serde_json::{Map, Value, json};
+use serde_json::json;
 use whirl_convert::Error;
 
 const USAGE: &str = "Unknown command";
@@ -45,11 +45,8 @@ fn command(args: &[OsString]) -> Result<(), Error> {
             if files.is_empty() {
                 return Err(usage());
             }
-            let values: Map<String, Value> = match flag("--settings") {
-                Some(path) => serde_json::from_slice(&std::fs::read(path)?)
-                    .map_err(|_| Error::new("The converter settings could not be read"))?,
-                None => Map::new(),
-            };
+            // Nothing is started before this: whirl.exe sends it when its job holds this program.
+            let values = whirl_convert::settings_from(std::io::stdin().lock())?;
             whirl_convert::run(
                 text("--to").ok_or_else(usage)?,
                 text("--option"),

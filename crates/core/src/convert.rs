@@ -64,20 +64,12 @@ pub fn menu_args(extensions: &[String], count: usize) -> Vec<String> {
 }
 
 /// The arguments for one `whirl-convert run`. The files come last, so none is taken for a flag.
-pub fn run_args(
-    op: &ConvertOp,
-    files: &[PathBuf],
-    out: &Path,
-    settings: Option<&Path>,
-) -> Vec<OsString> {
+pub fn run_args(op: &ConvertOp, files: &[PathBuf], out: &Path) -> Vec<OsString> {
     let mut args: Vec<OsString> = vec!["run".into(), "--to".into(), (&op.to).into()];
     if let Some(option) = &op.option {
         args.extend(["--option".into(), option.into()]);
     }
     args.extend(["--out".into(), out.into()]);
-    if let Some(settings) = settings {
-        args.extend(["--settings".into(), settings.into()]);
-    }
     args.push("--".into());
     args.extend(files.iter().map(|f| f.clone().into_os_string()));
     args
@@ -97,6 +89,9 @@ pub enum Line {
         outputs: Vec<String>,
         #[serde(default)]
         error: Option<String>,
+        /// The result is clearly shorter than the source says it is.
+        #[serde(default)]
+        incomplete: bool,
     },
     /// The whole run ended early.
     Error { message: String },
@@ -254,7 +249,7 @@ mod tests {
         };
         let files = [PathBuf::from("--a.png")];
         assert_eq!(
-            run_args(&op, &files, Path::new("o"), Some(Path::new("s"))),
+            run_args(&op, &files, Path::new("o")),
             [
                 "run",
                 "--to",
@@ -263,8 +258,6 @@ mod tests {
                 "small",
                 "--out",
                 "o",
-                "--settings",
-                "s",
                 "--",
                 "--a.png"
             ]
@@ -281,6 +274,7 @@ mod tests {
                 state: "done".to_string(),
                 outputs: vec!["b".to_string()],
                 error: None,
+                incomplete: false,
             })
         );
         let line = r#"{"event":"progress","source":"a","fraction":0.5}"#;

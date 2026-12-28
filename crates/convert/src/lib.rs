@@ -14,7 +14,7 @@ mod testing;
 pub use contract::{
     Choice, Ctx, Error, Input, Job, Kind, LIMITS, Limits, Offer, Setting, Settings,
 };
-pub use run::{menu, run, settings_list};
+pub use run::{menu, run, settings_from, settings_list};
 
 /// One family of formats.
 pub struct Family {
