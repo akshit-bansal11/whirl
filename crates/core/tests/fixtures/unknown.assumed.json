@@ -1,0 +1,4 @@
+{
+  "error": "unknown preset 'nope'.",
+  "errorKey": "cli.unknown_preset"
+}

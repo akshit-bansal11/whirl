@@ -1,0 +1,10 @@
+{
+  "id": "png",
+  "name": "PNG",
+  "category": "image",
+  "extensions": ["png"],
+  "writable": true,
+  "targets": ["jpg", "webp", "pdf", "avif", "ico"],
+  "withEngines": [],
+  "needsEngines": {}
+}

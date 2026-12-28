@@ -1,0 +1,10 @@
+{
+  "preset": "JPG",
+  "target": "jpg",
+  "converted": 1,
+  "skipped": 0,
+  "failed": 0,
+  "files": [
+    { "source": "C:\\t\\a.png", "state": "done", "outputs": ["C:\\t\\j\\a.jpg"] }
+  ]
+}

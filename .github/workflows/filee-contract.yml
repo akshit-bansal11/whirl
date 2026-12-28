@@ -1,0 +1,67 @@
+name: filee-contract
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/filee-contract.yml"
+      - "crates/core/src/convert.rs"
+
+permissions:
+  contents: read
+
+jobs:
+  contract:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Install Filee
+        shell: pwsh
+        run: winget install --id KnifeLemon.Filee -e --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
+
+      - name: Record the CLI output
+        shell: pwsh
+        run: |
+          $cli = Get-ChildItem -Path "$env:ProgramFiles\Filee", "$env:LOCALAPPDATA\Programs\Filee" -Filter filee-cli.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $cli) { throw 'filee-cli.exe not found' }
+          Write-Host "Install path: $($cli.DirectoryName)"
+          Write-Host "CLI name: $($cli.Name)"
+
+          New-Item -ItemType Directory -Force work, out | Out-Null
+          Set-Location work
+          Add-Type -AssemblyName System.Drawing
+          foreach ($n in 'a', 'b') {
+            $bmp = [System.Drawing.Bitmap]::new(64, 64)
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.Clear([System.Drawing.Color]::SteelBlue)
+            $g.Dispose()
+            $bmp.Save("$PWD\$n.png", [System.Drawing.Imaging.ImageFormat]::Png)
+            $bmp.Dispose()
+          }
+
+          function Record($name, $expected, [string[]]$arguments) {
+            & $cli.FullName @arguments 1> "..\out\$name" 2> "..\out\$name.stderr.txt"
+            $code = $LASTEXITCODE
+            Write-Host "== $name (exit $code): $($arguments -join ' ')"
+            Get-Content "..\out\$name", "..\out\$name.stderr.txt" | Write-Host
+            "$name $code" | Add-Content ..\out\exit-codes.txt
+            if ($code -ne $expected) { $script:bad += "$name exited $code, expected $expected" }
+          }
+
+          $bad = @()
+          Record version.txt 0 @('version')
+          Record formats-png.json 0 @('formats', 'png', '--json')
+          Record merge.json 0 @('convert', 'a.png', 'b.png', '--preset', 'merge-pdf', '--sort', 'name', '--json', '-o', 'm')
+          Record to-jpg.json 0 @('convert', 'a.png', '--to', 'jpg', '--quality', '80', '--json', '-o', 'j')
+          Record half.json 0 @('convert', 'a.png', '--preset', 'half-size', '--json', '-o', 'h')
+          Record strip.json 0 @('convert', 'a.png', '--preset', 'remove-metadata', '--json', '-o', 's')
+          Record unknown.json 2 @('convert', 'a.png', '--preset', 'nope', '--json', '-o', 'n')
+          if ($bad) { throw ($bad -join '; ') }
+          exit 0
+
+      - name: Upload the output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: filee-contract
+          path: out/
