@@ -4,16 +4,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-### Changed
-
-- Whirl is written in Rust alone and needs no web engine: the wheel and the settings window are drawn with Windows itself.
-- A left click on the tray icon opens the wheel; the menu is on the right button.
-- A shortcut with the Windows key written as `Win` can be registered.
-
 ## [0.1.0]
 
 ### Added
 
+- Written in Rust alone, with no web engine: the wheel and the settings window are drawn with Windows itself.
+- A left click on the tray icon opens the wheel; the menu is on the right button.
+- Shortcuts with the Windows key, written as `Win`.
 - A round menu that opens at the mouse pointer with Alt+Q, used by mouse or keyboard.
 - Wheels for apps, folders, commands, open windows, clipboard history and system actions.
 - A wheel for selected text and one for VS Code.
