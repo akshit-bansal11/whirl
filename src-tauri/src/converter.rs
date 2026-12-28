@@ -660,7 +660,7 @@ pub(crate) mod tests {
         let dir = Temp::new("orphan");
         let exe = fake(
             &dir,
-            &two_done_then("start \"\" /b ping -n 60 127.0.0.1 1>&2\r\nexit /b 0"),
+            &two_done_then("start \"\" /b ping -n 60 127.0.0.1 1>&2\r\nexit /b 1"),
         );
         let start = std::time::Instant::now();
         assert_two_saved(&dir, &run(&dir, &exe, &AtomicBool::new(false)));
@@ -676,7 +676,7 @@ pub(crate) mod tests {
             &dir,
             &format!(
                 "echo part> \"%~5\\bad.jpg\"\r\necho {{\"event\":\"file\",\"source\":\"a\",\
-                 \"state\":\"done\",\"outputs\":[\"{json}\"]}} 1>&2"
+                 \"state\":\"done\",\"outputs\":[\"{json}\"]}} 1>&2\r\nexit /b 1"
             ),
         );
         let outcome = run(&dir, &exe, &AtomicBool::new(false));
