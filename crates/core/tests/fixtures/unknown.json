@@ -1,0 +1,4 @@
+{
+  "error": "no preset \u0027nope\u0027. Run \u0027filee presets\u0027 for the list.",
+  "errorKey": "cli.unknown_preset"
+}

@@ -1,0 +1,4 @@
+{"event":"progress","source":"C:\\t\\a.png","fraction":1}
+{"event":"progress","source":"C:\\t\\b.png","fraction":1}
+{"event":"file","source":"C:\\t\\a.png","state":"done","outputs":["C:\\t\\m\\a_merged.pdf"]}
+{"event":"file","source":"C:\\t\\b.png","state":"done","outputs":[]}

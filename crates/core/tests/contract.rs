@@ -1,7 +1,7 @@
 //! The Filee CLI output the core has to read.
-//! The `*.assumed.json` fixtures are written from the Filee source, not recorded from a run.
+//! The fixtures are recorded from Filee 2.8.0, with the runner paths replaced by `C:\t\`.
 
-use whirl_core::convert::{menu, FormatInfo, Report};
+use whirl_core::convert::{menu, parse_progress, FormatInfo, Report};
 
 fn report(json: &str) -> Report {
     serde_json::from_str(json).expect("a convert report")
@@ -17,15 +17,19 @@ fn done(json: &str, converted: u32) -> Report {
 
 #[test]
 fn formats_of_png() {
-    let info: FormatInfo = serde_json::from_str(include_str!("fixtures/formats-png.assumed.json"))
+    let info: FormatInfo = serde_json::from_str(include_str!("fixtures/formats-png.json"))
         .expect("a format");
     assert_eq!((info.id.as_str(), info.category.as_str()), ("png", "image"));
-    assert!(!menu(&[info], 1).is_empty());
+    let labels: Vec<String> = menu(&[info], 1).into_iter().map(|i| i.label).collect();
+    assert_eq!(
+        labels,
+        ["JPG", "WebP", "PDF", "AVIF", "Half", "Strip info", "Icon", "TIFF"]
+    );
 }
 
 #[test]
 fn merged_pdf_is_listed_on_the_first_file_only() {
-    let report = done(include_str!("fixtures/merge.assumed.json"), 2);
+    let report = done(include_str!("fixtures/merge.json"), 2);
     assert_eq!(report.files[0].outputs.len(), 1);
     assert!(report.files[1].outputs.is_empty());
 }
@@ -33,9 +37,9 @@ fn merged_pdf_is_listed_on_the_first_file_only() {
 #[test]
 fn single_file_conversions() {
     for json in [
-        include_str!("fixtures/to-jpg.assumed.json"),
-        include_str!("fixtures/half.assumed.json"),
-        include_str!("fixtures/strip.assumed.json"),
+        include_str!("fixtures/to-jpg.json"),
+        include_str!("fixtures/half.json"),
+        include_str!("fixtures/strip.json"),
     ] {
         assert_eq!(done(json, 1).files[0].outputs.len(), 1);
     }
@@ -44,6 +48,18 @@ fn single_file_conversions() {
 #[test]
 fn unknown_preset() {
     let error: serde_json::Value =
-        serde_json::from_str(include_str!("fixtures/unknown.assumed.json")).expect("an error");
+        serde_json::from_str(include_str!("fixtures/unknown.json")).expect("an error");
     assert_eq!(error["errorKey"], "cli.unknown_preset");
+}
+
+#[test]
+fn stderr_has_progress_and_file_events() {
+    for (lines, sources) in [
+        (include_str!("fixtures/merge.stderr.jsonl"), 2),
+        (include_str!("fixtures/to-jpg.stderr.jsonl"), 1),
+    ] {
+        let progress: Vec<_> = lines.lines().filter_map(parse_progress).collect();
+        assert_eq!(progress.len(), sources);
+        assert_eq!(lines.lines().count(), sources * 2);
+    }
 }

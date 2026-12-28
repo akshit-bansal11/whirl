@@ -1,0 +1,16 @@
+{
+  "preset": "Half size",
+  "target": "*",
+  "converted": 1,
+  "skipped": 0,
+  "failed": 0,
+  "files": [
+    {
+      "source": "C:\\t\\a.png",
+      "state": "done",
+      "outputs": [
+        "C:\\t\\h\\a_50.png"
+      ]
+    }
+  ]
+}
