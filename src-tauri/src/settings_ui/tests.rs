@@ -100,6 +100,9 @@ fn until(what: &str, check: impl Fn() -> bool) {
         assert!(Instant::now() < end, "timed out waiting for {what}");
         sleep(Duration::from_millis(20));
     }
+    // What was waited for can show before the window is done with it, and a message sent now
+    // would arrive in the middle of its work, where it is left out.
+    sleep(Duration::from_millis(150));
 }
 
 fn h(window: isize) -> HWND {
@@ -174,7 +177,8 @@ fn labelled(window: HWND, label: &str) -> HWND {
 
 fn click(window: HWND, name: &str) {
     let button = named(window, name).unwrap_or_else(|| panic!("no button {name}"));
-    send(button, 0xf5, 0, 0);
+    // Posted, as a user's click would arrive: after what is already waiting.
+    post(button, 0xf5, 0, 0);
 }
 
 fn type_in(control: HWND, value: &str) {
@@ -444,9 +448,10 @@ fn the_window() {
     until("the new set", || app.config().sets.len() == 3);
     type_in(labelled(window, "App"), "Notepad.EXE");
     click(window, "Add app wheel");
-    until("the app wheel", || app.config().apps.len() == 1);
+    // The defaults already have one, for VS Code.
+    until("the app wheel", || app.config().apps.len() == 2);
     click(window, "Remove wheel");
-    until("the removal", || app.config().apps.is_empty());
+    until("the removal", || app.config().apps.len() == 1);
     pick(labelled(window, "Wheel"), 0);
     let first = |i: usize| app.config().sets[0].slots[i].as_ref().map(|s| s.id.clone());
     let one = first(0);
@@ -484,7 +489,7 @@ fn the_window() {
         .into_iter()
         .find(|c| class(*c) == "Button" && text(*c) == "Start with Windows")
         .expect("check box");
-    send(check, 0xf5, 0, 0);
+    post(check, 0xf5, 0, 0);
     until("autostart", || app.autostart.load(Ordering::SeqCst));
 
     click(window, "Reset to defaults");
