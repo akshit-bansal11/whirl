@@ -329,7 +329,9 @@ mod video {
         for text in [
             format!("ffconcat version 1.0\nfile '{other}'\n"),
             format!("#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXTINF:1,\nfile:{other}\n#EXT-X-ENDLIST\n"),
-            format!("v=0\no=- 0 0 IN IP4 127.0.0.1\ns={other}\nc=IN IP4 127.0.0.1\nt=0 0\nm=video 5004 RTP/AVP 96\n"),
+            format!(
+                "v=0\no=- 0 0 IN IP4 127.0.0.1\ns={other}\nc=IN IP4 127.0.0.1\nt=0 0\nm=video 5004 RTP/AVP 96\n"
+            ),
         ] {
             let bench = Bench::new(&[("bad.mp4", text.as_bytes())]);
             assert!(bench.run("mkv", None).is_err(), "{text}");
@@ -386,9 +388,9 @@ mod video {
         let (_, log) = ffmpeg(&["-i", path.to_str().expect("path")]);
         assert!(log.contains("Skipped opening external track"), "{log}");
         let bench = Bench::new(&[("p.mov", &pointing)]);
-        let info = look(&one(&bench, "mkv", None));
-        close(&info, 1.0);
-        assert_eq!(info.video().expect("picture").width, 160);
+        // The track is left unread, so there is no picture to convert.
+        assert!(bench.run("mkv", None).is_err());
+        assert_eq!(std::fs::read_dir(&bench.out).expect("out").count(), 0);
     }
 
     #[test]
@@ -559,7 +561,7 @@ mod subtitles {
     #[test]
     fn each_format_reads_what_it_wrote() {
         for ext in ["srt", "vtt", "ass", "smi", "lrc", "ttml"] {
-            let back = parse(ext, &print(ext, &cues()));
+            let back = parse(ext, &print(ext, &cues())).expect(ext);
             let mut wanted = cues();
             if ext == "lrc" {
                 for cue in &mut wanted {
@@ -590,6 +592,33 @@ mod subtitles {
         for to in ["srt", "vtt", "ass", "txt", "smi", "lrc", "ttml"] {
             let out = std::fs::read_to_string(one(&bench, to, None)).expect("UTF-8");
             assert!(out.contains("Caf\u{e9}"), "{to}");
+        }
+    }
+
+    #[test]
+    fn unclosed_paragraphs_still_convert() {
+        let text = "<tt><body><div><p begin=\"1s\" end=\"2s\">one<P begin=\"3s\" end=\"4s\">no\n\
+            <p begin=\"5s\" end=\"6s\">two</p><p begin=\"7s\" end=\"8s\">three";
+        let found: Vec<String> = parse("ttml", text)
+            .expect("cues")
+            .into_iter()
+            .map(|c| c.text)
+            .collect();
+        // Element names are case-sensitive in XML: `<P` ends a paragraph but is not one.
+        assert_eq!(found, ["one", "two", "three"]);
+    }
+
+    #[test]
+    fn hostile_growth_ends_quickly() {
+        let paragraphs = "<p begin=\"1s\">x".repeat((5 << 20) / 16);
+        let tags = "[00:01.00]".repeat(100_000) + &"long ".repeat(200_000);
+        for (name, text) in [("a.ttml", paragraphs), ("a.lrc", tags)] {
+            let bench = Bench::new(&[(name, text.as_bytes())]);
+            let start = std::time::Instant::now();
+            let error = bench.run("srt", None).expect_err(name);
+            assert!(start.elapsed().as_secs_f32() < 2.0, "{name}");
+            assert_eq!(error.0, "The file is too large", "{name}");
+            assert_eq!(std::fs::read_dir(&bench.out).expect("out").count(), 0);
         }
     }
 

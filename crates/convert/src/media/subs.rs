@@ -8,6 +8,11 @@ use crate::{Ctx, Error, Job, Kind};
 
 /// The largest subtitle file that is read.
 const MOST: u64 = 16 << 20;
+/// The most text all cues may hold together, also what a result may be, and the most cues and
+/// time tags on a line. Small files must not grow without end.
+const MOST_TEXT: usize = 64 << 20;
+const MOST_CUES: usize = 200_000;
+const MOST_TAGS: usize = 1_000;
 /// How long a line stays when its format does not say.
 const UNTIMED: u64 = 5_000;
 
@@ -18,6 +23,32 @@ pub(super) struct Cue {
     pub end: u64,
     /// Lines parted by `\n`; only `<i>`, `<b>` and `<u>` are left as markup.
     pub text: String,
+}
+
+fn too_large() -> Error {
+    Error::new("The file is too large")
+}
+
+/// The one way every reader adds a cue: the bounds are checked before anything is copied.
+#[derive(Default)]
+struct Cues {
+    list: Vec<Cue>,
+    text: usize,
+}
+
+impl Cues {
+    fn push(&mut self, start: u64, end: u64, text: &str) -> Result<(), Error> {
+        self.text = self.text.saturating_add(text.len());
+        if self.text > MOST_TEXT || self.list.len() >= MOST_CUES {
+            return Err(too_large());
+        }
+        self.list.push(Cue {
+            start,
+            end,
+            text: text.to_owned(),
+        });
+        Ok(())
+    }
 }
 
 #[cfg(windows)]
@@ -97,9 +128,11 @@ fn entities(text: &str) -> String {
     while let Some(at) = rest.find('&') {
         out += &rest[..at];
         rest = &rest[at..];
-        let name = rest[1..]
-            .find(';')
-            .filter(|end| *end <= 8)
+        let name = rest
+            .bytes()
+            .skip(1)
+            .take(9)
+            .position(|b| b == b';')
             .map(|end| &rest[1..=end]);
         let found = name.and_then(|name| match name {
             "amp" => Some('&'),
@@ -165,8 +198,8 @@ fn tidy(text: &str) -> String {
 }
 
 /// SRT and VTT: a line with `-->`, then the text up to an empty line.
-fn timed_blocks(text: &str) -> Vec<Cue> {
-    let mut cues = Vec::new();
+fn timed_blocks(text: &str) -> Result<Cues, Error> {
+    let mut cues = Cues::default();
     let mut lines = text.lines();
     while let Some(line) = lines.next() {
         let Some((from, to)) = line.split_once("-->") else {
@@ -181,9 +214,9 @@ fn timed_blocks(text: &str) -> Vec<Cue> {
             .take_while(|l| !l.trim().is_empty())
             .collect();
         let text = tidy(&entities(&untag(&body.join("\n"))));
-        cues.push(Cue { start, end, text });
+        cues.push(start, end, &text)?;
     }
-    cues
+    Ok(cues)
 }
 
 /// Removes the `{...}` override blocks of ASS; italics, bold and underline become markup.
@@ -209,14 +242,14 @@ fn overrides(body: &str) -> String {
 }
 
 /// ASS and SSA: the `Dialogue` lines of the events, in the field order their `Format` names.
-fn ass(text: &str) -> Vec<Cue> {
+fn ass(text: &str) -> Result<Cues, Error> {
     let mut fields: Vec<String> = [
         "layer", "start", "end", "style", "name", "l", "r", "v", "effect", "text",
     ]
     .map(String::from)
     .to_vec();
     let mut events = false;
-    let mut cues = Vec::new();
+    let mut cues = Cues::default();
     for line in text.lines().map(str::trim) {
         if line.starts_with('[') {
             events = line.eq_ignore_ascii_case("[events]");
@@ -224,6 +257,7 @@ fn ass(text: &str) -> Vec<Cue> {
         } else if let Some(format) = line.strip_prefix("Format:") {
             fields = format
                 .split(',')
+                .take(32)
                 .map(|f| f.trim().to_ascii_lowercase())
                 .collect();
         } else if let Some(dialogue) = line.strip_prefix("Dialogue:") {
@@ -250,15 +284,15 @@ fn ass(text: &str) -> Vec<Cue> {
                     .replace("\\n", "\n")
                     .replace("\\h", " "),
             );
-            cues.push(Cue { start, end, text });
+            cues.push(start, end, &text)?;
         }
     }
-    cues
+    Ok(cues)
 }
 
 /// SAMI: each `<SYNC Start=ms>` shows its text until the next one. Of several languages, the
 /// first class that appears is taken.
-fn smi(text: &str) -> Vec<Cue> {
+fn smi(text: &str) -> Result<Cues, Error> {
     let lower = text.to_ascii_lowercase();
     let end = lower.find("</body>").unwrap_or(lower.len());
     let marks: Vec<usize> = lower[..end].match_indices("<sync").map(|m| m.0).collect();
@@ -274,7 +308,7 @@ fn smi(text: &str) -> Vec<Cue> {
         )
     };
     let mut wanted = None;
-    let mut cues: Vec<Cue> = Vec::new();
+    let mut cues = Cues::default();
     let mut open = false;
     for (n, &from) in marks.iter().enumerate() {
         let to = marks.get(n + 1).copied().unwrap_or(end);
@@ -294,7 +328,7 @@ fn smi(text: &str) -> Vec<Cue> {
         {
             continue;
         }
-        if open && let Some(last) = cues.last_mut() {
+        if open && let Some(last) = cues.list.last_mut() {
             last.end = start;
         }
         let body = text[from..to].split_once('>').map_or("", |(_, b)| b);
@@ -302,20 +336,16 @@ fn smi(text: &str) -> Vec<Cue> {
         let body = tidy(&entities(&untag(&body.replace('\n', " "))));
         open = !body.is_empty();
         if open {
-            cues.push(Cue {
-                start,
-                end: start + UNTIMED,
-                text: body,
-            });
+            cues.push(start, start + UNTIMED, &body)?;
         }
     }
-    cues
+    Ok(cues)
 }
 
 /// LRC: `[mm:ss.ff]` before a line, several for a line that is sung again.
-fn lrc(text: &str) -> Vec<Cue> {
+fn lrc(text: &str) -> Result<Cues, Error> {
     let mut offset: i64 = 0;
-    let mut lines: Vec<(u64, String)> = Vec::new();
+    let mut lines: Vec<(u64, &str)> = Vec::new();
     for line in text.lines() {
         let mut rest = line.trim();
         let mut times = Vec::new();
@@ -323,26 +353,28 @@ fn lrc(text: &str) -> Vec<Cue> {
             if let Some(value) = tag.strip_prefix("offset:") {
                 offset = value.trim().parse().unwrap_or(0);
             } else if let Some(time) = clock(tag) {
+                if times.len() >= MOST_TAGS {
+                    return Err(too_large());
+                }
                 times.push(time);
             }
             rest = after;
         }
-        for time in times {
-            lines.push((time, rest.trim().to_owned()));
+        if lines.len() + times.len() > MOST_CUES {
+            return Err(too_large());
         }
+        let words = rest.trim();
+        lines.extend(times.into_iter().map(|time| (time, words)));
     }
     lines.sort_by_key(|l| l.0);
     // A positive offset shows the words sooner.
     let moved = |time: u64| time.saturating_add_signed(offset.saturating_neg());
-    lines
-        .iter()
-        .enumerate()
-        .map(|(n, (time, text))| Cue {
-            start: moved(*time),
-            end: moved(lines.get(n + 1).map_or(time + UNTIMED, |l| l.0)),
-            text: text.clone(),
-        })
-        .collect()
+    let mut cues = Cues::default();
+    for (n, (time, words)) in lines.iter().enumerate() {
+        let next = lines.get(n + 1).map_or(time + UNTIMED, |l| l.0);
+        cues.push(moved(*time), moved(next), words)?;
+    }
+    Ok(cues)
 }
 
 fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
@@ -354,8 +386,29 @@ fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
     value[1..].split(quote).next()
 }
 
+/// Where a paragraph stops: at its end tag, at the next paragraph if it has none, or at the end.
+fn paragraph_end(inner: &str) -> usize {
+    let is_paragraph = |at: &usize| {
+        let after = &inner.as_bytes()[at + 1..];
+        let after = after.strip_prefix(b"/").unwrap_or(after);
+        let after = match after.get(..3) {
+            Some(prefix) if prefix.eq_ignore_ascii_case(b"tt:") => &after[3..],
+            _ => after,
+        };
+        matches!(after.first(), Some(b'p' | b'P'))
+            && after
+                .get(1)
+                .is_none_or(|c| c.is_ascii_whitespace() || matches!(c, b'>' | b'/'))
+    };
+    inner
+        .match_indices('<')
+        .map(|(at, _)| at)
+        .find(is_paragraph)
+        .unwrap_or(inner.len())
+}
+
 /// TTML: the `<p>` elements. No DTD, no entities of its own, nothing outside the file.
-fn ttml(text: &str) -> Vec<Cue> {
+fn ttml(text: &str) -> Result<Cues, Error> {
     let rate = |name: &str, normal: f64| {
         attribute(text, name)
             .and_then(|v| v.parse::<f64>().ok())
@@ -385,7 +438,7 @@ fn ttml(text: &str) -> Vec<Cue> {
             _ => clock(value),
         }
     };
-    let mut cues = Vec::new();
+    let mut cues = Cues::default();
     let mut rest = text;
     while let Some(at) = rest.find('<') {
         rest = &rest[at + 1..];
@@ -397,9 +450,9 @@ fn ttml(text: &str) -> Vec<Cue> {
         if name != "p" && name != "tt:p" || tag.ends_with('/') {
             continue;
         }
-        let end_tag = format!("</{name}>");
         let inner = &rest[close + 1..];
-        let body = &inner[..inner.find(&end_tag).unwrap_or(inner.len())];
+        let (body, after) = inner.split_at(paragraph_end(inner));
+        rest = after;
         let Some(start) = attribute(tag, "begin").and_then(time) else {
             continue;
         };
@@ -408,22 +461,23 @@ fn ttml(text: &str) -> Vec<Cue> {
             .or_else(|| attribute(tag, "dur").and_then(time).map(|d| start + d))
             .unwrap_or(start + UNTIMED);
         let text = tidy(&entities(&untag(&body.replace('\n', " "))));
-        cues.push(Cue { start, end, text });
+        cues.push(start, end, &text)?;
     }
-    cues
+    Ok(cues)
 }
 
-pub(super) fn parse(ext: &str, text: &str) -> Vec<Cue> {
-    let mut cues = match ext {
+pub(super) fn parse(ext: &str, text: &str) -> Result<Vec<Cue>, Error> {
+    let cues = match ext {
         "ass" | "ssa" => ass(text),
         "smi" | "sami" => smi(text),
         "lrc" => lrc(text),
         "ttml" | "dfxp" => ttml(text),
         _ => timed_blocks(text),
-    };
+    }?;
+    let mut cues = cues.list;
     cues.retain(|c| !c.text.is_empty() && c.end >= c.start);
     cues.sort_by_key(|c| c.start);
-    cues
+    Ok(cues)
 }
 
 fn stamp(ms: u64, fraction: char) -> String {
@@ -573,11 +627,15 @@ pub(super) fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
     if fs::metadata(source)?.len() > MOST {
         return Err(Error::new("The file is too large"));
     }
-    let cues = parse(Kind::of(source).ext(), &decode(&ctx.read(source)?));
+    let cues = parse(Kind::of(source).ext(), &decode(&ctx.read(source)?))?;
     if cues.is_empty() {
         return Err(Error::new("No subtitles were found in the file"));
     }
     let out = ctx.output(source, job.to);
-    fs::write(&out, print(job.to, &cues))?;
+    let text = print(job.to, &cues);
+    if text.len() > MOST_TEXT {
+        return Err(too_large());
+    }
+    fs::write(&out, text)?;
     Ok(vec![out])
 }
