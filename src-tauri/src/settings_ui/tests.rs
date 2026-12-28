@@ -453,10 +453,9 @@ fn the_window() {
     let remove = named(window, "Remove wheel").expect("remove");
     let facts = |when: &str| {
         // SAFETY: a plain query.
-        let enabled = unsafe {
-            windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(remove)
-        }
-        .as_bool();
+        let enabled =
+            unsafe { windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(remove) }
+                .as_bool();
         format!(
             "{when}: enabled {enabled}, row {} of {}, apps {}, not saved {}",
             send(combo, 0x147, 0, 0),
