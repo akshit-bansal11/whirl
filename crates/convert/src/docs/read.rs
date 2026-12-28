@@ -111,7 +111,8 @@ impl Docx {
         let alt = find(e, "docPr").and_then(|d| d.attr("descr")).unwrap_or("");
         // A linked (outside) picture is never fetched.
         if let Some((target, false)) = id.and_then(|i| self.rels.get(i))
-            && let Ok(bytes) = self.pack.read(&target.clone()) {
+            && let Ok(bytes) = self.pack.read(&target.clone())
+        {
             self.b.blocks.push(Block::Picture(Picture {
                 bytes,
                 alt: alt.to_string(),
@@ -517,7 +518,8 @@ fn shapes(e: &Elem, pack: &mut Pack, rels: &HashMap<String, (String, bool)>, b: 
             "pic" => {
                 let id = find(child, "blip").and_then(|x| x.attr("embed"));
                 if let Some((target, false)) = id.and_then(|i| rels.get(i))
-                    && let Ok(bytes) = pack.read(target) {
+                    && let Ok(bytes) = pack.read(target)
+                {
                     let alt = find(child, "cNvPr")
                         .and_then(|p| p.attr("descr"))
                         .unwrap_or("")

@@ -48,19 +48,22 @@ fn md_inline(text: &str, style: &Span, b: &mut Builder, depth: u32) {
     while let Some(c) = text[at..].chars().next() {
         let rest = &text[at..];
         if c == '\\'
-            && let Some(next) = rest[1..].chars().next().filter(char::is_ascii_punctuation) {
+            && let Some(next) = rest[1..].chars().next().filter(char::is_ascii_punctuation)
+        {
             plain.push(next);
             at += 2;
             continue;
         }
         if c == '`'
-            && let Some(end) = rest[1..].find('`') {
+            && let Some(end) = rest[1..].find('`')
+        {
             plain.push_str(&rest[1..=end]);
             at += end + 2;
             continue;
         }
         if rest.starts_with("![")
-            && let Some((alt, url, used)) = md_link(&rest[1..]) {
+            && let Some((alt, url, used)) = md_link(&rest[1..])
+        {
             b.push(&std::mem::take(&mut plain), &style);
             match data_picture(url, alt) {
                 Some(picture) => {
@@ -72,8 +75,10 @@ fn md_inline(text: &str, style: &Span, b: &mut Builder, depth: u32) {
             at += used + 1;
             continue;
         }
-        if c == '[' && depth < 4
-            && let Some((label, url, used)) = md_link(rest) {
+        if c == '['
+            && depth < 4
+            && let Some((label, url, used)) = md_link(rest)
+        {
             b.push(&std::mem::take(&mut plain), &style);
             let mut inner = style.clone();
             inner.link = safe_link(url);
