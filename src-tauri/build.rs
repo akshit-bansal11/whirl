@@ -21,16 +21,6 @@ fn require_notices() {
 fn main() {
     require_notices();
     let commands = &[
-        "wheel_mounted",
-        "painted",
-        "close_wheel",
-        "set_ring",
-        "begin_hold",
-        "cancel_hold",
-        "ring_children",
-        "activate",
-        "cancel_convert",
-        "undo_last",
         "close_settings",
         "get_config",
         "save_config",

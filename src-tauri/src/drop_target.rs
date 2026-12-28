@@ -5,78 +5,60 @@ use std::ffi::{OsString, c_void};
 use std::os::windows::ffi::OsStringExt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use tauri::AppHandle;
-use windows::Win32::Foundation::{HWND, LPARAM, POINT, POINTL};
+use windows::Win32::Foundation::{HWND, POINT, POINTL};
 use windows::Win32::Graphics::Gdi::ScreenToClient;
 use windows::Win32::System::Com::{
     CoTaskMemFree, DVASPECT_CONTENT, FORMATETC, IDataObject, TYMED_HGLOBAL,
 };
 use windows::Win32::System::Ole::{
     CF_HDROP, DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_NONE, IDropTarget, IDropTarget_Impl,
-    RegisterDragDrop, ReleaseStgMedium, RevokeDragDrop,
+    OleInitialize, RegisterDragDrop, ReleaseStgMedium,
 };
 use windows::Win32::System::SystemServices::MODIFIERKEYS_FLAGS;
 use windows::Win32::UI::Shell::{
     DragQueryFileW, HDROP, IShellItemArray, SHCreateShellItemArrayFromDataObject, SIGDN_FILESYSPATH,
 };
-use windows::Win32::UI::WindowsAndMessaging::EnumChildWindows;
-use windows::core::{BOOL, implement};
+use windows::core::implement;
 
+use crate::wheel::AppState;
 use crate::{drag, window};
 
-/// How many windows carry our target.
-static INSTALLED: AtomicUsize = AtomicUsize::new(0);
+static INSTALLED: AtomicBool = AtomicBool::new(false);
 
 /// Whether a file dropped on the wheel would reach us.
 pub fn installed() -> bool {
-    INSTALLED.load(Ordering::Relaxed) > 0
+    INSTALLED.load(Ordering::Relaxed)
 }
 
-unsafe extern "system" fn collect(hwnd: HWND, list: LPARAM) -> BOOL {
-    // SAFETY: `list` is the vector `install` passes, alive for the whole enumeration.
-    unsafe { (*(list.0 as *mut Vec<HWND>)).push(hwnd) };
-    true.into()
-}
-
-/// Replaces the drop target on every child window of the wheel. Main thread only.
-pub fn install(app: &AppHandle) {
-    let Some(parent) = window::handle(app) else {
+/// Registers our drop target on the wheel window. Main thread only.
+pub fn install(app: &AppState) {
+    let Some(hwnd) = window::handle() else {
         return;
     };
-    let mut children: Vec<HWND> = Vec::new();
-    // SAFETY: the callback only runs during this call.
-    let _ = unsafe {
-        EnumChildWindows(
-            Some(HWND(parent as *mut c_void)),
-            Some(collect),
-            LPARAM(&raw mut children as isize),
-        )
-    };
-    let mut count = 0;
-    for child in children {
-        let target: IDropTarget = Target {
-            app: app.clone(),
-            accepted: AtomicBool::new(false),
-        }
-        .into();
-        // SAFETY: plain OLE calls on the thread that owns the window; OLE keeps the target alive.
-        unsafe {
-            // Fails when the window had no target, which is fine.
-            let _ = RevokeDragDrop(child);
-            if RegisterDragDrop(child, &target).is_ok() {
-                count += 1;
-            }
-        }
+    let target: IDropTarget = Target {
+        app: app.clone(),
+        accepted: AtomicBool::new(false),
     }
-    INSTALLED.store(count, Ordering::Relaxed);
+    .into();
+    // SAFETY: plain OLE calls on the thread that owns the window; OLE keeps the target alive.
+    let registered = unsafe {
+        // Already done when something else on this thread did it first, which is fine.
+        let _ = OleInitialize(None);
+        RegisterDragDrop(HWND(hwnd as *mut c_void), &target)
+    };
+    if let Err(e) = &registered {
+        tracing::warn!("drop target not installed: {e}");
+    }
+    let count = u8::from(registered.is_ok());
+    INSTALLED.store(registered.is_ok(), Ordering::Relaxed);
     tracing::info!("drop target installed windows={count}");
 }
 
 #[implement(IDropTarget)]
 struct Target {
-    app: AppHandle,
+    app: AppState,
     accepted: AtomicBool,
 }
 
@@ -170,7 +152,7 @@ fn hdrop_paths(data: &IDataObject) -> Vec<PathBuf> {
 impl Target {
     /// Screen pixels to pixels inside the wheel window.
     fn client(&self, pt: &POINTL) -> Option<(f64, f64)> {
-        let hwnd = window::handle(&self.app)?;
+        let hwnd = window::handle()?;
         let mut point = POINT { x: pt.x, y: pt.y };
         // SAFETY: plain window call with a valid point.
         let ok = unsafe { ScreenToClient(HWND(hwnd as *mut c_void), &raw mut point) };
@@ -210,7 +192,7 @@ impl IDropTarget_Impl for Target_Impl {
         answer(pdweffect, |_| {
             let accepted = self.accepted.load(Ordering::Relaxed) && drag::active();
             if accepted && let Some((x, y)) = self.client(pt) {
-                drag::over(&self.app, x, y);
+                drag::over(x, y);
             }
             accepted
         });

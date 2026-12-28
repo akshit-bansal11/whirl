@@ -10,7 +10,6 @@ export default defineConfig({
     target: "chrome120",
     rollupOptions: {
       input: {
-        index: "index.html",
         settings: "settings.html",
       },
     },

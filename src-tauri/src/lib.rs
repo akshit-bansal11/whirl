@@ -1,4 +1,4 @@
-//! Whirl shell: one tray process with one pre-created, hidden wheel window.
+//! Whirl shell: one tray process. The wheel is a native window (`wheel::create`).
 
 mod autostart;
 mod context;
@@ -6,11 +6,16 @@ mod drag;
 mod drop_target;
 pub mod filee;
 mod hotkey;
+mod icons;
 mod input;
+mod paint;
 mod run;
 mod settings;
 pub mod shell;
+mod svg;
 mod tray;
+mod ui;
+mod uia;
 mod wheel;
 mod window;
 
@@ -18,7 +23,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use tauri::{Manager, WindowEvent};
+use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
 use whirl_core::defaults::defaults;
 use whirl_core::store::{self, Loaded};
 
@@ -69,19 +74,43 @@ fn init_logging() {
 #[cfg(feature = "e2e")]
 const E2E_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port=9222 --remote-debugging-address=127.0.0.1";
 
-#[cfg(feature = "e2e")]
-fn with_e2e_args<R: tauri::Runtime>(mut ctx: tauri::Context<R>) -> tauri::Context<R> {
-    for w in &mut ctx.config_mut().app.windows {
-        w.additional_browser_args = Some(E2E_ARGS.to_owned());
+/// What the wheel asks of the Tauri program around it.
+struct Shell(AppHandle);
+
+impl wheel::Host for Shell {
+    fn set_tooltip(&self, text: &str) {
+        tray::set_tooltip(&self.0, text);
     }
-    ctx
+
+    fn set_converting(&self, converting: bool) {
+        tray::set_converting(&self.0, converting);
+    }
+
+    fn set_undo(&self, available: bool) {
+        tray::set_undo(&self.0, available);
+    }
+
+    fn open_settings(&self) {
+        settings::open(&self.0);
+    }
+
+    fn quit(&self) {
+        self.0.exit(0);
+    }
+}
+
+impl wheel::Handle for AppHandle {
+    fn state(&self) -> Option<wheel::AppState> {
+        self.try_state::<wheel::AppState>()
+            .map(|state| state.inner().clone())
+    }
 }
 
 pub fn run() {
     init_logging();
-    let context = tauri::generate_context!();
-    #[cfg(feature = "e2e")]
-    let context = with_e2e_args(context);
+    let mut context = tauri::generate_context!();
+    // The configured wheel page is gone: the window is made by `wheel::create`.
+    context.config_mut().app.windows.clear();
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             wheel::open(app);
@@ -95,12 +124,13 @@ pub fn run() {
         .setup(|app| {
             let loaded = load_config();
             let hotkey = loaded.config.hotkey.clone();
-            app.manage(wheel::AppState::new(loaded));
-            if let Some(hwnd) = window::handle(app.handle()) {
-                window::strip_frame(hwnd);
-            }
+            let state = wheel::AppState::new(loaded, Box::new(Shell(app.handle().clone())));
+            app.manage(state.clone());
             tray::setup(app)?;
+            // Before the shortcut, so that a press with a file held finds the drop target.
+            wheel::create(&state)?;
             hotkey::register(app.handle(), &hotkey);
+            tracing::info!("ready");
             #[cfg(feature = "e2e")]
             if std::env::args().any(|arg| arg == "--settings") {
                 settings::open(app.handle());
@@ -108,36 +138,14 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if window.label() == settings::LABEL {
-                if let WindowEvent::CloseRequested { api, .. } = event {
-                    api.prevent_close();
-                    settings::close_requested(window.app_handle());
-                }
-                return;
-            }
-            if window.label() != window::LABEL {
-                return;
-            }
-            match event {
-                WindowEvent::Focused(false) => wheel::blur(window.app_handle()),
-                WindowEvent::CloseRequested { api, .. } => {
-                    api.prevent_close();
-                    wheel::close(window.app_handle(), "request");
-                }
-                _ => {}
+            if window.label() == settings::LABEL
+                && let WindowEvent::CloseRequested { api, .. } = event
+            {
+                api.prevent_close();
+                settings::close_requested(window.app_handle());
             }
         })
         .invoke_handler(tauri::generate_handler![
-            wheel::wheel_mounted,
-            wheel::painted,
-            wheel::close_wheel,
-            wheel::set_ring,
-            wheel::begin_hold,
-            wheel::cancel_hold,
-            wheel::ring_children,
-            wheel::activate,
-            wheel::converting::cancel_convert,
-            wheel::converting::undo_last,
             settings::close_settings,
             settings::get_config,
             settings::save_config,
@@ -148,7 +156,18 @@ pub fn run() {
             settings::filee_status,
             settings::install_filee
         ])
-        .run(context);
+        .build(context)
+        .map(|app| {
+            app.run(|_app, event| {
+                // No code: the last window was closed. Whirl lives in the tray until Quit.
+                if let RunEvent::ExitRequested {
+                    code: None, api, ..
+                } = event
+                {
+                    api.prevent_exit();
+                }
+            });
+        });
     if let Err(e) = result {
         tracing::error!("run failed: {e}");
         std::process::exit(1);

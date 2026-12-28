@@ -39,7 +39,7 @@ jobs:
           has() { grep -qE "$1" <<<"$files" && echo true || echo false; }
           { echo "core=$(has '^(crates/|Cargo\.|deny\.toml|rust-toolchain|\.github/workflows/ci\.yml)')"
             echo "shell=$(has '^(src-tauri/|crates/|Cargo\.|rust-toolchain|\.github/workflows/ci\.yml)')"
-            echo "js=$(has '^(src/|scripts/|package\.json|pnpm-|biome\.json|tsconfig|vite\.config|e2e/settings-|[^/]+\.html|\.github/workflows/ci\.yml)')"
+            echo "js=$(has '^(src/|src-tauri/src/icons\.rs|scripts/|package\.json|pnpm-|biome\.json|tsconfig|vite\.config|e2e/settings-|[^/]+\.html|\.github/workflows/ci\.yml)')"
           } >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
@@ -130,6 +130,11 @@ jobs:
 
       - name: JS gate
         run: pnpm check:js
+
+      - name: The icon table matches lucide-react
+        run: |
+          node scripts/icons.mjs
+          git diff --exit-code src-tauri/src/icons.rs
 
   shell:
     name: shell
