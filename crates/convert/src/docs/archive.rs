@@ -8,7 +8,6 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use bzip2::read::MultiBzDecoder;
 use flate2::Compression;
 use flate2::read::MultiGzDecoder;
 use flate2::write::GzEncoder;
@@ -23,7 +22,7 @@ use crate::{Ctx, Error};
 const MAX_ENTRIES: usize = 100_000;
 
 pub const ARCHIVES: &[&str] = &[
-    "zip", "7z", "rar", "tar", "tar.gz", "tgz", "tar.bz2", "tar.xz", "tar.zst", "gz", "bz2", "xz",
+    "zip", "7z", "rar", "tar", "tar.gz", "tgz", "tar.bz2", "tar.xz", "tar.zst", "gz", "xz",
     "zst", "iso", "cab",
 ];
 
@@ -182,16 +181,14 @@ pub fn extract(ctx: &Ctx, source: &Path, kind: &str, root: &Path) -> Result<(), 
         "zip" => sink.zip(source),
         "tar" => sink.tar(File::open(source)?),
         "tar.gz" | "tgz" => sink.tar(MultiGzDecoder::new(File::open(source)?)),
-        "tar.bz2" => sink.tar(MultiBzDecoder::new(File::open(source)?)),
         // ponytail: the decoder allocates the dictionary the file asks for, up to the format's 4 GB.
         "tar.xz" => sink.tar(XzReader::new(File::open(source)?, true)),
         "tar.zst" => sink.tar(zstd(source)?),
-        "gz" | "bz2" | "xz" | "zst" => {
+        "gz" | "xz" | "zst" => {
             let name = source.file_stem().unwrap_or_default().to_string_lossy();
             let file = File::open(source)?;
             let mut from: Box<dyn Read> = match kind {
                 "gz" => Box::new(MultiGzDecoder::new(file)),
-                "bz2" => Box::new(MultiBzDecoder::new(file)),
                 "xz" => Box::new(XzReader::new(file, true)),
                 _ => Box::new(zstd(source)?),
             };

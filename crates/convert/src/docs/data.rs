@@ -5,7 +5,7 @@ use yaml_rust2::parser::{Event, Parser};
 use yaml_rust2::scanner::TScalarStyle;
 
 use super::sheet::{self, Cell, Sheet};
-use super::{csv, text, xml};
+use super::{text, xml};
 
 const MAX_DEPTH: usize = 100;
 
@@ -377,14 +377,10 @@ pub fn to_sheet(value: &Value) -> Result<Sheet, String> {
     })
 }
 
-/// Rows of a sheet as CSV text without the formula guard, for reading back in tests.
-pub fn raw_csv(sheet: &Sheet) -> String {
-    csv::write(&sheet.strings(), ',')
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::docs::csv;
 
     const JSON: &str =
         r#"{"a":{"name":"x: y","n":2,"ok":true,"list":[{"k":"1"},{"k":"two\nlines"}]}}"#;
@@ -408,7 +404,7 @@ mod tests {
         assert_eq!(again, value);
         let table = read(b"name;n\nx;2\n", "csv").unwrap();
         assert_eq!(table[0]["n"], 2.0);
-        assert_eq!(raw_csv(&to_sheet(&table).unwrap()), "name,n\r\nx,2\r\n");
+        assert_eq!(csv::write(&to_sheet(&table).unwrap().strings(), ','), "name,n\r\nx,2\r\n");
     }
 
     #[test]

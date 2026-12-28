@@ -26,9 +26,4 @@ pub struct Family {
     pub settings: &'static [Setting],
 }
 
-pub const FAMILIES: &[Family] = &[
-    picture::FAMILY,
-    pdf::FAMILY,
-    media::FAMILY,
-    docs::FAMILY,
-];
+pub const FAMILIES: &[Family] = &[picture::FAMILY, pdf::FAMILY, media::FAMILY, docs::FAMILY];

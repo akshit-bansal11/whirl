@@ -6,7 +6,7 @@ mod base64;
 mod csv;
 mod data;
 mod doc;
-mod docs;
+mod document;
 mod layout;
 mod markup;
 mod pack;
@@ -210,8 +210,11 @@ fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
         .filter(|id| !inputs.iter().all(|k| k.ext() == **id))
         .map(|id| offer(id))
         .collect();
-    offers.extend(docs::offers(inputs));
-    if inputs.iter().all(|k| k.is_any(&["json", "yaml", "toml", "xml"])) {
+    offers.extend(document::offers(inputs));
+    if inputs
+        .iter()
+        .all(|k| k.is_any(&["json", "yaml", "toml", "xml"]))
+    {
         offers.push(Offer::tool("format", "Format", "FileText"));
     }
     if inputs.iter().all(|k| k.ext() == "json") {
@@ -238,10 +241,10 @@ fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
     for source in job.inputs {
         let bytes = ctx.read(source)?;
         let kind = Kind::of(source);
-        outputs.extend(if docs::targets(kind.ext()).is_empty() {
+        outputs.extend(if document::targets(kind.ext()).is_empty() {
             convert(job, ctx, source, bytes)?
         } else {
-            docs::convert(job, ctx, source, bytes)?
+            document::convert(job, ctx, source, bytes)?
         });
         ctx.progress(1.0);
     }
