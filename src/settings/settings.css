@@ -489,24 +489,6 @@ input[type="checkbox"] {
   text-anchor: middle;
 }
 
-.preview-empty .b {
-  fill: var(--disc);
-  stroke: var(--groove);
-}
-
-.preview-empty .r {
-  fill: none;
-  stroke: var(--rim);
-  stroke-width: 1;
-  stroke-dasharray: 4 4;
-}
-
-.preview-empty.on .r {
-  stroke: var(--h);
-  stroke-width: 3;
-  stroke-dasharray: none;
-}
-
 .preview-sector {
   color: var(--h);
 }
@@ -526,6 +508,24 @@ input[type="checkbox"] {
   font-family: var(--font-wheel);
   font-size: 17px;
   text-anchor: middle;
+}
+
+.preview-empty .b {
+  fill: var(--disc);
+  stroke: var(--groove);
+}
+
+.preview-empty .r {
+  fill: none;
+  stroke: var(--rim);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
+
+.preview-empty.on .r {
+  stroke: var(--h);
+  stroke-width: 3;
+  stroke-dasharray: none;
 }
 
 .preview-sector.on {

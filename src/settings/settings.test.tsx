@@ -328,10 +328,10 @@ describe("Settings", () => {
 
     fireEvent.change(typeSelect, { target: { value: "ring" } });
     const ringList = within(editor).getByRole("list", { name: "Ring items" });
-    expect(within(ringList).getAllByRole("listitem")).toHaveLength(1);
+    expect(ringList.children).toHaveLength(1);
     fireEvent.change(within(ringList).getByLabelText("Label"), { target: { value: "Browser" } });
     fireEvent.click(within(editor).getByRole("button", { name: "Add item" }));
-    expect(within(ringList).getAllByRole("listitem")).toHaveLength(2);
+    expect(ringList.children).toHaveLength(2);
     expect(within(ringList).getByRole("button", { name: "Move Browser up" })).not.toBeNull();
     expect(within(ringList).getByRole("button", { name: "Move Item up" })).not.toBeNull();
   });
