@@ -153,8 +153,9 @@ async function captureMenu(offset) {
   await shot("ring.png");
   runPs1(SCREEN_PS1, [path.join(OUT_DIR, "desktop-ring.png")]);
 
-  // Close the ring, open System (8) and step to Restart.
-  await tap("esc", "8", "right", "right", "right", "right", "right");
+  // Close the ring, open Clips (7) and step to Clear all. A hold that ran by accident here would
+  // only empty the runner's clipboard history.
+  await tap("esc", "7", "right");
   // Enter goes through CDP so that its release is timed here: the hold must never complete.
   await keyEvent("rawKeyDown", "Enter");
   const released = sleep(800).then(() => keyEvent("keyUp", "Enter"));
@@ -187,6 +188,15 @@ function foregroundName() {
   );
 }
 
+// The Windows ring (6) lists what is open. Nothing in it is picked.
+async function captureWindows(offset) {
+  const opened = await openWheel(offset, "windows");
+  await tap("6");
+  await shot("windows.png");
+  await tap("esc", "esc");
+  await waitForMatch(opened, CLOSE_RE, 3000, "close reason= (windows)");
+}
+
 // Apps (1) opens its ring on Notepad, and Enter picks it.
 async function openNotepad(offset) {
   const before = new Set(notepadIds());
@@ -205,6 +215,8 @@ async function openNotepad(offset) {
   await sleep(1000);
   console.log(readLog().slice(offset).trim());
   console.log(`notepad started pid=${started.join(",")} foreground=${foregroundName()}`);
+  // Taken while Notepad is open, so the ring has a window to show.
+  await captureWindows(readLog().length);
   for (const id of started) {
     process.kill(id);
   }
