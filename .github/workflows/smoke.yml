@@ -7,6 +7,11 @@ on:
       - "src-tauri/**"
       - "crates/**"
       - "e2e/**"
+      - "scripts/**"
+      - "about.*"
+      - "Cargo.*"
+      - "package.json"
+      - "pnpm-lock.yaml"
       - "*.html"
       - ".github/workflows/smoke.yml"
   workflow_dispatch:
@@ -41,6 +46,18 @@ jobs:
       - name: Install JS dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Install cargo-about
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-about@0.9.3
+
+      - name: Generate the third-party notices
+        shell: bash
+        run: |
+          mkdir -p .tmp
+          cargo about generate --fail --locked -m src-tauri/Cargo.toml -o .tmp/rust-notices.txt about.hbs
+          node scripts/js-notices.mjs .tmp/rust-notices.txt
+
       - name: Build release exe (no installer) with the e2e feature
         run: pnpm tauri build --no-bundle --features e2e
 
@@ -74,7 +91,20 @@ jobs:
           $text = [System.Text.Encoding]::GetEncoding(28591).GetString($bytes)
           if ($text.Contains('remote-debugging-port')) { throw 'whirl.exe contains remote-debugging-port' }
 
+      - name: Fail if the licence files are not next to the exe or in the installer
+        shell: bash
+        run: |
+          cmp THIRD-PARTY-NOTICES.txt target/release/THIRD-PARTY-NOTICES.txt
+          cmp LICENSE target/release/LICENSE
+          pnpm tauri bundle --bundles nsis
+          list=$(7z l target/release/bundle/nsis/*.exe)
+          grep -E '(^| )THIRD-PARTY-NOTICES\.txt' <<<"$list"
+          grep -E '(^| )LICENSE$' <<<"$list"
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: whirl-exe
-          path: target/release/whirl.exe
+          path: |
+            target/release/whirl.exe
+            target/release/LICENSE
+            target/release/THIRD-PARTY-NOTICES.txt
