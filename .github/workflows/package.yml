@@ -78,6 +78,20 @@ jobs:
           Set-Content dist-installer/SHA256SUMS "$hash  $(Split-Path $out -Leaf)"
           Get-Content dist-installer/SHA256SUMS
 
+      - name: Measure the base (temporary)
+        shell: pwsh
+        run: |
+          git fetch --depth 1 origin 435ae738eea25758804d415b7c1f9ae5cafda5bb
+          git worktree add .tmp/base FETCH_HEAD
+          cargo build --locked --release -p whirl-convert --manifest-path .tmp/base/Cargo.toml --target-dir target/base
+          "BASE whirl-convert.exe: $((Get-Item target/base/release/whirl-convert.exe).Length)"
+          Copy-Item -Recurse .tmp/stage .tmp/stage-base
+          Copy-Item target/base/release/whirl-convert.exe .tmp/stage-base -Force
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          $out = Join-Path (Resolve-Path .tmp) base-setup.exe
+          & ./installer/get-nsis.ps1 -To .tmp/nsis-base | ForEach-Object { & $_ /V2 "/DVERSION=$version" "/DSTAGE=$(Resolve-Path .tmp/stage-base)" "/DOUTFILE=$out" installer/whirl.nsi }
+          "BASE installer: $((Get-Item $out).Length)"
+
       - name: No WebView2 and no Visual C++ runtime in the programs
         shell: pwsh
         run: |
