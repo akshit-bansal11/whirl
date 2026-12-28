@@ -218,7 +218,11 @@ fn labelled(window: HWND, label: &str) -> HWND {
         .iter()
         .position(|c| shown(*c) && class(*c) == "Static" && text(*c) == label)
         .unwrap_or_else(|| {
-            let there: Vec<String> = all.iter().filter(|c| shown(**c)).map(|c| text(*c)).collect();
+            let there: Vec<String> = all
+                .iter()
+                .filter(|c| shown(**c))
+                .map(|c| text(*c))
+                .collect();
             panic!("no label {label} among {there:?}")
         });
     all[at + 1]
