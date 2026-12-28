@@ -118,8 +118,7 @@ pub fn hit(x: f32, y: f32, slot_count: usize, ring: Option<Ring>) -> Hit {
         return Hit::Slot((((a + step / 2.0) % 360.0) / step).floor() as usize);
     }
     if let Some(ring) = ring
-        && r >= R
-        && r <= OUTER + 30.0
+        && (R..=OUTER + 30.0).contains(&r)
     {
         let ChildArc { width, start } = child_arc(ring.slot, slot_count, ring.count);
         let index = ((((a - start + width / 2.0) % 360.0) + 360.0) % 360.0 / width).floor();
@@ -291,7 +290,7 @@ mod tests {
                     let off = (((a - mid + 540.0) % 360.0) - 180.0).abs();
                     // 2.5 is half the drawn gap between two children.
                     let edge = r * (((half - off) * std::f64::consts::PI) / 180.0).sin() - 2.5;
-                    r >= G + 3.0 && r <= OUTER - 3.0 && edge >= 3.0
+                    (G + 3.0..=OUTER - 3.0).contains(&r) && edge >= 3.0
                 })
             })
         };

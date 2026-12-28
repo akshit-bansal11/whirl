@@ -267,8 +267,7 @@ fn hub(state: &State) -> Hub {
     };
     let found = if items.is_empty() { "No match" } else { query };
     let open = state.ring.and_then(|ring| at(&items, ring)).map(|s| s.item);
-    let empty =
-        open.is_some_and(|o| o.lazy && o.children.as_ref().is_some_and(|c| c.is_empty()));
+    let empty = open.is_some_and(|o| o.lazy && o.children.as_ref().is_some_and(|c| c.is_empty()));
     let idle = if query.is_empty() { "Whirl" } else { found };
     let middle = if empty {
         "No windows"
@@ -531,7 +530,10 @@ fn digit(mut state: State, index: usize) -> (State, Intent) {
         .ring
         .and_then(|ring| child_of(at(&items, ring), index));
     let is_child = child.is_some();
-    let Some(hold) = child.or_else(|| at(&items, index).cloned()).map(|s| s.item.hold) else {
+    let Some(hold) = child
+        .or_else(|| at(&items, index).cloned())
+        .map(|s| s.item.hold)
+    else {
         return stay(state);
     };
     if is_child {
