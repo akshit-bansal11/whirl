@@ -150,7 +150,9 @@ pub fn read_apng(file: &[u8], max_pixels: u64) -> Result<Option<Vec<Frame>>, Err
         let rgba: Vec<u8> = match out.color_type {
             png::ColorType::Rgba => data.to_vec(),
             png::ColorType::GrayscaleAlpha => data
-                .as_chunks::<2>().0.iter()
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .flat_map(|p| [p[0], p[0], p[0], p[1]])
                 .collect(),
             _ => return Err(broken(())),
