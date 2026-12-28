@@ -17,6 +17,7 @@
 --enable-mediafoundation
 --enable-libmp3lame
 --enable-libopus
+--enable-libvorbis
 --enable-libvpx
 --enable-libwebp
 --enable-libdav1d
@@ -30,6 +31,6 @@
 --enable-decoder=pcm_alaw,pcm_mulaw,pcm_bluray,pcm_dvd,pcm_f32be,pcm_f32le,pcm_f64be,pcm_f64le,pcm_s16be,pcm_s16le,pcm_s16le_planar,pcm_s24be,pcm_s24le,pcm_s32be,pcm_s32le,pcm_s8,pcm_u8
 --enable-decoder=png,apng,bmp,dds,dpx,exr,hdr,jpeg2000,pam,pbm,pcx,pfm,pgm,pgmyuv,ppm,psd,qoi,targa,tiff,webp
 --enable-decoder=ass,ssa,srt,subrip,movtext,webvtt,text
---enable-encoder=h264_mf,hevc_mf,av1_mf,mpeg4,mpeg2video,aac,alac,flac,ac3,libmp3lame,libopus,libvpx_vp9,libwebp,libwebp_anim,gif,png,apng,bmp,mjpeg,jpeg2000,targa,qoi,pam,rawvideo,wrapped_avframe,pcm_s16be,pcm_s16le,pcm_s24be,pcm_s24le,pcm_s32le,pcm_f32le,pcm_u8,ass,ssa,srt,subrip,movtext,webvtt
+--enable-encoder=h264_mf,hevc_mf,av1_mf,mpeg4,mpeg2video,aac,alac,flac,ac3,libmp3lame,libopus,libvorbis,libvpx_vp9,libwebp,libwebp_anim,gif,png,apng,bmp,mjpeg,jpeg2000,targa,qoi,pam,rawvideo,wrapped_avframe,pcm_s16be,pcm_s16le,pcm_s24be,pcm_s24le,pcm_s32le,pcm_f32le,pcm_u8,ass,ssa,srt,subrip,movtext,webvtt
 --enable-bsf=aac_adtstoasc,av1_frame_split,extract_extradata,h264_mp4toannexb,hevc_mp4toannexb,mpeg4_unpack_bframes,vp9_superframe,vp9_superframe_split
 --enable-filter=aformat,anull,anullsrc,apad,aresample,asetpts,asetrate,asplit,atempo,atrim,color,colorspace,concat,crop,fade,format,fps,hflip,hstack,loudnorm,null,overlay,pad,palettegen,paletteuse,pan,rotate,scale,select,setdar,setpts,setsar,sine,split,testsrc2,thumbnail,tile,transpose,trim,vflip,volume,vstack

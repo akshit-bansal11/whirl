@@ -459,7 +459,7 @@ mod audio {
         ("m4a", "aac"),
         ("wav", "pcm_s16le"),
         ("flac", "flac"),
-        ("ogg", "opus"),
+        ("ogg", "vorbis"),
         ("opus", "opus"),
         ("m4r", "aac"),
         ("aac", "aac"),
@@ -496,7 +496,8 @@ mod audio {
         from_aac: "a.aac", &["-c:a", "aac"];
         from_wav: "a.wav", &["-c:a", "pcm_s16le"];
         from_flac: "a.flac", &["-c:a", "flac"];
-        from_ogg: "a.ogg", &["-c:a", "libopus"];
+        from_ogg: "a.ogg", &["-c:a", "libvorbis"];
+        from_ogg_opus: "b.ogg", &["-c:a", "libopus"];
         from_opus: "a.opus", &["-c:a", "libopus"];
         from_wma: "a.wma", &["-c:a", "libmp3lame", "-f", "asf"];
         from_aiff: "a.aiff", &["-c:a", "pcm_s16be"];

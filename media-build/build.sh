@@ -37,6 +37,8 @@ auto() { ./configure --host=$host --prefix="$prefix" --enable-static --disable-s
   cp zlib.h zconf.h "$prefix/include/" && cp libz.a "$prefix/lib/")
 (cd lame-*/ && auto --disable-frontend --disable-decoder)
 (cd opus-*/ && auto --disable-doc --disable-extra-programs --disable-stack-protector)
+(cd libogg-*/ && auto)
+(cd libvorbis-*/ && auto --with-ogg="$prefix" --disable-oggtest --disable-docs --disable-examples)
 (cd libwebp-*/ && auto --enable-libwebpmux --disable-libwebpdemux)
 (cd libvpx-*/ && CROSS=$host- ./configure --target=x86_64-win64-gcc --prefix="$prefix" --as=nasm \
   --enable-static --disable-shared --disable-examples --disable-tools --disable-docs --disable-unit-tests \
@@ -89,5 +91,11 @@ $host-objdump -p "$out/whirl-media.exe" | grep 'DLL Name' | tee "$out/dlls.txt"
 if grep -qiE 'libwinpthread|libgcc|libstdc|zlib1|libz\b' "$out/dlls.txt"; then echo "not static"; exit 1; fi
 WINEDEBUG=-all WINEPREFIX=$work/wine bash "$here/check.sh" "$out/whirl-media.exe" \
   "$(command -v wine64 || command -v wine || echo /usr/lib/wine/wine64)"
+
+# The sources of what was just built, exactly as fetched, with the build recipe: releases carry it.
+rm -f "$out/whirl-media-sources.zip"
+(cd "$work/src" && while read -r name _; do zip -q -0 "$out/whirl-media-sources.zip" "$name"; done < "$here/urls.txt")
+(cd "$here/.." && zip -q -r "$out/whirl-media-sources.zip" "$(basename "$here")")
+unzip -l "$out/whirl-media-sources.zip"
 
 python3 -I "$here/sizes.py" "$work/link.map" "$out/whirl-media.exe" | tee "$out/sizes.txt"
