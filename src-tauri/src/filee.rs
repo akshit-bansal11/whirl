@@ -230,6 +230,19 @@ fn answer(mut command: Command, limit: Duration) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
+/// Gives `keep` each line, until it says no. Bytes that are not UTF-8 are replaced, so one odd
+/// file name cannot stop the reading and leave Filee stuck on a full pipe.
+fn each_line(mut from: impl BufRead, mut keep: impl FnMut(String) -> bool) {
+    let mut line = Vec::new();
+    while from.read_until(b'\n', &mut line).is_ok_and(|n| n > 0) {
+        let text = String::from_utf8_lossy(&line);
+        if !keep(text.trim_end_matches(['\r', '\n']).to_string()) {
+            break;
+        }
+        line.clear();
+    }
+}
+
 fn failure(op: &ConvertOp, stdout: &str, last_line: Option<String>) -> String {
     let unknown_preset = serde_json::from_str::<serde_json::Value>(stdout)
         .is_ok_and(|v| v["errorKey"] == "cli.unknown_preset");
@@ -289,11 +302,7 @@ pub fn convert(
     let (send, lines) = mpsc::channel::<String>();
     let stderr = child.stderr.take().map(|pipe| {
         thread::spawn(move || {
-            for line in BufReader::new(pipe).lines().map_while(Result::ok) {
-                if send.send(line).is_err() {
-                    break;
-                }
-            }
+            each_line(BufReader::new(pipe), |line| send.send(line).is_ok());
         })
     });
 
@@ -578,6 +587,16 @@ pub fn run_conversion(
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    #[test]
+    fn a_line_that_is_not_utf8_does_not_stop_the_reader() {
+        let mut got = Vec::new();
+        each_line(&b"one\r\n\xff odd\nthree"[..], |line| {
+            got.push(line);
+            true
+        });
+        assert_eq!(got, ["one", "\u{fffd} odd", "three"]);
+    }
 
     #[test]
     fn a_silent_filee_is_given_up_on() {
