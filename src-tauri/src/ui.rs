@@ -44,6 +44,8 @@ const WARM: usize = 6;
 
 const FRAME_MS: u32 = 10;
 const ENTER_MS: f32 = 160.0;
+/// How opaque the fade starts: the first frame alone has to be seen, and to take a drop.
+const FIRST_OPACITY: f32 = 0.6;
 const SPIN_MS: f32 = 260.0;
 const DWELL_MS: u32 = 180;
 const HOLD_MS: u32 = 1600;
@@ -124,7 +126,9 @@ fn handle() -> Option<HWND> {
 fn timer(id: usize, ms: u32) {
     if let Some(hwnd) = handle() {
         // SAFETY: a timer on our own window.
-        unsafe { SetTimer(Some(hwnd), id, ms, None) };
+        if unsafe { SetTimer(Some(hwnd), id, ms, None) } == 0 {
+            tracing::warn!("timer {id} not set");
+        }
     }
 }
 
@@ -187,6 +191,11 @@ fn ease_out(x: f32) -> f32 {
         }
     }
     curve(1.0, 1.0, low)
+}
+
+/// The window's opacity when the fade is `eased` of the way, from 0 to 1.
+fn opacity(eased: f32) -> u8 {
+    ((FIRST_OPACITY + (1.0 - FIRST_OPACITY) * eased) * 255.0).round() as u8
 }
 
 fn since(start: Instant, ms: f32) -> f32 {
@@ -329,6 +338,14 @@ impl Ui {
         effects
     }
 
+    /// Ends an opening fade that is over by the clock. `WM_TIMER` comes after everything else in
+    /// the queue, so whatever does arrive finishes the fade too.
+    fn settle(&mut self) {
+        if self.entered.is_some_and(|at| since(at, ENTER_MS) >= 1.0) {
+            self.draw();
+        }
+    }
+
     fn draw(&mut self) {
         let (Some(bounds), Some(session)) = (self.bounds, self.model_session()) else {
             return;
@@ -355,7 +372,7 @@ impl Ui {
             undo_focused: self.undo_focused,
             focused: self.focused,
         };
-        let alpha = (eased * 255.0).round() as u8;
+        let alpha = opacity(eased);
         let colours = colours();
         let paint = |painter: &mut Painter, surface: &Surface| {
             painter
@@ -379,6 +396,9 @@ impl Ui {
                 app.post(|app| wheel::close(app, "draw"));
             }
             return;
+        }
+        if enter >= 1.0 {
+            self.entered = None;
         }
         if enter < 1.0 || spin.is_some() || (self.held_since.is_some() && hold < 1.0) {
             timer(ANIMATE, FRAME_MS);
@@ -604,6 +624,8 @@ pub fn units(x: f64, y: f64) -> Option<(f32, f32)> {
 
 /// Pointer or file-drag movement, in wheel units.
 pub fn pointer(x: f32, y: f32) {
+    // A drag reaches the wheel here, not through its window.
+    let _ = with(Ui::settle);
     let Some(under) = with(|ui| hit_at(&ui.state, x, y)) else {
         return;
     };
@@ -758,6 +780,7 @@ pub fn message(hwnd: isize, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
     // Bit 30 of a key message: the key was down already.
     let repeat = lparam.0 & (1 << 30) != 0;
     let window = HWND(hwnd as *mut _);
+    let _ = with(Ui::settle);
     match msg {
         WM_APP => {
             if let Some(app) = app() {
@@ -962,6 +985,27 @@ mod tests {
         let answer = send(WM_SYSKEYUP, usize::from(VK_RETURN.0), 0);
         assert_eq!(answer, Some(LRESULT(0)));
         assert!(!holding());
+    }
+
+    #[test]
+    fn a_fade_is_seen_at_once_and_ends_by_the_clock() {
+        assert!(opacity(0.0) >= 150);
+        assert_eq!(opacity(1.0), 255);
+        let _app = open();
+        let _ = with(|ui| {
+            let painter = Painter::new().expect("painter");
+            ui.surface = Some(painter.surface(520).expect("surface"));
+            ui.painter = Some(painter);
+            ui.bounds = Some(Bounds {
+                x: 0,
+                y: 0,
+                size: 520,
+            });
+            ui.entered = Instant::now().checked_sub(std::time::Duration::from_secs(1));
+        });
+        // Any message but the fade's own timer.
+        let _ = send(WM_MOUSEMOVE, 0, 0);
+        assert_eq!(with(|ui| ui.entered.is_none()), Some(true));
     }
 
     #[test]

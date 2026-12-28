@@ -511,7 +511,8 @@ fn classes() {
                     hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
                     // The icon the exe carries, if any.
                     hIcon: if icon {
-                        LoadIconW(Some(instance.into()), PCWSTR(32512 as *const u16))
+                        // Resource 1, as `resources/app.rc` numbers it.
+                        LoadIconW(Some(instance.into()), PCWSTR(std::ptr::without_provenance(1)))
                             .unwrap_or_default()
                     } else {
                         Default::default()
