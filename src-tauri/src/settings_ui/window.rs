@@ -243,6 +243,8 @@ struct State {
     valid: Option<Config>,
     /// "Close without saving?" is showing.
     asking: bool,
+    /// What a screen reader was told last.
+    said: String,
     saved: bool,
     /// What is typed in the app field.
     exe: String,
@@ -581,6 +583,7 @@ pub fn create(
         pending: false,
         valid: None,
         asking: false,
+        said: String::new(),
         saved: false,
         exe: String::new(),
         form: Vec::new(),
@@ -1008,6 +1011,7 @@ fn refresh(win: &Win) {
         ],
     };
     sync_form(win, state, items);
+    say(win, state);
     layout(win, state);
     pictures(win, state);
     // A control that went away or was switched off must not keep the keyboard.
@@ -1028,6 +1032,31 @@ fn refresh(win: &Win) {
         let _ = InvalidateRect(Some(state.top.list), None, true);
     }
 }
+
+/// Tells a screen reader of "Saved", "Not saved" and errors, once each time they change.
+fn say(win: &Win, state: &mut State) {
+    let mut lines = vec![text_of(state.top.status), text_of(state.top.banner)];
+    lines.extend(state.form.iter().filter_map(|item| match item {
+        Item::Error(text) => Some(text.clone()),
+        _ => None,
+    }));
+    lines.retain(|line| !line.is_empty());
+    let said = lines.join(". ");
+    if said != state.said {
+        if !said.is_empty() {
+            crate::uia::announce(win.window.0 as isize, &said);
+            #[cfg(test)]
+            SAID.lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(said.clone());
+        }
+        state.said = said;
+    }
+}
+
+/// What was announced, for the tests: there is no screen reader to ask.
+#[cfg(test)]
+pub static SAID: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
 fn sync_top(state: &mut State) {
     let top = &state.top;

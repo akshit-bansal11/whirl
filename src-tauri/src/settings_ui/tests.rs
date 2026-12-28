@@ -659,6 +659,24 @@ fn the_keyboard_comes_back_to_where_it_was() {
 }
 
 #[test]
+fn saved_and_errors_are_announced() {
+    let _serial = lock(&SERIAL);
+    let app = fake("say");
+    let window = open(&app, None);
+    lock(&window::SAID).clear();
+    let said = |part: &str| lock(&window::SAID).iter().any(|s| s.contains(part));
+    type_in(labelled(window, "Label"), "Spoken");
+    until("Saved", || said("Saved"));
+    type_in(labelled(window, "Label"), "");
+    until("the error", || {
+        said("Not saved") && said("must be 1 to 10 characters")
+    });
+    type_in(labelled(window, "Label"), "Fixed");
+    until("the fix", || label_of(&app.config()) == "Fixed");
+    super::close();
+}
+
+#[test]
 fn the_window() {
     let _serial = lock(&SERIAL);
     let app = fake("window");
