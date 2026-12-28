@@ -6,6 +6,7 @@ pub mod filee;
 mod hotkey;
 mod input;
 mod run;
+mod settings;
 pub mod shell;
 mod tray;
 mod wheel;
@@ -64,10 +65,12 @@ fn init_logging() {
 
 /// Test builds only (cargo feature `e2e`): a remote-debugging port for the smoke test.
 #[cfg(feature = "e2e")]
+const E2E_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port=9222 --remote-debugging-address=127.0.0.1";
+
+#[cfg(feature = "e2e")]
 fn with_e2e_args<R: tauri::Runtime>(mut ctx: tauri::Context<R>) -> tauri::Context<R> {
-    const ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port=9222 --remote-debugging-address=127.0.0.1";
     for w in &mut ctx.config_mut().app.windows {
-        w.additional_browser_args = Some(ARGS.to_owned());
+        w.additional_browser_args = Some(E2E_ARGS.to_owned());
     }
     ctx
 }
@@ -81,6 +84,11 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             wheel::open(app);
         }))
+        // Off until the settings window turns it on.
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
         .plugin(hotkey::plugin())
         .setup(|app| {
             let loaded = load_config();
@@ -88,6 +96,10 @@ pub fn run() {
             app.manage(wheel::AppState::new(loaded));
             tray::setup(app)?;
             hotkey::register(app.handle(), &hotkey);
+            #[cfg(feature = "e2e")]
+            if std::env::args().any(|arg| arg == "--settings") {
+                settings::open(app.handle());
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -113,7 +125,15 @@ pub fn run() {
             wheel::ring_children,
             wheel::activate,
             wheel::converting::cancel_convert,
-            wheel::converting::undo_last
+            wheel::converting::undo_last,
+            settings::get_config,
+            settings::save_config,
+            settings::default_config,
+            settings::list_apps,
+            settings::get_autostart,
+            settings::set_autostart,
+            settings::filee_status,
+            settings::install_filee
         ])
         .run(context);
     if let Err(e) = result {

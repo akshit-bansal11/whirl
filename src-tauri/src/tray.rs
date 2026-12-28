@@ -1,11 +1,11 @@
-//! Tray icon with "Open wheel" and "Quit".
+//! Tray icon with "Open wheel", "Settings" and "Quit".
 
 use tauri::{AppHandle, Manager};
 use tauri::Wry;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
 
-use crate::wheel;
+use crate::{settings, wheel};
 
 const ID: &str = "main";
 
@@ -17,16 +17,18 @@ struct Items {
 
 pub fn setup(app: &tauri::App) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open wheel", true, None::<&str>)?;
+    let prefs = MenuItem::with_id(app, "settings", "Settings", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let cancel = MenuItem::with_id(app, "cancel", "Cancel conversion", false, None::<&str>)?;
     let undo = MenuItem::with_id(app, "undo", "Undo last conversion", false, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &cancel, &undo, &quit])?;
+    let menu = Menu::with_items(app, &[&open, &prefs, &cancel, &undo, &quit])?;
     app.manage(Items { cancel, undo });
     let mut builder = TrayIconBuilder::with_id(ID)
         .tooltip("Whirl")
         .menu(&menu)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "open" => wheel::open(app),
+            "settings" => settings::open(app),
             "cancel" => wheel::converting::cancel(app),
             "undo" => wheel::converting::undo(app),
             "quit" => app.exit(0),

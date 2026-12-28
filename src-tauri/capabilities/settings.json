@@ -1,0 +1,18 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "settings",
+  "description": "Settings window: listen to events and settings commands only",
+  "windows": ["settings"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-get-config",
+    "allow-save-config",
+    "allow-default-config",
+    "allow-list-apps",
+    "allow-get-autostart",
+    "allow-set-autostart",
+    "allow-filee-status",
+    "allow-install-filee"
+  ]
+}

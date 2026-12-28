@@ -30,6 +30,29 @@ pub fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
         .build()
 }
 
+/// Registers `hotkey` if it is not yet. `Ok(true)` means this call did it.
+pub fn claim(app: &AppHandle, hotkey: &str) -> Result<bool, ()> {
+    let shortcuts = app.global_shortcut();
+    if shortcuts.is_registered(hotkey) {
+        return Ok(false);
+    }
+    shortcuts.register(hotkey).map_err(|e| {
+        tracing::warn!("hotkey unavailable: {e}");
+    })?;
+    // A failure at startup may have left its message on the tray.
+    tray::set_tooltip(app, "Whirl");
+    Ok(true)
+}
+
+pub fn release(app: &AppHandle, hotkey: &str) {
+    let shortcuts = app.global_shortcut();
+    if shortcuts.is_registered(hotkey)
+        && let Err(e) = shortcuts.unregister(hotkey)
+    {
+        tracing::warn!("hotkey not released: {e}");
+    }
+}
+
 pub fn register(app: &AppHandle, hotkey: &str) {
     if let Err(e) = app.global_shortcut().register(hotkey) {
         tracing::warn!("hotkey unavailable: {e}");

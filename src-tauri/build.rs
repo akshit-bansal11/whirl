@@ -10,6 +10,14 @@ fn main() {
         "activate",
         "cancel_convert",
         "undo_last",
+        "get_config",
+        "save_config",
+        "default_config",
+        "list_apps",
+        "get_autostart",
+        "set_autostart",
+        "filee_status",
+        "install_filee",
     ];
     let attrs = tauri_build::Attributes::new()
         .app_manifest(tauri_build::AppManifest::new().commands(commands));

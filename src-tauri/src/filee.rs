@@ -60,6 +60,20 @@ fn registry_string(root: HKEY, subkey: &str, value: &str) -> Option<String> {
     Some(String::from_utf16_lossy(&buffer[..length]))
 }
 
+/// The version the installer recorded, if it did.
+pub fn installed_version() -> Option<String> {
+    [
+        (HKEY_CURRENT_USER, format!(r"Software\{UNINSTALL}")),
+        (HKEY_LOCAL_MACHINE, format!(r"Software\{UNINSTALL}")),
+        (
+            HKEY_LOCAL_MACHINE,
+            format!(r"Software\WOW6432Node\{UNINSTALL}"),
+        ),
+    ]
+    .into_iter()
+    .find_map(|(root, key)| registry_string(root, &key, "DisplayVersion"))
+}
+
 /// The installed CLI: the usual folders, then the installer's registry entry, then PATH.
 pub fn find() -> Option<PathBuf> {
     #[cfg(feature = "e2e")]

@@ -18,6 +18,7 @@ use win::radios::RadioKind;
 use windows::ApplicationModel::DataTransfer::Clipboard;
 
 use crate::input::{self, NO_RETURN};
+use crate::settings;
 
 const FAILED: &str = "Could not open it";
 const NOT_FRONT: &str = "The app did not come to the front";
@@ -103,6 +104,7 @@ pub fn launches(action: &SessionAction) -> bool {
     matches!(
         plan(action, 0).first().and_then(|step| step.first()),
         Some(Call::Open(_) | Call::Run(_) | Call::Switch(_) | Call::Focus(_) | Call::Snip)
+            | Some(Call::System(SystemCommand::WhirlSettings))
     )
 }
 
@@ -147,7 +149,7 @@ fn system(command: SystemCommand) -> Result<(), String> {
             Ok(false) => Err("Clipboard history is off".to_owned()),
             Err(_) => Err("Windows would not do it".to_owned()),
         },
-        SystemCommand::WhirlSettings => Err("Settings arrive in a later version".to_owned()),
+        SystemCommand::WhirlSettings => Err(NOT_YET.to_owned()),
     }
 }
 
@@ -280,14 +282,21 @@ fn carry_out(
 
 /// Blocks, so call it off the main thread. The error is text for the wheel to show.
 pub fn run(
-    _app: &AppHandle,
+    app: &AppHandle,
     action: SessionAction,
     _session: Session,
     previous: isize,
 ) -> Result<(), String> {
     let combo = matches!(action, SessionAction::Config(Action::Combo { .. }));
     let steps = plan(&action, previous);
-    carry_out(&steps, combo, previous, BETWEEN_STEPS, perform)
+    carry_out(&steps, combo, previous, BETWEEN_STEPS, |call, expected| match call {
+        // Needs the app handle, which `perform` does not take.
+        Call::System(SystemCommand::WhirlSettings) => {
+            settings::open(app);
+            Ok(Outcome::Done)
+        }
+        call => perform(call, expected),
+    })
 }
 
 /// The only thing about an action that goes into the log.

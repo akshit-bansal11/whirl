@@ -52,6 +52,11 @@ impl AppState {
         }
     }
 
+    /// The loaded config. A wheel copies what it needs when it opens.
+    pub fn config(&self) -> MutexGuard<'_, Config> {
+        lock(&self.config)
+    }
+
     fn now_ms(&self) -> u64 {
         u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX)
     }
