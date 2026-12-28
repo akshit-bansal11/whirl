@@ -195,7 +195,16 @@ fn rare_samples() -> Vec<(&'static str, Vec<u8>)> {
         dds.extend(u32::to_le_bytes(v));
     }
     dds.extend([0; 44]);
-    for v in [32, 0x41, 0, 32, 0x00ff_0000, 0x0000_ff00, 0x0000_00ff, 0xff00_0000] {
+    for v in [
+        32,
+        0x41,
+        0,
+        32,
+        0x00ff_0000,
+        0x0000_ff00,
+        0x0000_00ff,
+        0xff00_0000,
+    ] {
         dds.extend(u32::to_le_bytes(v));
     }
     for v in [0x1000, 0, 0, 0, 0] {
@@ -234,7 +243,10 @@ fn rare_samples() -> Vec<(&'static str, Vec<u8>)> {
         channels.extend([name, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]);
     }
     channels.push(0);
-    let window: Vec<u8> = [0i32, 0, 3, 1].iter().flat_map(|v| v.to_le_bytes()).collect();
+    let window: Vec<u8> = [0i32, 0, 3, 1]
+        .iter()
+        .flat_map(|v| v.to_le_bytes())
+        .collect();
     attribute(&mut exr, "channels", "chlist", &channels);
     attribute(&mut exr, "compression", "compression", &[0]);
     attribute(&mut exr, "dataWindow", "box2i", &window);
@@ -302,7 +314,10 @@ fn what_windows_itself_writes_comes_back() {
 
 #[test]
 fn a_cursor_comes_in() {
-    let mut cur = icons::ico(&[(32, png_of(&Img::new(32, 32, [1, 2, 3, 255]), &[]).expect("PNG"))]);
+    let mut cur = icons::ico(&[(
+        32,
+        super::icon_png(&Img::new(32, 32, [1, 2, 3, 255])).expect("PNG"),
+    )]);
     // Type 2, and the hotspot where an icon has planes and bits.
     cur[2] = 2;
     cur[10..14].copy_from_slice(&[5, 0, 7, 0]);
@@ -355,5 +370,17 @@ fn a_percent_in_a_name_is_only_a_letter() {
         let file = std::fs::read(path).expect("output");
         let (img, _) = super::wic::decode(&file, false, 100).expect("PNG");
         assert_eq!(img.get(0, 0), colour, "{}", path.display());
+    }
+}
+
+#[test]
+fn an_opaque_square_makes_icons_windows_opens() {
+    let png = png_of(&Img::new(64, 64, [9, 9, 9, 255]), &[]).expect("PNG");
+    let bench = Bench::new(&[("a.png", &png)]);
+    for to in ["ico", "icns"] {
+        let made = bench.run(to, None).expect(to);
+        let file = std::fs::read(&made[0]).expect("output");
+        let again = Bench::new(&[(&format!("x.{to}"), &file)]);
+        again.run("png", None).expect(to);
     }
 }

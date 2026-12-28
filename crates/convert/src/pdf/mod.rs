@@ -402,7 +402,10 @@ pub fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
                 "high" => (200, 85),
                 "medium" => (150, 70),
                 "low" => (96, 50),
-                _ => (job.settings.number("pdf.compress_dpi").unsigned_abs() as u32, 70),
+                _ => (
+                    job.settings.number("pdf.compress_dpi").unsigned_abs() as u32,
+                    70,
+                ),
             };
             // The long edge of an A4 page, 11.7 inches.
             let long_edge = dpi * 117 / 10;

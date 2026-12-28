@@ -242,7 +242,11 @@ pub fn encode(img: &Img, options: &Options) -> Result<Vec<u8>, Error> {
         #[cfg(test)]
         Format::Dds => (GUID_ContainerFormatDds, GUID_WICPixelFormat32bppBGRA),
     };
-    if img.opaque() && matches!(options.format, Format::Png | Format::Jpg | Format::Bmp | Format::Tiff)
+    if img.opaque()
+        && matches!(
+            options.format,
+            Format::Png | Format::Jpg | Format::Bmp | Format::Tiff
+        )
     {
         pixels = GUID_WICPixelFormat24bppBGR;
     }

@@ -29,10 +29,7 @@ fn demuxer(ext: &str, head: &[u8]) -> Result<&'static [&'static str], Error> {
         ),
         "exr" => (starts(&[b"\x76\x2f\x31\x01"]), &["-f", "exr_pipe"]),
         "dpx" => (starts(&[b"SDPX", b"XPDS"]), &["-f", "dpx_pipe"]),
-        "pcx" => (
-            matches!(head, [0x0a, 0..=5, 1, ..]),
-            &["-f", "pcx_pipe"],
-        ),
+        "pcx" => (matches!(head, [0x0a, 0..=5, 1, ..]), &["-f", "pcx_pipe"]),
         "dds" => (starts(&[b"DDS "]), &["-f", "dds_pipe"]),
         "hdr" => (starts(&[b"#?"]), &["-f", "hdr_pipe"]),
         "qoi" => (starts(&[b"qoif"]), &["-f", "qoi_pipe"]),
@@ -63,10 +60,7 @@ fn run(
     ext: &str,
 ) -> Result<Vec<u8>, Error> {
     let out = ctx.output(Path::new("temporary"), ext);
-    let mut args: Vec<OsString> = vec![
-        "-max_pixels".into(),
-        ctx.limits.pixels.to_string().into(),
-    ];
+    let mut args: Vec<OsString> = vec!["-max_pixels".into(), ctx.limits.pixels.to_string().into()];
     args.extend(format.iter().map(OsString::from));
     args.extend(["-i".into(), file(source)?]);
     args.extend(extra.iter().map(OsString::from));
@@ -104,12 +98,7 @@ pub fn from_png(ctx: &Ctx, png: &[u8], ext: &str) -> Result<Vec<u8>, Error> {
 }
 
 /// WEBP through libwebp: lossy at a quality, or lossless; animated when there are frames.
-pub fn webp(
-    ctx: &Ctx,
-    picture: &Picture,
-    lossless: bool,
-    quality: i64,
-) -> Result<Vec<u8>, Error> {
+pub fn webp(ctx: &Ctx, picture: &Picture, lossless: bool, quality: i64) -> Result<Vec<u8>, Error> {
     let first = &picture.frames[0].img;
     let animated = picture.frames.len() > 1;
     let png = if animated {

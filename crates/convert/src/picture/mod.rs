@@ -2,8 +2,8 @@
 
 mod anim;
 pub(crate) mod icons;
-mod media;
 pub(crate) mod img;
+mod media;
 pub(crate) mod meta;
 mod svg;
 #[cfg(test)]
@@ -455,6 +455,20 @@ struct Write<'a> {
     metadata: Option<&'a [u8]>,
 }
 
+/// A PNG for an icon. It has to have 32 bits a pixel, also when nothing is clear: Windows does
+/// not open an icon otherwise.
+fn icon_png(img: &Img) -> Result<Vec<u8>, Error> {
+    let failed = |_| Error::new("The icon could not be written");
+    let mut out = Vec::new();
+    let mut encoder = png::Encoder::new(&mut out, img.w, img.h);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder.write_header().map_err(failed)?;
+    writer.write_image_data(&img.px).map_err(failed)?;
+    writer.finish().map_err(failed)?;
+    Ok(out)
+}
+
 fn png_of(img: &Img, icc: &[u8]) -> Result<Vec<u8>, Error> {
     wic::encode(
         img,
@@ -482,7 +496,7 @@ fn encode(picture: &Picture, write: &Write) -> Result<Vec<u8>, Error> {
         "ico" => {
             let entries = ico_sizes(write.settings.text("ico.sizes"))
                 .into_iter()
-                .map(|s| Ok((s, png_of(&square(first, s), &[])?)))
+                .map(|s| Ok((s, icon_png(&square(first, s))?)))
                 .collect::<Result<Vec<_>, Error>>()?;
             return Ok(icons::ico(&entries));
         }
@@ -492,7 +506,7 @@ fn encode(picture: &Picture, write: &Write) -> Result<Vec<u8>, Error> {
                 .iter()
                 // No size is made up by enlarging, except that the smallest is always there.
                 .filter(|(_, s)| *s <= long.max(16))
-                .map(|&(kind, s)| Ok((kind, png_of(&square(first, s), &[])?)))
+                .map(|&(kind, s)| Ok((kind, icon_png(&square(first, s))?)))
                 .collect::<Result<Vec<_>, Error>>()?;
             return Ok(icons::icns(&entries));
         }
