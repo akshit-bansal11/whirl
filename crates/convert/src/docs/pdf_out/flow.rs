@@ -345,13 +345,23 @@ impl<'a> Flow<'a> {
     }
 
     /// The narrowest and the natural width of every column.
-    fn measure(&mut self, rows: &[Cells], style: Style) -> Result<Vec<(f32, f32)>, Error> {
+    fn measure(
+        &mut self,
+        rows: &[Cells],
+        style: Style,
+        sheet: bool,
+    ) -> Result<Vec<(f32, f32)>, Error> {
         let columns = rows.iter().map(Vec::len).max().unwrap_or(0);
         if columns > MAX_COLUMNS || rows.len().saturating_mul(columns) > MAX_CELLS {
             return Err(Error::new("The table is too large for a PDF"));
         }
         let mut widths = vec![(20.0f32, 20.0f32); columns];
-        for row in rows.iter().take(MEASURED) {
+        for (n, row) in rows.iter().take(MEASURED).enumerate() {
+            // A sheet's first row is bold, and wider for it.
+            let style = Style {
+                bold: sheet && n == 0,
+                ..style
+            };
             self.check()?;
             for (i, cell) in row.iter().enumerate().filter(|(_, c)| !c.is_empty()) {
                 let (min, max) = self.shaper.widths(cell, style).map_err(fail)?;
@@ -516,7 +526,7 @@ impl<'a> Flow<'a> {
     }
 
     fn document_table(&mut self, rows: &[Cells]) -> Result<(), Error> {
-        let measured = self.measure(rows, Style { size: 9.5, ..BODY })?;
+        let measured = self.measure(rows, Style { size: 9.5, ..BODY }, false)?;
         let width = self.width();
         let narrow: f32 = measured.iter().map(|w| w.0).sum();
         let natural: f32 = measured.iter().map(|w| w.1).sum();
@@ -567,7 +577,8 @@ impl<'a> Flow<'a> {
                 } => {
                     let at = usize::from((*level).min(8));
                     counts[at + 1..].fill(0);
-                    counts[at] += 1;
+                    // A bulleted item ends the numbering of its level.
+                    counts[at] = if *ordered { counts[at] + 1 } else { 0 };
                     let marker = if *ordered {
                         number(counts[at], at)
                     } else {
@@ -607,7 +618,7 @@ impl<'a> Flow<'a> {
                         .collect()
                 })
                 .collect();
-            let measured = self.measure(&rows, Style { size: 9.0, ..BODY })?;
+            let measured = self.measure(&rows, Style { size: 9.0, ..BODY }, true)?;
             self.paper = upright;
             let natural: f32 = measured.iter().map(|w| w.1.min(220.0)).sum();
             if natural > self.width() {

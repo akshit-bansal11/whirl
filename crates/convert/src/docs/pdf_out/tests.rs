@@ -224,6 +224,8 @@ const PIECES: &[&str] = &[
     "Somebold,slantedandalink.",
     "firstpoint",
     "secondpoint",
+    "one",
+    "two",
     "Name",
     "apples",
     "pears",
@@ -247,6 +249,10 @@ fn every_document_kind_becomes_a_pdf_with_its_text() {
         let text = read(&out).text();
         for piece in PIECES {
             assert!(text.contains(piece), "{name} lost {piece}: {text}");
+        }
+        // The ODT writer keeps no numbering, so only the source itself is held to it.
+        if name == "a.md" {
+            assert!(text.contains("1.one2.two"), "{text}");
         }
     }
     let other = [
