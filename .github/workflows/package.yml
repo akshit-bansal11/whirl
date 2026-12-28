@@ -121,6 +121,48 @@ jobs:
           }
           if (-not $ready) { throw 'The installed app did not log ready' }
           Write-Host "started: $($ready.Line)"
+
+          # For the record only: nothing here can fail the job.
+          function Show-Footprint($when) {
+            try {
+              $all = @(Get-CimInstance Win32_Process)
+              $tree = @($all | Where-Object ProcessId -eq $app.Id)
+              for ($n = 0; $n -lt $tree.Count; $n++) {
+                $parent = $tree[$n]
+                $tree += @($all | Where-Object { $_.ParentProcessId -eq $parent.ProcessId -and $_.CreationDate -ge $parent.CreationDate })
+              }
+              $perf = @{}
+              Get-CimInstance Win32_PerfRawData_PerfProc_Process | ForEach-Object { $perf[[int]$_.IDProcess] = $_ }
+              $private = 0; $total = 0
+              Write-Host "memory $when (MB, private working set / total working set)"
+              foreach ($p in $tree | Where-Object { $_.Name -in 'whirl.exe', 'msedgewebview2.exe' }) {
+                $m = $perf[[int]$p.ProcessId]
+                $private += $m.WorkingSetPrivate; $total += $m.WorkingSet
+                $kind = if ($p.CommandLine -match '--type=([a-z-]+)') { $Matches[1] } else { 'main' }
+                Write-Host ('  {0} {1} {2}: {3:N1} / {4:N1}' -f $p.Name, $p.ProcessId, $kind, ($m.WorkingSetPrivate / 1MB), ($m.WorkingSet / 1MB))
+              }
+              Write-Host ('  sum: {0:N1} / {1:N1}' -f ($private / 1MB), ($total / 1MB))
+            } catch {
+              Write-Host "memory $when not measured: $_"
+            }
+          }
+          $size = (Get-ChildItem -LiteralPath $dir -Recurse -File | Measure-Object Length -Sum).Sum
+          Write-Host ('install folder: {0:N1} MB' -f ($size / 1MB))
+          Start-Sleep -Seconds 20
+          Show-Footprint '20 s after ready'
+          try {
+            foreach ($i in 1..10) {
+              foreach ($half in 1, 2) {
+                powershell -NoProfile -ExecutionPolicy Bypass -File e2e/tap.ps1 alt+q
+                Start-Sleep -Milliseconds 700
+              }
+            }
+            Write-Host "wheel opens logged: $(@(Select-String -Path $log -Pattern 'open mode=').Count)"
+            Start-Sleep -Seconds 5
+            Show-Footprint 'after 10 opens'
+          } catch {
+            Write-Host "opens not measured: $_"
+          }
           Stop-Process -Id $app.Id -Force
           $app.WaitForExit()
 
