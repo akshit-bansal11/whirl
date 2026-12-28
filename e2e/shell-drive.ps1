@@ -140,6 +140,14 @@ try {
   Stop-Shell $shell
   [W.S]::UnregisterHotKey([IntPtr]::Zero, 2) | Out-Null
 
+  # A start while the old one is quitting waits for it to go, then takes over.
+  $shell = Start-Shell '--slow-quit'
+  [W.S]::PostMessageW((Get-ShellWindow), 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+  Start-Sleep -Milliseconds 300
+  $next = Start-Shell
+  Assert-Exit 'quit' $shell 5000
+  Stop-Shell $next
+
   $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
   function Invoke-Shell($arguments) { (Start-Process $Exe -ArgumentList $arguments -Wait -PassThru).ExitCode }
   Check 'autostart on' ((Invoke-Shell '--autostart', 'on') -eq 0)

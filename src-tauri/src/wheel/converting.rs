@@ -226,7 +226,9 @@ fn take_files(
 
 /// Opens a hotkey wheel on files that were not dragged. The wheel's thread only.
 pub fn open_for(app: &AppState, files: Vec<PathBuf>) {
-    if let Some(id) = take_files(app, files, show, super::claim_keyboard) {
+    if !app.quitting()
+        && let Some(id) = take_files(app, files, show, super::claim_keyboard)
+    {
         build(app, app, id, Mode::Hotkey);
     }
 }
@@ -512,6 +514,9 @@ pub fn undo(app: &impl Handle) {
     let Some(state) = app.state() else {
         return;
     };
+    if state.quitting() {
+        return;
+    }
     let Some(last) = lock(&state.last).take() else {
         return;
     };

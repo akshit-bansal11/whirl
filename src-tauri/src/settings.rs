@@ -172,6 +172,9 @@ impl App for Shell {
 
 /// Shows the settings window, creating it when there is none.
 pub fn open(state: &AppState) {
+    if state.quitting() {
+        return;
+    }
     let app = Arc::new(Shell(state.clone()));
     // Not on this thread: the new window may claim the shortcut, which this thread has to serve.
     std::thread::spawn(move || settings_ui::open(app));

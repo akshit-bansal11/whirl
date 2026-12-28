@@ -37,10 +37,16 @@ static WINDOW: AtomicIsize = AtomicIsize::new(0);
 static TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
 static OPEN: AtomicU32 = AtomicU32::new(0);
 static ENDING: AtomicBool = AtomicBool::new(false);
+static QUITTING: AtomicBool = AtomicBool::new(false);
 
 pub fn handle() -> Option<HWND> {
     let window = WINDOW.load(Ordering::SeqCst);
     (window != 0).then_some(HWND(window as *mut _))
+}
+
+/// A second start is told this, so that it waits and then takes over.
+pub fn set_quitting(quitting: bool) {
+    QUITTING.store(quitting, Ordering::SeqCst);
 }
 
 /// Ends the message loop, from any thread. Whoever calls this has finished what was running.
@@ -214,7 +220,13 @@ unsafe extern "system" fn procedure(
                 tracing::info!("tray restored");
             }
         }
-        other if other == OPEN.load(Ordering::SeqCst) => emit(Command::Open),
+        other if other == OPEN.load(Ordering::SeqCst) => {
+            if QUITTING.load(Ordering::SeqCst) {
+                return LRESULT(shell_instance::QUITTING);
+            }
+            emit(Command::Open);
+            return LRESULT(shell_instance::OPENED);
+        }
         // SAFETY: the arguments are the ones Windows passed.
         _ => return unsafe { DefWindowProcW(window, message, wparam, lparam) },
     }

@@ -49,6 +49,7 @@ fn autostart(what: &str) -> ExitCode {
 
 fn run(args: &[&str]) -> ExitCode {
     let (busy, stuck) = (args.contains(&"--busy"), args.contains(&"--stuck"));
+    let slow = args.contains(&"--slow-quit");
     let (swap, late) = (args.contains(&"--swap"), args.contains(&"--late"));
     shell_tray::set_converting(busy || stuck);
     shell_tray::set_undo(false);
@@ -60,6 +61,13 @@ fn run(args: &[&str]) -> ExitCode {
                     thread::spawn(|| {
                         thread::sleep(Duration::from_secs(1));
                         shell_tray::set_converting(false);
+                    });
+                }
+                Command::Quit if slow => {
+                    shell_window::set_quitting(true);
+                    thread::spawn(|| {
+                        thread::sleep(Duration::from_secs(2));
+                        shell_window::exit();
                     });
                 }
                 Command::Quit => shell_window::exit(),

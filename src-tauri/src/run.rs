@@ -380,6 +380,8 @@ pub fn run(
         previous,
         BETWEEN_STEPS,
         |call, expected| match call {
+            // Quit ends a combo between its calls.
+            _ if app.quitting() => Ok(Outcome::Cancelled),
             // Needs the app, which `perform` does not take.
             Call::System(SystemCommand::WhirlSettings) => {
                 app.host.open_settings();
@@ -431,6 +433,25 @@ mod tests {
         Action::Paste {
             text: "hi".to_owned(),
         }
+    }
+
+    #[test]
+    fn a_combo_takes_no_step_while_quitting() {
+        // A step with nothing to carry out, so a step that is taken only fails.
+        let step = Action::Convert {
+            source: whirl_core::config::ConvertSource::Pick,
+        };
+        let combo = SessionAction::Config(Action::Combo { steps: vec![step] });
+        let app = crate::wheel::fake::app();
+        let session = || Session {
+            model: crate::wheel::sample(&app),
+            actions: Default::default(),
+            files: Vec::new(),
+            selection: None,
+        };
+        assert!(run(&app, combo.clone(), session(), 0).is_err());
+        app.set_quitting(true);
+        assert_eq!(run(&app, combo, session(), 0), Ok(None));
     }
 
     #[test]

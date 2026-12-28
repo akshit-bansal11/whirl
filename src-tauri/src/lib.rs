@@ -85,6 +85,10 @@ impl wheel::Host for Shell {
         }
     }
 
+    fn set_quitting(&self, quitting: bool) {
+        shell_window::set_quitting(quitting);
+    }
+
     fn quit(&self) {
         shell_window::exit();
     }
@@ -117,6 +121,11 @@ fn on_command(command: Command) {
             }
         }
         Command::Quit => {
+            // A second Quit leaves the first one to finish, and the settings to be saved.
+            if state.quitting() {
+                return;
+            }
+            state.set_quitting(true);
             // Off this thread: a last save may need it for the shortcut.
             let state = state.clone();
             std::thread::spawn(move || {

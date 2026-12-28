@@ -29,6 +29,8 @@ pub trait Host: Send + Sync {
     fn set_converting(&self, converting: bool);
     fn set_undo(&self, available: bool);
     fn open_settings(&self);
+    /// Quit has started, or was given up.
+    fn set_quitting(&self, _quitting: bool) {}
     /// Ends the program. From any thread.
     fn quit(&self);
 }
@@ -59,6 +61,8 @@ pub struct Shared {
     reader: context::Reader,
     /// An action is being carried out.
     running: Arc<AtomicBool>,
+    /// Quit has started: nothing new opens or runs.
+    quitting: AtomicBool,
     queue: Mutex<Vec<Task>>,
     pub(crate) host: Box<dyn Host>,
 }
@@ -114,6 +118,7 @@ impl AppState {
             last: Mutex::default(),
             reader: context::Reader::start(),
             running: Arc::default(),
+            quitting: AtomicBool::new(false),
             queue: Mutex::default(),
             host,
         }))
@@ -131,6 +136,15 @@ impl AppState {
         for task in tasks {
             task(self);
         }
+    }
+
+    pub fn quitting(&self) -> bool {
+        self.quitting.load(Ordering::SeqCst)
+    }
+
+    pub fn set_quitting(&self, quitting: bool) {
+        self.quitting.store(quitting, Ordering::SeqCst);
+        self.host.set_quitting(quitting);
     }
 
     /// The loaded config. A wheel copies what it needs when it opens.
@@ -237,6 +251,9 @@ fn toggle(state: &AppState) {
         if !drag::active() {
             close(app, "toggle");
         }
+        return;
+    }
+    if state.quitting() {
         return;
     }
     lock(&state.hold).cancel();
@@ -449,6 +466,9 @@ pub fn ring_children(
 
 pub fn activate(app: &AppState, session: u32, item: &ItemRef) -> Result<(), String> {
     let state = app;
+    if state.quitting() {
+        return Ok(());
+    }
     let found = lookup(lock(&state.session).as_ref(), session, item)?.clone();
     match found {
         SessionAction::Convert(op) => return converting::start(app, state, session, op),
@@ -562,6 +582,24 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(1600));
         assert!(activate(&app, 1, &item).is_err());
         assert!(fake::is_open(&app));
+    }
+
+    #[test]
+    fn nothing_opens_or_runs_while_quitting() {
+        let app = fake::app();
+        app.set_quitting(true);
+        // An item that does not exist: only the gate makes this succeed.
+        let item = ItemRef {
+            set: "everyday".to_owned(),
+            slot: 99,
+            child: None,
+        };
+        assert!(activate(&app, 1, &item).is_ok());
+        lock(&app.session).take();
+        toggle(&app);
+        assert!(!fake::is_open(&app));
+        app.set_quitting(false);
+        assert!(activate(&app, 1, &item).is_err());
     }
 
     #[test]
