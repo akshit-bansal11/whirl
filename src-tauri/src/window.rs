@@ -9,9 +9,10 @@ use windows::Win32::Graphics::Gdi::{CreateEllipticRgn, SetWindowRgn};
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
     GWL_STYLE, GetClientRect, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, HWND_TOPMOST,
-    SWP_FRAMECHANGED, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-    STYLESTRUCT, SWP_SHOWWINDOW, SetForegroundWindow, WM_NCACTIVATE, WM_NCPAINT, WM_STYLECHANGING, SetWindowLongPtrW, SetWindowPos, WS_CAPTION,
-    WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
+    STYLESTRUCT, SWP_FRAMECHANGED, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    SWP_NOZORDER, SWP_SHOWWINDOW, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos,
+    WM_NCACTIVATE, WM_NCPAINT, WM_STYLECHANGING, WS_CAPTION, WS_MAXIMIZEBOX, WS_MINIMIZEBOX,
+    WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
 };
 
 pub const LABEL: &str = "wheel";
@@ -25,7 +26,8 @@ pub fn handle(app: &AppHandle) -> Option<isize> {
     Some(win.hwnd().ok()?.0 as isize)
 }
 
-const FRAME: u32 = WS_CAPTION.0 | WS_THICKFRAME.0 | WS_SYSMENU.0 | WS_MINIMIZEBOX.0 | WS_MAXIMIZEBOX.0;
+const FRAME: u32 =
+    WS_CAPTION.0 | WS_THICKFRAME.0 | WS_SYSMENU.0 | WS_MINIMIZEBOX.0 | WS_MAXIMIZEBOX.0;
 
 /// Keeps the frame from coming back and from being painted.
 unsafe extern "system" fn frameless(
