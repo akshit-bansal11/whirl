@@ -106,7 +106,7 @@ pub fn read_book(bytes: Vec<u8>) -> Result<Vec<Sheet>, String> {
                 Data::String(s) | Data::DateTimeIso(s) | Data::DurationIso(s) => {
                     Cell::Text(s.clone())
                 }
-                Data::Error(e) => Cell::Text(e.to_string()),
+                other => Cell::Text(other.to_string()),
             }));
             rows.push(out);
         }

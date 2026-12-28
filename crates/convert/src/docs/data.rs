@@ -22,8 +22,9 @@ pub fn read(bytes: &[u8], ext: &str) -> Result<Value, String> {
                 .map_err(|_| "broken JSON lines")?,
         ),
         "yaml" | "yml" => read_yaml(&source)?,
-        "toml" =>             from_toml(toml::Value::Table(source.parse().map_err(|_| "broken TOML")?))
-        }
+        "toml" => from_toml(toml::Value::Table(
+            source.parse().map_err(|_| "broken TOML")?,
+        )),
         "xml" => {
             let root = xml::parse(&source)?;
             Value::Object(Map::from_iter([(root.name.clone(), from_xml(&root))]))

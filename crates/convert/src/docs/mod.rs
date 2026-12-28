@@ -1,6 +1,7 @@
 //! Documents, sheets and data. Each has one model in the middle, so every reader serves every
 //! writer.
 
+mod archive;
 mod csv;
 mod data;
 mod pack;
@@ -16,6 +17,15 @@ pub(crate) const FAMILY: Family = Family {
     offers,
     run,
     settings: &[
+        Setting {
+            key: "archive.level",
+            group: "Archives",
+            label: "Compression",
+            input: Input::Choice {
+                choices: &[("store", "None"), ("normal", "Normal"), ("best", "Smallest")],
+                default: "normal",
+            },
+        },
         Setting {
             key: "csv.separator",
             group: "CSV",
@@ -95,10 +105,95 @@ fn offer(id: &'static str) -> Offer {
     }
 }
 
-fn offers(inputs: &[Kind], _count: usize) -> Vec<Offer> {
+const PACKED: &[&str] = &["zip", "7z", "tar", "tar.gz", "tar.xz", "tar.zst"];
+
+fn packed(id: &'static str) -> Offer {
+    let label = match id {
+        "zip" => "ZIP",
+        "7z" => "7Z",
+        "tar" => "TAR",
+        "tar.gz" => "TAR.GZ",
+        "tar.xz" => "TAR.XZ",
+        _ => "TAR.ZST",
+    };
+    Offer::format(id, label, "Archive")
+}
+
+fn archive_offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
+    if inputs.iter().all(|k| k.is_any(archive::ARCHIVES)) {
+        let mut offers = vec![Offer::format("extract", "Extract", "FolderOpen")];
+        offers.extend(
+            PACKED
+                .iter()
+                .filter(|id| !inputs.iter().all(|k| k.ext() == **id))
+                .map(|id| packed(id)),
+        );
+        offers
+    } else if count > 1 {
+        // Any files together.
+        ["zip", "7z"]
+            .into_iter()
+            .map(|id| Offer {
+                tool: true,
+                join: true,
+                ..packed(id)
+            })
+            .collect()
+    } else {
+        Vec::new()
+    }
+}
+
+/// Extract, repack, or put any files together.
+fn archives(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
+    let level = job.settings.text("archive.level");
+    let source = &job.inputs[0];
+    let kind = Kind::of(source);
+    let repack = job.inputs.len() == 1 && kind.is_any(archive::ARCHIVES);
+    if job.to != "extract" && !repack {
+        let target = ctx.output(source, job.to);
+        archive::create(job.inputs, job.to, level, &target).inspect_err(|_| {
+            let _ = std::fs::remove_file(&target);
+        })?;
+        return Ok(vec![target]);
+    }
+    let name = source.file_stem().unwrap_or_default().to_string_lossy();
+    let name = name.strip_suffix(".tar").unwrap_or(&name);
+    let folder = ctx.output(source, "d").with_file_name(name);
+    let mut root = folder.clone();
+    let mut n = 1;
+    while root.symlink_metadata().is_ok() {
+        n += 1;
+        root = folder.with_file_name(format!("{name} ({n})"));
+    }
+    std::fs::create_dir(&root)?;
+    let done = archive::extract(ctx, source, kind.ext(), &root).and_then(|()| {
+        if job.to == "extract" {
+            return Ok(root.clone());
+        }
+        let parts: Vec<PathBuf> = std::fs::read_dir(&root)?
+            .map(|e| e.map(|e| e.path()))
+            .collect::<Result<_, _>>()?;
+        let target = ctx.output(source, job.to);
+        archive::create(&parts, job.to, level, &target).inspect_err(|_| {
+            let _ = std::fs::remove_file(&target);
+        })?;
+        Ok(target)
+    });
+    // The unpacked folder is ours: it stays only as the result of a good extraction.
+    if done.as_ref().map_or(true, |made| *made != root) {
+        std::fs::remove_dir_all(&root)?;
+    }
+    Ok(vec![done?])
+}
+
+fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
     let Some(first) = inputs.first() else {
         return Vec::new();
     };
+    if targets(first.ext()).is_empty() || inputs.iter().any(|k| targets(k.ext()).is_empty()) {
+        return archive_offers(inputs, count);
+    }
     let mut offers: Vec<Offer> = targets(first.ext())
         .iter()
         .filter(|id| inputs.iter().all(|k| targets(k.ext()).contains(id)))
@@ -122,6 +217,9 @@ fn separator(name: &str) -> char {
 }
 
 fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
+    if job.to == "extract" || PACKED.contains(&job.to) {
+        return archives(job, ctx);
+    }
     let mut outputs = Vec::new();
     for source in job.inputs {
         let bytes = ctx.read(source)?;

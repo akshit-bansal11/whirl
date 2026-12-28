@@ -1,0 +1,390 @@
+//! Archives. ZIP, TAR and gzip are read here; 7z, RAR, ISO, CAB and the rest are turned into a
+//! TAR stream by Windows' own `tar.exe`. Either way every name is checked and every file is
+//! written by this code, never by the other program.
+
+use std::collections::HashSet;
+use std::fs::{self, File};
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use flate2::Compression;
+use flate2::read::MultiGzDecoder;
+use flate2::write::GzEncoder;
+use zip::write::SimpleFileOptions;
+use zip::{CompressionMethod, ZipArchive, ZipWriter};
+
+use crate::{Ctx, Error};
+
+const MAX_ENTRIES: usize = 100_000;
+
+pub const ARCHIVES: &[&str] = &[
+    "zip", "7z", "rar", "tar", "tar.gz", "tgz", "tar.bz2", "tar.xz", "tar.zst", "gz", "iso", "cab",
+];
+
+/// A name from an archive as a relative path that stays where it is put.
+pub fn safe_name(name: &str) -> Result<PathBuf, Error> {
+    let refused = || Error::new("The archive holds a name that is not safe, so nothing was taken");
+    let name = name.replace('\\', "/");
+    if name.starts_with('/') {
+        return Err(refused());
+    }
+    let mut path = PathBuf::new();
+    for part in name.split('/') {
+        if part.is_empty() || part == "." {
+            continue;
+        }
+        let base = part.split('.').next().unwrap_or("").trim_end().to_ascii_uppercase();
+        let numbered = base.len() == 4
+            && (base.starts_with("COM") || base.starts_with("LPT"))
+            && base.ends_with(|c: char| c.is_ascii_digit());
+        let device = numbered
+            || matches!(
+                base.as_str(),
+                "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+            );
+        // `..` ends in a dot; `:` is a drive letter or an alternate stream.
+        if device
+            || part.ends_with(['.', ' '])
+            || part.chars().any(|c| c < ' ' || "<>:\"|?*".contains(c))
+        {
+            return Err(refused());
+        }
+        path.push(part);
+    }
+    Ok(path)
+}
+
+struct Sink<'a> {
+    root: &'a Path,
+    ctx: &'a Ctx<'a>,
+    left: u64,
+    entries: usize,
+}
+
+impl Sink<'_> {
+    fn put(&mut self, name: &str, folder: bool, from: &mut dyn Read) -> Result<(), Error> {
+        if self.ctx.cancelled() {
+            return Err(Error::new("Conversion cancelled"));
+        }
+        self.entries += 1;
+        if self.entries > MAX_ENTRIES {
+            return Err(Error::new("The archive holds too many files"));
+        }
+        let path = safe_name(name)?;
+        if path.as_os_str().is_empty() {
+            return Ok(());
+        }
+        let path = self.root.join(path);
+        if folder {
+            fs::create_dir_all(path)?;
+            return Ok(());
+        }
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        // `create_new`: a second entry of the same name is refused, not written over the first.
+        let mut file = File::options().write(true).create_new(true).open(path)?;
+        let written = io::copy(&mut from.take(self.left.saturating_add(1)), &mut file)?;
+        if written > self.left {
+            return Err(Error::new("The archive unpacks to too much"));
+        }
+        self.left -= written;
+        Ok(())
+    }
+
+    fn tar(&mut self, from: impl Read) -> Result<(), Error> {
+        let mut archive = tar::Archive::new(from);
+        for entry in archive.entries()? {
+            let mut entry = entry?;
+            let kind = entry.header().entry_type();
+            let name = String::from_utf8_lossy(&entry.path_bytes()).into_owned();
+            if kind.is_dir() || kind.is_file() || kind.is_contiguous() {
+                self.put(&name, kind.is_dir(), &mut entry)?;
+            } else if !kind.is_pax_global_extensions() {
+                return Err(Error::new("The archive holds a link, so nothing was taken"));
+            }
+        }
+        Ok(())
+    }
+
+    fn zip(&mut self, source: &Path) -> Result<(), Error> {
+        let damaged = |_| Error::new("The archive is damaged");
+        let mut zip = ZipArchive::new(File::open(source)?).map_err(damaged)?;
+        for i in 0..zip.len() {
+            let mut part = zip
+                .by_index(i)
+                .map_err(|_| Error::new("The archive is damaged or has a password"))?;
+            if part.unix_mode().is_some_and(|m| m & 0o170_000 == 0o120_000) {
+                return Err(Error::new("The archive holds a link, so nothing was taken"));
+            }
+            let (name, folder) = (part.name().to_string(), part.is_dir());
+            self.put(&name, folder, &mut part)?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(windows)]
+fn system32() -> Option<PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    unsafe extern "system" {
+        fn GetSystemDirectoryW(buffer: *mut u16, size: u32) -> u32;
+    }
+    let mut buffer = [0u16; 260];
+    // SAFETY: the buffer is writable and its length is the one given.
+    let length = unsafe { GetSystemDirectoryW(buffer.as_mut_ptr(), 260) } as usize;
+    (length > 0 && length < 260)
+        .then(|| std::ffi::OsString::from_wide(&buffer[..length]).into())
+}
+
+#[cfg(not(windows))]
+fn system32() -> Option<PathBuf> {
+    None
+}
+
+fn tar_exe() -> Result<Command, Error> {
+    let exe = system32()
+        .map(|d| d.join("tar.exe"))
+        .filter(|p| p.is_file())
+        .ok_or_else(|| Error::new("This version of Windows cannot do that format"))?;
+    let mut command = Command::new(exe);
+    command.stdin(Stdio::null()).stderr(Stdio::null());
+    Ok(command)
+}
+
+/// Whether Windows' tar was built with a library, for example `libzstd`.
+pub fn tar_has(library: &str) -> bool {
+    tar_exe()
+        .ok()
+        .and_then(|mut c| c.arg("--version").output().ok())
+        .is_some_and(|o| String::from_utf8_lossy(&o.stdout).contains(library))
+}
+
+/// Unpacks `source` into `root`, which exists and is empty.
+pub fn extract(ctx: &Ctx, source: &Path, kind: &str, root: &Path) -> Result<(), Error> {
+    let mut sink = Sink {
+        root,
+        ctx,
+        left: ctx.limits.unpacked,
+        entries: 0,
+    };
+    match kind {
+        "zip" => sink.zip(source),
+        "tar" => sink.tar(File::open(source)?),
+        "tar.gz" | "tgz" => sink.tar(MultiGzDecoder::new(File::open(source)?)),
+        "gz" => {
+            let name = source.file_stem().unwrap_or_default().to_string_lossy();
+            sink.put(&name, false, &mut MultiGzDecoder::new(File::open(source)?))
+        }
+        _ => {
+            let mut from = std::ffi::OsString::from("@");
+            from.push(source);
+            let mut child = tar_exe()?
+                .args(["-cf", "-", "--format=pax"])
+                .arg(from)
+                .stdout(Stdio::piped())
+                .spawn()?;
+            let out = child
+                .stdout
+                .take()
+                .ok_or_else(|| Error::new("The archive could not be read"))?;
+            let read = sink.tar(out);
+            if read.is_err() {
+                let _ = child.kill();
+            }
+            let status = child.wait()?;
+            read?;
+            if status.success() {
+                Ok(())
+            } else {
+                Err(Error::new("The archive is damaged or has a password"))
+            }
+        }
+    }
+}
+
+/// Files and folders to put in an archive: (path on disk, name inside). Links are left out.
+fn walk(path: &Path, name: String, list: &mut Vec<(PathBuf, String)>) -> Result<(), Error> {
+    let meta = fs::symlink_metadata(path)?;
+    if meta.is_file() {
+        list.push((path.to_path_buf(), name));
+    } else if meta.is_dir() {
+        for entry in fs::read_dir(path)? {
+            let entry = entry?;
+            let inner = format!("{name}/{}", entry.file_name().to_string_lossy());
+            walk(&entry.path(), inner, list)?;
+        }
+    }
+    if list.len() > MAX_ENTRIES {
+        return Err(Error::new("There are too many files"));
+    }
+    Ok(())
+}
+
+/// Two inputs from different folders can have the same name.
+fn names(inputs: &[PathBuf]) -> Vec<(PathBuf, String)> {
+    let mut seen = HashSet::new();
+    inputs
+        .iter()
+        .map(|path| {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            let mut unique = name.to_string();
+            let mut n = 1;
+            while !seen.insert(unique.to_lowercase()) {
+                n += 1;
+                unique = format!("{n} {name}");
+            }
+            (path.clone(), unique)
+        })
+        .collect()
+}
+
+/// `level` is `store`, `normal` or `best`.
+pub fn create(inputs: &[PathBuf], to: &str, level: &str, target: &Path) -> Result<(), Error> {
+    let failed = || Error::new("The archive could not be written");
+    let mut list = Vec::new();
+    for (path, name) in names(inputs) {
+        walk(&path, name, &mut list)?;
+    }
+    let gz = match level {
+        "store" => Compression::none(),
+        "best" => Compression::best(),
+        _ => Compression::default(),
+    };
+    match to {
+        "zip" => {
+            let mut zip = ZipWriter::new(File::create_new(target)?);
+            let method = if level == "store" {
+                CompressionMethod::Stored
+            } else {
+                CompressionMethod::Deflated
+            };
+            let options = SimpleFileOptions::default()
+                .compression_method(method)
+                .compression_level((level == "best").then_some(9))
+                .large_file(true);
+            for (path, name) in &list {
+                zip.start_file(name.as_str(), options).map_err(|_| failed())?;
+                io::copy(&mut File::open(path)?, &mut zip)?;
+            }
+            zip.finish().map_err(|_| failed())?.flush()?;
+        }
+        "tar" | "tar.gz" => {
+            let file = File::create_new(target)?;
+            let out: Box<dyn Write> = if to == "tar" {
+                Box::new(file)
+            } else {
+                Box::new(GzEncoder::new(file, gz))
+            };
+            let mut tar = tar::Builder::new(out);
+            for (path, name) in &list {
+                tar.append_file(name, &mut File::open(path)?)?;
+            }
+            // Dropping the gzip writer writes its end.
+            tar.into_inner()?.flush()?;
+        }
+        _ => {
+            let (format, library, option): (&[&str], &str, &str) = match to {
+                "7z" => (&["--format=7zip"], "liblzma", "7zip"),
+                "tar.xz" => (&["--format=pax", "--xz"], "liblzma", "xz"),
+                _ => (&["--format=pax", "--zstd"], "libzstd", "zstd"),
+            };
+            if !tar_has(library) {
+                return Err(Error::new("This version of Windows cannot write that format"));
+            }
+            let mut command = tar_exe()?;
+            command.args(format);
+            match level {
+                "best" => {
+                    command.arg(format!("--options={option}:compression-level=9"));
+                }
+                "store" if to == "7z" => {
+                    command.arg("--options=7zip:compression=store");
+                }
+                _ => {}
+            }
+            command.arg("-cf").arg(target);
+            let names = names(inputs);
+            // Each input by its own folder; `./` keeps a name from being read as an option.
+            for (path, _) in &names {
+                let parent = path.parent().ok_or_else(failed)?;
+                let name = path.file_name().ok_or_else(failed)?;
+                command
+                    .arg("-C")
+                    .arg(parent)
+                    .arg(Path::new(".").join(name));
+            }
+            if !command.status()?.success() {
+                return Err(failed());
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::Bench;
+
+    fn unpack(bench: &Bench, source: &Path) -> PathBuf {
+        let again = Bench::new(&[(
+            &source.file_name().unwrap().to_string_lossy(),
+            &fs::read(source).unwrap(),
+        )]);
+        let out = again.run("extract", None).expect("extract");
+        let kept = bench.out.join("unpacked");
+        fs::create_dir_all(&kept).unwrap();
+        for name in ["a.txt", "ü Ω.txt"] {
+            fs::copy(out[0].join(name), kept.join(name)).expect(name);
+        }
+        kept
+    }
+
+    #[test]
+    fn files_go_into_every_archive_and_come_out_again() {
+        let samples: [(&str, &[u8]); 2] = [("a.txt", b"one"), ("ü Ω.txt", b"two")];
+        for to in ["zip", "7z"] {
+            let bench = Bench::new(&samples);
+            let out = bench.run(to, None).expect(to);
+            let kept = unpack(&bench, &out[0]);
+            assert_eq!(fs::read(kept.join("ü Ω.txt")).unwrap(), b"two", "{to}");
+            // And from one archive into each of the others.
+            let bytes = fs::read(&out[0]).unwrap();
+            for other in ["zip", "7z", "tar", "tar.gz", "tar.xz", "tar.zst"] {
+                if other == to || (other == "tar.zst" && !tar_has("libzstd")) {
+                    continue;
+                }
+                let again = Bench::new(&[(&format!("x.{to}"), &bytes)]);
+                let out = again.run(other, None).expect(other);
+                unpack(&again, &out[0]);
+            }
+        }
+    }
+
+    #[test]
+    fn unsafe_names_are_refused() {
+        for name in [
+            "../x", "a/../../x", "/x", "C:/x", "C:x", "a:stream", "CON", "com1.txt", "a./b",
+            "..\\x",
+        ] {
+            assert!(safe_name(name).is_err(), "{name}");
+        }
+        assert_eq!(safe_name("./a/b.txt").unwrap(), Path::new("a").join("b.txt"));
+    }
+
+    #[test]
+    fn hostile_and_broken_archives_leave_nothing() {
+        let zip = super::super::pack::pack(&[("../evil.txt", b"x")]).unwrap();
+        for (name, bytes) in [
+            ("bad.zip", zip.as_slice()),
+            ("broken.zip", b"PK\x03\x04".as_slice()),
+            ("broken.7z", b"7z\xbc\xaf\x27\x1c....".as_slice()),
+        ] {
+            let bench = Bench::new(&[(name, bytes)]);
+            assert!(bench.run("extract", None).is_err(), "{name}");
+            assert_eq!(fs::read_dir(&bench.out).unwrap().count(), 0, "{name}");
+        }
+    }
+}
