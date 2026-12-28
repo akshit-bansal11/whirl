@@ -1,32 +1,23 @@
-# Converts real files by dragging them onto the wheel. Needs Filee and an e2e build.
-#   1: two PNGs dropped on PDF, One PDF clicked: one PDF appears; Undo removes only that.
-#   2: one PNG dropped on JPG: one JPG appears.
-#   3: with Filee hidden the wheel offers Install, and a drop there starts no process.
+# Converts real files by dragging them onto the wheel, with the built-in converter. Needs an e2e
+# build of whirl and whirl-convert.
+#   1: two JSON files dropped on Format: two new files; Undo removes only those.
+#   2: a stand-in converter with three pages: a drag rests on a page mark to turn, and a drop on
+#      a choice waits for it.
+#   3: with whirl-convert.exe gone the wheel says so and starts nothing.
 . (Join-Path $PSScriptRoot 'drag-lib.ps1')
 Add-Type -AssemblyName System.Drawing
 
 $pictures = Join-Path $out 'convert'
 New-Item -ItemType Directory -Force $pictures | Out-Null
 $work = Join-Path $env:TEMP "whirl-convert-$PID"
-
-# Noise does not compress, so converting it takes long enough to be seen.
-function New-Png($path, $seed) {
-  $bitmap = [System.Drawing.Bitmap]::new(2500, 2500, [System.Drawing.Imaging.PixelFormat]::Format32bppRgb)
-  $area = [System.Drawing.Rectangle]::new(0, 0, 2500, 2500)
-  $data = $bitmap.LockBits($area, 'WriteOnly', $bitmap.PixelFormat)
-  $bytes = [byte[]]::new($data.Stride * $data.Height)
-  [System.Random]::new($seed).NextBytes($bytes)
-  [System.Runtime.InteropServices.Marshal]::Copy($bytes, 0, $data.Scan0, $bytes.Length)
-  $bitmap.UnlockBits($data)
-  $bitmap.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
-  $bitmap.Dispose()
-}
+$release = (Resolve-Path 'target/release').Path
+$converter = Join-Path $release 'whirl-convert.exe'
+$saved = Join-Path $release 'whirl-convert.real'
 
 function New-Folder($name, $files) {
   $folder = Join-Path $work $name
   New-Item -ItemType Directory -Force $folder | Out-Null
-  $seed = 0
-  foreach ($file in $files) { $seed++; New-Png (Join-Path $folder $file) $seed }
+  foreach ($file in $files) { Set-Content -LiteralPath (Join-Path $folder $file) "{`"name`":`"$file`",`"list`":[1,2]}" -NoNewline }
   $folder
 }
 
@@ -35,7 +26,7 @@ function Get-Names($folder) {
 }
 
 function Get-Hashes($folder) {
-  (Get-ChildItem -LiteralPath $folder -Filter *.png | Sort-Object Name | ForEach-Object { "$((Get-FileHash -LiteralPath $_.FullName).Hash) $($_.Name)" }) -join '; '
+  (Get-ChildItem -LiteralPath $folder -Filter ?.json | Sort-Object Name | ForEach-Object { "$((Get-FileHash -LiteralPath $_.FullName).Hash) $($_.Name)" }) -join '; '
 }
 
 function Assert-Equal($what, $expected, $actual) {
@@ -102,112 +93,135 @@ function Start-Source($paths) {
   Start-Sleep -Milliseconds 500
   $process
 }
+# Where the last state line of an e2e build puts a label matching $label.
+function Find-Label($label) {
+  $until = (Get-Date).AddSeconds(10)
+  do {
+    $line = (Read-Log $whirlLog) -split "`n" | Where-Object { $_ -match ' state session=' } | Select-Object -Last 1
+    if ($line -match "[\[;]$label@(-?\d+),(-?\d+);") { return [int]$Matches[1], [int]$Matches[2] }
+    Start-Sleep -Milliseconds 100
+  } while ((Get-Date) -lt $until)
+  $failures.Add("not on the wheel: $label")
+  400, 380
+}
+
+function Assert-NoConverter($what) {
+  Assert-Equal "$what converter processes" 0 @(Get-Process whirl-convert, whirl-media -ErrorAction SilentlyContinue).Count
+}
 
 $whirl = $null
 $source = $null
 try {
-  $whirl = Start-Whirl
-
-  # 0: the everyday wheel with the Apps ring, which lies from -90 to 90 degrees.
-  Move-Mouse 400 380
-  Save-Screen '0-before.png'
-  $from = (Read-Log $whirlLog).Length
-  Send-Keys 'alt+q'
-  Assert-Line '0' $whirlLog $from 'open mode=hotkey'
-  Start-Sleep -Milliseconds 500
-  Send-Keys 'right'
-  Send-Keys 'up'
-  Start-Sleep -Milliseconds 500
-  Save-Screen '0-apps-ring.png'
-  Assert-Unchanged '0' '0-before.png' '0-apps-ring.png' @((215, 135), (240, 135), (215, 180), (240, 180), (215, 225), (240, 225), (240, 250))
-  Send-Keys 'esc'
-  Send-Keys 'esc'
-  Assert-Line '0' $whirlLog $from 'close reason=esc'
-
   # 1
-  $one = New-Folder 'run1' 'a.png', 'b.png'
+  $whirl = Start-Whirl
+  $one = New-Folder 'run1' 'a.json', 'b.json'
   $before = Get-Hashes $one
   Write-Host "1 before $before"
-  $source = Start-Source (Join-Path $one 'a.png'), (Join-Path $one 'b.png')
+  $source = Start-Source (Join-Path $one 'a.json'), (Join-Path $one 'b.json')
   $from = (Read-Log $whirlLog).Length
-  Start-FileDrag '1' $from (Read-Log $sourceLog).Length -before (Join-Path $pictures '1-before.png')
+  Start-FileDrag '1' $from (Read-Log $sourceLog).Length -before (Join-Path $pictures '0-before.png')
   Move-Mouse 400 390
-  Assert-Line '1' $whirlLog $from 'menu items=8' 30000
+  Assert-Line '1' $whirlLog $from 'menu pages=1 items=2' 30000
   Start-Sleep -Milliseconds 500
-  Save-Screen '1-mid-drag.png'
-  # The third of eight sectors, to the right: PDF.
-  Move-Mouse 518 380
-  Start-Sleep -Milliseconds 500
+  Save-Screen '1-tools.png'
+  # The corners of the large window must show what was there before the wheel opened.
+  Assert-Unchanged '1' '0-before.png' '1-tools.png' @((245, 345), (245, 0), (245, 15), (240, 345), (210, 0), (240, 180), (230, 225), (230, 315))
+  $at = Find-Label 'Format'
+  Move-Mouse $at[0] $at[1]
+  Start-Sleep -Milliseconds 300
   Set-Button $false
   Assert-Line '1' $whirlLog $from 'drag drop files=2'
-  Start-Sleep -Milliseconds 800
-  Save-Screen '2-pdf-ring.png'
-  # The PDF ring lies from 54 to 126 degrees. The strip showed between radius 230 and 250 at the top.
-  Assert-Unchanged '1' '1-before.png' '2-pdf-ring.png' @((245, 345), (245, 0), (245, 15), (240, 345), (210, 0), (240, 180), (230, 225), (230, 315))
-  Invoke-Click 'One[^@;]*' (Join-Path $pictures '3-progress.png')
-  Assert-Line '1' $whirlLog $from 'convert done converted=2 failed=0' 120000
+  Assert-Line '1' $whirlLog $from 'convert done converted=2 failed=0' 60000
   Start-Sleep -Milliseconds 700
-  Save-Screen '4-finished.png'
-  Assert-Equal '1 files after converting' 'a.png,a_merged.pdf,b.png' (Get-Names $one)
+  Save-Screen '2-finished.png'
+  Assert-Equal '1 files after converting' 'a (2).json,a.json,b (2).json,b.json' (Get-Names $one)
   Assert-Equal '1 originals' $before (Get-Hashes $one)
+  Assert-NoConverter '1'
   Invoke-Click 'Undo'
   Assert-Line '1' $whirlLog $from 'undo done failed=0' 30000
-  Assert-Equal '1 files after undo' 'a.png,b.png' (Get-Names $one)
+  Assert-Equal '1 files after undo' 'a.json,b.json' (Get-Names $one)
   Assert-Equal '1 originals after undo' $before (Get-Hashes $one)
-  Assert-Line '1' $whirlLog $from 'close reason=' 15000
+  Assert-Line '1' $whirlLog $from 'close reason=' 20000
   Stop-Process -Id $source.Id
-  Start-Sleep -Seconds 1
-
-  # 2
-  $two = New-Folder 'run2' 'one.png'
-  $before = Get-Hashes $two
-  Write-Host "2 before $before"
-  $source = Start-Source (Join-Path $two 'one.png')
-  $from = (Read-Log $whirlLog).Length
-  Start-FileDrag '2' $from (Read-Log $sourceLog).Length
-  Assert-Line '2' $whirlLog $from 'menu items=' 30000
-  # The first sector, at the top: JPG, whose default is Balanced.
-  Move-Mouse 400 262
-  Start-Sleep -Milliseconds 500
-  Set-Button $false
-  Assert-Line '2' $whirlLog $from 'drag drop files=1'
-  Assert-Line '2' $whirlLog $from 'convert done converted=1 failed=0' 120000
-  Start-Sleep -Milliseconds 700
-  Save-Screen '5-jpg-finished.png'
-  Assert-Equal '2 files after converting' 'one.jpg,one.png' (Get-Names $two)
-  Assert-Equal '2 originals' $before (Get-Hashes $two)
-  Assert-Line '2' $whirlLog $from 'close reason=' 20000
-  Stop-Process -Id $source.Id
-
-  # 3
   Stop-Process -Id $whirl.Id
   Start-Sleep -Seconds 2
-  $env:WHIRL_FILEE_CLI = Join-Path $work 'no-filee-here.exe'
+
+  # 2
+  Move-Item -LiteralPath $converter $saved -Force
+  $menu = @{ pages = @(
+      @{ title = 'Formats'; items = @(
+          @{ id = 'png'; label = 'PNG'; icon = 'Image' },
+          @{ id = 'jpg'; label = 'JPG'; icon = 'Image'; options = @(@{ id = 'small'; label = 'Small' }, @{ id = 'balanced'; label = 'Balanced' }, @{ id = 'best'; label = 'Best' }) },
+          @{ id = 'pdf'; label = 'PDF'; icon = 'FileText'; choose = $true; options = @(@{ id = 'one'; label = 'One PDF'; join = $true }, @{ id = 'each'; label = 'Separate' }) },
+          @{ id = 'webp'; label = 'WEBP'; icon = 'Image' }) },
+      @{ title = 'More formats'; items = @(@{ id = 'bmp'; label = 'BMP'; icon = 'Image' }, @{ id = 'tiff'; label = 'TIFF'; icon = 'Image' }) },
+      @{ title = 'Tools'; items = @(@{ id = 'half'; label = 'Half'; icon = 'Minimize2' }, @{ id = 'rotate'; label = 'Rotate'; icon = 'RefreshCw' }) }) }
+  Set-Content -LiteralPath (Join-Path $release 'menu.json') ($menu | ConvertTo-Json -Depth 8 -Compress) -Encoding Ascii
+  Add-Type -OutputType ConsoleApplication -OutputAssembly $converter -TypeDefinition @'
+public static class Program {
+  public static int Main(string[] args) {
+    if (args.Length == 0 || args[0] != "menu") return 1;
+    var here = System.AppDomain.CurrentDomain.BaseDirectory;
+    System.Console.Write(System.IO.File.ReadAllText(System.IO.Path.Combine(here, "menu.json")));
+    return 0;
+  }
+}
+'@
   $whirl = Start-Whirl
-  $three = New-Folder 'run3' 'one.png'
+  $two = New-Folder 'run2' 'a.json', 'b.json'
+  $before = Get-Hashes $two
+  $source = Start-Source (Join-Path $two 'a.json'), (Join-Path $two 'b.json')
+  $from = (Read-Log $whirlLog).Length
+  Start-FileDrag '2' $from (Read-Log $sourceLog).Length
+  Move-Mouse 400 390
+  Assert-Line '2' $whirlLog $from 'menu pages=3 items=8' 30000
+  Start-Sleep -Milliseconds 500
+  Save-Screen '3-page-formats.png'
+  foreach ($page in @(@(2, 'more', '4-page-more.png'), @(3, 'tools', '5-page-tools.png'), @(1, 'convert', '6-page-formats-again.png'))) {
+    $at = Find-Label "Page$($page[0])"
+    Move-Mouse $at[0] $at[1]
+    Assert-Line '2' $whirlLog $from "set=$($page[1]) " 5000
+    Start-Sleep -Milliseconds 300
+    Save-Screen $page[2]
+  }
+  $at = Find-Label 'PDF'
+  Move-Mouse $at[0] $at[1]
+  Start-Sleep -Milliseconds 500
+  Set-Button $false
+  Assert-Line '2' $whirlLog $from 'drag drop files=2'
+  Start-Sleep -Milliseconds 800
+  Save-Screen '7-pdf-choice.png'
+  Find-Label 'One PDF' | Out-Null
+  Assert-Equal '2 files' 'a.json,b.json' (Get-Names $two)
+  Assert-Equal '2 originals' $before (Get-Hashes $two)
+  Assert-NoConverter '2'
+  Stop-Process -Id $source.Id
+  Stop-Process -Id $whirl.Id
+  Start-Sleep -Seconds 2
+
+  # 3
+  Move-Item -LiteralPath $converter (Join-Path $work 'stand-in.exe') -Force
+  $whirl = Start-Whirl
+  $three = New-Folder 'run3' 'a.json'
   $before = Get-Hashes $three
-  $source = Start-Source (Join-Path $three 'one.png')
+  $source = Start-Source (Join-Path $three 'a.json')
   $from = (Read-Log $whirlLog).Length
   Start-FileDrag '3' $from (Read-Log $sourceLog).Length
-  Move-Mouse 400 270
-  Assert-Line '3' $whirlLog $from 'drag enter files=1'
+  Move-Mouse 400 390
+  Assert-Line '3' $whirlLog $from 'note=Some\("The converter is missing' 10000
   Start-Sleep -Milliseconds 500
-  Save-Screen '6-install.png'
-  $others = { @(Get-CimInstance Win32_Process -Filter "Name='winget.exe' OR Name='cmd.exe'").Count }
-  $count = & $others
+  Save-Screen '8-missing.png'
   Set-Button $false
-  Assert-Line '3' $whirlLog $from 'drag drop files=1'
-  Assert-Line '3' $whirlLog $from 'close reason='
-  Start-Sleep -Seconds 3
-  Assert-Equal '3 cmd and winget processes' $count (& $others)
-  if ((Read-Log $whirlLog).Substring($from) -match 'run kind=install') { $failures.Add('3 a drop ran the install') }
-  Assert-Equal '3 files' 'one.png' (Get-Names $three)
+  Start-Sleep -Seconds 2
+  Assert-Equal '3 files' 'a.json' (Get-Names $three)
   Assert-Equal '3 originals' $before (Get-Hashes $three)
+  Assert-NoConverter '3'
 } finally {
   Set-Button $false
   foreach ($process in $source, $whirl) {
     if ($process) { Stop-Process -Id $process.Id -ErrorAction SilentlyContinue }
   }
+  if (Test-Path -LiteralPath $saved) { Move-Item -LiteralPath $saved $converter -Force }
   Write-Host '--- whirl.log'
   Write-Host (Read-Log $whirlLog)
   if (Test-Path -LiteralPath $whirlLog) { Copy-Item -LiteralPath $whirlLog (Join-Path $pictures 'whirl.log') -Force }

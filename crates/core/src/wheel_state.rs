@@ -2,7 +2,7 @@
 //! It matches `src/wheel/wheel-state.ts` and the pure parts of `src/wheel/wheel.tsx`.
 
 use crate::geometry::{self, Hit, LABEL_MAX, Ring};
-use crate::view::{ItemRef, Mode, Note, ViewItem, WheelModel};
+use crate::view::{ItemRef, Mode, Note, ViewItem, WheelModel, is_converter};
 
 const MATCHES: usize = 8;
 
@@ -13,6 +13,8 @@ pub struct State {
     pub on: Option<usize>,
     pub ring: Option<usize>,
     pub kid: Option<usize>,
+    /// The page mark under the pointer.
+    pub mark: Option<usize>,
     pub query: String,
     pub holding: Option<ItemRef>,
     /// The note was closed and the sets behind it are showing.
@@ -53,6 +55,8 @@ pub enum Event {
     Closed,
     Hover(Hit),
     Dwell(usize),
+    /// A drag rested on a page mark.
+    Turn(usize),
     Press(Hit),
     Release,
     Drop(Hit),
@@ -259,8 +263,28 @@ fn ring_count(items: &[Option<Shown<'_>>], ring: usize) -> usize {
         .map_or(0, Vec::len)
 }
 
+/// How many page marks are on screen: the converter's pages, when there is more than one.
+pub fn marks(state: &State) -> usize {
+    let Some(model) = state.model.as_ref() else {
+        return 0;
+    };
+    let shown = state.query.is_empty()
+        && state.progress.is_none()
+        && !model.waiting
+        && note_of(state).is_none()
+        && model.sets.len() > 1
+        && model.sets.iter().all(|s| is_converter(&s.id));
+    if shown { model.sets.len() } else { 0 }
+}
+
 /// What is under the point, in wheel units.
 pub fn hit_at(state: &State, x: f32, y: f32) -> Hit {
+    let marked = geometry::page_marks(marks(state)).position(|(mx, my)| {
+        (f64::from(x) - mx).hypot(f64::from(y) - my) <= geometry::MARK
+    });
+    if let Some(page) = marked {
+        return Hit::Page(page);
+    }
     let items = shown(state);
     let ring = state.ring.and_then(|slot| {
         let count = ring_count(&items, slot);
@@ -296,8 +320,8 @@ fn hub(state: &State) -> Hub {
     let picked = current(state).map(|s| s.item);
     let items = shown(state);
     let query = state.query.as_str();
-    let titled =
-        model.mode == Mode::Drag || set.is_some_and(|s| s.id == "convert" || s.id == "install");
+    let converting = set.is_some_and(|s| is_converter(&s.id));
+    let titled = model.mode == Mode::Drag || converting;
     let top = if !query.is_empty() {
         "Find"
     } else if titled {
@@ -308,13 +332,15 @@ fn hub(state: &State) -> Hub {
     let found = if items.is_empty() { "No match" } else { query };
     let open = state.ring.and_then(|ring| at(&items, ring)).map(|s| s.item);
     let empty = open.is_some_and(|o| o.lazy && o.children.as_ref().is_some_and(|c| c.is_empty()));
-    let idle = if query.is_empty() { "Whirl" } else { found };
+    let paged = set.filter(|_| marks(state) > 0);
+    let page = paged.map_or("Whirl", |s| &s.name);
+    let idle = if query.is_empty() { page } else { found };
     let middle = if empty {
         "No windows"
     } else {
         picked.map_or(idle, |p| &p.label)
     };
-    let pages = query.is_empty() && model.sets.len() > 1;
+    let pages = query.is_empty() && model.sets.len() > 1 && marks(state) == 0;
     let hint = if picked.is_some_and(|p| p.hold) {
         "hold".to_owned()
     } else if picked.is_none() && pages {
@@ -392,6 +418,7 @@ struct Picked {
     lazy: bool,
     children: Option<usize>,
     default_child: Option<u8>,
+    direct: bool,
 }
 
 impl From<Shown<'_>> for Picked {
@@ -404,6 +431,7 @@ impl From<Shown<'_>> for Picked {
             lazy: item.lazy,
             children: item.children.as_ref().map(Vec::len),
             default_child: item.default_child,
+            direct: item.direct,
         }
     }
 }
@@ -430,6 +458,16 @@ fn pick(mut state: State) -> (State, Intent) {
     commit(state, picked.hold, picked.item_ref)
 }
 
+fn turn(mut state: State, page: usize) -> State {
+    if page < marks(&state) && page != state.set {
+        state.set = page;
+        state.on = None;
+        state.ring = None;
+        state.kid = None;
+    }
+    state
+}
+
 fn press(mut state: State, hit: Hit) -> (State, Intent) {
     if state.progress.is_some() {
         return match hit {
@@ -443,6 +481,7 @@ fn press(mut state: State, hit: Hit) -> (State, Intent) {
         Hit::Hub if state.ring.is_none() => return close(state),
         Hit::Hub => return close_ring(state),
         Hit::Outside => return close(state),
+        Hit::Page(page) => return stay(turn(state, page)),
         _ => {}
     }
     let Some(picked) = target(&state, hit).map(Picked::from) else {
@@ -467,10 +506,15 @@ fn drop_on(mut state: State, hit: Hit) -> (State, Intent) {
     if state.progress.is_some() {
         return stay(state);
     }
+    // Dropped on a mark: that page, and the wheel waits for the pick.
+    if let Hit::Page(page) = hit {
+        state.dropped = true;
+        return stay(turn(state, page));
+    }
     let Some(picked) = target(&state, hit).map(Picked::from).filter(|p| !p.lazy) else {
         return close(state);
     };
-    if picked.children.is_some() {
+    if picked.children.is_some() && !(picked.direct && matches!(hit, Hit::Slot(_))) {
         let Hit::Slot(index) = hit else {
             return close(state);
         };
@@ -489,8 +533,8 @@ fn drop_on(mut state: State, hit: Hit) -> (State, Intent) {
             _ => close(state),
         };
     }
-    // Letting go of a file is not a hold, so a hold item is never run by a drop. Nor does it install.
-    if picked.hold || picked.item_ref.set == "install" {
+    // Letting go of a file is not a hold, so a hold item is never run by a drop.
+    if picked.hold {
         close(state)
     } else {
         commit(state, false, picked.item_ref)
@@ -511,6 +555,10 @@ fn hover(mut state: State, hit: Hit) -> (State, Intent) {
     };
     state.kid = match hit {
         Hit::Child(index) => Some(index),
+        _ => None,
+    };
+    state.mark = match hit {
+        Hit::Page(page) => Some(page),
         _ => None,
     };
     stay(state)
@@ -742,6 +790,7 @@ pub fn step(mut state: State, event: Event) -> (State, Intent) {
             }
         }
         Event::Drop(hit) => drop_on(state, hit),
+        Event::Turn(page) => stay(turn(state, page)),
         Event::Key { key, repeat } => press_key(state, key, repeat),
         Event::Keyup(key) => {
             if key == Key::Enter && state.holding.is_some() {

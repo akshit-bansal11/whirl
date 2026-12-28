@@ -47,6 +47,7 @@ fn hit_name(hit: Hit) -> String {
         Hit::Hub => "hub".to_owned(),
         Hit::Slot(i) => format!("slot{i}"),
         Hit::Child(i) => format!("child{i}"),
+        Hit::Page(i) => format!("page{i}"),
         Hit::Outside => "outside".to_owned(),
         Hit::None => "none".to_owned(),
     }
@@ -158,6 +159,7 @@ fn view_item(v: &Value) -> ViewItem {
         default_child: v["defaultChild"]
             .as_u64()
             .and_then(|n| u8::try_from(n).ok()),
+        direct: false,
         detail: v["detail"].as_str().map(str::to_owned),
     }
 }
