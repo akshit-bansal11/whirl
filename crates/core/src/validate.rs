@@ -261,7 +261,13 @@ mod tests {
 
     #[test]
     fn editing_shortcuts_are_refused() {
-        for hotkey in ["Shift+KeyQ", "shift+F1", "Ctrl+KeyC", "control+z", "CTRL+KeyY"] {
+        for hotkey in [
+            "Shift+KeyQ",
+            "shift+F1",
+            "Ctrl+KeyC",
+            "control+z",
+            "CTRL+KeyY",
+        ] {
             assert_eq!(
                 errors(|c| c.hotkey = hotkey.to_string()),
                 [format!("hotkey: {EDITING}")],

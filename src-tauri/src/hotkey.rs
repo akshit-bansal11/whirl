@@ -110,8 +110,14 @@ mod tests {
 
     #[test]
     fn a_save_compares_with_what_is_really_registered() {
-        assert_eq!(needed(Some("Alt+KeyQ"), "Alt+KeyQ", "Alt+KeyQ"), Claim::Keep);
-        assert_eq!(needed(Some("Alt+KeyQ"), "Alt+KeyQ", "Alt+KeyW"), Claim::Must);
+        assert_eq!(
+            needed(Some("Alt+KeyQ"), "Alt+KeyQ", "Alt+KeyQ"),
+            Claim::Keep
+        );
+        assert_eq!(
+            needed(Some("Alt+KeyQ"), "Alt+KeyQ", "Alt+KeyW"),
+            Claim::Must
+        );
         assert_eq!(needed(None, "Alt+KeyQ", "Alt+KeyQ"), Claim::Try);
         assert_eq!(needed(None, "Alt+KeyQ", "Alt+KeyW"), Claim::Must);
     }

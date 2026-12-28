@@ -41,7 +41,7 @@ mod tests {
     fn the_path_is_quoted() {
         let exe = Path::new(r"C:\Users\A B\AppData\Local\Whirl\whirl.exe");
         assert_eq!(
-            quoted(exe).to_string(),
+            quoted(exe).to_string_lossy(),
             r#""C:\Users\A B\AppData\Local\Whirl\whirl.exe""#
         );
     }

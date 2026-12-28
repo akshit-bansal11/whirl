@@ -255,7 +255,10 @@ mod tests {
         fs::write(dir.path().join(FILE), b"{ edited by hand").unwrap();
         let refused = save_unchanged(dir.path(), &defaults(), &seen);
         assert_eq!(refused, Err(vec![CHANGED.to_string()]));
-        assert_eq!(fs::read(dir.path().join(FILE)).unwrap(), b"{ edited by hand");
+        assert_eq!(
+            fs::read(dir.path().join(FILE)).unwrap(),
+            b"{ edited by hand"
+        );
         fs::remove_file(dir.path().join(FILE)).unwrap();
         fs::create_dir(dir.path().join(FILE)).unwrap();
         assert!(save_unchanged(dir.path(), &defaults(), &seen).is_err());
