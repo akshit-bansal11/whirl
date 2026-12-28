@@ -85,20 +85,57 @@ pub fn opens(item: &ViewItem) -> bool {
     item.lazy || item.children.is_some()
 }
 
-/// Cuts `text` to `max`, the last place taken by an ellipsis. As in the page, length counts UTF-16
-/// units, so an emoji is two, and one cut in half shows as the replacement character.
+/// Cuts `text` to `max` places of [`label_width`], the last one an ellipsis, and never inside a
+/// character.
 pub fn clip(text: &str, max: usize) -> String {
-    let units: Vec<u16> = text.encode_utf16().collect();
-    if units.len() <= max {
+    if label_width(text) <= max {
         return text.to_owned();
     }
-    let mut cut = String::from_utf16_lossy(&units[..max.saturating_sub(1)]);
+    // One place is the ellipsis.
+    let mut left = max.saturating_sub(1);
+    let mut cut: String = text
+        .chars()
+        .take_while(|&c| {
+            let fits = char_width(c) <= left;
+            if fits {
+                left -= char_width(c);
+            }
+            fits
+        })
+        .collect();
     cut.push('…');
     cut
 }
 
+/// Two for a wide character, such as CJK or emoji, else one.
+// ponytail: the common wide blocks, and a joined emoji counts each part. A Unicode width table is
+// the upgrade if a label is ever placed wrong.
+fn char_width(c: char) -> usize {
+    match u32::from(c) {
+        0x1100..=0x115f
+        | 0x2e80..=0x303e
+        | 0x3041..=0x33ff
+        | 0x3400..=0x4dbf
+        | 0x4e00..=0xa4cf
+        | 0xac00..=0xd7a3
+        | 0xf900..=0xfaff
+        | 0xfe30..=0xfe4f
+        | 0xff00..=0xff60
+        | 0xffe0..=0xffe6
+        | 0x1f300..=0x1faff
+        | 0x20000..=0x3fffd => 2,
+        _ => 1,
+    }
+}
+
+/// How many places of the monospaced wheel font `text` takes. This is the `chars` that
+/// [`geometry::outer_label`] takes.
+pub fn label_width(text: &str) -> usize {
+    text.chars().map(char_width).sum()
+}
+
 /// The label drawn on an outer sector. An inner one shows its whole label.
-/// [`geometry::outer_label`] takes its length in UTF-16 units, as the page did.
+/// Place it with `outer_label(a0, a1, label_width(&outer_text(item)))`.
 pub fn outer_text(item: &ViewItem) -> String {
     clip(&item.label, LABEL_MAX)
 }
@@ -615,8 +652,7 @@ fn press_key(mut state: State, key: Key, repeat: bool) -> (State, Intent) {
             search(state, query)
         }
         Key::Char(c) => {
-            // As in the page: a character outside the basic plane, such as an emoji, is not typed.
-            if c.len_utf16() != 1 || (state.query.is_empty() && c == ' ') {
+            if state.query.is_empty() && c == ' ' {
                 return stay(state);
             }
             // Once a search has started, digits are part of it.
@@ -633,7 +669,6 @@ fn press_key(mut state: State, key: Key, repeat: bool) -> (State, Intent) {
 }
 
 fn load(mut state: State, item_ref: &ItemRef, items: Vec<ViewItem>) -> (State, Intent) {
-    // As in the page: a highlighted child stays, even past the end of a shorter list.
     if items.is_empty() {
         state.kid = None;
     }
@@ -642,6 +677,15 @@ fn load(mut state: State, item_ref: &ItemRef, items: Vec<ViewItem>) -> (State, I
             if let Some(Some(item)) = set.slots.get_mut(usize::from(item_ref.slot)) {
                 item.children = Some(items.clone());
             }
+        }
+    }
+    // A list shorter than the highlight leaves nothing highlighted.
+    if let (Some(kid), Some(ring)) = (state.kid, state.ring) {
+        let past = at(&shown(&state), ring)
+            .and_then(|s| s.item.children.as_ref())
+            .is_some_and(|c| kid >= c.len());
+        if past {
+            state.kid = None;
         }
     }
     stay(state)
