@@ -185,11 +185,9 @@ pub fn extract(ctx: &Ctx, source: &Path, kind: &str, root: &Path) -> Result<(), 
             sink.put(&name, false, &mut MultiGzDecoder::new(File::open(source)?))
         }
         _ => {
-            let mut from = std::ffi::OsString::from("@");
-            from.push(source);
             let mut child = tar_exe()?
-                .args(["-cf", "-", "--format=pax"])
-                .arg(from)
+                .args(["--format=pax", "-cf", "-", "@-"])
+                .stdin(File::open(source)?)
                 .stdout(Stdio::piped())
                 .spawn()?;
             let out = child
@@ -227,6 +225,22 @@ fn walk(path: &Path, name: String, list: &mut Vec<(PathBuf, String)>) -> Result<
         return Err(Error::new("There are too many files"));
     }
     Ok(())
+}
+
+/// A TAR stream with every name as a UTF-8 pax record.
+fn write_tar<W: Write>(list: &[(PathBuf, String)], to: W) -> Result<W, Error> {
+    let mut tar = tar::Builder::new(to);
+    for (path, name) in list {
+        let file = File::open(path)?;
+        tar.append_pax_extensions([("path", name.as_bytes())])?;
+        let mut header = tar::Header::new_ustar();
+        header.set_size(file.metadata()?.len());
+        header.set_mode(0o644);
+        header.set_path("file")?;
+        header.set_cksum();
+        tar.append(&header, file)?;
+    }
+    Ok(tar.into_inner()?)
 }
 
 /// Two inputs from different folders can have the same name.
@@ -280,17 +294,11 @@ pub fn create(inputs: &[PathBuf], to: &str, level: &str, target: &Path) -> Resul
         }
         "tar" | "tar.gz" => {
             let file = File::create_new(target)?;
-            let out: Box<dyn Write> = if to == "tar" {
-                Box::new(file)
+            if to == "tar" {
+                write_tar(&list, file)?.flush()?;
             } else {
-                Box::new(GzEncoder::new(file, gz))
-            };
-            let mut tar = tar::Builder::new(out);
-            for (path, name) in &list {
-                tar.append_file(name, &mut File::open(path)?)?;
+                write_tar(&list, GzEncoder::new(file, gz))?.finish()?;
             }
-            // Dropping the gzip writer writes its end.
-            tar.into_inner()?.flush()?;
         }
         _ => {
             let (format, library, option): (&[&str], &str, &str) = match to {
@@ -299,9 +307,7 @@ pub fn create(inputs: &[PathBuf], to: &str, level: &str, target: &Path) -> Resul
                 _ => (&["--format=pax", "--zstd"], "libzstd", "zstd"),
             };
             if !tar_has(library) {
-                return Err(Error::new(
-                    "This version of Windows cannot write that format",
-                ));
+                return Err(Error::new("This version of Windows cannot write that format"));
             }
             let mut command = tar_exe()?;
             command.args(format);
@@ -314,16 +320,17 @@ pub fn create(inputs: &[PathBuf], to: &str, level: &str, target: &Path) -> Resul
                 }
                 _ => {}
             }
-            command.stderr(Stdio::inherit());
-            command.arg("-cf").arg(target);
-            let names = names(inputs);
-            // Each input by its own folder; `./` keeps a name from being read as an option.
-            for (path, _) in &names {
-                let parent = path.parent().ok_or_else(failed)?;
-                let name = path.file_name().ok_or_else(failed)?;
-                command.arg("-C").arg(parent).arg(Path::new(".").join(name));
-            }
-            if !command.status()?.success() {
+            // Names and paths go through pipes: as arguments, tar.exe loses letters outside ANSI.
+            let mut child = command
+                .args(["-cf", "-", "@-"])
+                .stdin(Stdio::piped())
+                .stdout(File::create_new(target)?)
+                .spawn()?;
+            let input = child.stdin.take().ok_or_else(failed)?;
+            let fed = write_tar(&list, input).map(drop);
+            let status = child.wait()?;
+            fed?;
+            if !status.success() {
                 return Err(failed());
             }
         }
