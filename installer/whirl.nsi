@@ -63,6 +63,11 @@ FunctionEnd
 !insertmacro CloseWhirl ""
 !insertmacro CloseWhirl "un."
 
+; One place only: a /D= on the command line is ignored.
+Function .onInit
+  StrCpy $INSTDIR "$LOCALAPPDATA\Whirl"
+FunctionEnd
+
 Section
   Call CloseWhirl
   SetOutPath "$INSTDIR"

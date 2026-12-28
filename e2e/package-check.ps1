@@ -15,8 +15,8 @@ Add-Type -Namespace W -Name G -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool PostMessageW(System.IntPtr hwnd, uint msg, System.IntPtr w, System.IntPtr l);
 '@
 
-function Start-Installer {
-  if ((Start-Process $Setup -ArgumentList '/S' -Wait -PassThru).ExitCode -ne 0) { throw 'the installer failed' }
+function Start-Installer($more) {
+  if ((Start-Process $Setup -ArgumentList (@('/S') + $more | Where-Object { $_ }) -Wait -PassThru).ExitCode -ne 0) { throw 'the installer failed' }
 }
 function Find-Window($class) { [W.G]::FindWindowW($class, [NullString]::Value) }
 function Send-Window($hwnd, $msg, $w, $l) { [W.G]::PostMessageW($hwnd, $msg, [IntPtr]$w, [IntPtr]$l) | Out-Null }
@@ -53,7 +53,10 @@ function Show-Footprint($when, $app, [switch]$Objects) {
   }
 }
 
-Start-Installer
+# The installer has one place; a folder named on its command line is ignored.
+$elsewhere = Join-Path $env:TEMP 'whirl-elsewhere'
+Start-Installer "/D=$elsewhere"
+if (Test-Path $elsewhere) { throw 'the installer followed /D=' }
 $dir = (Get-ItemProperty $key).InstallLocation.Trim('"')
 if (-not $dir.StartsWith($env:LOCALAPPDATA)) { throw "Not a per-user install: $dir" }
 foreach ($name in 'whirl.exe', 'LICENSE', 'THIRD-PARTY-NOTICES.txt', 'uninstall.exe') {
@@ -126,6 +129,10 @@ if (-not $app.WaitForExit(5000)) { throw 'the upgrade did not close Whirl' }
 $app = Start-Process $exe -PassThru
 Start-Sleep -Seconds 3
 
+# A file the installer did not write outlives the uninstaller, and so does its folder.
+$mine = Join-Path $dir 'mine.txt'
+Set-Content $mine 'kept'
+
 # The uninstaller hands over to a copy of itself, so wait for the files to go.
 Start-Process (Join-Path $dir 'uninstall.exe') -ArgumentList '/S' -Wait
 for ($i = 0; $i -lt 150 -and ((Test-Path $exe) -or (Test-Path $key)); $i++) { Start-Sleep -Milliseconds 200 }
@@ -133,4 +140,5 @@ if (-not $app.WaitForExit(5000)) { throw 'uninstall did not close Whirl' }
 if ((Test-Path $exe) -or (Test-Path $key) -or (Test-Path $link)) { throw 'Uninstall left the program behind' }
 if ((Get-ItemProperty $run).Whirl) { throw 'Uninstall left the Run entry' }
 if ((Get-FileHash $config).Hash -ne $before) { throw 'Uninstall changed config.json' }
+if (-not (Test-Path $mine)) { throw 'Uninstall removed a file it did not write' }
 Write-Host 'installed, upgraded, uninstalled; config kept'
