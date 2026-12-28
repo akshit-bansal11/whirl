@@ -280,11 +280,7 @@ fn observe(state: &State, intent: &Intent) -> String {
         r.map_or_else(
             || "-".to_owned(),
             |r| {
-                let set = if r.set == "tools" {
-                    "install"
-                } else {
-                    &r.set
-                };
+                let set = if r.set == "tools" { "install" } else { &r.set };
                 format!("{set}.{}.{}", r.slot, num(r.child))
             },
         )

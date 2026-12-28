@@ -62,7 +62,7 @@ try {
   Assert-Line 'A' $whirlLog $from 'drag enter files=2'
   Assert-Line 'A' $whirlLog $from 'drag drop files=2'
   Assert-Line 'A' $sourceLog $sourceFrom '(?m)effect=Copy\r?$'
-  foreach ($name in 'drag-a.txt', 'drag-b.txt') {
+  foreach ($name in 'drag-a.json', 'drag-b.json') {
     if (-not (Test-Path -LiteralPath (Join-Path $out $name))) { $failures.Add("A lost $name") }
   }
   Start-Sleep -Seconds 2
@@ -96,7 +96,7 @@ try {
     Write-Host 'D FAIL: the wheel took the drop'
     $failures.Add('D the wheel took the drop')
   }
-  foreach ($name in 'drag-a.txt', 'drag-b.txt') {
+  foreach ($name in 'drag-a.json', 'drag-b.json') {
     if (-not (Test-Path -LiteralPath (Join-Path $out $name))) { $failures.Add("D lost $name") }
   }
 
@@ -104,7 +104,7 @@ try {
   Start-Sleep -Seconds 2
   $folder = Join-Path $env:TEMP 'whirl-explorer-drag'
   New-Item -ItemType Directory -Force $folder | Out-Null
-  $files = 'e1.txt', 'e2.txt' | ForEach-Object { Join-Path $folder $_ }
+  $files = 'e1.json', 'e2.json' | ForEach-Object { Join-Path $folder $_ }
   $files | ForEach-Object { Set-Content -LiteralPath $_ "content of $_" }
   $hashes = $files | ForEach-Object { (Get-FileHash -LiteralPath $_).Hash }
   Start-Process explorer.exe $folder
