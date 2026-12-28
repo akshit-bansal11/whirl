@@ -110,13 +110,12 @@ impl Docx {
             .or_else(|| find(e, "imagedata").and_then(|i| i.attr("id")));
         let alt = find(e, "docPr").and_then(|d| d.attr("descr")).unwrap_or("");
         // A linked (outside) picture is never fetched.
-        if let Some((target, false)) = id.and_then(|i| self.rels.get(i)) {
-            if let Ok(bytes) = self.pack.read(&target.clone()) {
-                self.b.blocks.push(Block::Picture(Picture {
-                    bytes,
-                    alt: alt.to_string(),
-                }));
-            }
+        if let Some((target, false)) = id.and_then(|i| self.rels.get(i))
+            && let Ok(bytes) = self.pack.read(&target.clone()) {
+            self.b.blocks.push(Block::Picture(Picture {
+                bytes,
+                alt: alt.to_string(),
+            }));
         }
     }
 
@@ -517,14 +516,13 @@ fn shapes(e: &Elem, pack: &mut Pack, rels: &HashMap<String, (String, bool)>, b: 
             }
             "pic" => {
                 let id = find(child, "blip").and_then(|x| x.attr("embed"));
-                if let Some((target, false)) = id.and_then(|i| rels.get(i)) {
-                    if let Ok(bytes) = pack.read(target) {
-                        let alt = find(child, "cNvPr")
-                            .and_then(|p| p.attr("descr"))
-                            .unwrap_or("")
-                            .to_string();
-                        b.blocks.push(Block::Picture(Picture { bytes, alt }));
-                    }
+                if let Some((target, false)) = id.and_then(|i| rels.get(i))
+                    && let Ok(bytes) = pack.read(target) {
+                    let alt = find(child, "cNvPr")
+                        .and_then(|p| p.attr("descr"))
+                        .unwrap_or("")
+                        .to_string();
+                    b.blocks.push(Block::Picture(Picture { bytes, alt }));
                 }
             }
             _ => shapes(child, pack, rels, b),
@@ -741,7 +739,9 @@ pub fn rtf(bytes: &[u8]) -> Result<Vec<Block>, String> {
                 if let Some((depth, hex)) = picture.take_if(|p| p.0 > stack.len()) {
                     let _ = depth;
                     let bytes: Vec<u8> = hex
-                        .chunks_exact(2)
+                        .as_chunks::<2>()
+                        .0
+                        .iter()
                         .filter_map(|h| u8::from_str_radix(std::str::from_utf8(h).ok()?, 16).ok())
                         .collect();
                     let found = Picture {

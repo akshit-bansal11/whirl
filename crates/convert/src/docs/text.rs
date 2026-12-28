@@ -46,19 +46,6 @@ pub fn decode_as(bytes: &[u8], id: &str) -> String {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn round_trips() {
-        for id in ["utf8", "utf8bom", "utf16", "ansi"] {
-            assert_eq!(decode(&encode("café", id).unwrap()), "café", "{id}");
-        }
-        assert!(encode("Ω", "ansi").is_err());
-    }
-}
-
 /// For XML that names its own encoding, as FB2 books in Windows-1251 do.
 pub fn decode_declared(bytes: &[u8]) -> String {
     let head = String::from_utf8_lossy(&bytes[..bytes.len().min(200)]);
@@ -69,5 +56,18 @@ pub fn decode_declared(bytes: &[u8]) -> String {
     match label.and_then(|l| Encoding::for_label(l.as_bytes())) {
         Some(e) if e != UTF_8 => e.decode(bytes).0.into_owned(),
         _ => decode(bytes),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn round_trips() {
+        for id in ["utf8", "utf8bom", "utf16", "ansi"] {
+            assert_eq!(decode(&encode("café", id).unwrap()), "café", "{id}");
+        }
+        assert!(encode("Ω", "ansi").is_err());
     }
 }

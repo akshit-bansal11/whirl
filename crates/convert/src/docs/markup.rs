@@ -47,43 +47,39 @@ fn md_inline(text: &str, style: &Span, b: &mut Builder, depth: u32) {
     let mut at = 0;
     while let Some(c) = text[at..].chars().next() {
         let rest = &text[at..];
-        if c == '\\' {
-            if let Some(next) = rest[1..].chars().next().filter(char::is_ascii_punctuation) {
-                plain.push(next);
-                at += 2;
-                continue;
-            }
+        if c == '\\'
+            && let Some(next) = rest[1..].chars().next().filter(char::is_ascii_punctuation) {
+            plain.push(next);
+            at += 2;
+            continue;
         }
-        if c == '`' {
-            if let Some(end) = rest[1..].find('`') {
-                plain.push_str(&rest[1..=end]);
-                at += end + 2;
-                continue;
-            }
+        if c == '`'
+            && let Some(end) = rest[1..].find('`') {
+            plain.push_str(&rest[1..=end]);
+            at += end + 2;
+            continue;
         }
-        if rest.starts_with("![") {
-            if let Some((alt, url, used)) = md_link(&rest[1..]) {
-                b.push(&std::mem::take(&mut plain), &style);
-                match data_picture(url, alt) {
-                    Some(picture) => {
-                        b.para();
-                        b.blocks.push(Block::Picture(picture));
-                    }
-                    None => b.push(alt, &style),
+        if rest.starts_with("![")
+            && let Some((alt, url, used)) = md_link(&rest[1..]) {
+            b.push(&std::mem::take(&mut plain), &style);
+            match data_picture(url, alt) {
+                Some(picture) => {
+                    b.para();
+                    b.blocks.push(Block::Picture(picture));
                 }
-                at += used + 1;
-                continue;
+                None => b.push(alt, &style),
             }
+            at += used + 1;
+            continue;
         }
-        if c == '[' && depth < 4 {
-            if let Some((label, url, used)) = md_link(rest) {
-                b.push(&std::mem::take(&mut plain), &style);
-                let mut inner = style.clone();
-                inner.link = safe_link(url);
-                md_inline(label, &inner, b, depth + 1);
-                at += used;
-                continue;
-            }
+        if c == '[' && depth < 4
+            && let Some((label, url, used)) = md_link(rest) {
+            b.push(&std::mem::take(&mut plain), &style);
+            let mut inner = style.clone();
+            inner.link = safe_link(url);
+            md_inline(label, &inner, b, depth + 1);
+            at += used;
+            continue;
         }
         // An underscore inside a word is only a letter.
         let inside_word = c == '_'
