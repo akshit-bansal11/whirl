@@ -263,7 +263,9 @@ mod video {
         let info = look(&one(&bench, "mp4", None));
         assert_eq!(info.audio().count(), 2);
         assert_eq!(
-            info.subtitles().map(|s| s.codec.as_str()).collect::<Vec<_>>(),
+            info.subtitles()
+                .map(|s| s.codec.as_str())
+                .collect::<Vec<_>>(),
             ["mov_text"]
         );
         let text = std::fs::read_to_string(one(&bench, "subtitles", None)).expect("srt");
@@ -287,7 +289,12 @@ mod video {
         let dir = folder();
         let whole = make(dir.path(), "a.mp4", 1.0, "160x120", MPEG4);
         let noise: Vec<u8> = (0..4096u32).map(|n| (n * 7919 % 251) as u8).collect();
-        for bytes in [&[][..], &noise, &whole[..whole.len() / 3], b"ffconcat version 1.0\nfile 'x'\n"] {
+        for bytes in [
+            &[][..],
+            &noise,
+            &whole[..whole.len() / 3],
+            b"ffconcat version 1.0\nfile 'x'\n",
+        ] {
             let bench = Bench::new(&[("bad.mp4", bytes)]);
             for to in ["mp4", "mp3", "gif", "compress", "frames"] {
                 let option = (to == "frames").then_some("second");
@@ -334,7 +341,10 @@ mod video {
         for (to, option) in [("mp4", Some("h264")), ("webm", None), ("mkv", None)] {
             let start = std::time::Instant::now();
             one(&bench, to, option);
-            println!("TIME 10 s 1080p to {to}: {:.1} s", start.elapsed().as_secs_f32());
+            println!(
+                "TIME 10 s 1080p to {to}: {:.1} s",
+                start.elapsed().as_secs_f32()
+            );
         }
     }
 }

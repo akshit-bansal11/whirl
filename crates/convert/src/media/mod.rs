@@ -49,9 +49,30 @@ const SETTINGS: &[Setting] = &[
         ],
         "original",
     ),
-    number("media.fps", "Video", "Frame rate (0: as the original)", 0, 120, 0),
-    number("media.email_mb", "Video", "Size limit for e-mail (MB)", 1, 100, 18),
-    number("media.discord_mb", "Video", "Size limit for Discord (MB)", 1, 500, 10),
+    number(
+        "media.fps",
+        "Video",
+        "Frame rate (0: as the original)",
+        0,
+        120,
+        0,
+    ),
+    number(
+        "media.email_mb",
+        "Video",
+        "Size limit for e-mail (MB)",
+        1,
+        100,
+        18,
+    ),
+    number(
+        "media.discord_mb",
+        "Video",
+        "Size limit for Discord (MB)",
+        1,
+        500,
+        10,
+    ),
     choice(
         "media.audio_bitrate",
         "Audio",
@@ -130,7 +151,11 @@ fn joining(mut offer: Offer) -> Offer {
     ])
 }
 
-const LEVELS: &[(&str, &str)] = &[("light", "Light"), ("medium", "Medium"), ("strong", "Strong")];
+const LEVELS: &[(&str, &str)] = &[
+    ("light", "Light"),
+    ("medium", "Medium"),
+    ("strong", "Strong"),
+];
 const SPEEDS: &[(&str, &str)] = &[
     ("0.5", "0.5x"),
     ("0.75", "0.75x"),
@@ -197,11 +222,13 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
             tool("share", "For sharing", "Mail")
                 .options(&[("email", "E-mail"), ("discord", "Discord")]),
         ));
-        offers.push(needs_choice(tool("resize", "Resize", "Monitor").options(&[
-            ("1080", "1080p"),
-            ("720", "720p"),
-            ("480", "480p"),
-        ])));
+        offers.push(needs_choice(
+            tool("resize", "Resize", "Monitor").options(&[
+                ("1080", "1080p"),
+                ("720", "720p"),
+                ("480", "480p"),
+            ]),
+        ));
         offers.push(tool("mute", "Mute", "VolumeX"));
         if count > 1 {
             offers.push(joining(tool("join", "Join", "Files")));

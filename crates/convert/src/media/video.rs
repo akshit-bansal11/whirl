@@ -95,7 +95,10 @@ fn bit_rate(info: &Info, target: &Target) -> u64 {
     let Some(video) = info.video() else {
         return 1_000_000;
     };
-    let (mut w, mut h) = (f64::from(video.width.max(16)), f64::from(video.height.max(16)));
+    let (mut w, mut h) = (
+        f64::from(video.width.max(16)),
+        f64::from(video.height.max(16)),
+    );
     let short = w.min(h);
     if target.height > 0 && short > f64::from(target.height) {
         let scale = f64::from(target.height) / short;
@@ -202,7 +205,10 @@ fn command(
             .map_or_else(|| bit_rate(info, target), |(v, _)| v);
         push(&mut all, ["-filter:v:0", &filters(target)]);
         all.extend(encoder(target.codec, rate, hardware));
-        push(&mut all, ["-fps_mode", if ext == "avi" { "cfr" } else { "vfr" }]);
+        push(
+            &mut all,
+            ["-fps_mode", if ext == "avi" { "cfr" } else { "vfr" }],
+        );
         if target.codec == "hevc" {
             push(&mut all, ["-tag:v", "hvc1"]);
         }
@@ -212,9 +218,8 @@ fn command(
         for (n, stream) in info.audio().enumerate() {
             push(&mut all, ["-map", &format!("0:{}", stream.index)]);
             let codec = format!("-c:a:{n}");
-            let copy = target.speed == 0.0
-                && target.rates.is_none()
-                && keeps(ext, "Audio", &stream.codec);
+            let copy =
+                target.speed == 0.0 && target.rates.is_none() && keeps(ext, "Audio", &stream.codec);
             if copy {
                 push(&mut all, [&codec, "copy"]);
                 continue;
@@ -253,7 +258,12 @@ fn command(
             };
             push(
                 &mut all,
-                ["-map", &format!("0:{}", stream.index), &format!("-c:s:{n}"), codec],
+                [
+                    "-map",
+                    &format!("0:{}", stream.index),
+                    &format!("-c:s:{n}"),
+                    codec,
+                ],
             );
             n += 1;
         }
@@ -338,13 +348,7 @@ fn encode(
 }
 
 /// A video at most `limit` bytes. The rate is computed, the result measured, and tried again lower.
-fn fit(
-    ctx: &Ctx,
-    source: &Path,
-    info: &Info,
-    limit: u64,
-    out: &Path,
-) -> Result<PathBuf, Error> {
+fn fit(ctx: &Ctx, source: &Path, info: &Info, limit: u64, out: &Path) -> Result<PathBuf, Error> {
     let too_long = || Error::new("The video is too long for this size limit");
     if info.duration <= 0.0 {
         return Err(Error::new("The length of the video is not known"));
@@ -421,19 +425,23 @@ fn animation(
     } else {
         push(
             &mut all,
-            ["-vf", base, "-c:v", "libwebp_anim", "-quality", "75", "-loop", "0"],
+            [
+                "-vf",
+                base,
+                "-c:v",
+                "libwebp_anim",
+                "-quality",
+                "75",
+                "-loop",
+                "0",
+            ],
         );
     }
     // Our own build opens no animated WEBP, so this one is not probed again.
     write(ctx, all, out, info.duration)
 }
 
-fn frames(
-    ctx: &Ctx,
-    source: &Path,
-    info: &Info,
-    option: &str,
-) -> Result<PathBuf, Error> {
+fn frames(ctx: &Ctx, source: &Path, info: &Info, option: &str) -> Result<PathBuf, Error> {
     let video = info
         .video()
         .ok_or_else(|| Error::new("There is no picture in the file"))?;
@@ -484,7 +492,12 @@ fn subtitle_files(ctx: &Ctx, source: &Path, info: &Info) -> Result<Vec<PathBuf>,
             &mut arguments,
             ["-map", &format!("0:{}", stream.index), "-c:s", codec],
         );
-        all.push(write(ctx, arguments, &ctx.output(source, ext), info.duration)?);
+        all.push(write(
+            ctx,
+            arguments,
+            &ctx.output(source, ext),
+            info.duration,
+        )?);
     }
     if all.is_empty() {
         return Err(Error::new(
@@ -521,7 +534,11 @@ fn join(job: &Job, ctx: &Ctx) -> Result<PathBuf, Error> {
         .and_then(Info::video)
         .ok_or_else(|| Error::new("There is no picture in the file"))?;
     let (w, h) = (first.width.max(2) / 2 * 2, first.height.max(2) / 2 * 2);
-    let fps = if first.fps > 0.0 { first.fps.min(60.0) } else { 30.0 };
+    let fps = if first.fps > 0.0 {
+        first.fps.min(60.0)
+    } else {
+        30.0
+    };
     let sound = infos.iter().any(|i| i.audio().next().is_some());
     let mut all = Vec::new();
     let mut graph = String::new();

@@ -169,7 +169,10 @@ pub(super) fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
         };
         let mut all = Vec::new();
         input(&mut all, ctx, source)?;
-        push(&mut all, ["-map", "0:a", "-c", "copy", "-map_metadata", "0"]);
+        push(
+            &mut all,
+            ["-map", "0:a", "-c", "copy", "-map_metadata", "0"],
+        );
         return write_checked(ctx, all, &ctx.output(source, ext), info.duration).map(|p| vec![p]);
     }
 
@@ -220,8 +223,10 @@ pub(super) fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
         duration = duration.min(30.0);
     }
     let shaped = shape(settings, ext, mono);
-    let untouched = matches!(job.to, "mp3" | "m4a" | "wav" | "flac" | "ogg" | "opus" | "aac" | "aiff")
-        && rate == 0
+    let untouched = matches!(
+        job.to,
+        "mp3" | "m4a" | "wav" | "flac" | "ogg" | "opus" | "aac" | "aiff"
+    ) && rate == 0
         && settings.text("media.sample_rate") == "auto"
         && settings.text("media.channels") == "auto"
         && is_already(ext, option, &first.codec);

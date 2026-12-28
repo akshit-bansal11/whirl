@@ -175,7 +175,10 @@ fn timed_blocks(text: &str) -> Vec<Cue> {
         let (Some(start), Some(end)) = (clock(from), clock(to)) else {
             continue;
         };
-        let body: Vec<&str> = lines.by_ref().take_while(|l| !l.trim().is_empty()).collect();
+        let body: Vec<&str> = lines
+            .by_ref()
+            .take_while(|l| !l.trim().is_empty())
+            .collect();
         let text = tidy(&entities(&untag(&body.join("\n"))));
         cues.push(Cue { start, end, text });
     }
@@ -184,9 +187,11 @@ fn timed_blocks(text: &str) -> Vec<Cue> {
 
 /// ASS and SSA: the `Dialogue` lines of the events, in the field order their `Format` names.
 fn ass(text: &str) -> Vec<Cue> {
-    let mut fields: Vec<String> = ["layer", "start", "end", "style", "name", "l", "r", "v", "effect", "text"]
-        .map(String::from)
-        .to_vec();
+    let mut fields: Vec<String> = [
+        "layer", "start", "end", "style", "name", "l", "r", "v", "effect", "text",
+    ]
+    .map(String::from)
+    .to_vec();
     let mut events = false;
     let mut cues = Vec::new();
     for line in text.lines().map(str::trim) {
@@ -345,8 +350,16 @@ fn ttml(text: &str) -> Vec<Cue> {
     };
     let (frames, ticks) = (rate("frameRate", 30.0), rate("tickRate", 1.0));
     let time = |value: &str| -> Option<u64> {
-        let units = [("ms", 1.0), ("h", 3_600_000.0), ("m", 60_000.0), ("s", 1000.0)];
-        for (suffix, ms) in units.into_iter().chain([("f", 1000.0 / frames), ("t", 1000.0 / ticks)]) {
+        let units = [
+            ("ms", 1.0),
+            ("h", 3_600_000.0),
+            ("m", 60_000.0),
+            ("s", 1000.0),
+        ];
+        for (suffix, ms) in units
+            .into_iter()
+            .chain([("f", 1000.0 / frames), ("t", 1000.0 / ticks)])
+        {
             if let Some(number) = value.strip_suffix(suffix) {
                 return number.parse::<f64>().ok().map(|n| (n * ms) as u64);
             }
@@ -461,7 +474,11 @@ pub(super) fn print(ext: &str, cues: &[Cue]) -> String {
             };
             for c in cues {
                 // Braces would start an override block.
-                let mut text = c.text.replace('{', "(").replace('}', ")").replace('\n', "\\N");
+                let mut text = c
+                    .text
+                    .replace('{', "(")
+                    .replace('}', ")")
+                    .replace('\n', "\\N");
                 for tag in ["i", "b", "u"] {
                     text = text
                         .replace(&format!("<{tag}>"), &format!("{{\\{tag}1}}"))
@@ -488,7 +505,12 @@ pub(super) fn print(ext: &str, cues: &[Cue]) -> String {
         }
         "lrc" => {
             let time = |ms: u64| {
-                format!("{:02}:{:02}.{:02}", ms / 60_000, ms / 1000 % 60, ms % 1000 / 10)
+                format!(
+                    "{:02}:{:02}.{:02}",
+                    ms / 60_000,
+                    ms / 1000 % 60,
+                    ms % 1000 / 10
+                )
             };
             for (n, c) in cues.iter().enumerate() {
                 let text = bare(&c.text).replace('\n', " ");
