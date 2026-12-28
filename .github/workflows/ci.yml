@@ -39,7 +39,7 @@ jobs:
           has() { grep -qE "$1" <<<"$files" && echo true || echo false; }
           { echo "core=$(has '^(crates/|Cargo\.|deny\.toml|rust-toolchain|\.github/workflows/ci\.yml)')"
             echo "shell=$(has '^(src-tauri/|crates/|installer/|e2e/(shell-drive|installer-check|footprint)|\.cargo/|Cargo\.|rust-toolchain|\.github/workflows/ci\.yml)')"
-            echo "js=$(has '^(src/|scripts/|package\.json|pnpm-|biome\.json|tsconfig|vite\.config|e2e/settings-|[^/]+\.html|\.github/workflows/ci\.yml)')"
+            echo "js=$(has '^(src/|src-tauri/src/icons\.rs|scripts/|package\.json|pnpm-|biome\.json|tsconfig|vite\.config|e2e/settings-|[^/]+\.html|\.github/workflows/ci\.yml)')"
           } >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
@@ -131,6 +131,11 @@ jobs:
       - name: JS gate
         run: pnpm check:js
 
+      - name: The icon table matches lucide-react
+        run: |
+          node scripts/icons.mjs
+          git diff --exit-code src-tauri/src/icons.rs
+
   shell:
     name: shell
     needs: changes
@@ -170,6 +175,13 @@ jobs:
 
       - name: Tests
         run: cargo test
+
+      # The old web wheel on the left, the drawn one on the right.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: wheel-pictures
+          path: target/pictures/
 
   settings-shot:
     name: settings-shot

@@ -1,154 +1,195 @@
-//! The wheel window. It is shown and hidden with Win32 so that showing never activates it.
+//! The wheel window: a plain layered window with per-pixel alpha. Fully clear pixels let the mouse
+//! through to what is behind.
 
 use std::ffi::c_void;
+use std::sync::atomic::{AtomicIsize, Ordering};
 
-use tauri::{AppHandle, Manager};
-use whirl_core::layout::{Bounds, Rect, region_radius, wheel_bounds};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::{CreateEllipticRgn, SetWindowRgn};
-use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
-use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_STYLE, GetClientRect, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, HWND_TOPMOST,
-    STYLESTRUCT, SWP_FRAMECHANGED, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SWP_NOZORDER, SWP_SHOWWINDOW, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos,
-    WM_NCACTIVATE, WM_NCPAINT, WM_STYLECHANGING, WS_CAPTION, WS_MAXIMIZEBOX, WS_MINIMIZEBOX,
-    WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
+use whirl_core::layout::{Bounds, Rect, wheel_bounds};
+use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, SIZE, WPARAM};
+use windows::Win32::Graphics::Gdi::{
+    AC_SRC_ALPHA, AC_SRC_OVER, BLENDFUNCTION, GetMonitorInfoW, HDC, MONITOR_DEFAULTTONEAREST,
+    MONITORINFO, MonitorFromPoint,
 };
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CreateWindowExW, DefWindowProcW, GetCursorPos, GetForegroundWindow, HWND_TOPMOST, IDC_HAND,
+    LoadCursorW, PostMessageW, RegisterClassExW, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SetForegroundWindow, SetWindowPos, ULW_ALPHA,
+    UpdateLayeredWindow, WM_APP, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    WS_POPUP,
+};
+use windows::core::{Result, w};
 
-pub const LABEL: &str = "wheel";
+use crate::ui;
+
+static HANDLE: AtomicIsize = AtomicIsize::new(0);
 
 fn raw(hwnd: isize) -> HWND {
     HWND(hwnd as *mut c_void)
 }
 
-pub fn handle(app: &AppHandle) -> Option<isize> {
-    let win = app.get_webview_window(LABEL)?;
-    Some(win.hwnd().ok()?.0 as isize)
+/// The wheel window, once it is made. Readable from any thread.
+pub fn handle() -> Option<isize> {
+    Some(HANDLE.load(Ordering::Relaxed)).filter(|&hwnd| hwnd != 0)
 }
 
-const FRAME: u32 =
-    WS_CAPTION.0 | WS_THICKFRAME.0 | WS_SYSMENU.0 | WS_MINIMIZEBOX.0 | WS_MAXIMIZEBOX.0;
-
-/// Keeps the frame from coming back and from being painted.
-unsafe extern "system" fn frameless(
+unsafe extern "system" fn procedure(
     hwnd: HWND,
     msg: u32,
     wparam: WPARAM,
     lparam: LPARAM,
-    _id: usize,
-    _data: usize,
 ) -> LRESULT {
-    match msg {
-        WM_NCPAINT => return LRESULT(0),
-        // -1 passes the activation on but tells Windows not to repaint the frame.
-        // SAFETY: the arguments are the ones this message arrived with, apart from that value.
-        WM_NCACTIVATE => return unsafe { DefSubclassProc(hwnd, msg, wparam, LPARAM(-1)) },
-        WM_STYLECHANGING if wparam.0 as i32 == GWL_STYLE.0 => {
-            // SAFETY: for this message `lparam` points to a STYLESTRUCT that may be changed.
-            let style = unsafe { &mut *(lparam.0 as *mut STYLESTRUCT) };
-            if style.styleNew & FRAME != 0 {
-                style.styleNew = (style.styleNew & !FRAME) | WS_POPUP.0;
-                tracing::info!("wheel frame style kept off");
-            }
-        }
-        _ => {}
+    // A panic must not cross into Windows.
+    let handled = std::panic::catch_unwind(|| ui::message(hwnd.0 as isize, msg, wparam, lparam));
+    match handled {
+        Ok(Some(result)) => result,
+        // SAFETY: the arguments are the ones this message arrived with.
+        _ => unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
     }
-    // SAFETY: the arguments are the ones this message arrived with.
-    unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
 }
 
-/// Takes the frame styles off the window. It draws no frame of its own, but with a window region
-/// set Windows painted the hidden title bar over the wheel on activation.
-pub fn strip_frame(hwnd: isize) {
-    // SAFETY: our own window, called on its thread; the callback lives as long as the program.
-    if !unsafe { SetWindowSubclass(raw(hwnd), Some(frameless), 1, 0) }.as_bool() {
-        tracing::warn!("frame not guarded");
-    }
-    let (mut client, mut outer) = (RECT::default(), RECT::default());
-    // SAFETY: plain window calls on our own window; both rects outlive the calls.
-    let (before, after, done) = unsafe {
-        let before = GetWindowLongPtrW(raw(hwnd), GWL_STYLE) as u32;
-        let after = (before & !FRAME) | WS_POPUP.0;
-        SetWindowLongPtrW(raw(hwnd), GWL_STYLE, after as isize);
-        let done = SetWindowPos(
-            raw(hwnd),
+/// Makes the hidden window on this thread. Once.
+pub fn create() -> Result<HWND> {
+    let class = w!("WhirlWheel");
+    // SAFETY: the class and the procedure live as long as the program.
+    let hwnd = unsafe {
+        let instance = GetModuleHandleW(None)?.into();
+        let registration = WNDCLASSEXW {
+            cbSize: size_of::<WNDCLASSEXW>() as u32,
+            lpfnWndProc: Some(procedure),
+            hInstance: instance,
+            hCursor: LoadCursorW(None, IDC_HAND)?,
+            lpszClassName: class,
+            ..Default::default()
+        };
+        RegisterClassExW(&registration);
+        CreateWindowExW(
+            WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
+            class,
+            w!("Whirl"),
+            WS_POPUP,
+            0,
+            0,
+            0,
+            0,
             None,
-            0,
-            0,
-            0,
-            0,
-            SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER,
-        )
-        .and_then(|()| GetClientRect(raw(hwnd), &mut client))
-        .and_then(|()| GetWindowRect(raw(hwnd), &mut outer));
-        (before, after, done)
+            None,
+            Some(instance),
+            None,
+        )?
     };
-    if let Err(e) = done {
-        tracing::warn!("frame not removed: {e}");
+    HANDLE.store(hwnd.0 as isize, Ordering::Relaxed);
+    Ok(hwnd)
+}
+
+/// Tells the window that work is queued for its thread. From any thread.
+pub fn wake() {
+    let Some(hwnd) = handle() else {
+        return;
+    };
+    // SAFETY: posting carries no pointers.
+    if let Err(e) = unsafe { PostMessageW(Some(raw(hwnd)), WM_APP, WPARAM(0), LPARAM(0)) } {
+        tracing::warn!("main thread unavailable: {e}");
     }
-    tracing::info!(
-        "wheel frame style={before:#010x}->{after:#010x} client={}x{} window={}x{}",
-        client.right - client.left,
-        client.bottom - client.top,
-        outer.right - outer.left,
-        outer.bottom - outer.top,
-    );
 }
 
 /// Bounds for a wheel at the cursor, inside the work area of the monitor under it.
-pub fn place(app: &AppHandle) -> Option<Bounds> {
-    let cursor = app.cursor_position().ok()?;
-    let monitor = app
-        .monitor_from_point(cursor.x, cursor.y)
-        .ok()
-        .flatten()
-        .or_else(|| app.primary_monitor().ok().flatten())?;
-    let area = monitor.work_area();
-    let work = Rect {
-        x: area.position.x,
-        y: area.position.y,
-        w: area.size.width,
-        h: area.size.height,
+pub fn place() -> Option<Bounds> {
+    let mut cursor = POINT::default();
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
     };
-    let point = (cursor.x as i32, cursor.y as i32);
-    Some(wheel_bounds(point, work, monitor.scale_factor()))
-}
-
-pub fn show_noactivate(hwnd: isize, b: Bounds) {
-    let size = b.size as i32;
-    // Twice: moving to a monitor with another DPI rescales the window after the first call.
-    for _ in 0..2 {
-        // SAFETY: plain window call; a stale hwnd makes it return an error.
-        let shown = unsafe {
-            SetWindowPos(
-                raw(hwnd),
-                Some(HWND_TOPMOST),
-                b.x,
-                b.y,
-                size,
-                size,
-                SWP_NOACTIVATE | SWP_SHOWWINDOW,
-            )
-        };
-        if let Err(e) = shown {
-            tracing::warn!("show failed: {e}");
-        }
-    }
-}
-
-/// Clips the window to a circle so clicks and drops outside it go to Windows.
-pub fn set_region(hwnd: isize, size: u32, ring_open: bool) {
-    let c = size as i32 / 2;
-    let r = region_radius(size, ring_open);
-    // SAFETY: the system owns the region after SetWindowRgn succeeds; nothing else uses it.
+    let (mut dpi, mut dpi_y) = (96, 96);
+    // SAFETY: plain calls that fill the values passed in, which outlive them.
     unsafe {
-        let region = CreateEllipticRgn(c - r, c - r, c + r + 1, c + r + 1);
-        SetWindowRgn(raw(hwnd), Some(region), true);
+        GetCursorPos(&mut cursor).ok()?;
+        let monitor = MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST);
+        if !GetMonitorInfoW(monitor, &mut info).as_bool() {
+            return None;
+        }
+        // On failure the wheel is drawn at 100 %.
+        let _ = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut dpi_y);
+    }
+    let area = info.rcWork;
+    let work = Rect {
+        x: area.left,
+        y: area.top,
+        w: (area.right - area.left).unsigned_abs(),
+        h: (area.bottom - area.top).unsigned_abs(),
+    };
+    Some(wheel_bounds(
+        (cursor.x, cursor.y),
+        work,
+        f64::from(dpi) / 96.0,
+    ))
+}
+
+/// Replaces what the window shows with the bitmap in `dc`, at `bounds`, faded to `alpha`.
+pub fn present(dc: HDC, bounds: Bounds, alpha: u8) -> Result<()> {
+    let Some(hwnd) = handle() else {
+        return Ok(());
+    };
+    let position = POINT {
+        x: bounds.x,
+        y: bounds.y,
+    };
+    let size = SIZE {
+        cx: bounds.size as i32,
+        cy: bounds.size as i32,
+    };
+    let origin = POINT::default();
+    let blend = BLENDFUNCTION {
+        BlendOp: AC_SRC_OVER as u8,
+        BlendFlags: 0,
+        SourceConstantAlpha: alpha,
+        AlphaFormat: AC_SRC_ALPHA as u8,
+    };
+    // SAFETY: the values outlive the call, and `dc` holds a bitmap of at least `size`.
+    unsafe {
+        UpdateLayeredWindow(
+            raw(hwnd),
+            None,
+            Some(&position),
+            Some(&size),
+            Some(dc),
+            Some(&origin),
+            COLORREF(0),
+            Some(&blend),
+            ULW_ALPHA,
+        )
     }
 }
 
-pub fn hide(hwnd: isize) {
-    // SAFETY: plain window call; a stale hwnd makes it return an error.
+/// Puts the window on top at `b` without giving it focus.
+pub fn show_noactivate(b: Bounds) {
+    let Some(hwnd) = handle() else {
+        return;
+    };
+    let size = b.size as i32;
+    // SAFETY: plain window call on our own window.
+    let shown = unsafe {
+        SetWindowPos(
+            raw(hwnd),
+            Some(HWND_TOPMOST),
+            b.x,
+            b.y,
+            size,
+            size,
+            SWP_NOACTIVATE | SWP_SHOWWINDOW,
+        )
+    };
+    if let Err(e) = shown {
+        tracing::warn!("show failed: {e}");
+    }
+}
+
+pub fn hide() {
+    let Some(hwnd) = handle() else {
+        return;
+    };
+    // SAFETY: plain window call on our own window.
     let hidden = unsafe {
         SetWindowPos(
             raw(hwnd),

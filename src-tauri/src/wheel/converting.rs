@@ -10,7 +10,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use tauri::{AppHandle, Emitter, Manager};
 use whirl_core::config::ConvertSource;
 use whirl_core::convert::{ConvertOp, FormatInfo, Report, extension, menu, newest, summary};
 use whirl_core::layout::Bounds;
@@ -19,8 +18,8 @@ use whirl_core::view::{Mode, Note, Session, WheelModel, convert_session, install
 
 use windows::Win32::UI::Shell::FOLDERID_LocalAppData;
 
-use super::{AppState, current, lock, notify, send, show};
-use crate::{drag, filee, shell, tray, window};
+use super::{AppState, Handle, current, lock, notify, show};
+use crate::{drag, filee, shell, ui, window};
 
 const MAX_FILES: usize = 200;
 const CREATE_NEW_CONSOLE: u32 = 0x10;
@@ -39,13 +38,6 @@ pub struct Job {
 pub struct Last {
     created: Vec<Created>,
     sources: Vec<PathBuf>,
-}
-
-fn on_main(app: &AppHandle, work: impl FnOnce(&AppHandle) + Send + 'static) {
-    let handle = app.clone();
-    if let Err(e) = app.run_on_main_thread(move || work(&handle)) {
-        tracing::warn!("main thread unavailable: {e}");
-    }
 }
 
 fn title(files: &[PathBuf]) -> String {
@@ -72,7 +64,7 @@ fn bare(session: u32, mode: Mode, title: String, waiting: bool) -> WheelModel {
 }
 
 /// Puts `next` in place of the open session `id`, keeping its files. False when it is gone.
-fn replace(app: &AppHandle, state: &AppState, id: u32, mut next: Session) -> bool {
+fn replace(state: &AppState, id: u32, mut next: Session) -> bool {
     let model = next.model.clone();
     {
         let mut open = lock(&state.session);
@@ -82,12 +74,12 @@ fn replace(app: &AppHandle, state: &AppState, id: u32, mut next: Session) -> boo
         next.files = std::mem::take(&mut open.files);
         *open = next;
     }
-    send(app, &model);
+    ui::set_model(model);
     true
 }
 
 /// Turns the open session `id` into a note.
-fn show_in(app: &AppHandle, state: &AppState, id: u32, text: String, undo: bool) {
+fn show_in(state: &AppState, id: u32, text: String, undo: bool) {
     let mode = lock(&state.session)
         .as_ref()
         .map_or(Mode::Hotkey, |s| s.model.mode);
@@ -99,11 +91,11 @@ fn show_in(app: &AppHandle, state: &AppState, id: u32, text: String, undo: bool)
         files: Vec::new(),
         selection: None,
     };
-    replace(app, state, id, next);
+    replace(state, id, next);
 }
 
 /// Checks the files of session `id` and draws the wheel for them. False when they are refused.
-fn build(app: &AppHandle, state: &AppState, id: u32, mode: Mode) -> bool {
+fn build(app: &AppState, state: &AppState, id: u32, mode: Mode) -> bool {
     let Some(files) = lock(&state.session)
         .as_ref()
         .filter(|s| s.model.session == id)
@@ -127,14 +119,14 @@ fn build(app: &AppHandle, state: &AppState, id: u32, mode: Mode) -> bool {
         Err(text) => {
             // The note closes on its own timer, not with the drag.
             drag::end();
-            show_in(app, state, id, text.to_owned(), false);
+            show_in(state, id, text.to_owned(), false);
             return false;
         }
     };
     exts.sort_unstable();
     exts.dedup();
     let Some(cli) = filee::find() else {
-        replace(app, state, id, install_session(id, mode));
+        replace(state, id, install_session(id, mode));
         return true;
     };
     let waiting = Session {
@@ -143,21 +135,19 @@ fn build(app: &AppHandle, state: &AppState, id: u32, mode: Mode) -> bool {
         files: Vec::new(),
         selection: None,
     };
-    replace(app, state, id, waiting);
+    replace(state, id, waiting);
     let app = app.clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    thread::spawn(move || {
         let infos: Result<Vec<FormatInfo>, String> =
             exts.iter().map(|ext| filee::formats(&cli, ext)).collect();
-        on_main(&app, move |app| offer(app, id, infos));
+        app.post(move |app| offer(app, id, infos));
     });
     true
 }
 
 /// The formats arrived. Dropped when another wheel is open by now.
-fn offer(app: &AppHandle, id: u32, infos: Result<Vec<FormatInfo>, String>) {
-    let Some(state) = app.try_state::<AppState>() else {
-        return;
-    };
+fn offer(app: &AppState, id: u32, infos: Result<Vec<FormatInfo>, String>) {
+    let state = app;
     let Some((mode, files)) = lock(&state.session)
         .as_ref()
         .filter(|s| s.model.session == id)
@@ -169,26 +159,19 @@ fn offer(app: &AppHandle, id: u32, infos: Result<Vec<FormatInfo>, String>) {
     match items {
         Ok(items) if !items.is_empty() => {
             tracing::info!("menu items={}", items.len());
-            replace(
-                app,
-                &state,
-                id,
-                convert_session(&items, title(&files), id, mode),
-            );
+            replace(state, id, convert_session(&items, title(&files), id, mode));
         }
         other => {
             drag::end();
             let text = other.err().unwrap_or_else(|| NO_FORMAT.to_owned());
-            show_in(app, &state, id, text, false);
+            show_in(state, id, text, false);
         }
     }
 }
 
 /// A drag with these files is over the drag wheel `id`. True when a drop would be taken.
-pub fn drag_enter(app: &AppHandle, id: u32, paths: Vec<PathBuf>) -> bool {
-    let Some(state) = app.try_state::<AppState>() else {
-        return false;
-    };
+pub fn drag_enter(app: &AppState, id: u32, paths: Vec<PathBuf>) -> bool {
+    let state = app;
     {
         let mut open = lock(&state.session);
         let Some(open) = open.as_mut().filter(|s| s.model.session == id) else {
@@ -200,14 +183,11 @@ pub fn drag_enter(app: &AppHandle, id: u32, paths: Vec<PathBuf>) -> bool {
         }
         open.files = paths;
     }
-    build(app, &state, id, Mode::Drag)
+    build(app, state, id, Mode::Drag)
 }
 
 /// The files were released on the wheel. True when it stays to take the pick.
-pub fn mark_dropped(app: &AppHandle, paths: &[PathBuf]) -> bool {
-    let Some(state) = app.try_state::<AppState>() else {
-        return false;
-    };
+pub fn mark_dropped(state: &AppState, paths: &[PathBuf]) -> bool {
     let ready = lock(&state.session)
         .as_ref()
         .filter(|s| !s.actions.is_empty() && s.files == paths)
@@ -218,21 +198,21 @@ pub fn mark_dropped(app: &AppHandle, paths: &[PathBuf]) -> bool {
     ready.is_some()
 }
 
-/// Opens a hotkey wheel on files that were not dragged.
-fn open_for(app: &AppHandle, files: Vec<PathBuf>) {
-    let Some(state) = app.try_state::<AppState>() else {
-        return;
-    };
+/// The session of a wheel for files that were not dragged, once the shown window has the
+/// keyboard. `None`, and nothing kept, when it cannot show or focus is refused.
+fn take_files(
+    state: &AppState,
+    files: Vec<PathBuf>,
+    show: impl FnOnce() -> Option<isize>,
+    claim: impl FnOnce(isize) -> bool,
+) -> Option<u32> {
     // A wheel opened in the meantime is not replaced.
-    if current(&state).is_some() {
-        return;
+    if current(state).is_some() {
+        return None;
     }
     *lock(&state.t0) = None;
-    let Some(hwnd) = show(app, &state) else {
-        return;
-    };
-    if !super::claim_keyboard(hwnd) {
-        return;
+    if !claim(show()?) {
+        return None;
     }
     let id = state.next_session();
     *lock(&state.session) = Some(Session {
@@ -241,7 +221,14 @@ fn open_for(app: &AppHandle, files: Vec<PathBuf>) {
         files,
         selection: None,
     });
-    build(app, &state, id, Mode::Hotkey);
+    Some(id)
+}
+
+/// Opens a hotkey wheel on files that were not dragged. The wheel's thread only.
+pub fn open_for(app: &AppState, files: Vec<PathBuf>) {
+    if let Some(id) = take_files(app, files, show, super::claim_keyboard) {
+        build(app, app, id, Mode::Hotkey);
+    }
 }
 
 fn last_download() -> Result<Vec<PathBuf>, String> {
@@ -259,9 +246,9 @@ fn last_download() -> Result<Vec<PathBuf>, String> {
 }
 
 /// A convert item of the configured wheels: fetches its files, then offers the formats.
-pub fn from_source(app: &AppHandle, source: ConvertSource) {
+pub fn from_source(app: &AppState, source: ConvertSource) {
     let app = app.clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    thread::spawn(move || {
         let files = match source {
             ConvertSource::Pick => shell::pick_files(),
             ConvertSource::LastDownload => last_download(),
@@ -273,10 +260,10 @@ pub fn from_source(app: &AppHandle, source: ConvertSource) {
                 }
             }),
         };
-        on_main(&app, move |app| match files {
+        app.post(move |app| match files {
             // The picker was cancelled.
             Ok(files) if files.is_empty() => {}
-            Ok(files) => open_for(app, files),
+            Ok(files) => super::open_for(app, files),
             Err(text) => notify(app, text),
         });
     });
@@ -307,11 +294,11 @@ pub fn install() -> Result<(), String> {
 }
 
 /// Starts the conversion of session `id`. The wheel stays and shows its progress.
-pub fn start(app: &AppHandle, state: &AppState, id: u32, op: ConvertOp) -> Result<(), String> {
+pub fn start(app: &AppState, state: &AppState, id: u32, op: ConvertOp) -> Result<(), String> {
     let mut job = lock(&state.job);
     if job.is_some() {
         drop(job);
-        show_in(app, state, id, "Still converting".to_owned(), false);
+        show_in(state, id, "Still converting".to_owned(), false);
         return Ok(());
     }
     let files = {
@@ -330,42 +317,37 @@ pub fn start(app: &AppHandle, state: &AppState, id: u32, op: ConvertOp) -> Resul
     if !filee::fits(&op, &files) {
         drop(job);
         let text = "Too many files for one PDF".to_owned();
-        show_in(app, state, id, text, false);
+        show_in(state, id, text, false);
         return Ok(());
     }
     let cancel = Arc::new(AtomicBool::new(false));
     *job = Some(Job {
         session: id,
         cancel: Arc::clone(&cancel),
-        bounds: window::handle(app).and(window::place(app)),
+        bounds: window::place(),
     });
     drop(job);
     state.dropped.store(0, Ordering::Relaxed);
-    tray::set_converting(app, true);
-    progress(app, 0.0);
+    app.host.set_converting(true);
+    ui::progress(0.0);
     tracing::info!("run kind=convert");
     let app = app.clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    thread::spawn(move || {
         let outcome = filee::find().map(|cli| {
             filee::run_conversion(&cli, &op, &files, &cancel, &mut |fraction| {
-                let open = app
-                    .try_state::<AppState>()
-                    .and_then(|state| current(&state));
-                if open == Some(id) {
+                if current(&app) == Some(id) {
                     progress(&app, fraction);
                 }
             })
         });
-        on_main(&app, move |app| done(app, outcome, files));
+        app.post(move |app| done(app, outcome, files));
     });
     Ok(())
 }
 
-fn progress(app: &AppHandle, fraction: f64) {
-    let payload = serde_json::json!({ "fraction": fraction });
-    if let Err(e) = app.emit_to(window::LABEL, "wheel://progress", payload) {
-        tracing::warn!("emit failed: {e}");
-    }
+/// Sends how far the conversion is to the wheel. From any thread.
+fn progress(app: &AppState, fraction: f64) {
+    app.post(move |_| ui::progress(fraction as f32));
 }
 
 /// The line the wheel shows for a finished run. It holds file names at most, never a path.
@@ -394,14 +376,12 @@ fn remember(last: &mut Option<Last>, created: Vec<Created>, sources: Vec<PathBuf
     }
 }
 
-fn done(app: &AppHandle, outcome: Option<filee::Outcome>, sources: Vec<PathBuf>) {
-    let Some(state) = app.try_state::<AppState>() else {
-        return;
-    };
+fn done(app: &AppState, outcome: Option<filee::Outcome>, sources: Vec<PathBuf>) {
+    let state = app;
     let Some(job) = lock(&state.job).take() else {
         return;
     };
-    tray::set_converting(app, false);
+    app.host.set_converting(false);
     let (text, undo) = match outcome {
         None => ("Needs Filee".to_owned(), false),
         Some(outcome) => {
@@ -424,27 +404,27 @@ fn done(app: &AppHandle, outcome: Option<filee::Outcome>, sources: Vec<PathBuf>)
             let undo = !outcome.created.is_empty();
             let mut last = lock(&state.last);
             remember(&mut last, outcome.created, sources);
-            tray::set_undo(app, last.is_some());
+            app.host.set_undo(last.is_some());
             (text, undo)
         }
     };
-    match current(&state) {
-        Some(open) if open == job.session => show_in(app, &state, open, text, undo),
+    match current(state) {
+        Some(open) if open == job.session => show_in(state, open, text, undo),
         // Another wheel is open: the tray still offers undo.
         Some(_) => {}
-        None => reshow(app, &state, job.bounds, text, undo),
+        None => reshow(state, job.bounds, text, undo),
     }
 }
 
 /// The wheel was closed while converting: back where it was, without taking focus.
-fn reshow(app: &AppHandle, state: &AppState, bounds: Option<Bounds>, text: String, undo: bool) {
-    let (Some(hwnd), Some(bounds)) = (window::handle(app), bounds) else {
+fn reshow(state: &AppState, bounds: Option<Bounds>, text: String, undo: bool) {
+    let Some(bounds) = bounds else {
         return;
     };
     *lock(&state.t0) = None;
-    state.size.store(bounds.size, Ordering::Relaxed);
-    window::set_region(hwnd, bounds.size, false);
-    window::show_noactivate(hwnd, bounds);
+    if !ui::show(bounds) {
+        return;
+    }
     let id = state.next_session();
     let mut model = bare(id, Mode::Hotkey, "Whirl".to_owned(), false);
     model.note = Some(Note { text, undo });
@@ -454,30 +434,31 @@ fn reshow(app: &AppHandle, state: &AppState, bounds: Option<Bounds>, text: Strin
         files: Vec::new(),
         selection: None,
     });
-    send(app, &model);
+    ui::set_model(model);
 }
 
 /// How long Quit waits for a cancelled conversion to put its finished files in place.
 const QUIT_WAIT: Duration = Duration::from_secs(10);
 
-fn running(app: &AppHandle) -> bool {
-    app.try_state::<AppState>()
-        .is_some_and(|state| lock(&state.job).is_some())
+fn running(app: &AppState) -> bool {
+    lock(&app.job).is_some()
 }
 
-/// Quits, after a running conversion has been stopped and tidied up.
-pub fn quit(app: &AppHandle) {
+/// The tray's Quit.
+pub fn quit(app: &impl Handle) {
+    super::on_quit(app);
+}
+
+pub(super) fn wind_down(app: &AppState) {
     if !running(app) {
-        app.exit(0);
+        app.host.quit();
         return;
     }
     cancel(app);
-    if let Some(state) = app.try_state::<AppState>() {
-        let text = "Finishing up".to_owned();
-        match current(&state) {
-            Some(id) => show_in(app, &state, id, text, false),
-            None => notify(app, text),
-        }
+    let text = "Finishing up".to_owned();
+    match current(app) {
+        Some(id) => show_in(app, id, text, false),
+        None => notify(app, text),
     }
     let app = app.clone();
     thread::spawn(move || {
@@ -485,13 +466,13 @@ pub fn quit(app: &AppHandle) {
         while running(&app) && Instant::now() < end {
             thread::sleep(Duration::from_millis(100));
         }
-        app.exit(0);
+        app.host.quit();
     });
 }
 
 /// Ends the running conversion. Groups already finished stay, and undo covers them.
-pub fn cancel(app: &AppHandle) {
-    if let Some(state) = app.try_state::<AppState>()
+pub fn cancel(app: &impl Handle) {
+    if let Some(state) = app.state()
         && let Some(job) = lock(&state.job).as_ref()
     {
         job.cancel.store(true, Ordering::SeqCst);
@@ -499,26 +480,24 @@ pub fn cancel(app: &AppHandle) {
 }
 
 /// Recycles what the last conversion made, keeping anything that changed since.
-pub fn undo(app: &AppHandle) {
-    let Some(state) = app.try_state::<AppState>() else {
+pub fn undo(app: &impl Handle) {
+    let Some(state) = app.state() else {
         return;
     };
     let Some(last) = lock(&state.last).take() else {
         return;
     };
-    tray::set_undo(app, false);
-    let app = app.clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    state.host.set_undo(false);
+    let app = state.clone();
+    thread::spawn(move || {
         let (gone, kept) = plan(&last.created, &last.sources);
         let result = shell::recycle(&gone).map(|long| kept.len() + long);
-        on_main(&app, move |app| undone(app, result, last));
+        app.post(move |app| undone(app, result, last));
     });
 }
 
-fn undone(app: &AppHandle, result: Result<usize, String>, last: Last) {
-    let Some(state) = app.try_state::<AppState>() else {
-        return;
-    };
+fn undone(app: &AppState, result: Result<usize, String>, last: Last) {
+    let state = app;
     let (text, again) = match result {
         Ok(0) => ("Undone".to_owned(), false),
         Ok(1) => ("Kept 1 changed file".to_owned(), false),
@@ -531,27 +510,17 @@ fn undone(app: &AppHandle, result: Result<usize, String>, last: Last) {
         let mut slot = lock(&state.last);
         if slot.is_none() {
             *slot = Some(last);
-            tray::set_undo(app, true);
+            app.host.set_undo(true);
         }
     }
     let note = lock(&state.session)
         .as_ref()
         .map(|s| (s.model.session, s.model.note.is_some()));
     match note {
-        Some((id, true)) => show_in(app, &state, id, text, false),
+        Some((id, true)) => show_in(state, id, text, false),
         Some(_) => {}
         None => notify(app, text),
     }
-}
-
-#[tauri::command]
-pub fn cancel_convert(app: AppHandle) {
-    cancel(&app);
-}
-
-#[tauri::command]
-pub fn undo_last(app: AppHandle) {
-    undo(&app);
 }
 
 #[cfg(test)]
@@ -596,6 +565,37 @@ mod tests {
         assert_eq!(
             String::from_utf8_lossy(&output.stdout).trim(),
             "ran install --id KnifeLemon.Filee -e"
+        );
+    }
+
+    struct NoHost;
+
+    impl super::super::Host for NoHost {
+        fn set_tooltip(&self, _: &str) {}
+        fn set_converting(&self, _: bool) {}
+        fn set_undo(&self, _: bool) {}
+        fn open_settings(&self) {}
+        fn quit(&self) {}
+    }
+
+    #[test]
+    fn files_are_kept_only_by_a_wheel_that_has_the_keyboard() {
+        let loaded = whirl_core::store::Loaded {
+            config: whirl_core::defaults::defaults(),
+            problem: None,
+        };
+        let state = AppState::new(loaded, Box::new(NoHost));
+        let files = || vec![PathBuf::from("a.png")];
+        assert_eq!(take_files(&state, files(), || None, |_| true), None);
+        assert_eq!(take_files(&state, files(), || Some(1), |_| false), None);
+        assert!(lock(&state.session).is_none());
+        let id = take_files(&state, files(), || Some(1), |_| true);
+        assert!(id.is_some());
+        assert_eq!(current(&state), id);
+        // The open wheel stays.
+        assert_eq!(
+            take_files(&state, files(), || panic!("shown"), |_| true),
+            None
         );
     }
 
