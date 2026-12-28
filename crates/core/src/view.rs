@@ -376,8 +376,7 @@ mod tests {
             assert!(open.is_some());
 
             hold.begin(item.clone(), 0);
-            let (taken, _) =
-                take_action(&mut open, &mut hold, 7, &item, HOLD_CONFIRM_MS).unwrap();
+            let (taken, _) = take_action(&mut open, &mut hold, 7, &item, HOLD_CONFIRM_MS).unwrap();
             assert_eq!(taken, SessionAction::Config(action));
             assert!(open.is_none());
         }
@@ -437,7 +436,10 @@ mod tests {
             at("more", 6, None),
             at("nope", 5, None),
         ] {
-            assert!(add_windows(&mut session, &item, &windows).is_err(), "{item:?}");
+            assert!(
+                add_windows(&mut session, &item, &windows).is_err(),
+                "{item:?}"
+            );
         }
     }
 

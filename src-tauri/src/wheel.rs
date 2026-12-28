@@ -8,8 +8,8 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use whirl_core::config::Config;
 use whirl_core::store::Loaded;
 use whirl_core::view::{
-    Context, Hold, ItemRef, Mode, Note, Session, ViewItem, WheelModel, add_windows,
-    config_session, lookup, take_action,
+    Context, Hold, ItemRef, Mode, Note, Session, ViewItem, WheelModel, add_windows, config_session,
+    lookup, take_action,
 };
 
 use crate::{run, window};
