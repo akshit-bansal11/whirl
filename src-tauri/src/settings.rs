@@ -195,6 +195,5 @@ pub fn filee_status(window: WebviewWindow) -> Result<FileeStatus, String> {
 pub fn install_filee(window: WebviewWindow) -> Result<(), String> {
     only_settings(&window)?;
     tracing::info!("run kind=install");
-    wheel::converting::install();
-    Ok(())
+    wheel::converting::install()
 }
