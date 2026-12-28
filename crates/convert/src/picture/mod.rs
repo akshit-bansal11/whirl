@@ -226,6 +226,25 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
     ]));
     all.push(Offer::tool("clean", "Remove info", "Trash2"));
     all.push(Offer::tool("trim", "Trim edges", "Minus"));
+    // What holds one picture says which one it takes from an animation.
+    if inputs.iter().any(|k| k.is_any(&["gif", "jxl"])) {
+        for offer in &mut all {
+            if offer.id == "pdf" {
+                for choice in &mut offer.options {
+                    choice.label = if choice.join {
+                        "One PDF, first frames"
+                    } else {
+                        "Separate, first frames"
+                    };
+                }
+            }
+            let one = STILL.contains(&offer.id) || offer.id == "pdf";
+            if one && offer.options.is_empty() {
+                let still = std::mem::replace(offer, Offer::format("", "", "Image"));
+                *offer = still.options(&[("first", "First frame")]);
+            }
+        }
+    }
     if count > 1 {
         let mut join = Offer::tool("join", "Join", "LayoutGrid");
         join.join = true;
@@ -242,6 +261,8 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
 pub(crate) struct Picture {
     pub frames: Vec<Frame>,
     pub icc: Vec<u8>,
+    /// The frames are pages of a document, not an animation.
+    pub pages: bool,
 }
 
 impl Picture {
@@ -249,6 +270,7 @@ impl Picture {
         Self {
             frames: vec![Frame { img, delay_ms: 0 }],
             icc,
+            pages: false,
         }
     }
 
@@ -288,7 +310,11 @@ pub(crate) fn decode(source: &Path, ctx: &Ctx) -> Result<Picture, Error> {
     }
     if kind.ext() == "jxl" {
         let (frames, icc) = jxl::decode(&file, max)?;
-        return Ok(Picture { frames, icc });
+        return Ok(Picture {
+            frames,
+            icc,
+            pages: false,
+        });
     }
     if kind.is_any(RARE) {
         let (img, icc) = wic::decode(&media::to_png(source, ctx)?, false, max)?;
@@ -298,6 +324,7 @@ pub(crate) fn decode(source: &Path, ctx: &Ctx) -> Result<Picture, Error> {
         return Ok(Picture {
             frames: anim::read_gif(&file, max)?,
             icc: Vec::new(),
+            pages: false,
         });
     }
     if file.starts_with(b"\x89PNG")
@@ -306,6 +333,7 @@ pub(crate) fn decode(source: &Path, ctx: &Ctx) -> Result<Picture, Error> {
         return Ok(Picture {
             frames,
             icc: Vec::new(),
+            pages: false,
         });
     }
     if file.starts_with(b"icns") {
@@ -313,6 +341,22 @@ pub(crate) fn decode(source: &Path, ctx: &Ctx) -> Result<Picture, Error> {
             .ok_or_else(|| Error::new("This icon file has no picture that can be read"))?;
         let (img, icc) = wic::decode(png, false, max)?;
         return Ok(Picture::still(img, icc));
+    }
+    if kind.ext() == "webp"
+        && let Some(picture) = animated_webp(&file, max)?
+    {
+        return Ok(picture);
+    }
+    if kind.is_any(&["tiff", "heic", "heif", "avif"]) {
+        let hint = |e| codec_hint(&kind).map_or(e, Error::new);
+        let mut all = wic::pages(&file, max).map_err(hint)?.into_iter();
+        let (img, icc) = all.next().ok_or_else(|| Error::new("This picture is damaged"))?;
+        let mut picture = Picture::still(img, icc);
+        picture
+            .frames
+            .extend(all.map(|(img, _)| Frame { img, delay_ms: 0 }));
+        picture.pages = picture.frames.len() > 1;
+        return Ok(picture);
     }
     let mut file = file;
     if kind.ext() == "cur" {
@@ -330,6 +374,67 @@ pub(crate) fn decode(source: &Path, ctx: &Ctx) -> Result<Picture, Error> {
         Err(error) => Err(codec_hint(&kind).map_or(error, Error::new)),
     }
 }
+
+/// All frames of an animated WEBP; `None` for a still one.
+fn animated_webp(file: &[u8], max_pixels: u64) -> Result<Option<Picture>, Error> {
+    let broken = |_| Error::new("This picture is damaged");
+    let Ok(mut decoder) = image_webp::WebPDecoder::new(std::io::Cursor::new(file)) else {
+        return Ok(None);
+    };
+    if !decoder.is_animated() {
+        return Ok(None);
+    }
+    let (w, h) = decoder.dimensions();
+    let count = decoder.num_frames();
+    let pixels = u64::from(w) * u64::from(h);
+    if pixels > max_pixels || pixels * 4 * (u64::from(count) + 1) > 1 << 30 {
+        return Err(Error::new("The picture is too large"));
+    }
+    let size = decoder
+        .output_buffer_size()
+        .ok_or_else(|| Error::new("The picture is too large"))?;
+    let mut data = vec![0; size];
+    let mut frames = Vec::new();
+    for _ in 0..count {
+        let delay_ms = decoder.read_frame(&mut data).map_err(broken)?;
+        let px = if decoder.has_alpha() {
+            data.clone()
+        } else {
+            data.as_chunks::<3>()
+                .0
+                .iter()
+                .flat_map(|p| [p[0], p[1], p[2], 255])
+                .collect()
+        };
+        frames.push(Frame {
+            img: Img { w, h, px },
+            delay_ms,
+        });
+    }
+    if frames.is_empty() {
+        return Err(Error::new("This picture is damaged"));
+    }
+    Ok(Some(Picture {
+        frames,
+        icc: decoder.icc_profile().ok().flatten().unwrap_or_default(),
+        pages: false,
+    }))
+}
+
+/// For a result that holds one picture: GIF and JXL give their first frame, as the option says;
+/// other animations are refused rather than cut down without a word.
+pub(crate) fn first_frame_only(picture: &mut Picture, kind: &Kind) -> Result<(), Error> {
+    if picture.frames.len() > 1 && !kind.is_any(&["gif", "jxl"]) {
+        return Err(Error::new(
+            "This animation has several frames. Only GIF, PNG and WEBP can hold them",
+        ));
+    }
+    picture.frames.truncate(1);
+    Ok(())
+}
+
+/// Formats that hold one picture.
+const STILL: &[&str] = &["jpg", "bmp", "tiff", "ico", "icns", "jp2", "tga", "qoi"];
 
 fn read_webp(file: &[u8], max_pixels: u64) -> Option<Picture> {
     let mut decoder = image_webp::WebPDecoder::new(std::io::Cursor::new(file)).ok()?;
@@ -631,6 +736,11 @@ fn join(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
             return Err(Error::new("Conversion cancelled"));
         }
         let mut picture = decode(source, ctx)?;
+        if picture.frames.len() > 1 {
+            return Err(Error::new(
+                "Pictures with several pages or frames cannot be joined",
+            ));
+        }
         let img = picture.frames.swap_remove(0).img;
         total += u64::from(img.w) * u64::from(img.h);
         if total > ctx.limits.pixels {
@@ -671,6 +781,38 @@ fn join(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
     Ok(vec![save(ctx, &job.inputs[0], format, &bytes)?])
 }
 
+/// One numbered file for each page.
+fn every_page(job: &Job, ctx: &Ctx, picture: Picture) -> Result<Vec<PathBuf>, Error> {
+    let source = &job.inputs[0];
+    let count = picture.frames.len();
+    let mut outputs = Vec::new();
+    for (i, frame) in picture.frames.into_iter().enumerate() {
+        if ctx.cancelled() {
+            return Err(Error::new("Conversion cancelled"));
+        }
+        let mut page = Picture::still(frame.img, picture.icc.clone());
+        apply_settings(&mut page, &job.settings, ctx.limits.pixels)?;
+        let bytes = if matches!(job.to, "jp2" | "tga" | "qoi") {
+            media::from_png(ctx, &png_of(&page.frames[0].img, &[])?, job.to)?
+        } else {
+            encode(
+                &page,
+                &Write {
+                    ctx,
+                    lossless: None,
+                    format: job.to,
+                    quality: job.settings.number("jpg.quality") as u8,
+                    settings: &job.settings,
+                    metadata: None,
+                },
+            )?
+        };
+        outputs.push(save(ctx, source, job.to, &bytes)?);
+        ctx.progress((i + 1) as f32 / count as f32);
+    }
+    Ok(outputs)
+}
+
 pub fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
     if job.to == "pdf" {
         return crate::pdf::from_pictures(job, ctx);
@@ -686,6 +828,7 @@ pub fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
         let stripped = match kind.ext() {
             "jpg" => meta::strip_jpeg(&file),
             "png" | "apng" => meta::strip_png(&file),
+            "webp" => meta::strip_webp(&file),
             _ => None,
         };
         if let Some(bytes) = stripped {
@@ -694,6 +837,25 @@ pub fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
     }
     let mut picture = decode(source, ctx)?;
     ctx.progress(0.5);
+    let is_format = TARGETS.iter().any(|(id, _)| *id == job.to) || STILL.contains(&job.to);
+    if picture.pages {
+        if !is_format {
+            return Err(Error::new(
+                "This picture has several pages. Convert it to pictures first",
+            ));
+        }
+        return every_page(job, ctx, picture);
+    }
+    if picture.frames.len() > 1 {
+        // A tool that cannot keep the frames says so.
+        let loses = job.to == "trim" || (job.to == "compress" && kind.ext() != "gif");
+        if loses {
+            return Err(Error::new("This tool cannot keep the frames of an animation"));
+        }
+        if STILL.contains(&job.to) {
+            first_frame_only(&mut picture, &kind)?;
+        }
+    }
     let max = ctx.limits.pixels;
     let format = match job.to {
         "resize" => {

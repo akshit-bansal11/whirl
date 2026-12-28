@@ -395,3 +395,84 @@ fn a_moving_jxl_keeps_its_frames() {
     assert!(frames.len() > 1);
     bench.run("jpg", None).expect("jpg");
 }
+
+/// A TIFF of two grey pages, one pixel each.
+fn two_page_tiff() -> Vec<u8> {
+    let mut out = b"II*\0\x08\0\0\0".to_vec();
+    const ENTRIES: usize = 9;
+    const SIZE: usize = 2 + ENTRIES * 12 + 4;
+    for page in 0..2 {
+        let data = 8 + 2 * SIZE + page;
+        let next = if page == 0 { 8 + SIZE } else { 0 };
+        out.extend((ENTRIES as u16).to_le_bytes());
+        for (tag, value) in [
+            (256u16, 1u32),
+            (257, 1),
+            (258, 8),
+            (259, 1),
+            (262, 1),
+            (273, data as u32),
+            (277, 1),
+            (278, 1),
+            (279, 1),
+        ] {
+            out.extend(tag.to_le_bytes());
+            out.extend(4u16.to_le_bytes());
+            out.extend(1u32.to_le_bytes());
+            out.extend(value.to_le_bytes());
+        }
+        out.extend((next as u32).to_le_bytes());
+    }
+    out.extend([10, 200]);
+    out
+}
+
+#[test]
+fn every_page_of_a_tiff() {
+    let bench = Bench::new(&[("a.tiff", &two_page_tiff())]);
+    assert_eq!(bench.run("png", None).expect("png").len(), 2);
+    let pdf = bench.run("pdf", None).expect("pdf");
+    let doc = lopdf::Document::load(&pdf[0]).expect("PDF");
+    assert_eq!(doc.get_pages().len(), 2);
+    for tool in ["grey", "clean", "trim"] {
+        assert!(bench.run(tool, None).is_err(), "{tool}");
+    }
+}
+
+#[test]
+fn animations_are_never_cut_down_without_a_word() {
+    let frames: Vec<super::anim::Frame> = [[255, 0, 0, 255], [0, 0, 255, 255]]
+        .map(|c| super::anim::Frame {
+            img: Img::new(8, 8, c),
+            delay_ms: 100,
+        })
+        .into();
+    let apng = super::anim::write_apng(&frames).expect("APNG");
+    let bench = Bench::new(&[("a.png", &apng)]);
+    for to in ["jpg", "bmp", "pdf", "trim", "compress"] {
+        assert!(bench.run(to, None).is_err(), "{to}");
+    }
+    let webp = bench.run("webp", None).expect("webp");
+    let webp = std::fs::read(&webp[0]).expect("output");
+    let bench = Bench::new(&[("a.webp", &webp)]);
+    let gif = bench.run("gif", None).expect("gif");
+    let gif = std::fs::read(&gif[0]).expect("output");
+    assert_eq!(super::anim::read_gif(&gif, 100).expect("GIF").len(), 2);
+    assert!(bench.run("jpg", None).is_err());
+    let offers = super::offers(&[crate::Kind::new("gif")], 1);
+    let jpg = offers.iter().find(|o| o.id == "jpg").expect("JPG");
+    assert_eq!(jpg.options[0].label, "First frame");
+}
+
+#[test]
+fn remove_info_drops_what_follows_a_jpg() {
+    let png = png();
+    let bench = Bench::new(&[("a.png", &png)]);
+    let jpg = std::fs::read(&bench.run("jpg", None).expect("jpg")[0]).expect("jpg");
+    let mut tagged = jpg;
+    tagged.extend(*b"PLANTEDMARK");
+    let bench = Bench::new(&[("a.jpg", &tagged)]);
+    let out = bench.run("clean", None).expect("clean");
+    let out = std::fs::read(&out[0]).expect("output");
+    assert!(!out.windows(11).any(|w| w == b"PLANTEDMARK"));
+}

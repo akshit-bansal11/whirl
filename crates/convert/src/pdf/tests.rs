@@ -167,3 +167,153 @@ fn grey_pages_are_grey_and_paper_stays_white() {
     assert_eq!(img.get(0, 0), [255; 4]);
     assert!(img.get(img.w / 2, img.h / 2)[0] < 200);
 }
+
+/// Every byte a PDF holds, with its streams unpacked.
+fn everything(path: &Path) -> Vec<u8> {
+    let mut doc = Document::load(path).expect("PDF");
+    doc.decompress();
+    let mut out = std::fs::read(path).expect("file");
+    for object in doc.objects.values() {
+        out.extend(format!("{object:?}").bytes());
+        if let Ok(stream) = object.as_stream() {
+            out.extend_from_slice(&stream.content);
+        }
+    }
+    out
+}
+
+fn has(bytes: &[u8], text: &str) -> bool {
+    bytes.windows(text.len()).any(|w| w == text.as_bytes())
+}
+
+fn saved(mut doc: Document) -> Vec<u8> {
+    let mut file = Vec::new();
+    doc.save_to(&mut file).expect("save");
+    file
+}
+
+fn two_pages() -> (Document, Vec<lopdf::ObjectId>) {
+    let doc = Document::load_mem(&pdf(&[page(96, 96), page(96, 96)], Paper::Fit, 0.0)).expect("PDF");
+    let ids = doc.get_pages().into_values().collect();
+    (doc, ids)
+}
+
+#[test]
+fn a_removed_page_leaves_nothing_behind() {
+    let (mut doc, ids) = two_pages();
+    let secret = doc.add_object(lopdf::Stream::new(
+        lopdf::Dictionary::new(),
+        b"BT (REMOVEDMARK) Tj ET".to_vec(),
+    ));
+    let second = ids[1];
+    doc.get_dictionary_mut(second).expect("page").set("Contents", secret);
+    let link = doc.add_object(dictionary! {
+        "Type" => "Annot", "Subtype" => "Link",
+        "Rect" => vec![0.into(), 0.into(), 9.into(), 9.into()],
+        "Dest" => vec![second.into(), "Fit".into()],
+    });
+    let widget = doc.add_object(dictionary! {
+        "Type" => "Annot", "Subtype" => "Widget", "FT" => "Tx",
+        "V" => lopdf::Object::string_literal("REMOVEDMARK"), "P" => second,
+    });
+    doc.get_dictionary_mut(second).expect("page").set("Annots", vec![widget.into()]);
+    doc.get_dictionary_mut(ids[0]).expect("page").set("Annots", vec![link.into()]);
+    let tree = doc.add_object(dictionary! { "Type" => "StructTreeRoot", "K" => second });
+    let catalog = doc.catalog_mut().expect("catalog");
+    catalog.set("StructTreeRoot", tree);
+    catalog.set("AcroForm", dictionary! { "Fields" => vec![widget.into()] });
+    let bench = Bench::new(&[("a.pdf", &saved(doc))]);
+    let kept = bench.run("pages", Some("first")).expect("first");
+    assert!(!has(&everything(&kept[0]), "REMOVEDMARK"));
+    let split = bench.run("split", None).expect("split");
+    assert!(!has(&everything(&split[0]), "REMOVEDMARK"));
+}
+
+#[test]
+fn remove_info_reaches_pictures_and_indirect_names() {
+    let mut jpg = jpg();
+    let tail = jpg.split_off(2);
+    jpg.extend(*b"\xff\xfe\0\x0dPICTUREMARK");
+    jpg.extend(tail);
+    let (mut doc, ids) = two_pages();
+    let image = doc.add_object(lopdf::Stream::new(
+        dictionary! { "Type" => "XObject", "Subtype" => "Image", "Filter" => "DCTDecode" },
+        jpg,
+    ));
+    let launch = doc.add_object(lopdf::Object::Name(b"Launch".to_vec()));
+    let action = doc.add_object(dictionary! {
+        "S" => launch, "F" => lopdf::Object::string_literal("ACTIONMARK"),
+    });
+    let file = doc.add_object(lopdf::Stream::new(lopdf::Dictionary::new(), b"FILEMARK".to_vec()));
+    let spec = dictionary! { "Type" => "Filespec", "EF" => dictionary! { "F" => file } };
+    let page = doc.get_dictionary_mut(ids[0]).expect("page");
+    page.set("Resources", dictionary! { "XObject" => dictionary! { "I" => image } });
+    page.set("Thumb", image);
+    page.set("A", action);
+    page.set("Spec", spec);
+    let bench = Bench::new(&[("a.pdf", &saved(doc))]);
+    let out = bench.run("clean", None).expect("clean");
+    let out = everything(&out[0]);
+    for mark in ["PICTUREMARK", "ACTIONMARK", "FILEMARK"] {
+        assert!(!has(&out, mark), "{mark}");
+    }
+}
+
+#[test]
+fn compress_leaves_masks_alone() {
+    let jpg = jpg();
+    let (mut doc, ids) = two_pages();
+    let image = |space: &str| {
+        lopdf::Stream::new(
+            dictionary! {
+                "Type" => "XObject", "Subtype" => "Image", "Filter" => "DCTDecode",
+                "Width" => 96, "Height" => 48, "BitsPerComponent" => 8, "ColorSpace" => space,
+            },
+            jpg.clone(),
+        )
+    };
+    let mask = doc.add_object(image("DeviceGray"));
+    let mut picture = image("Indexed");
+    picture.dict.set("SMask", mask);
+    let picture = doc.add_object(picture);
+    doc.get_dictionary_mut(ids[0])
+        .expect("page")
+        .set("Resources", dictionary! { "XObject" => dictionary! { "I" => picture } });
+    let mut touched = 0;
+    super::edit::compress(&mut doc, &mut |_| {
+        touched += 1;
+        None
+    });
+    assert_eq!(touched, 0);
+}
+
+#[test]
+fn highlights_turn_grey_and_stay_on_sheets() {
+    let (mut doc, ids) = two_pages();
+    let form = doc.add_object(lopdf::Stream::new(
+        dictionary! { "BBox" => vec![0.into(), 0.into(), 10.into(), 10.into()] },
+        b"1 0 0 rg 0 0 10 10 re f % FORMMARK".to_vec(),
+    ));
+    let note = doc.add_object(dictionary! {
+        "Type" => "Annot", "Subtype" => "Square",
+        "Rect" => vec![0.into(), 0.into(), 72.into(), 72.into()],
+        "AP" => dictionary! { "N" => form },
+    });
+    doc.get_dictionary_mut(ids[0]).expect("page").set("Annots", vec![note.into()]);
+    let file = saved(doc);
+    for (to, option) in [("grey", "look"), ("sheet", "two")] {
+        let bench = Bench::new(&[("a.pdf", &file)]);
+        let out = bench.run(to, Some(option)).expect(to);
+        assert!(has(&everything(&out[0]), "WhirlA0"), "{to}");
+    }
+}
+
+#[test]
+fn a_page_that_unpacks_without_end_is_refused() {
+    let (mut doc, ids) = two_pages();
+    let mut bomb = lopdf::Stream::new(lopdf::Dictionary::new(), vec![b' '; 4096]);
+    bomb.compress().expect("compress");
+    let bomb = doc.add_object(bomb);
+    doc.get_dictionary_mut(ids[0]).expect("page").set("Contents", bomb);
+    assert!(super::edit::content(&doc, ids[0], &mut 100).is_err());
+}

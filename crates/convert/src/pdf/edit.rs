@@ -1,5 +1,7 @@
 //! Changes to the pages and objects of a PDF.
 
+use std::collections::{HashMap, HashSet};
+
 use lopdf::{Dictionary, Document, LoadOptions, Object, ObjectId, Stream, dictionary};
 
 use crate::{Error, Limits};
@@ -76,6 +78,11 @@ fn pin(doc: &mut Document, pages: &[ObjectId]) {
 
 /// Makes the document hold exactly these pages in this order. A page may be named twice.
 pub fn arrange(doc: &mut Document, pages: &[ObjectId]) -> Result<(), Error> {
+    let kept: HashSet<ObjectId> = pages.iter().copied().collect();
+    let gone: HashSet<ObjectId> = page_ids(doc)
+        .into_iter()
+        .filter(|id| !kept.contains(id))
+        .collect();
     pin(doc, pages);
     let root = doc.new_object_id();
     let mut kids = Vec::with_capacity(pages.len());
@@ -83,6 +90,8 @@ pub fn arrange(doc: &mut Document, pages: &[ObjectId]) -> Result<(), Error> {
     for &id in pages {
         let mut page = doc.get_dictionary(id).map_err(broken)?.clone();
         page.set("Parent", root);
+        page.remove(b"B");
+        page.remove(b"StructParents");
         let id = if used.insert(id) {
             doc.objects.insert(id, page.into());
             id
@@ -105,10 +114,101 @@ pub fn arrange(doc: &mut Document, pages: &[ObjectId]) -> Result<(), Error> {
         b"PageLabels",
         b"Dests",
         b"Names",
+        b"StructTreeRoot",
+        b"MarkInfo",
+        b"Threads",
     ] {
         catalog.remove(key);
     }
+    prune_form(doc, pages)?;
+    // Links and anything else that still points at a removed page would carry it along.
+    doc.objects.retain(|id, _| !gone.contains(id));
+    for object in doc.objects.values_mut() {
+        forget(object, &gone, 0);
+    }
     doc.prune_objects();
+    Ok(())
+}
+
+fn forget(object: &mut Object, gone: &HashSet<ObjectId>, depth: u32) {
+    if depth > 64 {
+        return;
+    }
+    match object {
+        Object::Reference(id) if gone.contains(id) => *object = Object::Null,
+        Object::Array(a) => a.iter_mut().for_each(|o| forget(o, gone, depth + 1)),
+        Object::Dictionary(d) => d.iter_mut().for_each(|(_, o)| forget(o, gone, depth + 1)),
+        Object::Stream(s) => s.dict.iter_mut().for_each(|(_, o)| forget(o, gone, depth + 1)),
+        _ => {}
+    }
+}
+
+fn array(doc: &Document, object: Option<&Object>) -> Vec<Object> {
+    object
+        .and_then(|o| doc.dereference(o).ok())
+        .and_then(|(_, o)| o.as_array().ok())
+        .cloned()
+        .unwrap_or_default()
+}
+
+/// Whether a form field, or one below it, is shown on a kept page. Drops the others.
+fn keep_field(doc: &mut Document, id: ObjectId, shown: &HashSet<ObjectId>, depth: u32) -> bool {
+    let kids = doc
+        .get_dictionary(id)
+        .ok()
+        .map(|d| array(doc, d.get(b"Kids").ok()))
+        .unwrap_or_default();
+    if kids.is_empty() || depth > 32 {
+        return shown.contains(&id);
+    }
+    let kids: Vec<Object> = kids
+        .into_iter()
+        .filter(|k| {
+            k.as_reference()
+                .is_ok_and(|k| keep_field(doc, k, shown, depth + 1))
+        })
+        .collect();
+    let any = !kids.is_empty();
+    if let Ok(field) = doc.get_dictionary_mut(id) {
+        field.set("Kids", kids);
+    }
+    any || shown.contains(&id)
+}
+
+/// Form fields keep what was typed into them, so those of removed pages go.
+fn prune_form(doc: &mut Document, pages: &[ObjectId]) -> Result<(), Error> {
+    let Some(mut form) = doc
+        .catalog()
+        .ok()
+        .and_then(|c| c.get(b"AcroForm").ok())
+        .and_then(|o| doc.dereference(o).ok())
+        .and_then(|(_, o)| o.as_dict().ok())
+        .cloned()
+    else {
+        return Ok(());
+    };
+    let shown: HashSet<ObjectId> = pages
+        .iter()
+        .filter_map(|&id| doc.get_dictionary(id).ok())
+        .flat_map(|page| array(doc, page.get(b"Annots").ok()))
+        .filter_map(|a| a.as_reference().ok())
+        .collect();
+    let fields: Vec<Object> = array(doc, form.get(b"Fields").ok())
+        .into_iter()
+        .filter(|f| {
+            f.as_reference()
+                .is_ok_and(|f| keep_field(doc, f, &shown, 0))
+        })
+        .collect();
+    let catalog = doc.catalog_mut().map_err(broken)?;
+    if fields.is_empty() {
+        catalog.remove(b"AcroForm");
+    } else {
+        form.remove(b"CO");
+        form.remove(b"XFA");
+        form.set("Fields", fields);
+        catalog.set("AcroForm", form);
+    }
     Ok(())
 }
 
@@ -140,28 +240,34 @@ pub fn rotate(doc: &mut Document, degrees: i64) {
     }
 }
 
-fn scrub(object: &mut Object, depth: u32) {
+fn scrub(object: &mut Object, names: &Names, depth: u32) {
     match object {
-        Object::Dictionary(d) => scrub_dictionary(d, depth),
-        Object::Stream(s) => scrub_dictionary(&mut s.dict, depth),
-        Object::Array(a) if depth < 64 => a.iter_mut().for_each(|o| scrub(o, depth + 1)),
+        Object::Dictionary(d) => scrub_dictionary(d, names, depth),
+        Object::Stream(s) => scrub_dictionary(&mut s.dict, names, depth),
+        Object::Array(a) if depth < 64 => a.iter_mut().for_each(|o| scrub(o, names, depth + 1)),
         _ => {}
     }
 }
 
-fn scrub_dictionary(d: &mut Dictionary, depth: u32) {
-    let name = |d: &Dictionary, key: &[u8]| {
-        d.get(key)
-            .and_then(Object::as_name)
-            .ok()
-            .map(<[u8]>::to_vec)
+/// Names that are objects of their own, so that `/S 5 0 R` is seen as well as `/S /Launch`.
+type Names = HashMap<ObjectId, Vec<u8>>;
+
+fn scrub_dictionary(d: &mut Dictionary, names: &Names, depth: u32) {
+    let name = |d: &Dictionary, key: &[u8]| match d.get(key) {
+        Ok(Object::Name(n)) => Some(n.clone()),
+        Ok(Object::Reference(id)) => names.get(id).cloned(),
+        _ => None,
     };
-    let action = name(d, b"S");
     let active = matches!(
-        action.as_deref(),
+        name(d, b"S").as_deref(),
         Some(b"JavaScript" | b"Launch" | b"SubmitForm" | b"ImportData")
     );
-    if active || name(d, b"Subtype").as_deref() == Some(b"FileAttachment") {
+    if active
+        || matches!(
+            name(d, b"Subtype").as_deref(),
+            Some(b"FileAttachment" | b"RichMedia")
+        )
+    {
         *d = Dictionary::new();
         return;
     }
@@ -170,17 +276,51 @@ fn scrub_dictionary(d: &mut Dictionary, depth: u32) {
         b"JS",
         b"JavaScript",
         b"EmbeddedFiles",
+        b"EF",
         b"AF",
         b"OpenAction",
         b"Metadata",
         b"PieceInfo",
+        b"Thumb",
+        b"RichMediaContent",
+        b"RichMediaSettings",
         b"XFA",
     ] {
         d.remove(key);
     }
     if depth < 64 {
         for (_, value) in d.iter_mut() {
-            scrub(value, depth + 1);
+            scrub(value, names, depth + 1);
+        }
+    }
+}
+
+/// Takes the information out of the JPEG pictures of the PDF.
+fn clean_pictures(doc: &mut Document) {
+    for object in doc.objects.values_mut() {
+        let Object::Stream(stream) = object else {
+            continue;
+        };
+        let Ok(filters) = stream.filters() else {
+            continue;
+        };
+        let file = match filters[..] {
+            [f] if f == b"DCTDecode" => stream.content.clone(),
+            [a, f] if a == b"FlateDecode" && f == b"DCTDecode" => {
+                match miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(
+                    &stream.content,
+                    64 << 20,
+                ) {
+                    Ok(file) => file,
+                    Err(_) => continue,
+                }
+            }
+            _ => continue,
+        };
+        if let Some(clean) = crate::picture::meta::strip_jpeg(&file) {
+            stream.dict.remove(b"DecodeParms");
+            stream.dict.set("Filter", "DCTDecode");
+            stream.set_content(clean);
         }
     }
 }
@@ -188,15 +328,138 @@ fn scrub_dictionary(d: &mut Dictionary, depth: u32) {
 /// Removes document information, XMP, scripts, launch actions and attached files.
 pub fn clean(doc: &mut Document) {
     doc.trailer.remove(b"Info");
+    let names: Names = doc
+        .objects
+        .iter()
+        .filter_map(|(&id, o)| Some((id, o.as_name().ok()?.to_vec())))
+        .collect();
     for object in doc.objects.values_mut() {
-        scrub(object, 0);
+        scrub(object, &names, 0);
     }
+    clean_pictures(doc);
     doc.prune_objects();
+}
+
+/// The content of a page, unpacked within what is left of the job's budget.
+pub fn content(doc: &Document, page: ObjectId, budget: &mut usize) -> Result<Vec<u8>, Error> {
+    let too_large = || Error::new("This PDF unpacks to more than can be handled");
+    let content = doc
+        .get_page_content_with_limit(page, *budget)
+        .map_err(|_| too_large())?;
+    *budget = budget.checked_sub(content.len()).ok_or_else(too_large)?;
+    Ok(content)
+}
+
+/// A copy of a dictionary that may be given by reference; empty when there is none.
+fn dictionary_of(doc: &Document, object: Option<&Object>) -> Dictionary {
+    object
+        .and_then(|o| doc.dereference(o).ok())
+        .and_then(|(_, o)| o.as_dict().ok())
+        .cloned()
+        .unwrap_or_default()
+}
+
+fn numbers(doc: &Document, object: Option<&Object>) -> Vec<f32> {
+    array(doc, object)
+        .iter()
+        .map(|o| {
+            doc.dereference(o)
+                .ok()
+                .and_then(|(_, o)| o.as_float().ok())
+                .unwrap_or(0.0)
+        })
+        .collect()
+}
+
+/// The form an annotation shows and the matrix that puts it on the page: (id, [a, d, e, f]).
+fn appearance(doc: &Document, annotation: &Dictionary) -> Option<(ObjectId, [f32; 4])> {
+    // Hidden and not-for-viewing annotations are not drawn.
+    let flags = annotation.get(b"F").and_then(Object::as_i64).unwrap_or(0);
+    if flags & (2 | 32) != 0 {
+        return None;
+    }
+    let shown = dictionary_of(doc, annotation.get(b"AP").ok());
+    let mut normal = shown.get(b"N").ok()?;
+    let (mut id, mut object) = doc.dereference(normal).ok()?;
+    if let Object::Dictionary(states) = object {
+        normal = states.get(annotation.get(b"AS").ok()?.as_name().ok()?).ok()?;
+        (id, object) = doc.dereference(normal).ok()?;
+    }
+    let form = &object.as_stream().ok()?.dict;
+    let [x0, y0, x1, y1] = numbers(doc, form.get(b"BBox").ok())[..] else {
+        return None;
+    };
+    let [a, b, c, d, e, f] = match numbers(doc, form.get(b"Matrix").ok())[..] {
+        [a, b, c, d, e, f] => [a, b, c, d, e, f],
+        _ => [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+    };
+    let corners = [(x0, y0), (x1, y0), (x0, y1), (x1, y1)]
+        .map(|(x, y)| (a * x + c * y + e, b * x + d * y + f));
+    let xs = corners.map(|p| p.0);
+    let ys = corners.map(|p| p.1);
+    let low = |v: [f32; 4]| v.into_iter().fold(f32::MAX, f32::min);
+    let high = |v: [f32; 4]| v.into_iter().fold(f32::MIN, f32::max);
+    let [rx0, ry0, rx1, ry1] = numbers(doc, annotation.get(b"Rect").ok())[..] else {
+        return None;
+    };
+    let (w, h) = (high(xs) - low(xs), high(ys) - low(ys));
+    if w <= 0.0 || h <= 0.0 {
+        return None;
+    }
+    let (sx, sy) = ((rx1 - rx0).abs() / w, (ry1 - ry0).abs() / h);
+    let matrix = [sx, sy, rx0.min(rx1) - low(xs) * sx, ry0.min(ry1) - low(ys) * sy];
+    Some((id?, matrix))
+}
+
+/// Draws what highlights, notes and filled form fields show into the page itself.
+pub fn flatten(doc: &mut Document, budget: &mut usize) -> Result<(), Error> {
+    for id in page_ids(doc) {
+        let annotations = array(
+            doc,
+            doc.get_dictionary(id).map_err(broken)?.get(b"Annots").ok(),
+        );
+        let mut kept = Vec::new();
+        let mut drawn = Vec::new();
+        for annotation in annotations {
+            let dictionary = dictionary_of(doc, Some(&annotation));
+            match appearance(doc, &dictionary) {
+                Some(form) => drawn.push(form),
+                None => kept.push(annotation),
+            }
+        }
+        if drawn.is_empty() {
+            continue;
+        }
+        pin(doc, &[id]);
+        let mut resources = dictionary_of(doc, inherited(doc, id, b"Resources").as_ref());
+        let mut xobjects = dictionary_of(doc, resources.get(b"XObject").ok());
+        let mut page_content = b"q\n".to_vec();
+        page_content.extend(content(doc, id, budget)?);
+        page_content.extend_from_slice(b"\nQ\n");
+        for (i, (form, [a, d, e, f])) in drawn.into_iter().enumerate() {
+            if let Ok(stream) = doc.get_object_mut(form).and_then(Object::as_stream_mut) {
+                stream.dict.set("Type", "XObject");
+                stream.dict.set("Subtype", "Form");
+            }
+            xobjects.set(format!("WhirlA{i}"), form);
+            page_content.extend(
+                format!("q {a:.4} 0 0 {d:.4} {e:.2} {f:.2} cm /WhirlA{i} Do Q\n").bytes(),
+            );
+        }
+        resources.set("XObject", xobjects);
+        let stream = doc.add_object(Stream::new(Dictionary::new(), page_content));
+        let page = doc.get_dictionary_mut(id).map_err(broken)?;
+        page.set("Resources", resources);
+        page.set("Contents", stream);
+        page.set("Annots", kept);
+    }
+    Ok(())
 }
 
 /// Makes pages look grey by laying a colourless layer in "Saturation" blend mode over each.
 /// ponytail: the colour data stays in the file; rewrite colour operators if that must go.
-pub fn greyscale(doc: &mut Document) -> Result<(), Error> {
+pub fn greyscale(doc: &mut Document, budget: &mut usize) -> Result<(), Error> {
+    flatten(doc, budget)?;
     let state = doc.add_object(dictionary! { "Type" => "ExtGState", "BM" => "Saturation" });
     for id in page_ids(doc) {
         pin(doc, &[id]);
@@ -218,7 +481,7 @@ pub fn greyscale(doc: &mut Document) -> Result<(), Error> {
         resources.set("ExtGState", states);
         // White paper first: over nothing, the grey layer itself would show.
         let mut content = b"q 1 g -20000 -20000 40000 40000 re f Q q\n".to_vec();
-        content.extend(doc.get_page_content(id));
+        content.extend(self::content(doc, id, budget)?);
         content.extend_from_slice(b"\nQ q /WhirlGrey gs 0 g -20000 -20000 40000 40000 re f Q\n");
         let content = doc.add_object(Stream::new(Dictionary::new(), content));
         let page = doc.get_dictionary_mut(id).map_err(broken)?;
@@ -229,7 +492,8 @@ pub fn greyscale(doc: &mut Document) -> Result<(), Error> {
 }
 
 /// Two or four pages on each sheet of A4. Links and form fields are left behind.
-pub fn n_up(doc: &mut Document, each: usize) -> Result<(), Error> {
+pub fn n_up(doc: &mut Document, each: usize, budget: &mut usize) -> Result<(), Error> {
+    flatten(doc, budget)?;
     let pages = page_ids(doc);
     let mut forms = Vec::new();
     for &id in &pages {
@@ -270,7 +534,7 @@ pub fn n_up(doc: &mut Document, each: usize) -> Result<(), Error> {
                 "Matrix" => matrix.iter().map(|&v| Object::Real(v)).collect::<Vec<_>>(),
                 "Resources" => resources,
             },
-            doc.get_page_content(id),
+            content(doc, id, budget)?,
         );
         forms.push((doc.add_object(form), w, h));
     }
@@ -309,7 +573,48 @@ pub type Shrink<'a> = dyn FnMut(&[u8]) -> Option<(u32, u32, Vec<u8>)> + 'a;
 
 /// Recompresses the JPEG pictures and compresses every other stream.
 pub fn compress(doc: &mut Document, shrink: &mut Shrink) {
-    for object in doc.objects.values_mut() {
+    // Masks are tied to their picture by size and meaning, so they are not touched.
+    let masks: HashSet<ObjectId> = doc
+        .objects
+        .values()
+        .filter_map(|o| match o {
+            Object::Dictionary(d) => Some(d),
+            Object::Stream(s) => Some(&s.dict),
+            _ => None,
+        })
+        .flat_map(|d| [b"SMask".as_slice(), b"Mask"].map(|k| d.get(k).ok()?.as_reference().ok()))
+        .flatten()
+        .collect();
+    // Only grey and RGB can be written back as they were meant.
+    let plain: HashSet<ObjectId> = doc
+        .objects
+        .iter()
+        .filter_map(|(&id, o)| {
+            let space = o.as_stream().ok()?.dict.get(b"ColorSpace").ok()?;
+            let plain = match doc.dereference(space).ok()?.1 {
+                Object::Name(n) => n == b"DeviceGray" || n == b"DeviceRGB",
+                Object::Array(a) => {
+                    a.first()?.as_name().ok()? == b"ICCBased"
+                        && matches!(
+                            doc.dereference(a.get(1)?)
+                                .ok()?
+                                .1
+                                .as_stream()
+                                .ok()?
+                                .dict
+                                .get(b"N")
+                                .ok()?
+                                .as_i64()
+                                .ok()?,
+                            1 | 3
+                        )
+                }
+                _ => false,
+            };
+            plain.then_some(id)
+        })
+        .collect();
+    for (id, object) in &mut doc.objects {
         let Object::Stream(stream) = object else {
             continue;
         };
@@ -321,7 +626,13 @@ pub fn compress(doc: &mut Document, shrink: &mut Shrink) {
             .is_ok_and(|f| f.len() == 1 && f[0] == b"DCTDecode");
         // Masks, inverted and CMYK pictures are left as they are.
         let cmyk = crate::picture::meta::jpeg(&stream.content).is_none_or(|j| j.components == 4);
-        if is(b"Subtype", b"Image") && jpeg && !stream.dict.has(b"Decode") && !cmyk {
+        if is(b"Subtype", b"Image")
+            && jpeg
+            && !stream.dict.has(b"Decode")
+            && !cmyk
+            && plain.contains(id)
+            && !masks.contains(id)
+        {
             if let Some((w, h, file)) = shrink(&stream.content)
                 && file.len() < stream.content.len()
             {
