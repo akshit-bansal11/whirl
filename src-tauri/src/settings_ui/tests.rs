@@ -225,7 +225,11 @@ fn labelled(window: HWND, label: &str) -> HWND {
             return *control;
         }
         if Instant::now() > end {
-            let there: Vec<String> = all.iter().filter(|c| shown(**c)).map(|c| text(*c)).collect();
+            let there: Vec<String> = all
+                .iter()
+                .filter(|c| shown(**c))
+                .map(|c| text(*c))
+                .collect();
             panic!("no label {label} among {there:?}");
         }
         sleep(Duration::from_millis(20));
