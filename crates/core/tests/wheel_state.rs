@@ -480,7 +480,11 @@ fn full() -> State {
 #[test]
 fn a_full_set_is_one_menu_of_eight_items_and_only_ring_parents_have_a_popup() {
     let state = full();
-    let popups: Vec<bool> = shown(&state).iter().flatten().map(|s| opens(s.item)).collect();
+    let popups: Vec<bool> = shown(&state)
+        .iter()
+        .flatten()
+        .map(|s| opens(s.item))
+        .collect();
     assert_eq!(
         popups,
         [true, false, false, false, false, false, false, false]
@@ -623,10 +627,7 @@ fn random_events_keep_the_state_sound() {
             let ring = state.ring.expect("a child needs a ring");
             let children = items[ring].as_ref().and_then(|s| s.item.children.as_ref());
             // A ring still loading highlights its first child ahead of time.
-            assert!(
-                children.map_or(kid == 0, |c| kid < c.len()),
-                "kid, {turn}"
-            );
+            assert!(children.map_or(kid == 0, |c| kid < c.len()), "kid, {turn}");
         }
         if let Intent::Activate(item_ref) = intent {
             let item = item_at(&state, &item_ref).expect("a real item");
@@ -634,7 +635,13 @@ fn random_events_keep_the_state_sound() {
             activated += 1;
         }
         // Draws every text too: none of it may panic.
-        let _ = (announcement(&state), whirl_core::wheel_state::hub_text(&state));
+        let _ = (
+            announcement(&state),
+            whirl_core::wheel_state::hub_text(&state),
+        );
     }
-    assert!(activated > 100, "the walk hardly picks anything: {activated}");
+    assert!(
+        activated > 100,
+        "the walk hardly picks anything: {activated}"
+    );
 }
