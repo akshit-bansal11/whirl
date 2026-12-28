@@ -13,6 +13,7 @@ const ipcMocks = vi.hoisted(() => ({
   setAutostart: vi.fn<(on: boolean) => Promise<void>>(),
   fileeStatus: vi.fn<() => Promise<FileeStatus>>(),
   installFilee: vi.fn<() => Promise<void>>(),
+  onSettingsFocus: vi.fn<(heard: () => void) => Promise<() => void>>(),
 }));
 
 vi.mock("../lib/settings-ipc", () => ipcMocks);
@@ -178,6 +179,8 @@ describe("Settings", () => {
     ipcMocks.setAutostart.mockReset();
     ipcMocks.fileeStatus.mockReset();
     ipcMocks.installFilee.mockReset();
+    ipcMocks.onSettingsFocus.mockReset();
+    ipcMocks.onSettingsFocus.mockResolvedValue(() => {});
 
     ipcMocks.getConfig.mockResolvedValue({ config: makeConfig(), problem: null });
     ipcMocks.saveConfig.mockResolvedValue(undefined);
@@ -537,6 +540,32 @@ describe("Settings", () => {
       fireEvent.click(screen.getByRole("button", { name: "Install Filee" }));
     });
     expect(screen.getByText("Filee: 1.2 at C:\\Tools\\filee.exe")).not.toBeNull();
+  });
+
+  it("offers Reload when the file changed outside, and reloads on focus when clean", async () => {
+    ipcMocks.saveConfig.mockRejectedValueOnce([
+      "config.json was changed outside Whirl. Reload to continue.",
+    ]);
+    render(<Settings />);
+    await screen.findByRole("heading", { name: "Whirl settings" });
+    const focus = () => act(async () => ipcMocks.onSettingsFocus.mock.lastCall?.[0]());
+
+    await focus();
+    expect(ipcMocks.getConfig).toHaveBeenCalledTimes(2);
+
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: "Add set" }));
+    await focus();
+    expect(ipcMocks.getConfig).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(400);
+    });
+    vi.useRealTimers();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Reload" }));
+    });
+    expect(ipcMocks.getConfig).toHaveBeenCalledTimes(3);
   });
 
   it("manages wheels, drag-swaps slots, and resets selection on delete", async () => {

@@ -13,6 +13,7 @@ use crate::validate::validate;
 pub const MAX_BYTES: u64 = 1024 * 1024;
 
 const FILE: &str = "config.json";
+const CHANGED: &str = "config.json was changed outside Whirl. Reload to continue.";
 
 pub struct Loaded {
     pub config: Config,
@@ -41,6 +42,33 @@ pub fn load(dir: &Path) -> Loaded {
             )),
         },
     }
+}
+
+/// The bytes of the file as it is now, `None` when there is none. Kept to notice a change made
+/// outside Whirl.
+pub fn snapshot(dir: &Path) -> Result<Option<Vec<u8>>, String> {
+    let file = match File::open(dir.join(FILE)) {
+        Ok(file) => file,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e.to_string()),
+    };
+    let mut bytes = Vec::new();
+    file.take(MAX_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    Ok(Some(bytes))
+}
+
+/// `save`, unless the file is no longer what `seen` holds or cannot be read.
+pub fn save_unchanged(
+    dir: &Path,
+    config: &Config,
+    seen: &Option<Vec<u8>>,
+) -> Result<(), Vec<String>> {
+    if snapshot(dir).ok().as_ref() != Some(seen) {
+        return Err(vec![CHANGED.to_string()]);
+    }
+    save(dir, config)
 }
 
 /// Validates and writes `config`, keeping a copy of an unusable current file.
@@ -216,6 +244,21 @@ mod tests {
         assert_eq!(loaded.problem, None);
         assert_eq!(loaded.config, config);
         assert!(backups(dir.path()).is_empty());
+    }
+
+    #[test]
+    fn a_file_changed_outside_is_not_overwritten() {
+        let dir = tempfile::tempdir().unwrap();
+        save(dir.path(), &defaults()).unwrap();
+        let seen = snapshot(dir.path()).unwrap();
+        save_unchanged(dir.path(), &defaults(), &seen).unwrap();
+        fs::write(dir.path().join(FILE), b"{ edited by hand").unwrap();
+        let refused = save_unchanged(dir.path(), &defaults(), &seen);
+        assert_eq!(refused, Err(vec![CHANGED.to_string()]));
+        assert_eq!(fs::read(dir.path().join(FILE)).unwrap(), b"{ edited by hand");
+        fs::remove_file(dir.path().join(FILE)).unwrap();
+        fs::create_dir(dir.path().join(FILE)).unwrap();
+        assert!(save_unchanged(dir.path(), &defaults(), &seen).is_err());
     }
 
     #[test]

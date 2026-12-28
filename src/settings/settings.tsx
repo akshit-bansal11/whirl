@@ -8,6 +8,7 @@ import {
   getConfig,
   installFilee,
   listApps,
+  onSettingsFocus,
   saveConfig,
   setAutostart,
 } from "../lib/settings-ipc";
@@ -18,6 +19,9 @@ import { GeneralTab } from "./general-tab";
 import { WheelsTab } from "./wheels-tab";
 
 const AUTOSAVE_MS = 400;
+// The exact text `save_config` answers with when the file is not what the page loaded.
+const CHANGED = "config.json was changed outside Whirl. Reload to continue.";
+const ignore = () => {};
 const TAB_NAV_KEYS = new Set(["ArrowLeft", "ArrowRight", "Home", "End"]);
 
 type TabId = "wheels" | "general";
@@ -28,7 +32,7 @@ type SaveStatus =
   | { kind: "saved" }
   | { kind: "error"; errors: { id: string; text: string }[] };
 
-function renderStatus(status: SaveStatus) {
+function renderStatus(status: SaveStatus, reload: () => void) {
   switch (status.kind) {
     case "idle":
       return null;
@@ -40,6 +44,11 @@ function renderStatus(status: SaveStatus) {
       return status.errors.map((err) => (
         <span key={err.id} className="status-error-line">
           {err.text}
+          {err.text === CHANGED && (
+            <button type="button" onClick={reload}>
+              Reload
+            </button>
+          )}
         </span>
       ));
   }
@@ -70,6 +79,8 @@ export function Settings() {
   const draftSeqRef = useRef(0);
   const saveSeqRef = useRef(0);
   const loadSeqRef = useRef(0);
+  // An edit that is not in the file, because it is waiting, being written or was refused.
+  const unsavedRef = useRef(false);
   const wheelsTabRef = useRef<HTMLButtonElement>(null);
   const generalTabRef = useRef<HTMLButtonElement>(null);
 
@@ -83,6 +94,7 @@ export function Settings() {
   const scheduleAutosave = useCallback(
     (draft: Config, seq: number) => {
       clearSaveTimer();
+      unsavedRef.current = true;
       setSaveStatus({ kind: "idle" });
       timerRef.current = window.setTimeout(() => {
         timerRef.current = null;
@@ -94,6 +106,7 @@ export function Settings() {
         saveConfig(draft)
           .then(() => {
             if (isOutdated()) return;
+            unsavedRef.current = false;
             setProblem(null);
             setSaveStatus({ kind: "saved" });
           })
@@ -116,6 +129,7 @@ export function Settings() {
     const thisLoad = loadSeqRef.current;
     saveSeqRef.current += 1;
     draftSeqRef.current = 0;
+    unsavedRef.current = false;
     editorRef.current = null;
     setEditor(null);
     setLoadState("loading");
@@ -154,6 +168,16 @@ export function Settings() {
       clearSaveTimer();
     };
   }, [load, clearSaveTimer]);
+
+  useEffect(() => {
+    const off = onSettingsFocus(() => {
+      if (!unsavedRef.current) load();
+    });
+    off.catch(ignore);
+    return () => {
+      off.then((stop) => stop()).catch(ignore);
+    };
+  }, [load]);
 
   const applyChange = useCallback(
     (change: Change, tag: string | null = null): Config => {
@@ -333,7 +357,7 @@ export function Settings() {
 
           <div className="header-right">
             <p role="status" className={`save-status status-${saveStatus.kind}`}>
-              {renderStatus(saveStatus)}
+              {renderStatus(saveStatus, load)}
             </p>
             <button type="button" disabled={editor.past.length === 0} onClick={handleUndo}>
               Undo

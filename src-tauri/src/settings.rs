@@ -4,7 +4,7 @@
 use std::sync::{Mutex, PoisonError};
 
 use serde::Serialize;
-use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_autostart::ManagerExt;
 use whirl_core::config::Config;
 use whirl_core::defaults::defaults;
@@ -16,8 +16,9 @@ use crate::{data_dir, filee, hotkey};
 
 pub const LABEL: &str = "settings";
 
-/// Held while the file and the memory copy change, so two saves cannot interleave.
-static WRITING: Mutex<()> = Mutex::new(());
+/// Held while the file and the memory copy change, so two saves cannot interleave. It holds the
+/// file as the page last saw it.
+static WRITING: Mutex<Option<Option<Vec<u8>>>> = Mutex::new(None);
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -55,7 +56,8 @@ fn show(app: &AppHandle) -> tauri::Result<()> {
     if let Some(window) = app.get_webview_window(LABEL) {
         window.unminimize()?;
         window.show()?;
-        return window.set_focus();
+        window.set_focus()?;
+        return app.emit_to(LABEL, "settings://focus", ());
     }
     let builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("settings.html".into()))
         .title("Whirl settings")
@@ -88,9 +90,10 @@ pub fn get_config(
     state: State<'_, AppState>,
 ) -> Result<ConfigView, String> {
     only_settings(&window)?;
-    let _writing = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut seen = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
     let dir = data_dir().ok_or("No settings folder")?;
     let loaded = store::load(&dir);
+    *seen = store::snapshot(&dir).ok();
     let old = state.config().hotkey.clone();
     // A hand-edited shortcut takes over only when it can be registered.
     if old != loaded.config.hotkey && hotkey::claim(&app, &loaded.config.hotkey) == Ok(true) {
@@ -112,7 +115,7 @@ pub fn save_config(
     config: Config,
 ) -> Result<(), Vec<String>> {
     only_settings(&window).map_err(|e| vec![e])?;
-    let _writing = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut seen = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
     validate(&config)?;
     let dir = data_dir().ok_or_else(|| vec!["No settings folder".to_owned()])?;
     let old = state.config().hotkey.clone();
@@ -120,12 +123,15 @@ pub fn save_config(
     let claimed = old != config.hotkey
         && hotkey::claim(&app, &config.hotkey)
             .map_err(|()| vec!["Shortcut is taken by another app".to_owned()])?;
-    if let Err(errors) = store::save(&dir, &config) {
+    // Nothing seen yet means the page never loaded the file.
+    let before = seen.as_ref().cloned().unwrap_or_default();
+    if let Err(errors) = store::save_unchanged(&dir, &config, &before) {
         if claimed {
             hotkey::release(&app, &config.hotkey);
         }
         return Err(errors);
     }
+    *seen = store::snapshot(&dir).ok();
     *state.config() = config;
     if claimed {
         hotkey::release(&app, &old);
