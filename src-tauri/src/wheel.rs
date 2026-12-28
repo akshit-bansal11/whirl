@@ -2,7 +2,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager, State};
 use whirl_core::config::Config;
@@ -28,6 +28,35 @@ pub struct AppState {
     reader: context::Reader,
     /// An action is being carried out.
     running: Arc<AtomicBool>,
+    page: Mutex<Page>,
+}
+
+/// How old a shortcut press may be and still open the wheel once the page is ready.
+const EARLY_PRESS: Duration = Duration::from_secs(2);
+
+/// Whether the wheel page can draw yet.
+#[derive(Default)]
+struct Page {
+    mounted: bool,
+    pressed: Option<Instant>,
+}
+
+impl Page {
+    /// True when the wheel may open now. An earlier press is remembered.
+    fn press(&mut self, now: Instant) -> bool {
+        if !self.mounted {
+            self.pressed = Some(now);
+        }
+        self.mounted
+    }
+
+    /// True when a press from just before the page was ready is waiting.
+    fn mount(&mut self, now: Instant) -> bool {
+        self.mounted = true;
+        self.pressed
+            .take()
+            .is_some_and(|at| now.saturating_duration_since(at) <= EARLY_PRESS)
+    }
 }
 
 /// Held while an action runs; dropping it lets the next one start.
@@ -59,6 +88,7 @@ impl AppState {
             started: Instant::now(),
             reader: context::Reader::start(),
             running: Arc::default(),
+            page: Mutex::default(),
         }
     }
 
@@ -119,6 +149,10 @@ pub fn open(app: &AppHandle) {
     };
     if current(&state).is_some() {
         close(app, "toggle");
+        return;
+    }
+    // Before the page is ready the window would be invisible and still take the keyboard.
+    if !lock(&state.page).press(Instant::now()) {
         return;
     }
     lock(&state.hold).cancel();
@@ -235,8 +269,11 @@ pub fn blur(app: &AppHandle) {
 }
 
 #[tauri::command]
-pub fn wheel_mounted() {
+pub fn wheel_mounted(app: AppHandle, state: State<'_, AppState>) {
     tracing::info!("ready");
+    if lock(&state.page).mount(Instant::now()) {
+        open(&app);
+    }
 }
 
 #[tauri::command]
@@ -351,6 +388,20 @@ pub fn activate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_press_before_the_page_is_ready_opens_once_when_recent() {
+        let start = Instant::now();
+        let mut page = Page::default();
+        assert!(!page.press(start));
+        assert!(page.mount(start + EARLY_PRESS));
+        assert!(!page.mount(start));
+        assert!(page.press(start));
+
+        let mut slow = Page::default();
+        assert!(!slow.press(start));
+        assert!(!slow.mount(start + EARLY_PRESS + Duration::from_millis(1)));
+    }
 
     #[test]
     fn a_refused_focus_is_tried_once_more() {
