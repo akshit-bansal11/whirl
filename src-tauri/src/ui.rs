@@ -474,6 +474,7 @@ fn apply(effects: Vec<Effect>) {
 
 /// Runs one event through the state, does what it means, then draws.
 fn dispatch(event: Event) -> Intent {
+    let pressed = matches!(event, Event::Press(_));
     let Some((session, intent)) = with(|ui| (ui.model_session(), ui.step(event))) else {
         return Intent::None;
     };
@@ -485,7 +486,12 @@ fn dispatch(event: Event) -> Intent {
                 let _ = wheel::activate(&app, session, &item);
             }
             Intent::Hold(item) => {
-                let _ = wheel::begin_hold(&app, session, item);
+                let by = if pressed {
+                    wheel::mouse_button()
+                } else {
+                    VK_RETURN.0
+                };
+                let _ = wheel::begin_hold(&app, session, item, by);
             }
             Intent::CancelHold => wheel::cancel_hold(&app),
             Intent::CancelConvert => wheel::converting::cancel(&app),
@@ -695,7 +701,12 @@ fn tick(id: usize) {
         HOLD => {
             stop(HOLD);
             if let (Some(app), Some(Some((session, item)))) = (app(), with(|ui| ui.hold.clone())) {
-                let _ = wheel::activate(&app, session, &item);
+                if wheel::still_held(&app) {
+                    let _ = wheel::activate(&app, session, &item);
+                } else {
+                    // Its release never arrived.
+                    dispatch(Event::Release);
+                }
             }
         }
         IDLE => {
@@ -795,7 +806,8 @@ pub fn message(hwnd: isize, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
                 key(name, repeat);
             }
         }
-        WM_KEYUP => {
+        // With Alt down a release is a system one.
+        WM_KEYUP | WM_SYSKEYUP => {
             if let Some(name) = named(wparam.0 as u16) {
                 dispatch(Event::Keyup(name));
             }
@@ -805,7 +817,7 @@ pub fn message(hwnd: isize, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
         WM_SYSKEYDOWN => {
             return (VIRTUAL_KEY(wparam.0 as u16) != VK_F4).then_some(LRESULT(0));
         }
-        WM_SYSKEYUP | WM_SYSCHAR => {}
+        WM_SYSCHAR => {}
         WM_SYSCOMMAND if wparam.0 & 0xFFF0 == SC_KEYMENU as usize => {}
         WM_ACTIVATE => {
             let active = wparam.0 as u16 != WA_INACTIVE as u16;
@@ -833,4 +845,57 @@ pub fn message(hwnd: isize, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
         _ => return None,
     }
     Some(LRESULT(0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::wheel::fake;
+
+    /// The everyday wheel, as the window thread holds it. There is no window.
+    fn open() -> AppState {
+        let app = fake::app();
+        APP.with(|slot| *slot.borrow_mut() = Some(app.clone()));
+        let model = wheel::sample(&app);
+        let _ = with(|ui| ui.step(Event::Model(model)));
+        app
+    }
+
+    fn hold() -> ItemRef {
+        let item = ItemRef {
+            set: "everyday".to_owned(),
+            slot: 6,
+            child: Some(1),
+        };
+        let _ = with(|ui| {
+            ui.state.holding = Some(item.clone());
+            ui.hold = ui.model_session().zip(Some(item.clone()));
+        });
+        item
+    }
+
+    fn holding() -> bool {
+        with(|ui| ui.state.holding.is_some()) == Some(true)
+    }
+
+    fn send(msg: u32, wparam: usize, lparam: isize) -> Option<LRESULT> {
+        message(0, msg, WPARAM(wparam), LPARAM(lparam))
+    }
+
+    #[test]
+    fn a_release_with_alt_down_ends_a_hold() {
+        open();
+        hold();
+        let answer = send(WM_SYSKEYUP, usize::from(VK_RETURN.0), 0);
+        assert_eq!(answer, Some(LRESULT(0)));
+        assert!(!holding());
+    }
+
+    #[test]
+    fn a_hold_timer_with_nothing_down_cancels() {
+        open();
+        hold();
+        tick(HOLD);
+        assert!(!holding());
+    }
 }
