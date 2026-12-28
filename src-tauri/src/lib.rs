@@ -1,5 +1,11 @@
 //! Whirl shell: one tray process. The wheel is a native window (`wheel::create`).
 
+// What the user typed can be a command or a path: it is logged by name only, never printed.
+#![cfg_attr(
+    not(test),
+    deny(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro)
+)]
+
 mod autostart;
 mod context;
 mod drag;

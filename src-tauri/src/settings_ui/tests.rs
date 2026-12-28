@@ -389,10 +389,8 @@ fn unreached(window: HWND) -> Vec<String> {
 fn the_window() {
     let app = fake("window");
 
-    println!("step: A renamed slot is saved, and in memory for the next wheel.");
     // A renamed slot is saved, and in memory for the next wheel.
     let window = open(&app, None);
-    println!("step: opened");
     type_in(labelled(window, "Label"), "Renamed");
     let renamed = |c: &Config| {
         c.sets[0].slots[0]
@@ -403,7 +401,6 @@ fn the_window() {
     assert!(renamed(&store::load(&app.dir).config));
     until("Saved", || named(window, "Saved").is_some());
 
-    println!("step: An invalid value is refused and the file stays byte for byte.");
     // An invalid value is refused and the file stays byte for byte.
     let saved = file(&app);
     type_in(labelled(window, "Label"), "");
@@ -413,14 +410,12 @@ fn the_window() {
     type_in(labelled(window, "Label"), "Back");
     until("the fix", || file(&app) != saved);
 
-    println!("step: Closing at once keeps the edit.");
     // Closing at once keeps the edit.
     type_in(labelled(window, "Label"), "AtClose");
     assert!(!String::from_utf8_lossy(&file(&app)).contains("AtClose"));
     super::close();
     assert!(String::from_utf8_lossy(&file(&app)).contains("AtClose"));
 
-    println!("step: A change from outside is not overwritten.");
     // A change from outside is not overwritten.
     let window = open(&app, None);
     let mut outside = store::load(&app.dir).config;
@@ -435,7 +430,6 @@ fn the_window() {
         text(labelled(window, "Wheel name")) == "Outside"
     });
 
-    println!("step: A second open brings the same window, which reads the file again.");
     // A second open brings the same window, which reads the file again.
     outside.sets[0].name = "Again".to_owned();
     store::save(&app.dir, &outside).expect("outside");
@@ -445,7 +439,6 @@ fn the_window() {
         text(labelled(window, "Wheel name")) == "Again"
     });
 
-    println!("step: Wheels: add a set and an app wheel, move a slot, undo.");
     // Wheels: add a set and an app wheel, move a slot, undo.
     click(window, "Add set");
     until("the new set", || app.config().sets.len() == 3);
@@ -464,7 +457,6 @@ fn the_window() {
 
     assert_eq!(unreached(window), Vec::<String>::new(), "Wheels tab");
 
-    println!("step: The General tab: shortcut, autostart and reset.");
     // The General tab: shortcut, autostart and reset.
     let tabs = named(window, "Settings sections").expect("tabs");
     post(tabs, 0x100, 0x27, 0x014d_0001);
@@ -473,7 +465,6 @@ fn the_window() {
     });
     sleep(Duration::from_millis(600));
     let saved = file(&app);
-    println!("step: Ctrl+C: modifiers 1 is Ctrl, scan 0x2e is C.");
     // Ctrl+C: modifiers 1 is Ctrl, scan 0x2e is C.
     send(window, APP_CHORD, 1, 0x2e);
     until("the refusal", || {
@@ -481,7 +472,6 @@ fn the_window() {
     });
     sleep(Duration::from_millis(700));
     assert_eq!(file(&app), saved);
-    println!("step: Ctrl+Shift+K, then Ctrl+Z, which is Undo.");
     // Ctrl+Shift+K, then Ctrl+Z, which is Undo.
     let before = app.config().hotkey.clone();
     send(window, APP_CHORD, 5, 0x25);
