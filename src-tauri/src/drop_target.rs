@@ -204,7 +204,11 @@ impl IDropTarget_Impl for Target_Impl {
             // The window under the pointer was reused for a new drag wheel, so OLE does not
             // enter it again.
             if drag::waiting() {
-                let paths = self.held.lock().map(|held| held.clone()).unwrap_or_default();
+                let paths = self
+                    .held
+                    .lock()
+                    .map(|held| held.clone())
+                    .unwrap_or_default();
                 if !paths.is_empty() {
                     let taken = drag::enter(&self.app, paths);
                     self.accepted.store(taken, Ordering::Relaxed);
