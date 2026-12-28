@@ -211,21 +211,25 @@ fn named(window: HWND, name: &str) -> Option<HWND> {
         .find(|c| shown(*c) && text(*c) == name)
 }
 
-/// The control a label names: the next one.
+/// The control a label names: the next one. The form may be in the middle of being made again,
+/// so the label is waited for.
 fn labelled(window: HWND, label: &str) -> HWND {
-    let all = children(window);
-    let at = all
-        .iter()
-        .position(|c| shown(*c) && class(*c) == "Static" && text(*c) == label)
-        .unwrap_or_else(|| {
-            let there: Vec<String> = all
-                .iter()
-                .filter(|c| shown(**c))
-                .map(|c| text(*c))
-                .collect();
-            panic!("no label {label} among {there:?}")
-        });
-    all[at + 1]
+    let end = Instant::now() + Duration::from_secs(10);
+    loop {
+        let all = children(window);
+        let found = all
+            .iter()
+            .position(|c| shown(*c) && class(*c) == "Static" && text(*c) == label)
+            .and_then(|at| all.get(at + 1));
+        if let Some(control) = found {
+            return *control;
+        }
+        if Instant::now() > end {
+            let there: Vec<String> = all.iter().filter(|c| shown(**c)).map(|c| text(*c)).collect();
+            panic!("no label {label} among {there:?}");
+        }
+        sleep(Duration::from_millis(20));
+    }
 }
 
 fn click(window: HWND, name: &str) {
