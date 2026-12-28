@@ -58,3 +58,16 @@ mod tests {
         assert!(encode("Ω", "ansi").is_err());
     }
 }
+
+/// For XML that names its own encoding, as FB2 books in Windows-1251 do.
+pub fn decode_declared(bytes: &[u8]) -> String {
+    let head = String::from_utf8_lossy(&bytes[..bytes.len().min(200)]);
+    let label = head
+        .split_once("encoding=")
+        .and_then(|x| x.1.get(1..))
+        .and_then(|x| x.split(['"', '\'']).next());
+    match label.and_then(|l| Encoding::for_label(l.as_bytes())) {
+        Some(e) if e != UTF_8 => e.decode(bytes).0.into_owned(),
+        _ => decode(bytes),
+    }
+}

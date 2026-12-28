@@ -2,11 +2,17 @@
 //! writer.
 
 mod archive;
+mod base64;
 mod csv;
 mod data;
+mod doc;
+mod docs;
+mod markup;
 mod pack;
+mod read;
 mod sheet;
 mod text;
+mod write;
 mod xml;
 
 use std::path::{Path, PathBuf};
@@ -194,7 +200,12 @@ fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
         return Vec::new();
     };
     if targets(first.ext()).is_empty() || inputs.iter().any(|k| targets(k.ext()).is_empty()) {
-        return archive_offers(inputs, count);
+        let documents = docs::offers(inputs);
+        return if documents.is_empty() {
+            archive_offers(inputs, count)
+        } else {
+            documents
+        };
     }
     let mut offers: Vec<Offer> = targets(first.ext())
         .iter()
@@ -225,7 +236,12 @@ fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
     let mut outputs = Vec::new();
     for source in job.inputs {
         let bytes = ctx.read(source)?;
-        outputs.extend(convert(job, ctx, source, bytes)?);
+        let kind = Kind::of(source);
+        outputs.extend(if docs::targets(kind.ext()).is_empty() {
+            convert(job, ctx, source, bytes)?
+        } else {
+            docs::convert(job, ctx, source, bytes)?
+        });
         ctx.progress(1.0);
     }
     Ok(outputs)
