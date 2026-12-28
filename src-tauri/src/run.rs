@@ -485,12 +485,13 @@ mod tests {
 
     #[test]
     fn a_combo_stops_at_the_failed_step() {
-        let (got, made) = drive(vec![Action::Snip, run_action(), Action::Snip], |call| {
-            match call {
+        let (got, made) = drive(
+            vec![Action::Snip, run_action(), Action::Snip],
+            |call| match call {
                 Call::Run(_) => Err("no".to_owned()),
                 call => desktop(call),
-            }
-        });
+            },
+        );
         assert_eq!(got, Err("Step 2 failed: no".to_owned()));
         assert_eq!(made.len(), 2);
     }
