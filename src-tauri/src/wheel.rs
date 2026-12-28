@@ -1,7 +1,7 @@
 //! Wheel sessions. A session starts in `open` or `notify` and ends when it is taken.
 
-use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -26,6 +26,23 @@ pub struct AppState {
     t0: Mutex<Option<Instant>>,
     started: Instant,
     reader: context::Reader,
+    /// An action is being carried out.
+    running: Arc<AtomicBool>,
+}
+
+/// Held while an action runs; dropping it lets the next one start.
+struct Running(Arc<AtomicBool>);
+
+impl Running {
+    fn claim(flag: &Arc<AtomicBool>) -> Option<Self> {
+        (!flag.swap(true, Ordering::SeqCst)).then(|| Self(Arc::clone(flag)))
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
 }
 
 impl AppState {
@@ -41,6 +58,7 @@ impl AppState {
             t0: Mutex::default(),
             started: Instant::now(),
             reader: context::Reader::start(),
+            running: Arc::default(),
         }
     }
 
@@ -278,8 +296,14 @@ pub fn activate(
         state.now_ms(),
     )?;
     let kind = run::kind(&action);
+    let running = Running::claim(&state.running);
     // Something being launched can only come to the front if focus was not handed back first.
-    finish(&app, &state, "run", !run::launches(&action));
+    let restore = running.is_none() || !run::launches(&action);
+    finish(&app, &state, "run", restore);
+    let Some(running) = running else {
+        notify(&app, "Still running the last action".to_owned());
+        return Ok(());
+    };
     let previous = state.previous.load(Ordering::Relaxed);
     tracing::info!("run kind={kind}");
     tauri::async_runtime::spawn_blocking(move || {
@@ -287,6 +311,7 @@ pub fn activate(
             tracing::warn!("run failed kind={kind}");
             Some(text)
         });
+        drop(running);
         if let Some(text) = note {
             let handle = app.clone();
             if let Err(e) = app.run_on_main_thread(move || notify(&handle, text)) {
@@ -295,4 +320,19 @@ pub fn activate(
         }
     });
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_one_action_runs_at_a_time() {
+        let flag = Arc::default();
+        let first = Running::claim(&flag);
+        assert!(first.is_some());
+        assert!(Running::claim(&flag).is_none());
+        drop(first);
+        assert!(Running::claim(&flag).is_some());
+    }
 }
