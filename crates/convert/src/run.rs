@@ -197,8 +197,13 @@ mod tests {
     #[test]
     fn menu_names_pages_and_options() {
         let menu: Value = serde_json::from_str(&menu(&["JSON"], 1)).expect("JSON");
-        assert_eq!(menu["pages"][0]["title"], "Tools");
-        assert_eq!(menu["pages"][0]["items"][0]["id"], "format");
+        let tools = menu["pages"]
+            .as_array()
+            .expect("pages")
+            .last()
+            .expect("page");
+        assert_eq!(tools["title"], "Tools");
+        assert_eq!(tools["items"][0]["id"], "format");
     }
 
     #[test]

@@ -7,7 +7,6 @@ publish.workspace = true
 
 [dependencies]
 serde.workspace = true
-serde_json.workspace = true
 gif = "0.13"
 image-webp = "0.2"
 jxl-oxide = { version = "0.12", default-features = false }
@@ -16,6 +15,16 @@ miniz_oxide = "0.8"
 png = "0.18"
 resvg = { version = "0.48", default-features = false, features = ["svgz", "text", "system-fonts"] }
 windows = { workspace = true, features = ["Data_Pdf", "Storage_Streams", "UI", "Win32_Foundation", "Win32_Graphics_Imaging", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Ole", "Win32_System_Variant", "Win32_System_WinRT", "Win32_UI_Shell"] }
+serde_json = { workspace = true, features = ["preserve_order"] }
+calamine = "0.41"
+encoding_rs = "0.8"
+flate2 = "1"
+lzma-rust2 = { version = "0.27", default-features = false, features = ["std", "encoder", "xz"] }
+ruzstd = "0.9"
+tar = { version = "0.4", default-features = false }
+toml = "0.8"
+yaml-rust2 = "=0.9.0"
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 
 [dev-dependencies]
 tempfile.workspace = true

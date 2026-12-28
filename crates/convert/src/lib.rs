@@ -3,7 +3,6 @@
 
 pub mod contract;
 pub mod docs;
-mod json;
 pub mod media;
 pub mod pdf;
 pub mod picture;
@@ -27,10 +26,4 @@ pub struct Family {
     pub settings: &'static [Setting],
 }
 
-pub const FAMILIES: &[Family] = &[
-    picture::FAMILY,
-    pdf::FAMILY,
-    media::FAMILY,
-    docs::FAMILY,
-    json::FAMILY,
-];
+pub const FAMILIES: &[Family] = &[picture::FAMILY, pdf::FAMILY, media::FAMILY, docs::FAMILY];
