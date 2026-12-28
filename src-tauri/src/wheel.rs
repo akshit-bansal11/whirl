@@ -7,7 +7,7 @@ use std::time::Instant;
 use tauri::{AppHandle, Emitter, Manager, State};
 use whirl_core::view::{Mode, WheelModel};
 
-use crate::{drag, window};
+use crate::{drag, drop_target, tray, window};
 
 #[derive(Default)]
 pub struct AppState {
@@ -46,6 +46,11 @@ pub fn open(app: &AppHandle) {
         return;
     };
     let dragging = drag::primary_button_down();
+    if dragging && !drop_target::installed() {
+        tracing::warn!("drag unavailable: no drop target");
+        tray::set_tooltip(app, "Whirl: file drag is unavailable");
+        return;
+    }
     window::set_region(hwnd, bounds.size, false);
     window::show_noactivate(hwnd, bounds);
     // A drag wheel never takes focus: the drag belongs to the other program.
@@ -108,8 +113,13 @@ pub fn close(app: &AppHandle, reason: &str) {
 }
 
 #[tauri::command]
-pub fn wheel_mounted() {
+pub fn wheel_mounted(app: AppHandle) {
     tracing::info!("ready");
+    // Here, not at startup: a reloaded page has new child windows.
+    let handle = app.clone();
+    if let Err(e) = app.run_on_main_thread(move || drop_target::install(&handle)) {
+        tracing::warn!("drop target not installed: {e}");
+    }
 }
 
 #[tauri::command]

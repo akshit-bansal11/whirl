@@ -25,6 +25,7 @@ function New-DragForm($x, $y, $w, $h, $color) {
 }
 
 $src = New-DragForm 20 20 160 120 ([System.Drawing.Color]::SteelBlue)
+$mover = New-DragForm 20 200 160 120 ([System.Drawing.Color]::Firebrick)
 $other = New-DragForm 820 20 180 180 ([System.Drawing.Color]::SeaGreen)
 $other.AllowDrop = $true
 
@@ -35,8 +36,16 @@ $src.Add_MouseDown({
   $effect = $src.DoDragDrop($data, [System.Windows.Forms.DragDropEffects]'Copy,Move,Link')
   Write-Line "effect=$effect"
 })
+# A source that allows only a move: the wheel must answer with nothing.
+$mover.Add_MouseDown({
+  $data = New-Object System.Windows.Forms.DataObject
+  $data.SetData([System.Windows.Forms.DataFormats]::FileDrop, [string[]]@($script:a, $script:b))
+  Write-Line 'move start'
+  $effect = $mover.DoDragDrop($data, [System.Windows.Forms.DragDropEffects]'Move')
+  Write-Line "move effect=$effect"
+})
 $other.Add_DragEnter({ $_.Effect = 'Copy' })
 $other.Add_DragDrop({ Write-Line 'other drop' })
-$src.Add_Shown({ $other.Show(); Write-Line 'shown' })
+$src.Add_Shown({ $mover.Show(); $other.Show(); Write-Line 'shown' })
 
 [System.Windows.Forms.Application]::Run($src)

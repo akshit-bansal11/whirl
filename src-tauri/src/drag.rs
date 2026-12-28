@@ -6,7 +6,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use tauri::{AppHandle, DragDropEvent, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 use whirl_core::drag::{DragEffect, DragEvent, DragState, step};
 use whirl_core::view::{Mode, WheelModel};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
@@ -126,62 +126,65 @@ fn point(app: &AppHandle, x: f64, y: f64) -> Option<serde_json::Value> {
     Some(serde_json::json!({ "x": x * scale, "y": y * scale }))
 }
 
-/// Handles a file drag over the wheel window.
-pub fn on_event(app: &AppHandle, event: &DragDropEvent) {
-    match event {
-        DragDropEvent::Enter { paths, .. } => {
-            if !active() {
-                return;
-            }
-            if paths.is_empty() {
-                wheel::close(app, "drag");
-                return;
-            }
-            let Some((session, _)) = feed(DragEvent::Enter) else {
-                return;
-            };
-            lock(&FILES).clone_from(paths);
-            let count = paths.len();
-            tracing::info!("drag enter files={count}");
-            let noun = if count == 1 { "file" } else { "files" };
-            let model = WheelModel {
-                session,
-                mode: Mode::Drag,
-                title: format!("{count} {noun}"),
-                waiting: false,
-                sets: Vec::new(),
-                active_set: 0,
-                note: None,
-            };
-            emit(app, "wheel://model", model);
-        }
-        DragDropEvent::Over { position } => {
-            if !active() {
-                return;
-            }
-            if let Some(at) = point(app, position.x, position.y) {
-                emit(app, "wheel://drag", at);
-            }
-        }
-        DragDropEvent::Drop { paths, position } => {
-            if feed(DragEvent::Drop).is_none() {
-                return;
-            }
-            tracing::info!("drag drop files={}", paths.len());
-            if let Some(at) = point(app, position.x, position.y) {
-                emit(app, "wheel://drop", at);
-            }
-            wheel::close(app, "drop");
-        }
-        DragDropEvent::Leave => {
-            let Some((_, effect)) = feed(DragEvent::Leave) else {
-                return;
-            };
-            emit(app, "wheel://leave", serde_json::json!({}));
-            if effect == DragEffect::Close {
-                wheel::close(app, "drag");
-            }
-        }
-        _ => {}
+/// A drag came over the wheel. `paths` is empty when a copy is not possible. True when taken.
+pub fn enter(app: &AppHandle, paths: Vec<PathBuf>) -> bool {
+    // Fed even for a refused drag: the wheel stays under it until the button is released.
+    let Some((session, _)) = feed(DragEvent::Enter) else {
+        return false;
+    };
+    let count = paths.len();
+    *lock(&FILES) = paths;
+    if count == 0 {
+        tracing::info!("drag refused");
+        return false;
+    }
+    tracing::info!("drag enter files={count}");
+    let noun = if count == 1 { "file" } else { "files" };
+    let model = WheelModel {
+        session,
+        mode: Mode::Drag,
+        title: format!("{count} {noun}"),
+        waiting: false,
+        sets: Vec::new(),
+        active_set: 0,
+        note: None,
+    };
+    emit(app, "wheel://model", model);
+    true
+}
+
+/// The drag moved over the wheel, in window pixels.
+pub fn over(app: &AppHandle, x: f64, y: f64) {
+    if let Some(at) = point(app, x, y) {
+        emit(app, "wheel://drag", at);
+    }
+}
+
+/// The files were released on the wheel. With no `paths` the drop is ignored and the wheel
+/// closes. True when the files were taken.
+pub fn dropped(app: &AppHandle, paths: Vec<PathBuf>, at: Option<(f64, f64)>) -> bool {
+    if feed(DragEvent::Drop).is_none() {
+        return false;
+    }
+    if paths.is_empty() {
+        wheel::close(app, "drag");
+        return false;
+    }
+    tracing::info!("drag drop files={}", paths.len());
+    if let Some(at) = at.and_then(|(x, y)| point(app, x, y)) {
+        emit(app, "wheel://drop", at);
+    }
+    wheel::close(app, "drop");
+    true
+}
+
+/// The drag left the wheel, or was released there after a refusal.
+pub fn leave(app: &AppHandle) {
+    let Some((_, effect)) = feed(DragEvent::Leave) else {
+        return;
+    };
+    emit(app, "wheel://leave", serde_json::json!({}));
+    if effect == DragEffect::Close {
+        wheel::close(app, "drag");
     }
 }
