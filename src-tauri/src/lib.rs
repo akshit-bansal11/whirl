@@ -9,6 +9,7 @@ mod hotkey;
 mod input;
 mod run;
 mod settings;
+mod settings_ui;
 pub mod shell;
 mod tray;
 mod wheel;
@@ -108,13 +109,6 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if window.label() == settings::LABEL {
-                if let WindowEvent::CloseRequested { api, .. } = event {
-                    api.prevent_close();
-                    settings::close_requested(window.app_handle());
-                }
-                return;
-            }
             if window.label() != window::LABEL {
                 return;
             }
@@ -137,16 +131,7 @@ pub fn run() {
             wheel::ring_children,
             wheel::activate,
             wheel::converting::cancel_convert,
-            wheel::converting::undo_last,
-            settings::close_settings,
-            settings::get_config,
-            settings::save_config,
-            settings::default_config,
-            settings::list_apps,
-            settings::get_autostart,
-            settings::set_autostart,
-            settings::filee_status,
-            settings::install_filee
+            wheel::converting::undo_last
         ])
         .run(context);
     if let Err(e) = result {

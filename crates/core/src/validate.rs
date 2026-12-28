@@ -68,10 +68,10 @@ fn is_hotkey(hotkey: &str) -> bool {
     }
 }
 
-const EDITING: &str = "That shortcut is used everywhere for editing. Pick another.";
+pub const EDITING: &str = "That shortcut is used everywhere for editing. Pick another.";
 
 /// Shift alone types capitals, and Ctrl with these letters edits text in every program.
-fn is_editing_shortcut(hotkey: &str) -> bool {
+pub fn is_editing_shortcut(hotkey: &str) -> bool {
     let parts: Vec<&str> = hotkey.split('+').collect();
     let Some((key, modifiers)) = parts.split_last() else {
         return false;

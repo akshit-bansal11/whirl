@@ -1,152 +1,70 @@
-//! The settings window and its commands. These are the only commands that write the config, so
-//! each one checks the calling window itself, on top of the capability file.
+//! What the settings window does to the app: reading and saving the config, Start with Windows,
+//! the app list and Filee. Plain functions, so the window needs no more than an [`App`].
 
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Mutex, PoisonError};
-use std::time::Duration;
+use std::path::PathBuf;
+use std::sync::{Arc, MutexGuard};
 
-use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager};
 use tauri_plugin_autostart::ManagerExt;
 use whirl_core::config::Config;
-use whirl_core::defaults::defaults;
 use whirl_core::store;
 use whirl_core::validate::validate;
 
 use crate::wheel::{self, AppState};
-use crate::{autostart, data_dir, filee, hotkey};
+use crate::{autostart, data_dir, filee, hotkey, settings_ui};
 
-pub const LABEL: &str = "settings";
-/// How long the page has to write a pending edit before the window goes anyway.
-const FLUSH_LIMIT: Duration = Duration::from_secs(2);
-/// Counts the windows built, so that a late timer leaves a newer one alone.
-static BUILT: AtomicU32 = AtomicU32::new(0);
+/// The running app, as far as the settings need it.
+pub trait App: Send + Sync {
+    /// The config in memory. A wheel copies what it needs when it opens.
+    fn config(&self) -> MutexGuard<'_, Config>;
+    fn data_dir(&self) -> Option<PathBuf>;
+    /// The shortcut Windows really holds for Whirl.
+    fn registered(&self) -> Option<String>;
+    /// Registers a shortcut if it is not yet. `Ok(true)` means this call did it.
+    fn claim(&self, hotkey: &str) -> Result<bool, ()>;
+    fn release(&self, hotkey: &str);
+    fn autostart(&self) -> Result<bool, String>;
+    fn set_autostart(&self, on: bool) -> Result<(), String>;
+}
 
-/// Held while the file and the memory copy change, so two saves cannot interleave. It holds the
-/// file as the page last saw it.
-static WRITING: Mutex<Option<Option<Vec<u8>>>> = Mutex::new(None);
+/// The file as the window last saw it. `None` before the first load.
+pub type Seen = Option<Option<Vec<u8>>>;
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct ConfigView {
-    config: Config,
-    problem: Option<String>,
+    pub config: Config,
+    pub problem: Option<String>,
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct AppChoice {
-    name: String,
-    target: String,
+    pub name: String,
+    pub target: String,
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct FileeStatus {
-    path: Option<String>,
-    version: Option<String>,
-}
-
-/// Shows the settings window, creating it when there is none.
-pub fn open(app: &AppHandle) {
-    let app = app.clone();
-    // Creating a window from an event handler on the main thread deadlocks WebView2.
-    std::thread::spawn(move || {
-        if let Err(e) = show(&app) {
-            tracing::warn!("settings failed: {e}");
-        }
-    });
-}
-
-fn show(app: &AppHandle) -> tauri::Result<()> {
-    if let Some(window) = app.get_webview_window(LABEL) {
-        window.unminimize()?;
-        window.show()?;
-        window.set_focus()?;
-        return app.emit_to(LABEL, "settings://focus", ());
-    }
-    let builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("settings.html".into()))
-        .title("Whirl settings")
-        .inner_size(960.0, 640.0)
-        .min_inner_size(760.0, 520.0)
-        .center()
-        // The page reorders slots with HTML drag and drop.
-        .disable_drag_drop_handler();
-    // WebView2 refuses a second window whose arguments differ from the first one's.
-    #[cfg(feature = "e2e")]
-    let builder = builder.additional_browser_args(crate::E2E_ARGS);
-    builder.build()?;
-    BUILT.fetch_add(1, Ordering::SeqCst);
-    tracing::info!("settings open");
-    Ok(())
-}
-
-fn destroy(window: &WebviewWindow) {
-    if let Err(e) = window.destroy() {
-        tracing::warn!("settings did not close: {e}");
-    }
-}
-
-/// The window was asked to close: the page first gets a moment to write what is pending.
-pub fn close_requested(app: &AppHandle) {
-    let app = app.clone();
-    let asked = BUILT.load(Ordering::SeqCst);
-    if let Err(e) = app.emit_to(LABEL, "settings://close", ()) {
-        tracing::warn!("emit failed: {e}");
-    }
-    std::thread::spawn(move || {
-        std::thread::sleep(FLUSH_LIMIT);
-        if BUILT.load(Ordering::SeqCst) == asked
-            && let Some(window) = app.get_webview_window(LABEL)
-        {
-            destroy(&window);
-        }
-    });
-}
-
-/// The page has written what it had.
-#[tauri::command]
-pub fn close_settings(window: WebviewWindow) -> Result<(), String> {
-    only_settings(&window)?;
-    destroy(&window);
-    Ok(())
-}
-
-fn only_settings(window: &WebviewWindow) -> Result<(), String> {
-    if window.label() == LABEL {
-        Ok(())
-    } else {
-        Err("Not allowed from this window".to_owned())
-    }
+    pub path: Option<String>,
+    pub version: Option<String>,
 }
 
 /// Reads the file again, so a hand edit shows up.
-#[tauri::command]
-pub fn get_config(
-    window: WebviewWindow,
-    app: AppHandle,
-    state: State<'_, AppState>,
-) -> Result<ConfigView, String> {
-    only_settings(&window)?;
-    let mut seen = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
-    let dir = data_dir().ok_or("No settings folder")?;
+pub fn load(app: &dyn App, seen: &mut Seen) -> Result<ConfigView, String> {
+    let dir = app.data_dir().ok_or("No settings folder")?;
     let loaded = store::load(&dir);
     *seen = store::snapshot(&dir).ok();
     let wanted = &loaded.config.hotkey;
-    let old = hotkey::registered();
+    let old = app.registered();
     // A hand-edited shortcut takes over only when it can be registered.
     if old.as_ref() != Some(wanted)
-        && hotkey::claim(&app, wanted) == Ok(true)
+        && app.claim(wanted) == Ok(true)
         && let Some(old) = &old
     {
-        hotkey::release(&app, old);
+        app.release(old);
     }
     let mut problem = loaded.problem;
-    if hotkey::registered().is_none() {
+    if app.registered().is_none() {
         let text = format!("The shortcut {wanted} could not be registered. Pick another.");
         problem = Some(problem.map_or(text.clone(), |first| format!("{first} {text}")));
     }
-    *state.config() = loaded.config.clone();
+    *app.config() = loaded.config.clone();
     Ok(ConfigView {
         config: loaded.config,
         problem,
@@ -154,103 +72,109 @@ pub fn get_config(
 }
 
 /// Validates, registers a changed shortcut while the old one still works, writes, then swaps.
-#[tauri::command]
-pub fn save_config(
-    window: WebviewWindow,
-    app: AppHandle,
-    state: State<'_, AppState>,
-    config: Config,
-) -> Result<(), Vec<String>> {
-    only_settings(&window).map_err(|e| vec![e])?;
-    let mut seen = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
-    validate(&config)?;
-    let dir = data_dir().ok_or_else(|| vec!["No settings folder".to_owned()])?;
-    let old = hotkey::registered();
+pub fn save(app: &dyn App, seen: &mut Seen, config: &Config) -> Result<(), Vec<String>> {
+    validate(config)?;
+    let dir = app
+        .data_dir()
+        .ok_or_else(|| vec!["No settings folder".to_owned()])?;
+    let old = app.registered();
     let taken = || vec!["Shortcut is taken by another app".to_owned()];
-    let needed = hotkey::needed(old.as_deref(), &state.config().hotkey, &config.hotkey);
+    let stored = app.config().hotkey.clone();
     // False when nothing new was registered.
-    let claimed = match needed {
+    let claimed = match hotkey::needed(old.as_deref(), &stored, &config.hotkey) {
         hotkey::Claim::Keep => false,
-        hotkey::Claim::Must => hotkey::claim(&app, &config.hotkey).map_err(|()| taken())?,
-        hotkey::Claim::Try => hotkey::claim(&app, &config.hotkey).unwrap_or(false),
+        hotkey::Claim::Must => app.claim(&config.hotkey).map_err(|()| taken())?,
+        hotkey::Claim::Try => app.claim(&config.hotkey).unwrap_or(false),
     };
-    // Nothing seen yet means the page never loaded the file.
-    let before = seen.as_ref().cloned().unwrap_or_default();
-    if let Err(errors) = store::save_unchanged(&dir, &config, &before) {
+    // Nothing seen yet means the file was never loaded.
+    let before = seen.clone().unwrap_or_default();
+    if let Err(errors) = store::save_unchanged(&dir, config, &before) {
         if claimed {
-            hotkey::release(&app, &config.hotkey);
+            app.release(&config.hotkey);
         }
         return Err(errors);
     }
     *seen = store::snapshot(&dir).ok();
-    *state.config() = config;
+    *app.config() = config.clone();
     if claimed && let Some(old) = old {
-        hotkey::release(&app, &old);
+        app.release(&old);
     }
     tracing::info!("config saved");
     Ok(())
 }
 
-#[tauri::command]
-pub fn default_config(window: WebviewWindow) -> Result<Config, String> {
-    only_settings(&window)?;
-    Ok(defaults())
+/// The installed apps, by name. Slow: not for the window's thread.
+pub fn list_apps() -> Result<Vec<AppChoice>, String> {
+    let index = index_apps::AppIndex::new();
+    index
+        .refresh_blocking()
+        .map_err(|_| "Could not list the apps".to_owned())?;
+    let mut apps: Vec<AppChoice> = index
+        .entries()
+        .iter()
+        .map(|entry| AppChoice {
+            name: entry.name.clone(),
+            target: entry.shell_path(),
+        })
+        .collect();
+    apps.sort_by_cached_key(|app| app.name.to_lowercase());
+    Ok(apps)
 }
 
-#[tauri::command]
-pub async fn list_apps(window: WebviewWindow) -> Result<Vec<AppChoice>, String> {
-    only_settings(&window)?;
-    let failed = || "Could not list the apps".to_owned();
-    tauri::async_runtime::spawn_blocking(move || {
-        let index = index_apps::AppIndex::new();
-        index.refresh_blocking().map_err(|_| failed())?;
-        let mut apps: Vec<AppChoice> = index
-            .entries()
-            .iter()
-            .map(|entry| AppChoice {
-                name: entry.name.clone(),
-                target: entry.shell_path(),
-            })
-            .collect();
-        apps.sort_by_cached_key(|app| app.name.to_lowercase());
-        Ok(apps)
-    })
-    .await
-    .map_err(|_| failed())?
-}
-
-#[tauri::command]
-pub fn get_autostart(window: WebviewWindow, app: AppHandle) -> Result<bool, String> {
-    only_settings(&window)?;
-    app.autolaunch().is_enabled().map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-pub fn set_autostart(window: WebviewWindow, app: AppHandle, on: bool) -> Result<(), String> {
-    only_settings(&window)?;
-    let manager = app.autolaunch();
-    if !on {
-        return manager.disable().map_err(|e| e.to_string());
-    }
-    manager.enable().map_err(|e| e.to_string())?;
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    autostart::write_quoted(&app.package_info().name, &exe)
-}
-
-#[tauri::command]
-pub fn filee_status(window: WebviewWindow) -> Result<FileeStatus, String> {
-    only_settings(&window)?;
+/// Reads the registry and the disk: not for the window's thread.
+pub fn filee_status() -> FileeStatus {
     let path = filee::find();
-    Ok(FileeStatus {
+    FileeStatus {
         version: path.as_ref().and_then(|_| filee::installed_version()),
         path: path.map(|p| p.display().to_string()),
-    })
+    }
 }
 
 /// The same installer start as the wheel's item. Only the settings button calls this.
-#[tauri::command]
-pub fn install_filee(window: WebviewWindow) -> Result<(), String> {
-    only_settings(&window)?;
+pub fn install_filee() -> Result<(), String> {
     tracing::info!("run kind=install");
     wheel::converting::install()
+}
+
+struct Shell(AppHandle);
+
+impl App for Shell {
+    fn config(&self) -> MutexGuard<'_, Config> {
+        self.0.state::<AppState>().inner().config()
+    }
+
+    fn data_dir(&self) -> Option<PathBuf> {
+        data_dir()
+    }
+
+    fn registered(&self) -> Option<String> {
+        hotkey::registered()
+    }
+
+    fn claim(&self, hotkey: &str) -> Result<bool, ()> {
+        hotkey::claim(&self.0, hotkey)
+    }
+
+    fn release(&self, hotkey: &str) {
+        hotkey::release(&self.0, hotkey);
+    }
+
+    fn autostart(&self) -> Result<bool, String> {
+        self.0.autolaunch().is_enabled().map_err(|e| e.to_string())
+    }
+
+    fn set_autostart(&self, on: bool) -> Result<(), String> {
+        let manager = self.0.autolaunch();
+        if !on {
+            return manager.disable().map_err(|e| e.to_string());
+        }
+        manager.enable().map_err(|e| e.to_string())?;
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        autostart::write_quoted(&self.0.package_info().name, &exe)
+    }
+}
+
+/// Shows the settings window, creating it when there is none.
+pub fn open(app: &AppHandle) {
+    settings_ui::open(Arc::new(Shell(app.clone())));
 }

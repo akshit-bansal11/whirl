@@ -1,0 +1,345 @@
+use super::*;
+
+fn open(target: &str) -> Action {
+    Action::Open {
+        target: target.to_owned(),
+    }
+}
+
+fn child(id: &str) -> Child {
+    Child {
+        id: id.to_owned(),
+        label: id.to_owned(),
+        icon: "Circle".to_owned(),
+        action: open(id),
+    }
+}
+
+fn a_slot(id: &str, body: Body) -> Slot {
+    Slot {
+        id: id.to_owned(),
+        label: id.to_owned(),
+        icon: "Circle".to_owned(),
+        body,
+    }
+}
+
+fn ring_slot() -> Slot {
+    a_slot("ring-slot", Body::Ring(vec![child("a"), child("b")]))
+}
+
+fn plain_slot() -> Slot {
+    a_slot("plain-slot", Body::Action(open("plain")))
+}
+
+fn set(id: &str, slots: Vec<Option<Slot>>) -> SetDef {
+    SetDef {
+        id: id.to_owned(),
+        name: id.to_owned(),
+        slots,
+    }
+}
+
+fn config() -> Config {
+    Config {
+        version: 1,
+        hotkey: "Ctrl+Space".to_owned(),
+        sets: vec![
+            set("set-a", vec![Some(ring_slot()), Some(plain_slot()), None]),
+            set("set-b", vec![None]),
+        ],
+        text: set("text-set", vec![Some(ring_slot())]),
+        apps: vec![AppWheel {
+            exe: "editor.exe".to_owned(),
+            set: set("app-set", vec![Some(ring_slot())]),
+        }],
+    }
+}
+
+fn after(change: impl FnOnce(&mut Config)) -> Config {
+    let mut c = config();
+    change(&mut c);
+    c
+}
+
+fn slots<'a>(c: &'a Config, id: &str) -> &'a [Option<Slot>] {
+    &find_wheel(c, id).expect("wheel").slots
+}
+
+fn ring(c: &Config) -> Vec<&str> {
+    match &slot(c, "set-a", 0).expect("slot").body {
+        Body::Ring(children) => children.iter().map(|child| child.id.as_str()).collect(),
+        _ => panic!("not a ring"),
+    }
+}
+
+#[test]
+fn starts_with_the_config_as_the_draft_and_no_history() {
+    let editor = Editor::new(config());
+    assert_eq!(editor.draft(), &config());
+    assert!(!editor.can_undo());
+}
+
+#[test]
+fn undo_restores_the_exact_earlier_config_after_every_change() {
+    let changes: [fn(&mut Config); 10] = [
+        |c| move_slot(c, "set-a", 0, 1),
+        |c| set_slot(c, "set-a", 1, Some(ring_slot())),
+        |c| set_slot(c, "set-a", 0, None),
+        |c| add_child(c, "set-a", 0),
+        |c| remove_child(c, "set-a", 0, 0),
+        |c| move_child(c, "set-a", 0, 0, 1),
+        |c| {
+            add_set(c);
+        },
+        |c| remove_set(c, "set-b"),
+        |c| {
+            add_app_wheel(c, "NEW.EXE");
+        },
+        |c| remove_app_wheel(c, "app-set"),
+    ];
+    for change in changes {
+        let mut editor = Editor::new(config());
+        assert!(editor.apply(None, change));
+        assert_ne!(editor.draft(), &config());
+        assert!(editor.undo());
+        assert_eq!(editor.draft(), &config());
+    }
+}
+
+#[test]
+fn a_change_that_does_nothing_makes_no_history() {
+    let mut editor = Editor::new(config());
+    assert!(!editor.apply(None, |_| {}));
+    assert!(!editor.can_undo());
+}
+
+fn hotkey(value: &str) -> impl FnOnce(&mut Config) {
+    let value = value.to_owned();
+    move |c| c.hotkey = value
+}
+
+#[test]
+fn changes_in_a_row_with_the_same_tag_are_one_step() {
+    let mut editor = Editor::new(config());
+    editor.apply(Some("typing"), hotkey("A"));
+    editor.apply(Some("typing"), hotkey("B"));
+    assert!(editor.undo());
+    assert_eq!(editor.draft(), &config());
+    assert!(!editor.can_undo());
+}
+
+#[test]
+fn undo_clears_the_tag_and_leaves_empty_history_alone() {
+    let mut editor = Editor::new(config());
+    assert!(!editor.undo());
+    editor.apply(Some("typing"), hotkey("A"));
+    editor.undo();
+    editor.apply(Some("typing"), hotkey("B"));
+    assert!(editor.can_undo());
+}
+
+#[test]
+fn keeps_only_the_most_recent_50_snapshots() {
+    let mut editor = Editor::new(config());
+    for index in 0..51 {
+        editor.apply(None, hotkey(&format!("key-{index}")));
+    }
+    let mut steps = 0;
+    while editor.undo() {
+        steps += 1;
+    }
+    assert_eq!(steps, 50);
+    assert_eq!(editor.draft().hotkey, "key-0");
+}
+
+#[test]
+fn swaps_slots_and_ignores_invalid_or_unchanged_moves() {
+    let moved = after(|c| move_slot(c, "set-a", 0, 1));
+    assert_eq!(slots(&moved, "set-a")[0], Some(plain_slot()));
+    assert_eq!(slots(&moved, "set-a")[1], Some(ring_slot()));
+    assert_eq!(after(|c| move_slot(c, "set-a", 0, 0)), config());
+    assert_eq!(after(|c| move_slot(c, "missing", 0, 1)), config());
+    assert_eq!(after(|c| move_slot(c, "set-a", 0, 9)), config());
+}
+
+#[test]
+fn sets_or_clears_only_a_valid_slot() {
+    let changed = after(|c| set_slot(c, "set-a", 1, Some(ring_slot())));
+    assert_eq!(slots(&changed, "set-a")[1], Some(ring_slot()));
+    let removed = after(|c| set_slot(c, "set-a", 0, None));
+    assert_eq!(slots(&removed, "set-a")[0], None);
+    assert_eq!(after(|c| set_slot(c, "set-a", 0, Some(ring_slot()))), config());
+    assert_eq!(after(|c| set_slot(c, "set-a", 20, None)), config());
+}
+
+#[test]
+fn targets_text_and_app_sets_by_their_ids() {
+    let text = after(|c| set_slot(c, "text-set", 0, None));
+    assert_eq!(text.text.slots[0], None);
+    let app = after(|c| set_slot(c, "app-set", 0, None));
+    assert_eq!(app.apps[0].set.slots[0], None);
+}
+
+#[test]
+fn adds_a_default_ring_item_up_to_eight() {
+    let added = after(|c| add_child(c, "set-a", 0));
+    let Some(Body::Ring(children)) = slot(&added, "set-a", 0).map(|s| &s.body) else {
+        panic!("not a ring");
+    };
+    assert_eq!(children.len(), 3);
+    assert_eq!(children[2].label, "Item");
+    assert_eq!(children[2].icon, "Circle");
+    assert_eq!(children[2].action, open(""));
+
+    let mut full = config();
+    for _ in 0..6 {
+        add_child(&mut full, "set-a", 0);
+    }
+    let before = full.clone();
+    add_child(&mut full, "set-a", 0);
+    assert_eq!(full, before);
+}
+
+#[test]
+fn keeps_the_last_item_and_swaps_valid_ones() {
+    assert_eq!(ring(&after(|c| move_child(c, "set-a", 0, 0, 1))), ["b", "a"]);
+    let mut one = config();
+    remove_child(&mut one, "set-a", 0, 1);
+    let before = one.clone();
+    remove_child(&mut one, "set-a", 0, 0);
+    assert_eq!(one, before);
+    assert_eq!(after(|c| move_child(c, "set-a", 0, 0, 20)), config());
+}
+
+#[test]
+fn adds_sets_with_eight_empty_slots_and_stops_at_eight() {
+    let mut c = config();
+    let id = add_set(&mut c).expect("added");
+    assert_eq!(c.sets.len(), 3);
+    assert_eq!(c.sets[2].id, id);
+    assert_eq!(c.sets[2].name, "New set");
+    assert_eq!(c.sets[2].slots, vec![None; 8]);
+    while add_set(&mut c).is_some() {}
+    assert_eq!(c.sets.len(), 8);
+}
+
+#[test]
+fn does_not_remove_the_last_set() {
+    let mut c = config();
+    remove_set(&mut c, "set-b");
+    let before = c.clone();
+    remove_set(&mut c, "set-a");
+    assert_eq!(c, before);
+    assert_eq!(after(|c| remove_set(c, "missing")), config());
+}
+
+#[test]
+fn adds_lowercase_program_wheels_once_and_caps_them_at_32() {
+    let added = after(|c| {
+        add_app_wheel(c, "NEW.EXE");
+    });
+    assert_eq!(added.apps[1].exe, "new.exe");
+    assert_eq!(new_app_exe(&config(), "EDITOR.EXE"), None);
+    assert_eq!(new_app_exe(&config(), "not-an-exe"), None);
+    assert_eq!(new_app_exe(&config(), ".exe"), None);
+    let mut full = config();
+    full.apps = vec![full.apps[0].clone(); 32];
+    assert_eq!(add_app_wheel(&mut full, "new.exe"), None);
+}
+
+#[test]
+fn removes_app_wheels_by_their_set_id() {
+    assert!(after(|c| remove_app_wheel(c, "app-set")).apps.is_empty());
+    assert_eq!(after(|c| remove_app_wheel(c, "missing")), config());
+}
+
+#[test]
+fn creates_unique_ids_the_config_accepts() {
+    let (first, second) = (new_id(), new_id());
+    assert_ne!(first, second);
+    assert!(first.starts_with("s-") && first.len() <= 32);
+    assert!(
+        first
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    );
+}
+
+#[test]
+fn shows_shortcuts_as_printed_on_the_keys() {
+    for (stored, shown) in [
+        ("Alt+KeyQ", "Alt+Q"),
+        ("Ctrl+Digit1", "Ctrl+1"),
+        ("Alt+Space", "Alt+Space"),
+        ("Ctrl+Shift+F2", "Ctrl+Shift+F2"),
+        ("Super+Backquote", "Win+`"),
+    ] {
+        assert_eq!(shortcut_label(stored), shown);
+    }
+}
+
+#[test]
+fn splits_icon_names_into_plain_words() {
+    assert_eq!(icon_label("LayoutGrid"), "Layout grid");
+    assert_eq!(icon_label("StickyNote"), "Sticky note");
+    assert_eq!(icon_label("Trash2"), "Trash");
+}
+
+#[test]
+fn gives_every_icon_its_own_name() {
+    let labels: std::collections::HashSet<_> = ICON_NAMES.iter().map(|n| icon_label(n)).collect();
+    assert_eq!(labels.len(), ICON_NAMES.len());
+}
+
+#[test]
+fn changing_the_slot_type_keeps_the_face_and_the_action() {
+    let ring = after(|c| set_slot_type(c, "set-a", 1, SlotType::Ring));
+    let Some(Slot {
+        id,
+        body: Body::Ring(children),
+        ..
+    }) = slot(&ring, "set-a", 1)
+    else {
+        panic!("not a ring");
+    };
+    assert_eq!(id, "plain-slot");
+    assert_eq!(children[0].action, open("plain"));
+    let new = after(|c| set_slot_type(c, "set-a", 2, SlotType::Action));
+    assert_eq!(slot(&new, "set-a", 2).map(|s| s.label.as_str()), Some("New"));
+    let cleared = after(|c| set_slot_type(c, "set-a", 1, SlotType::Empty));
+    assert_eq!(slot(&cleared, "set-a", 1), None);
+}
+
+#[test]
+fn combo_steps_offer_no_nested_kinds_and_stay_within_two_and_eight() {
+    assert_eq!(kind_options(Kind::Open, true).len(), 7);
+    assert_eq!(kind_options(Kind::Text, true).len(), 10);
+    let mut action = default_action(Kind::Combo);
+    remove_step(&mut action, 0);
+    assert_eq!(action, default_action(Kind::Combo));
+    for _ in 0..10 {
+        add_step(&mut action);
+    }
+    assert!(matches!(&action, Action::Combo { steps } if steps.len() == 8));
+}
+
+#[test]
+fn names_keys_by_their_place() {
+    for (scan, extended, name) in [
+        (0x10, false, "KeyQ"),
+        (0x2c, false, "KeyZ"),
+        (0x02, false, "Digit1"),
+        (0x0b, false, "Digit0"),
+        (0x3c, false, "F2"),
+        (0x58, false, "F12"),
+        (0x39, false, "Space"),
+        (0x48, true, "ArrowUp"),
+        (0x48, false, "Numpad8"),
+        (0x29, false, "Backquote"),
+    ] {
+        assert_eq!(key_code(scan, extended).as_deref(), Some(name));
+    }
+    assert_eq!(key_code(0x1d, false), None);
+    assert_eq!(key_code(0x38, true), None);
+}

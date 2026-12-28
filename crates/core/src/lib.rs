@@ -2,6 +2,7 @@ pub mod config;
 pub mod convert;
 pub mod defaults;
 pub mod drag;
+pub mod editor;
 pub mod geometry;
 pub mod keys;
 pub mod layout;
