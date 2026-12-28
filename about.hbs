@@ -7,9 +7,10 @@ Used by:
 {{#each used_by}}
   {{crate.name}} {{crate.version}} {{{crate.repository}}}
 {{/each}}
-{{#unless source_path}}
-@@NO-LICENCE-FILE@@ {{id}}:{{#each used_by}} {{crate.name}}@{{crate.version}}{{/each}}
-{{/unless}}
 
+{{#if source_path}}
 {{{text}}}
+{{else}}
+@@NO-LICENCE-FILE@@{{#each used_by}} {{crate.name}}@{{crate.version}}{{/each}}
+{{/if}}
 {{/each}}

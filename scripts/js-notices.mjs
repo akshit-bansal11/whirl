@@ -21,9 +21,48 @@ const json = (command) => JSON.parse(run(command));
 const vendored = (name) => read(path.join("scripts", "licences", name));
 const section = (title, body) => `${RULE}\n${title}\n${RULE}\n\n${body}`;
 
-const rust = read(process.argv[2] ?? fail("no cargo-about output given"));
-const noFile = rust.split("\n").filter((line) => line.startsWith("@@NO-LICENCE-FILE@@"));
-if (noFile.length) fail(`crates without a licence file:\n${noFile.join("\n")}`);
+// cargo-about leaves a marker where it found no file and would have to use a generic text.
+// The real text comes from the crate's own files, or for a git crate from its repository root.
+// Crates that publish no file at all have their repository's licence in scripts/licences.
+const UNPACKAGED = {
+  "alloc-stdlib": "alloc-no-stdlib.txt",
+  "webview2-com": "webview2-rs.txt",
+  "webview2-com-macros": "webview2-rs.txt",
+  "webview2-com-sys": "webview2-rs.txt",
+};
+const licenceFiles = (dir) =>
+  fs
+    .readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && /^(licen[sc]e|copying|notice)/i.test(entry.name))
+    .map((entry) => path.join(dir, entry.name))
+    .sort();
+
+const metadata = json(`cargo metadata --format-version 1 --locked --filter-platform ${TARGET}`);
+function textsOf(id) {
+  const [name, version] = id.split("@");
+  const found = metadata.packages.find((p) => p.name === name && p.version === version);
+  if (!found) fail(`${id} is not in cargo metadata`);
+  const dir = path.dirname(found.manifest_path);
+  let files = licenceFiles(dir);
+  if (!files.length && found.source?.startsWith("git+")) {
+    files = licenceFiles(path.join(dir, "..", ".."));
+  }
+  if (files.length) return files.map(read);
+  if (Object.hasOwn(UNPACKAGED, name)) return [vendored(UNPACKAGED[name])];
+  fail(`${id} has no licence text`);
+}
+
+const rust = read(process.argv[2] ?? fail("no cargo-about output given")).replace(
+  /^@@NO-LICENCE-FILE@@ (.+)$/gm,
+  (_, ids) => {
+    // Crates that share a text are listed together above it.
+    const owners = new Map();
+    for (const id of ids.split(" ")) {
+      for (const text of textsOf(id)) owners.set(text, [...(owners.get(text) ?? []), id]);
+    }
+    return [...owners].map(([text, who]) => `From ${who.join(", ")}:\n\n${text}`).join("\n\n");
+  },
+);
 
 // JavaScript: follow production dependencies from package.json through node_modules.
 const packages = new Map();
@@ -54,7 +93,6 @@ const js = [...packages].sort().map(([id, { root, manifest }]) => {
 });
 
 // Flick: the themes compiled into launcher-core are ports, listed in the same checkout.
-const metadata = json(`cargo metadata --format-version 1 --locked --filter-platform ${TARGET}`);
 const launcher = metadata.packages.find((p) => p.name === "launcher-core");
 if (!launcher) fail("launcher-core is not in cargo metadata");
 const themes = read(
