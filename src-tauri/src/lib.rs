@@ -1,6 +1,8 @@
 //! Whirl shell: one tray process with one pre-created, hidden wheel window.
 
+pub mod filee;
 mod hotkey;
+pub mod shell;
 mod tray;
 mod wheel;
 mod window;

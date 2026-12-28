@@ -6,6 +6,8 @@ on:
     paths:
       - ".github/workflows/filee-contract.yml"
       - "crates/core/src/convert.rs"
+      - "src-tauri/src/filee.rs"
+      - "src-tauri/src/shell.rs"
 
 permissions:
   contents: read
@@ -13,8 +15,23 @@ permissions:
 jobs:
   contract:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.15.1
+          cache: pnpm
+
       - name: Install Filee
         shell: pwsh
         run: winget install --id KnifeLemon.Filee -e --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
@@ -65,3 +82,24 @@ jobs:
         with:
           name: filee-contract
           path: out/
+
+      # The Tauri crate needs the built frontend before it compiles.
+      - name: Build frontend
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: Convert real files with the app's code
+        shell: pwsh
+        run: |
+          $env:WHIRL_REAL_DIR = "$PWD\real"
+          New-Item -ItemType Directory -Force real | Out-Null
+          Copy-Item work\a.png, work\b.png real
+          $before = Get-FileHash real\a.png, real\b.png
+          $before | ForEach-Object { Write-Host "before $($_.Hash) $(Split-Path $_.Path -Leaf)" }
+          cargo test -p whirl --lib -- --ignored --exact filee::tests::real_filee --nocapture
+          if ($LASTEXITCODE -ne 0) { throw 'the conversion test failed' }
+          $after = Get-FileHash real\a.png, real\b.png
+          $after | ForEach-Object { Write-Host "after  $($_.Hash) $(Split-Path $_.Path -Leaf)" }
+          if (Compare-Object $before.Hash $after.Hash) { throw 'an original changed' }
+          Get-ChildItem real -Force | ForEach-Object { Write-Host "result $($_.Name)" }
