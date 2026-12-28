@@ -78,7 +78,8 @@ async function findPage(settings) {
     throw new Error(`CDP target list unavailable: ${lastError?.message ?? "unknown"}`);
   }
   const page = targets.find(
-    (t) => t?.type === "page" && Boolean(t.webSocketDebuggerUrl) && isSettingsUrl(t.url) === settings,
+    (t) =>
+      t?.type === "page" && Boolean(t.webSocketDebuggerUrl) && isSettingsUrl(t.url) === settings,
   );
   if (!page) {
     throw new Error(`CDP page target for ${settings ? "settings" : "wheel"} window is missing`);

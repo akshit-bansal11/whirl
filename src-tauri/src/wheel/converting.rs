@@ -518,8 +518,7 @@ mod tests {
 
     #[test]
     fn the_install_line_survives_spaces_and_ampersands() {
-        let winget =
-            Path::new(r"C:\Users\A & B\AppData\Local\Microsoft\WindowsApps\winget.exe");
+        let winget = Path::new(r"C:\Users\A & B\AppData\Local\Microsoft\WindowsApps\winget.exe");
         assert_eq!(
             install_line(winget),
             r#"/d /s /k ""C:\Users\A & B\AppData\Local\Microsoft\WindowsApps\winget.exe" install --id KnifeLemon.Filee -e""#

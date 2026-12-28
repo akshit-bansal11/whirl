@@ -289,14 +289,20 @@ pub fn run(
 ) -> Result<(), String> {
     let combo = matches!(action, SessionAction::Config(Action::Combo { .. }));
     let steps = plan(&action, previous);
-    carry_out(&steps, combo, previous, BETWEEN_STEPS, |call, expected| match call {
-        // Needs the app handle, which `perform` does not take.
-        Call::System(SystemCommand::WhirlSettings) => {
-            settings::open(app);
-            Ok(Outcome::Done)
-        }
-        call => perform(call, expected),
-    })
+    carry_out(
+        &steps,
+        combo,
+        previous,
+        BETWEEN_STEPS,
+        |call, expected| match call {
+            // Needs the app handle, which `perform` does not take.
+            Call::System(SystemCommand::WhirlSettings) => {
+                settings::open(app);
+                Ok(Outcome::Done)
+            }
+            call => perform(call, expected),
+        },
+    )
 }
 
 /// The only thing about an action that goes into the log.
