@@ -94,7 +94,7 @@ fn read(bytes: &[u8]) -> Read {
             .iter()
             .map(|(name, font)| (name.clone(), map(&doc, font)))
             .collect();
-        let content = Content::decode(&doc.get_page_content(id).expect("content")).expect("ops");
+        let content = Content::decode(&doc.get_page_content(id)).expect("ops");
         let mut out = String::new();
         let mut font = None;
         let mut actual = false;
@@ -437,7 +437,7 @@ fn a_picture_larger_than_the_page_is_made_to_fit() {
     let out = pdf("a.md", md.as_bytes());
     let doc = Document::load_mem(&out).expect("reads");
     let id = *doc.get_pages().values().next().expect("a page");
-    let content = Content::decode(&doc.get_page_content(id).expect("content")).expect("ops");
+    let content = Content::decode(&doc.get_page_content(id)).expect("ops");
     let cm = content
         .operations
         .iter()

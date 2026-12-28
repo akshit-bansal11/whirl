@@ -443,7 +443,6 @@ impl<'a> Flow<'a> {
                     *n = usize::from(from < cell.len());
                 }
             }
-            untouched = false;
             let slice = cells
                 .iter()
                 .zip(at.iter().zip(&take))
