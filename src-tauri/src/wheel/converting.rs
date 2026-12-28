@@ -2,7 +2,7 @@
 //! conversion, and undo. File paths stay in Rust, and nothing here logs one.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
@@ -527,6 +527,8 @@ fn undone(app: &AppState, result: Result<usize, String>, last: Last) {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::*;
 
     struct NoHost;
@@ -581,10 +583,7 @@ mod tests {
     fn a_note_says_how_many_failed() {
         let saved = ["a.jpg".to_owned()];
         assert_eq!(note_text(2, None, &saved, false), "Saved 1, 2 failed");
-        assert_eq!(
-            note_text(3, None, &[], false),
-            "Nothing saved (3 failed)"
-        );
+        assert_eq!(note_text(3, None, &[], false), "Nothing saved (3 failed)");
         assert_eq!(note_text(1, None, &saved, true), "Cancelled, saved 1");
         assert_eq!(note_text(1, None, &[], true), "Conversion cancelled");
     }

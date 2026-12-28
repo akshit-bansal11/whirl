@@ -443,7 +443,7 @@ impl Ui {
         let marks = whirl_core::wheel_state::marks(&self.state);
         for (i, (mx, my)) in whirl_core::geometry::page_marks(marks).enumerate() {
             let (x, y) = screen(mx as f32, my as f32);
-            at.push_str(&format!("Page{},{y};", i + 1));
+            at.push_str(&format!("Page{}@{x},{y};", i + 1));
         }
         if let Some([left, top, right, bottom]) = self
             .painter

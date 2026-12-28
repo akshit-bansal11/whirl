@@ -163,7 +163,7 @@ const ERROR: isize = 2;
 /// Results of the threads that do the slow things.
 enum Work {
     Apps(Vec<AppChoice>),
-    Options(Result<Vec<Setting>, String>),
+    Options(std::result::Result<Vec<Setting>, String>),
 }
 
 struct Top {
@@ -884,7 +884,9 @@ fn load(win: &Win) {
                 Work::Apps(settings::list_apps().unwrap_or_default())
             });
             let app = win.app.clone();
-            slow(win.window, send, move || Work::Options(app.converter_options()));
+            slow(win.window, send, move || {
+                Work::Options(app.converter_options())
+            });
         }
         Err(e) => {
             state.model = None;

@@ -16,9 +16,7 @@ use std::thread;
 use std::time::Duration;
 
 use serde_json::{Map, Value};
-use whirl_core::convert::{
-    ConvertOp, Line, Menu, menu_args, parse_line, patterned, run_args,
-};
+use whirl_core::convert::{ConvertOp, Line, Menu, menu_args, parse_line, patterned, run_args};
 use whirl_core::undo::{Created, fingerprint};
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::System::JobObjects::{
