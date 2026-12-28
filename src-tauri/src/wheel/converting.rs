@@ -1,8 +1,10 @@
 //! From dragged or picked files to new files next to them: the converter wheel, the one running
 //! conversion, and undo. File paths stay in Rust, and nothing here logs one.
 
+use std::ffi::OsString;
 use std::fs;
-use std::path::PathBuf;
+use std::os::windows::process::CommandExt;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -15,11 +17,14 @@ use whirl_core::view::{
     Mode, Note, Session, WheelModel, convert_session, install_session,
 };
 
+use windows::Win32::UI::Shell::FOLDERID_LocalAppData;
+
 use super::{AppState, current, lock, notify, send, show};
 use crate::{drag, filee, shell, tray, window};
 
 const MAX_FILES: usize = 200;
 const CREATE_NEW_CONSOLE: u32 = 0x10;
+const NO_WINGET: &str = "winget is missing. Get Filee from github.com/KnifeLemon/Filee";
 const NO_FORMAT: &str = "No shared format";
 
 /// The conversion that is running.
@@ -267,16 +272,28 @@ pub fn from_source(app: &AppHandle, source: ConvertSource) {
     });
 }
 
+/// What `cmd` is told. `/s` strips only the outer quotes, so the quoted path survives spaces and
+/// `&`; `/d` skips AutoRun; `/k` keeps the console open so the result can be read.
+fn install_line(winget: &Path) -> OsString {
+    let mut line = OsString::from("/d /s /k \"\"");
+    line.push(winget);
+    line.push("\" install --id KnifeLemon.Filee -e\"");
+    line
+}
+
 /// Fixed arguments only: the person sees and answers winget's own prompts.
-pub fn install() {
-    use std::os::windows::process::CommandExt;
-    let started = std::process::Command::new("cmd")
-        .args(["/k", "winget", "install", "--id", "KnifeLemon.Filee", "-e"])
+pub fn install() -> Result<(), String> {
+    let winget = shell::known_folder(&FOLDERID_LocalAppData)
+        .map(|base| base.join(r"Microsoft\WindowsApps\winget.exe"))
+        // An app alias cannot be opened, only seen.
+        .filter(|path| path.symlink_metadata().is_ok())
+        .ok_or(NO_WINGET)?;
+    let mut cmd = shell::system_command("cmd.exe").ok_or("Could not start the install")?;
+    cmd.raw_arg(install_line(&winget))
         .creation_flags(CREATE_NEW_CONSOLE)
-        .spawn();
-    if started.is_err() {
-        tracing::warn!("install did not start");
-    }
+        .spawn()
+        .map_err(|_| "Could not start the install")?;
+    Ok(())
 }
 
 /// Starts the conversion of session `id`. The wheel stays and shows its progress.
@@ -485,8 +502,6 @@ pub fn undo_last(app: AppHandle) {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
-
     use super::*;
 
     fn report(failed: u32) -> Report {
@@ -496,6 +511,38 @@ mod tests {
             failed,
             files: Vec::new(),
         }
+    }
+
+    #[test]
+    fn the_install_line_survives_spaces_and_ampersands() {
+        let winget = Path::new(r"C:\Users\A & B\AppData\Local\Microsoft\WindowsApps\winget.exe");
+        assert_eq!(
+            install_line(winget),
+            r#"/d /s /k ""C:\Users\A & B\AppData\Local\Microsoft\WindowsApps\winget.exe" install --id KnifeLemon.Filee -e""#
+        );
+    }
+
+    /// The same line, run for real against a stand-in that only echoes.
+    #[test]
+    fn cmd_runs_the_quoted_path() {
+        let dir = std::env::temp_dir().join(format!("whirl A & B {}", std::process::id()));
+        fs::create_dir_all(&dir).expect("temp dir");
+        let fake = dir.join("fake winget.cmd");
+        fs::write(&fake, "@echo ran %*\r\n").expect("write");
+        let line = install_line(&fake)
+            .to_string_lossy()
+            .replacen("/k", "/c", 1);
+        let output = shell::system_command("cmd.exe")
+            .expect("system folder")
+            .raw_arg(line)
+            .output()
+            .expect("cmd");
+        // Left for the system to clear if something still holds it.
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "ran install --id KnifeLemon.Filee -e"
+        );
     }
 
     #[test]

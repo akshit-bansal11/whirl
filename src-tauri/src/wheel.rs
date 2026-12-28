@@ -344,7 +344,9 @@ pub fn activate(
             // A drag wheel is never clicked, so this came from a drop, which installs nothing.
             if !dragging {
                 tracing::info!("run kind=install");
-                converting::install();
+                if let Err(text) = converting::install() {
+                    notify(&app, text);
+                }
             }
             return Ok(());
         }
