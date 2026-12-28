@@ -6,14 +6,14 @@ import type { Action, Child, Config, Slot } from "../lib/types";
 import { HUE } from "../wheel/geometry";
 import { ActionForm } from "./action-form";
 import {
-  SLOT_INDICES,
-  SLOT_TYPE_OPTIONS,
   canRemoveWheel,
   findByValue,
   findWheel,
   iconLabel,
   isAppWheel,
   renameWheelInConfig,
+  SLOT_INDICES,
+  SLOT_TYPE_OPTIONS,
   slotTypeOf,
   wheelDisplayName,
 } from "./config-helpers";
