@@ -39,7 +39,7 @@ jobs:
           has() { grep -qE "$1" <<<"$files" && echo true || echo false; }
           { echo "core=$(has '^(crates/|Cargo\.|deny\.toml|rust-toolchain|\.github/workflows/ci\.yml)')"
             echo "shell=$(has '^(src-tauri/|crates/|installer/|e2e/(shell-drive|tap|drag)|\.cargo/|Cargo\.|rust-toolchain|\.github/workflows/ci\.yml)')"
-            echo "convert=$(has '^(crates/convert/|Cargo\.|rust-toolchain|\.github/workflows/ci\.yml)')"
+            echo "convert=$(has '^(crates/convert/|media-build/|src-tauri/src/icons\.rs|Cargo\.|rust-toolchain|\.github/workflows/(ci|media)\.yml)')"
           } >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
@@ -83,7 +83,13 @@ jobs:
       - name: Tests (whirl-core)
         run: cargo test -p whirl-core
 
-  # One job for each family of the converter, so a slow or red one holds no other back.
+  ffmpeg:
+    needs: changes
+    if: needs.changes.outputs.convert == 'true'
+    uses: ./.github/workflows/media.yml
+
+  # One job for each family of the converter, so a slow or red one holds no other back. Those that
+  # need no whirl-media.exe do not wait for its build.
   convert:
     name: convert (${{ matrix.family }})
     needs: changes
@@ -93,11 +99,14 @@ jobs:
       matrix:
         include:
           - { family: core, tests: 'run:: json::' }
-          - { family: picture, tests: 'picture::' }
           - { family: pdf, tests: 'pdf::' }
-          - { family: media, tests: 'media::' }
+          - { family: subtitles, tests: 'media::tests::subtitles media::ffmpeg' }
           - { family: docs, tests: 'docs:: --skip docs::pdf_out::' }
           - { family: pdf-out, tests: 'docs::pdf_out::' }
+          - { family: 3d, tests: 'more::mesh::' }
+          - { family: maps, tests: 'more::geo::' }
+          - { family: contacts, tests: 'more::contacts::' }
+          - { family: cad, tests: 'more::dxf::' }
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -106,10 +115,16 @@ jobs:
           persist-credentials: false
 
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          components: clippy
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: convert
+
+      - name: Clippy
+        if: matrix.family == 'subtitles'
+        run: cargo clippy --locked -p whirl-convert --all-targets -- -D warnings
 
       - name: Tests
         env:
@@ -122,6 +137,50 @@ jobs:
         with:
           name: pdf-pages
           path: shots/
+
+  convert-media:
+    name: convert (${{ matrix.family }})
+    needs: [changes, ffmpeg]
+    if: needs.changes.outputs.convert == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { family: picture, tests: 'picture::' }
+          - { family: video, tests: 'media::tests::video' }
+          - { family: audio, tests: 'media::tests::audio' }
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          shared-key: convert
+
+      - name: Fetch whirl-media.exe
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: whirl-media
+          path: media-out
+
+      # The tests look for it beside their own program, wherever cargo puts that.
+      - name: Put it beside the test program
+        shell: bash
+        run: |
+          cargo test --locked -p whirl-convert --lib --no-run
+          find target/debug -name 'whirl_convert-*.exe' -printf '%h\n' | while read -r dir; do
+            cp media-out/whirl-media.exe "$dir/"
+          done
+
+      - name: Tests
+        run: cargo test --locked -p whirl-convert --lib -- --nocapture ${{ matrix.tests }}
 
   audit:
     name: audit
@@ -231,7 +290,7 @@ jobs:
 
   ci-ok:
     if: always()
-    needs: [changes, secrets, core, convert, audit, shell, shell-lite]
+    needs: [changes, secrets, core, ffmpeg, convert, convert-media, audit, shell, shell-lite]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

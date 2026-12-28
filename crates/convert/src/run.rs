@@ -51,7 +51,7 @@ fn offers(kinds: &[Kind], count: usize) -> Vec<(&'static Family, Offer)> {
     all
 }
 
-/// The JSON of the wheel: the pages Formats, More formats and Tools, each only if it has items.
+/// The JSON of the wheel: the pages Formats, More and Tools, each only if it has items.
 pub fn menu(extensions: &[&str], count: usize) -> String {
     let kinds: Vec<Kind> = extensions.iter().map(|e| Kind::new(e)).collect();
     let (tools, formats): (Vec<Offer>, Vec<Offer>) = offers(&kinds, count)
@@ -64,7 +64,7 @@ pub fn menu(extensions: &[&str], count: usize) -> String {
     let mut formats = formats.into_iter();
     let pages = [
         ("Formats", formats.by_ref().take(SLOTS).collect()),
-        ("More formats", formats.take(SLOTS).collect()),
+        ("More", formats.take(SLOTS).collect()),
         ("Tools", tools.into_iter().take(SLOTS).collect()),
     ];
     let pages: Vec<Page> = pages
@@ -206,6 +206,22 @@ mod tests {
         assert_eq!(tools["items"][0]["id"], "format");
     }
 
+    /// Whirl draws only the icons it has.
+    #[test]
+    fn every_icon_offered_is_one_whirl_has() {
+        let have = include_str!("../../../src-tauri/src/icons.rs");
+        let kinds = "jpg png gif webp bmp tiff ico heic avif jxl svg pdf mp4 mkv mov webm avi mp3 \
+                     m4a wav flac ogg srt ass vtt docx odt rtf eml md html txt epub fb2 mobi azw3 \
+                     cbz pptx odp xlsx xls ods csv tsv json jsonl yaml toml xml zip 7z rar tar \
+                     tar.gz tar.bz2 gz bz2 iso cab ttf otf woff woff2 stl obj geojson gpx vcf ics";
+        for ext in kinds.split_whitespace() {
+            for (_, offer) in offers(&[Kind::new(ext), Kind::new(ext)], 2) {
+                let entry = format!("\"{}\",", offer.icon);
+                assert!(have.contains(&entry), "{ext}: no icon {}", offer.icon);
+            }
+        }
+    }
+
     #[test]
     fn nothing_for_an_unknown_kind() {
         assert_eq!(menu(&["nothing"], 1), r#"{"pages":[]}"#);
@@ -218,5 +234,100 @@ mod tests {
         keys.sort_unstable();
         keys.dedup();
         assert_eq!(keys.len(), count);
+    }
+
+    /// Every extension some family reads, each the only spelling of its format.
+    const KNOWN: &str = "jpg png apng webp gif bmp dib tiff ico cur icns heic heif avif jxl jxr wdp \
+        dds svg svgz cr2 cr3 nef arw dng orf rw2 raf pef srw pdf mp4 m4v mov mkv webm avi wmv flv \
+        mpeg mpg ts m2ts mts 3gp ogv vob mxf mp3 m4a aac wav flac ogg opus wma aiff aif amr ape \
+        wv tta dsf ac3 dts m4r srt ass ssa vtt smi sami lrc ttml dfxp docx docm odt rtf eml md \
+        html txt epub fb2 pptx odp xlsx xlsm xls xlsb ods csv tsv json jsonl yaml toml xml zip 7z \
+        rar tar tar.gz tar.bz2 tar.xz tar.zst gz bz2 xz zst iso cab mobi azw3 azw cbz ttf otf woff \
+        woff2 stl obj ply glb gltf 3mf geojson kml kmz gpx dxf vcf ics";
+
+    fn pages(extensions: &[&str], count: usize) -> Vec<(String, Vec<String>)> {
+        let menu: Value = serde_json::from_str(&menu(extensions, count)).expect("JSON");
+        let text = |v: &Value| v.as_str().expect("text").to_owned();
+        let list = |v: &Value| v.as_array().expect("list").clone();
+        list(&menu["pages"])
+            .iter()
+            .map(|p| {
+                let items = list(&p["items"]);
+                for item in &items {
+                    assert!(item["options"].as_array().is_none_or(|o| o.len() <= SLOTS));
+                }
+                (
+                    text(&p["title"]),
+                    items.iter().map(|i| text(&i["label"])).collect(),
+                )
+            })
+            .collect()
+    }
+
+    fn page(extensions: &[&str], count: usize, title: &str) -> Vec<String> {
+        pages(extensions, count)
+            .into_iter()
+            .find(|p| p.0 == title)
+            .map_or_else(Vec::new, |p| p.1)
+    }
+
+    #[test]
+    fn every_known_kind_has_one_menu() {
+        for ext in KNOWN.split_whitespace() {
+            let claims: Vec<_> = FAMILIES
+                .iter()
+                .enumerate()
+                // Two families add one target of their own to a kind another family reads: pictures
+                // packed into a comic book, and a CSV made into contacts.
+                .filter(|(_, f)| {
+                    (f.offers)(&[Kind::new(ext)], 1)
+                        .iter()
+                        .any(|o| o.id != "cbz" && !(ext == "csv" && o.id == "vcf"))
+                })
+                .map(|(i, _)| i)
+                .collect();
+            assert!(claims.len() <= 1, "{ext} is claimed by families {claims:?}");
+            for count in [1, 2] {
+                let kinds = vec![ext; count];
+                let pages = pages(&kinds, count);
+                println!("{ext} x{count}: {pages:?}");
+                let mut labels: Vec<_> = pages.iter().flat_map(|p| p.1.clone()).collect();
+                let all = labels.len();
+                labels.sort();
+                labels.dedup();
+                assert_eq!(labels.len(), all, "{ext}: a label twice");
+                assert!(pages.len() <= 3 && pages.iter().all(|p| p.1.len() <= SLOTS));
+                let ids: Vec<_> = offers(&[Kind::new(ext)], count)
+                    .iter()
+                    .map(|(_, o)| o.id)
+                    .collect();
+                for (i, id) in ids.iter().enumerate() {
+                    assert!(!ids[..i].contains(id), "{ext}: {id} twice");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_most_useful_come_first() {
+        assert_eq!(page(&["jpg"], 1, "Formats")[..3], ["PNG", "WEBP", "PDF"]);
+        assert_eq!(
+            page(&["mp4"], 1, "Formats")[..3],
+            ["MP4 smaller", "GIF", "MP3"]
+        );
+        assert_eq!(page(&["mov"], 1, "Formats")[..3], ["MP4", "GIF", "MP3"]);
+        assert_eq!(page(&["pdf"], 1, "Formats")[..2], ["JPG", "DOCX"]);
+        assert_eq!(
+            page(&["pdf", "pdf"], 2, "Tools")[..2],
+            ["Merge", "Split pages"]
+        );
+    }
+
+    #[test]
+    fn a_mixed_drop_offers_only_what_takes_all() {
+        let mixed: Vec<&str> = KNOWN.split_whitespace().step_by(5).take(20).collect();
+        assert_eq!(mixed.len(), 20);
+        assert_eq!(page(&mixed, 20, "Tools"), ["ZIP", "7Z"]);
+        assert_eq!(pages(&mixed, 20).len(), 1);
     }
 }

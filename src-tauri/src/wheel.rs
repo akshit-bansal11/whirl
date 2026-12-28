@@ -248,10 +248,15 @@ fn toggle(state: &AppState) {
     let app = state;
     if current(state).is_some() {
         // A drag wheel stays: the shortcut may repeat while the file is still held.
-        if !drag::active() {
-            close(app, "toggle");
+        if drag::active() {
+            return;
         }
-        return;
+        let dragging = drag::primary_button_down();
+        close(app, "toggle");
+        // A new drag gets a wheel of its own, whatever was open: a note, Undo or a running one.
+        if !dragging {
+            return;
+        }
     }
     if state.quitting() {
         return;

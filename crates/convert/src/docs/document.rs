@@ -3,11 +3,11 @@
 use std::path::{Path, PathBuf};
 
 use super::doc::Block;
-use super::{markup, read, text, write};
-use crate::{Ctx, Error, Job, Kind, Offer};
+use super::{markup, mobi, read, text, write};
+use crate::{Ctx, Error, Job, Kind, LIMITS, Offer};
 
 const DOCUMENTS: &[&str] = &[
-    "docx", "docm", "odt", "rtf", "eml", "md", "html", "txt", "epub", "fb2",
+    "docx", "docm", "odt", "rtf", "eml", "md", "html", "txt", "epub", "fb2", "mobi", "azw3", "azw",
 ];
 const SLIDES: &[&str] = &["pptx", "odp"];
 const WRITTEN: &[&str] = &["docx", "odt", "html", "md", "txt", "epub", "rtf"];
@@ -36,7 +36,7 @@ pub fn offers(inputs: &[Kind]) -> Vec<Offer> {
             "odt" => Offer::format(id, "ODT", "FileText"),
             "html" => Offer::format(id, "HTML", "FileText"),
             "md" => Offer::format(id, "Markdown", "FileText"),
-            "epub" => Offer::format(id, "EPUB", "FileText"),
+            "epub" => Offer::format(id, "EPUB", "BookOpen"),
             "rtf" => Offer::format(id, "RTF", "FileText"),
             "pictures" => Offer::tool(id, "Pictures out", "Image"),
             _ => Offer::format("txt", "TXT", "FileText"),
@@ -51,6 +51,7 @@ pub fn load(bytes: Vec<u8>, kind: &str) -> Result<Vec<Block>, String> {
         "pptx" => read::pptx(bytes),
         "epub" => read::epub(bytes),
         "fb2" => read::fb2(&bytes),
+        "mobi" | "azw3" | "azw" => mobi::read(&bytes, LIMITS.unpacked),
         "rtf" => read::rtf(&bytes),
         "eml" => read::eml(&bytes),
         "md" => Ok(markup::md(&text::decode(&bytes))),
@@ -72,7 +73,13 @@ fn store(blocks: &[Block], to: &str, title: &str) -> Result<Vec<u8>, String> {
 }
 
 pub fn convert(job: &Job, ctx: &Ctx, source: &Path, bytes: Vec<u8>) -> Result<Vec<PathBuf>, Error> {
-    let blocks = load(bytes, Kind::of(source).ext()).map_err(Error)?;
+    let kind = Kind::of(source);
+    let blocks = match kind.ext() {
+        // The one reader that unpacks more than it is given without a package around it.
+        "mobi" | "azw3" | "azw" => mobi::read(&bytes, ctx.limits.unpacked),
+        ext => load(bytes, ext),
+    }
+    .map_err(Error)?;
     ctx.progress(0.5);
     if ctx.cancelled() {
         return Err(Error::new("Conversion cancelled"));

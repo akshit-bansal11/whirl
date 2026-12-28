@@ -481,4 +481,30 @@ pub static ICONS: &[(&str, &[Shape])] = &[
             Shape::Path("M8 6 2 12 8 18"),
         ],
     ),
+    (
+        "FileSpreadsheet",
+        &[
+            Shape::Path("M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"),
+            Shape::Path("M14 2v4a2 2 0 0 0 2 2h4"),
+            Shape::Path("M8 13h2"),
+            Shape::Path("M14 13h2"),
+            Shape::Path("M8 17h2"),
+            Shape::Path("M14 17h2"),
+        ],
+    ),
+    (
+        "BookOpen",
+        &[
+            Shape::Path("M12 7v14"),
+            Shape::Path("M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"),
+        ],
+    ),
+    (
+        "Archive",
+        &[
+            Shape::Rect(2.0, 3.0, 20.0, 5.0, 1.0),
+            Shape::Path("M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"),
+            Shape::Path("M10 12h4"),
+        ],
+    ),
 ];

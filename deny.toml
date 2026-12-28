@@ -36,6 +36,8 @@ allow = [
   "0BSD",
 ]
 confidence-threshold = 0.8
+# bzip2's own permissive licence, for the one crate that is a port of bzip2 (.bz2 reading).
+exceptions = [{ allow = ["bzip2-1.0.6"], crate = "libbz2-rs-sys" }]
 
 [bans]
 multiple-versions = "warn"

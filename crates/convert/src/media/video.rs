@@ -1,0 +1,700 @@
+//! Video conversions and video tools.
+
+use std::ffi::OsString;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use super::ffmpeg::{Info, args, input, probe, push, write, write_checked};
+use crate::{Ctx, Error, Job};
+
+const TEXT_SUBTITLES: &[&str] = &["subrip", "srt", "ass", "ssa", "mov_text", "webvtt", "text"];
+
+/// What one video output is to be.
+#[derive(Clone, Default)]
+struct Target {
+    ext: &'static str,
+    /// "h264", "hevc", "av1", "vp9" or "mpeg4".
+    codec: &'static str,
+    /// The person or the settings want it recompressed.
+    recompress: bool,
+    /// Longest short side, 0 for any.
+    height: u32,
+    /// Frames a second, 0 for those of the original.
+    fps: i64,
+    /// Share of the normal bit rate.
+    quality: f64,
+    /// Video and sound bit rates, when a size has to be met.
+    rates: Option<(u64, u64)>,
+    speed: f64,
+    mute: bool,
+}
+
+fn extension(ext: &str) -> &'static str {
+    match ext {
+        "mkv" => "mkv",
+        "webm" => "webm",
+        "mov" => "mov",
+        "avi" => "avi",
+        _ => "mp4",
+    }
+}
+
+fn own_codec(ext: &str) -> &'static str {
+    match ext {
+        "webm" => "vp9",
+        "avi" => "mpeg4",
+        _ => "h264",
+    }
+}
+
+/// Whether a stream of this codec may go into this container as it is.
+fn keeps(ext: &str, kind: &str, codec: &str) -> bool {
+    let list: &[&str] = match (ext, kind) {
+        ("mkv", _) => return codec != "rawvideo",
+        ("mp4", "Video") => &["h264", "hevc", "av1", "mpeg4"],
+        ("mp4", _) => &["aac", "mp3", "ac3", "eac3", "alac"],
+        ("mov", "Video") => &["h264", "hevc", "mpeg4", "prores", "mjpeg"],
+        ("mov", _) => &["aac", "mp3", "ac3", "alac", "pcm_s16le"],
+        ("webm", "Video") => &["vp8", "vp9", "av1"],
+        ("webm", _) => &["opus", "vorbis"],
+        ("avi", "Video") => &["mpeg4", "msmpeg4v3", "mjpeg"],
+        ("avi", _) => &["mp3", "ac3", "pcm_s16le"],
+        _ => &[],
+    };
+    list.contains(&codec)
+}
+
+/// The short side is at most `height`; nothing is made larger, and both sides end up even.
+fn filters(target: &Target) -> String {
+    let mut chain = Vec::new();
+    if target.speed > 0.0 {
+        chain.push(format!("setpts=PTS/{}", target.speed));
+    }
+    if target.fps > 0 {
+        chain.push(format!("fps={}", target.fps));
+    }
+    let h = target.height;
+    if h > 0 {
+        chain.push(format!(
+            "scale=w='if(gt(iw,ih),-2,min({h},iw))':h='if(gt(iw,ih),min({h},ih),-2)':out_range=tv"
+        ));
+    } else {
+        chain.push("scale=out_range=tv".into());
+    }
+    chain.push("pad=ceil(iw/2)*2:ceil(ih/2)*2".into());
+    chain.push(if matches!(target.codec, "vp9" | "mpeg4") {
+        "format=yuv420p".into()
+    } else {
+        "format=nv12".into()
+    });
+    chain.join(",")
+}
+
+/// Bits a second for this picture: by its size and rate, never much above the original's.
+fn bit_rate(info: &Info, target: &Target) -> u64 {
+    let Some(video) = info.video() else {
+        return 1_000_000;
+    };
+    let (mut w, mut h) = (
+        f64::from(video.width.max(16)),
+        f64::from(video.height.max(16)),
+    );
+    let short = w.min(h);
+    if target.height > 0 && short > f64::from(target.height) {
+        let scale = f64::from(target.height) / short;
+        (w, h) = (w * scale, h * scale);
+    }
+    let fps = if target.fps > 0 {
+        target.fps as f64
+    } else if video.fps > 0.0 {
+        video.fps.min(60.0)
+    } else {
+        30.0
+    };
+    let mut rate = w * h * fps * 0.1 * target.quality;
+    if target.quality < 1.0 && info.duration > 0.0 {
+        let source = info.size as f64 * 8.0 / info.duration;
+        rate = rate.min(source * target.quality);
+    }
+    (rate as u64).max(100_000)
+}
+
+/// The encoder's arguments. `hardware` only matters for the Media Foundation ones.
+fn encoder(codec: &str, rate: u64, hardware: bool) -> Vec<OsString> {
+    let rate = rate.to_string();
+    match codec {
+        "vp9" => args([
+            "-c:v",
+            "libvpx-vp9",
+            "-b:v",
+            &rate,
+            "-deadline",
+            "good",
+            "-cpu-used",
+            "5",
+            "-row-mt",
+            "1",
+        ]),
+        "mpeg4" => args(["-c:v", "mpeg4", "-b:v", &rate]),
+        _ => {
+            let name = format!("{codec}_mf");
+            let mut all = args(["-c:v", &name, "-b:v", &rate]);
+            if hardware {
+                push(&mut all, ["-hw_encoding", "1"]);
+            }
+            all
+        }
+    }
+}
+
+/// Whether this Windows can encode with this Media Foundation codec at all.
+pub(super) fn can_encode(ctx: &Ctx, codec: &str) -> bool {
+    let name = format!("{codec}_mf");
+    [true, false].into_iter().any(|hardware| {
+        let mut all = args([
+            "-filter_complex",
+            "color=s=320x240:r=30:d=0.2,format=nv12[v]",
+            "-map",
+            "[v]",
+            "-c:v",
+            &name,
+        ]);
+        if hardware {
+            push(&mut all, ["-hw_encoding", "1"]);
+        }
+        push(&mut all, ["-f", "null", "-"]);
+        ctx.media(&all, &mut |_| {}).is_ok()
+    })
+}
+
+fn missing_encoder(codec: &str) -> Error {
+    Error::new(match codec {
+        "h264" => {
+            "This Windows cannot make H.264 video. Add the Media Feature Pack in Windows' optional features, or choose WEBM."
+        }
+        "hevc" => "This Windows or graphics card cannot make HEVC video. Choose H.264.",
+        "av1" => "This graphics card cannot make AV1 video. Choose H.264.",
+        _ => "The file could not be converted",
+    })
+}
+
+/// Everything before the output's name.
+fn command(
+    ctx: &Ctx,
+    source: &Path,
+    info: &Info,
+    target: &Target,
+    copy_video: bool,
+    hardware: bool,
+) -> Result<Vec<OsString>, Error> {
+    let ext = target.ext;
+    let video = info
+        .video()
+        .ok_or_else(|| Error::new("There is no picture in the file"))?;
+    let mut all = args(["-fflags", "+genpts"]);
+    input(&mut all, ctx, source)?;
+    push(&mut all, ["-map", &format!("0:{}", video.index)]);
+    if copy_video {
+        push(&mut all, ["-c:v", "copy"]);
+        if video.codec == "hevc" && matches!(ext, "mp4" | "mov") {
+            push(&mut all, ["-tag:v", "hvc1"]);
+        }
+    } else {
+        let rate = target
+            .rates
+            .map_or_else(|| bit_rate(info, target), |(v, _)| v);
+        push(&mut all, ["-filter:v:0", &filters(target)]);
+        all.extend(encoder(target.codec, rate, hardware));
+        push(
+            &mut all,
+            ["-fps_mode", if ext == "avi" { "cfr" } else { "vfr" }],
+        );
+        if target.codec == "hevc" {
+            push(&mut all, ["-tag:v", "hvc1"]);
+        }
+    }
+
+    if !target.mute {
+        for (n, stream) in info.audio().enumerate() {
+            push(&mut all, ["-map", &format!("0:{}", stream.index)]);
+            let codec = format!("-c:a:{n}");
+            let copy =
+                target.speed == 0.0 && target.rates.is_none() && keeps(ext, "Audio", &stream.codec);
+            if copy {
+                push(&mut all, [&codec, "copy"]);
+                continue;
+            }
+            let encoder = match ext {
+                "webm" => "libopus",
+                "avi" => "libmp3lame",
+                _ => "aac",
+            };
+            let rate = target.rates.map_or(160_000, |(_, a)| a).to_string();
+            push(&mut all, [&codec, encoder, &format!("-b:a:{n}"), &rate]);
+            // Surround does not fit a small file, and LAME takes two channels at most.
+            if target.rates.is_some() || ext == "avi" {
+                push(&mut all, [&format!("-ac:a:{n}"), "2"]);
+            }
+            if target.speed > 0.0 {
+                push(&mut all, [&format!("-filter:a:{n}"), &tempo(target.speed)]);
+            }
+        }
+    }
+
+    // Subtitles: text ones are carried over, picture ones only into MKV. A changed speed would
+    // leave their times wrong.
+    if target.speed == 0.0 && ext != "avi" {
+        let mut n = 0;
+        for stream in info.subtitles() {
+            let text = TEXT_SUBTITLES.contains(&stream.codec.as_str());
+            if !text && ext != "mkv" {
+                continue;
+            }
+            let codec = match ext {
+                "mp4" | "mov" => "mov_text",
+                "webm" => "webvtt",
+                _ if stream.codec == "mov_text" => "srt",
+                _ => "copy",
+            };
+            push(
+                &mut all,
+                [
+                    "-map",
+                    &format!("0:{}", stream.index),
+                    &format!("-c:s:{n}"),
+                    codec,
+                ],
+            );
+            n += 1;
+        }
+    }
+
+    // A cover picture and, in MKV, attached fonts.
+    if ext == "mkv" {
+        push(&mut all, ["-map", "0:t?", "-c:t", "copy"]);
+    }
+    if let Some(cover) = info.cover()
+        && matches!(ext, "mp4" | "mkv")
+    {
+        push(
+            &mut all,
+            [
+                "-map",
+                &format!("0:{}", cover.index),
+                "-c:v:1",
+                "copy",
+                "-disposition:v:1",
+                "attached_pic",
+            ],
+        );
+    }
+    if matches!(ext, "mp4" | "mov") {
+        push(&mut all, ["-movflags", "+faststart"]);
+    }
+    push(&mut all, ["-map_metadata", "0"]);
+    Ok(all)
+}
+
+pub(super) fn tempo(speed: f64) -> String {
+    format!("atempo={speed}")
+}
+
+/// Makes one video: copying the picture when nothing asks otherwise, else encoding it, on the
+/// graphics card first and by Windows' software encoder if that fails.
+fn encode(
+    ctx: &Ctx,
+    source: &Path,
+    info: &Info,
+    target: &Target,
+    out: &Path,
+) -> Result<PathBuf, Error> {
+    let video = info
+        .video()
+        .ok_or_else(|| Error::new("There is no picture in the file"))?;
+    let duration = if target.speed > 0.0 {
+        info.duration / target.speed
+    } else {
+        info.duration
+    };
+    let too_large = target.height > 0 && video.width.min(video.height) > target.height;
+    let copy = !target.recompress && !too_large && keeps(target.ext, "Video", &video.codec);
+    if copy {
+        let all = command(ctx, source, info, target, true, false)?;
+        match write_checked(ctx, all, out, duration) {
+            Ok(path) => return Ok(path),
+            Err(error) if ctx.cancelled() => return Err(error),
+            // Some streams cannot be moved as they are; recompressing them still works.
+            Err(_) => {}
+        }
+    }
+    let mf = matches!(target.codec, "h264" | "hevc" | "av1");
+    let mut last = Error::new("The file could not be converted");
+    for hardware in [true, false] {
+        let all = command(ctx, source, info, target, false, hardware && mf)?;
+        match write_checked(ctx, all, out, duration) {
+            Ok(path) => return Ok(path),
+            Err(error) if ctx.cancelled() => return Err(error),
+            Err(error) => last = error,
+        }
+        if !mf {
+            return Err(last);
+        }
+    }
+    Err(if can_encode(ctx, target.codec) {
+        last
+    } else {
+        missing_encoder(target.codec)
+    })
+}
+
+/// A video at most `limit` bytes. The rate is computed, the result measured, and tried again lower.
+fn fit(ctx: &Ctx, source: &Path, info: &Info, limit: u64, out: &Path) -> Result<PathBuf, Error> {
+    let too_long = || Error::new("The video is too long for this size limit");
+    if info.duration <= 0.0 {
+        return Err(Error::new("The length of the video is not known"));
+    }
+    let mut target = Target {
+        ext: "mp4",
+        codec: "h264",
+        quality: 1.0,
+        ..Target::default()
+    };
+    // Already small enough and playable everywhere: only rewrapped.
+    let plays = info.video().is_some_and(|v| v.codec == "h264")
+        && info.audio().all(|a| a.codec == "aac")
+        && info.size <= limit;
+    if plays {
+        let path = encode(ctx, source, info, &target, out)?;
+        if fs::metadata(&path)?.len() <= limit {
+            return Ok(path);
+        }
+        fs::remove_file(&path)?;
+    }
+    target.recompress = true;
+    let total = (limit as f64 * 8.0 * 0.95 / info.duration) as u64;
+    let sound = if info.audio().next().is_none() {
+        0
+    } else if total > 600_000 {
+        128_000
+    } else {
+        48_000
+    };
+    let tracks = info.audio().count() as u64;
+    let mut video = total.checked_sub(sound * tracks).ok_or_else(too_long)?;
+    for _ in 0..4 {
+        if video < 40_000 {
+            break;
+        }
+        target.height = match video {
+            0..800_000 => 480,
+            800_000..2_500_000 => 720,
+            _ => 1080,
+        };
+        // No more than the picture can use.
+        video = video.min(bit_rate(info, &target) * 2);
+        target.rates = Some((video, sound));
+        let path = encode(ctx, source, info, &target, out)?;
+        let size = fs::metadata(&path)?.len();
+        if size <= limit {
+            return Ok(path);
+        }
+        fs::remove_file(&path)?;
+        video = (video as f64 * limit as f64 / size as f64 * 0.9) as u64;
+    }
+    Err(too_long())
+}
+
+/// An animation without sound: GIF with its own palette, or WEBP.
+fn animation(
+    ctx: &Ctx,
+    source: &Path,
+    info: &Info,
+    ext: &str,
+    out: &Path,
+) -> Result<PathBuf, Error> {
+    let video = info
+        .video()
+        .ok_or_else(|| Error::new("There is no picture in the file"))?;
+    let mut all = Vec::new();
+    input(&mut all, ctx, source)?;
+    push(&mut all, ["-map", &format!("0:{}", video.index), "-an"]);
+    let base = "fps=12,scale='min(480,iw)':-2:flags=lanczos";
+    if ext == "gif" {
+        let palette = format!("{base},split[a][b];[a]palettegen[p];[b][p]paletteuse");
+        push(&mut all, ["-vf", &palette, "-loop", "0"]);
+    } else {
+        push(
+            &mut all,
+            [
+                "-vf",
+                base,
+                "-c:v",
+                "libwebp_anim",
+                "-quality",
+                "75",
+                "-loop",
+                "0",
+            ],
+        );
+    }
+    // Our own build opens no animated WEBP, so this one is not probed again.
+    write(ctx, all, out, info.duration)
+}
+
+fn frames(ctx: &Ctx, source: &Path, info: &Info, option: &str) -> Result<PathBuf, Error> {
+    let video = info
+        .video()
+        .ok_or_else(|| Error::new("There is no picture in the file"))?;
+    let folder = ctx.output(source, "frames");
+    fs::create_dir(&folder)?;
+    let mut all = Vec::new();
+    input(&mut all, ctx, source)?;
+    push(&mut all, ["-map", &format!("0:{}", video.index)]);
+    match option {
+        "all" => push(&mut all, ["-fps_mode", "passthrough"]),
+        "ten" => push(&mut all, ["-vf", "fps=1/10:round=up"]),
+        _ => push(&mut all, ["-vf", "fps=1:round=up"]),
+    }
+    push(&mut all, ["-frames:v", "20000", "-f", "image2"]);
+    // The muxer reads `%` in the whole name as a number to fill in.
+    let mut pattern = OsString::from("file:");
+    let absolute = std::path::absolute(&folder)?;
+    pattern.push(absolute.to_string_lossy().replace('%', "%%"));
+    pattern.push("\\frame-%05d.png");
+    all.push(pattern);
+    let result = ctx.media(&all, &mut |_| {});
+    let empty = fs::read_dir(&folder)?.next().is_none();
+    match result {
+        Ok(_) if !empty => Ok(folder),
+        other => {
+            let _ = fs::remove_dir_all(&folder);
+            Err(other
+                .err()
+                .unwrap_or_else(|| Error::new("No picture could be taken")))
+        }
+    }
+}
+
+fn subtitle_files(ctx: &Ctx, source: &Path, info: &Info) -> Result<Vec<PathBuf>, Error> {
+    let mut all = Vec::new();
+    for stream in info.subtitles() {
+        if !TEXT_SUBTITLES.contains(&stream.codec.as_str()) {
+            continue;
+        }
+        let (ext, codec) = if matches!(stream.codec.as_str(), "ass" | "ssa") {
+            ("ass", "ass")
+        } else {
+            ("srt", "srt")
+        };
+        let mut arguments = Vec::new();
+        input(&mut arguments, ctx, source)?;
+        push(
+            &mut arguments,
+            ["-map", &format!("0:{}", stream.index), "-c:s", codec],
+        );
+        all.push(write(
+            ctx,
+            arguments,
+            &ctx.output(source, ext),
+            info.duration,
+        )?);
+    }
+    if all.is_empty() {
+        return Err(Error::new(
+            "There are no text subtitles in the file (subtitles that are pictures cannot be taken out)",
+        ));
+    }
+    Ok(all)
+}
+
+/// The files in the order asked for.
+pub(super) fn ordered(inputs: &[PathBuf], option: Option<&str>) -> Vec<PathBuf> {
+    let mut all = inputs.to_vec();
+    match option {
+        Some("name") => all.sort_by_key(|p| {
+            p.file_name()
+                .map(|n| n.to_string_lossy().to_lowercase())
+                .unwrap_or_default()
+        }),
+        Some("date") => all.sort_by_key(|p| fs::metadata(p).and_then(|m| m.modified()).ok()),
+        _ => {}
+    }
+    all
+}
+
+/// One MP4 out of several videos, all brought to the size and rate of the first.
+fn join(job: &Job, ctx: &Ctx) -> Result<PathBuf, Error> {
+    let inputs = ordered(job.inputs, job.option);
+    let infos = inputs
+        .iter()
+        .map(|p| probe(ctx, p))
+        .collect::<Result<Vec<_>, _>>()?;
+    let first = infos
+        .first()
+        .and_then(Info::video)
+        .ok_or_else(|| Error::new("There is no picture in the file"))?;
+    let (w, h) = (first.width.max(2) / 2 * 2, first.height.max(2) / 2 * 2);
+    let fps = if first.fps > 0.0 {
+        first.fps.min(60.0)
+    } else {
+        30.0
+    };
+    let sound = infos.iter().any(|i| i.audio().next().is_some());
+    let mut all = Vec::new();
+    let mut graph = String::new();
+    let mut pads = String::new();
+    for (n, (path, info)) in inputs.iter().zip(&infos).enumerate() {
+        input(&mut all, ctx, path)?;
+        let video = info
+            .video()
+            .ok_or_else(|| Error::new("There is no picture in one of the files"))?;
+        graph += &format!(
+            "[{n}:{}]scale={w}:{h}:force_original_aspect_ratio=decrease:out_range=tv,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps},format=nv12[v{n}];",
+            video.index
+        );
+        pads += &format!("[v{n}]");
+        if sound {
+            let shape = "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo";
+            match info.audio().next() {
+                Some(audio) => graph += &format!("[{n}:{}]{shape}[a{n}];", audio.index),
+                // A silent stretch keeps the other files' sound in step.
+                None => {
+                    graph += &format!(
+                        "anullsrc=r=48000:cl=stereo,atrim=duration={},{shape}[a{n}];",
+                        info.duration.max(0.1)
+                    );
+                }
+            }
+            pads += &format!("[a{n}]");
+        }
+    }
+    graph += &format!(
+        "{pads}concat=n={}:v=1:a={}[v]{}",
+        inputs.len(),
+        u8::from(sound),
+        if sound { "[a]" } else { "" }
+    );
+    push(&mut all, ["-filter_complex", &graph, "-map", "[v]"]);
+    if sound {
+        push(&mut all, ["-map", "[a]", "-c:a", "aac", "-b:a", "160000"]);
+    }
+    let target = Target {
+        quality: 1.0,
+        ..Target::default()
+    };
+    let rate = bit_rate(&infos[0], &target);
+    let duration = infos.iter().map(|i| i.duration).sum();
+    let out = ctx.output(&inputs[0], "mp4");
+    let mut last = None;
+    for hardware in [true, false] {
+        let mut one = all.clone();
+        one.extend(encoder("h264", rate, hardware));
+        push(&mut one, ["-movflags", "+faststart"]);
+        match write_checked(ctx, one, &out, duration) {
+            Ok(path) => return Ok(path),
+            Err(error) if ctx.cancelled() => return Err(error),
+            Err(error) => last = Some(error),
+        }
+    }
+    Err(match last {
+        Some(error) if can_encode(ctx, "h264") => error,
+        _ => missing_encoder("h264"),
+    })
+}
+
+pub(super) fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
+    if job.to == "join" {
+        return join(job, ctx).map(|p| vec![p]);
+    }
+    let source = &job.inputs[0];
+    let info = probe(ctx, source)?;
+    if info.video().is_none() {
+        return Err(Error::new("There is no picture in the file"));
+    }
+    let option = job.option.unwrap_or("");
+    let settings = &job.settings;
+    let same = extension(crate::Kind::of(source).ext());
+    let mut target = Target {
+        ext: same,
+        codec: own_codec(same),
+        height: settings.text("media.max_height").parse().unwrap_or(0),
+        fps: settings.number("media.fps"),
+        quality: match settings.text("media.video_quality") {
+            "high" => 1.6,
+            "small" => 0.6,
+            _ => 1.0,
+        },
+        ..Target::default()
+    };
+    let chosen_quality = settings.text("media.video_quality") != "normal";
+    match job.to {
+        "gif" | "webp" => {
+            let out = ctx.output(source, job.to);
+            return animation(ctx, source, &info, job.to, &out).map(|p| vec![p]);
+        }
+        "frames" => return frames(ctx, source, &info, option).map(|p| vec![p]),
+        "subtitles" => return subtitle_files(ctx, source, &info),
+        "share" => {
+            let key = if option == "discord" {
+                "media.discord_mb"
+            } else {
+                "media.email_mb"
+            };
+            let limit = settings.number(key).unsigned_abs() * 1_000_000;
+            let out = ctx.output(source, "mp4");
+            return fit(ctx, source, &info, limit, &out).map(|p| vec![p]);
+        }
+        "mute" => {
+            let mut target = Target {
+                mute: true,
+                height: 0,
+                fps: 0,
+                ..target
+            };
+            // Nothing else changes, so MKV takes over if the container cannot hold the picture.
+            let codec = info.video().map_or("", |v| v.codec.as_str());
+            if !keeps(target.ext, "Video", codec) {
+                (target.ext, target.codec) = ("mkv", "h264");
+            }
+            let out = ctx.output(source, target.ext);
+            return encode(ctx, source, &info, &target, &out).map(|p| vec![p]);
+        }
+        "compress" => {
+            (target.ext, target.codec) = ("mp4", "h264");
+            target.recompress = true;
+            target.quality = match option {
+                "light" => 0.8,
+                "strong" => 0.35,
+                _ => 0.55,
+            };
+        }
+        "resize" => {
+            (target.ext, target.codec) = ("mp4", "h264");
+            target.height = option.parse().unwrap_or(720);
+        }
+        "speed" => {
+            (target.ext, target.codec) = ("mp4", "h264");
+            target.recompress = true;
+            target.speed = option.parse().unwrap_or(2.0);
+        }
+        to => {
+            target.ext = extension(to);
+            target.codec = match option {
+                "hevc" => "hevc",
+                "av1" => "av1",
+                _ => own_codec(target.ext),
+            };
+            target.recompress = !option.is_empty() || chosen_quality || target.fps > 0;
+        }
+    }
+    let out = ctx.output(source, target.ext);
+    let path = encode(ctx, source, &info, &target, &out)?;
+    // Compressing that makes a file larger is no help to anyone.
+    if job.to == "compress" && fs::metadata(&path)?.len() >= info.size {
+        fs::remove_file(&path)?;
+        return Err(Error::new(
+            "The video is already as small as this level makes it",
+        ));
+    }
+    Ok(vec![path])
+}

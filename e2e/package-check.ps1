@@ -59,7 +59,8 @@ Start-Installer "/D=$elsewhere"
 if (Test-Path $elsewhere) { throw 'the installer followed /D=' }
 $dir = (Get-ItemProperty $key).InstallLocation.Trim('"')
 if (-not $dir.StartsWith($env:LOCALAPPDATA)) { throw "Not a per-user install: $dir" }
-foreach ($name in 'whirl.exe', 'whirl-convert.exe', 'LICENSE', 'THIRD-PARTY-NOTICES.txt', 'uninstall.exe') {
+$programs = 'whirl.exe', 'whirl-convert.exe', 'whirl-media.exe'
+foreach ($name in $programs + 'LICENSE', 'THIRD-PARTY-NOTICES.txt', 'uninstall.exe') {
   if (-not (Test-Path (Join-Path $dir $name))) { throw "$name is not in the install folder" }
 }
 if ((Get-FileHash (Join-Path $dir 'THIRD-PARTY-NOTICES.txt')).Hash -ne (Get-FileHash THIRD-PARTY-NOTICES.txt).Hash) {
@@ -69,13 +70,15 @@ if (-not (Test-Path $link)) { throw 'no Start menu entry' }
 $exe = Join-Path $dir 'whirl.exe'
 $size = (Get-ChildItem -LiteralPath $dir -Recurse -File | Measure-Object Length -Sum).Sum
 Write-Host "MEASURE sizes (bytes): exe $((Get-Item $exe).Length), installer $((Get-Item $Setup).Length), installed $size"
-Get-ChildItem -LiteralPath $dir -Recurse -File | Sort-Object Name | ForEach-Object { Write-Host "MEASURE file $($_.Name): $($_.Length) bytes" }
+if ((Get-Item $Setup).Length -gt 12MB) { throw 'the installer is over 12 MB' }
+Get-ChildItem -LiteralPath $dir -Recurse -File | Sort-Object Name | ForEach-Object { Write-Host "MEASURE file $($_.Name): $($_.Length) bytes, sha256 $((Get-FileHash -LiteralPath $_.FullName).Hash.ToLower())" }
 
 $from = Get-Count
 $app = Start-Process $exe -PassThru
 Wait-New $from '\bready\b'
 Start-Sleep -Seconds 20
 Show-Footprint '(a) 20 s after start' $app -Objects
+if (Get-Process whirl-convert, whirl-media -ErrorAction SilentlyContinue) { throw 'a converter process runs while Whirl is idle' }
 foreach ($i in 1..20) {
   foreach ($half in 1, 2) { Send-Tap 'alt+q'; Start-Sleep -Milliseconds 700 }
   # Counts that are the same here and after 20 are set up once, not leaked.
@@ -139,6 +142,7 @@ Start-Process (Join-Path $dir 'uninstall.exe') -ArgumentList '/S' -Wait
 for ($i = 0; $i -lt 150 -and ((Test-Path $exe) -or (Test-Path $key)); $i++) { Start-Sleep -Milliseconds 200 }
 if (-not $app.WaitForExit(5000)) { throw 'uninstall did not close Whirl' }
 if ((Test-Path $exe) -or (Test-Path $key) -or (Test-Path $link)) { throw 'Uninstall left the program behind' }
+foreach ($name in $programs) { if (Test-Path (Join-Path $dir $name)) { throw "Uninstall left $name" } }
 if ((Get-ItemProperty $run).Whirl) { throw 'Uninstall left the Run entry' }
 if ((Get-FileHash $config).Hash -ne $before) { throw 'Uninstall changed config.json' }
 if (-not (Test-Path $mine)) { throw 'Uninstall removed a file it did not write' }
