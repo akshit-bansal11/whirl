@@ -38,6 +38,7 @@ const UNINSTALL: &str =
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const STAGING_PREFIX: &str = ".whirl-tmp-";
 const CANCELLED: &str = "Conversion cancelled";
+const FORMATS_LIMIT: Duration = Duration::from_secs(10);
 /// Windows takes 32,767 characters on a command line; this leaves room to spare.
 const LINE_LIMIT: usize = 30_000;
 
@@ -150,11 +151,9 @@ pub fn formats(cli: &Path, ext: &str) -> Result<FormatInfo, String> {
     if let Some(json) = cached {
         return parse(&json);
     }
-    let output = command(cli)
-        .args(["formats", ext, "--json"])
-        .output()
-        .map_err(|_| "Could not start Filee".to_string())?;
-    let json = String::from_utf8_lossy(&output.stdout).into_owned();
+    let mut ask = command(cli);
+    ask.args(["formats", ext, "--json"]);
+    let json = answer(ask, FORMATS_LIMIT)?;
     let info = parse(&json)?;
     if let Ok(mut cache) = CACHE.lock() {
         cache.insert(ext.to_string(), json);
@@ -196,6 +195,39 @@ impl Drop for Job {
         // SAFETY: the handle is ours and closed only here.
         let _ = unsafe { CloseHandle(self.0) };
     }
+}
+
+/// What `command` prints, from within a job that is ended when `limit` passes.
+fn answer(mut command: Command, limit: Duration) -> Result<String, String> {
+    let failed = || "Could not start Filee".to_string();
+    let mut child = command
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| failed())?;
+    let Ok(job) = Job::holding(&child) else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(failed());
+    };
+    let (send, text) = mpsc::channel();
+    if let Some(mut pipe) = child.stdout.take() {
+        thread::spawn(move || {
+            let mut bytes = Vec::new();
+            // A broken pipe leaves text that does not parse, which is reported as a failure.
+            let _ = pipe.read_to_end(&mut bytes);
+            let _ = send.send(bytes);
+        });
+    }
+    // The pipe closes only when Filee and everything it started have gone.
+    let got = text.recv_timeout(limit);
+    if got.is_err() {
+        job.end();
+    }
+    drop(job);
+    let _ = child.wait();
+    let bytes = got.map_err(|_| "Filee did not answer".to_string())?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 fn failure(op: &ConvertOp, stdout: &str, last_line: Option<String>) -> String {
@@ -546,6 +578,26 @@ pub fn run_conversion(
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    #[test]
+    fn a_silent_filee_is_given_up_on() {
+        let cmd = |line: &str| {
+            let mut cmd = crate::shell::system_command("cmd.exe").expect("system folder");
+            cmd.raw_arg(line);
+            cmd
+        };
+        let limit = Duration::from_secs(10);
+        assert_eq!(
+            answer(cmd("/d /c echo hi"), limit).map(|s| s.trim().to_string()),
+            Ok("hi".to_string())
+        );
+        let started = std::time::Instant::now();
+        assert_eq!(
+            answer(cmd("/d /c ping -n 60 127.0.0.1"), Duration::from_secs(1)),
+            Err("Filee did not answer".to_string())
+        );
+        assert!(started.elapsed() < limit);
+    }
 
     /// A temp folder that is removed with its contents.
     pub(crate) struct Temp(PathBuf);
