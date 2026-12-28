@@ -11,7 +11,9 @@ use whirl_core::geometry::{
 #[cfg(test)]
 use whirl_core::view::Mode;
 use whirl_core::view::{ViewItem, WheelModel};
-use whirl_core::wheel_state::{Event, State, hub_text, note_of, outer_text, shown, step};
+use whirl_core::wheel_state::{
+    Event, State, hub_text, label_width, note_of, outer_text, shown, step,
+};
 use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Direct2D::Common::{
     D2D_RECT_F, D2D_SIZE_F, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BEZIER_SEGMENT, D2D1_COLOR_F,
@@ -584,7 +586,7 @@ pub struct Place {
 fn place_of(drawn: &Drawn<'_>, item: &ViewItem) -> Place {
     if drawn.gap > 2.0 {
         let label = outer_text(item);
-        let at = outer_label(drawn.a.0, drawn.a.1, label.chars().count());
+        let at = outer_label(drawn.a.0, drawn.a.1, label_width(&label));
         Place {
             x: at.x as f32,
             icon_y: at.icon_y as f32,
@@ -1208,7 +1210,7 @@ mod tests {
                         let c = C as f32;
                         let fits = if outer {
                             // The place was chosen for this width.
-                            width <= place.label.chars().count() as f32 * 0.6 * place.font + 1.0
+                            width <= label_width(&place.label) as f32 * 0.6 * place.font + 1.0
                         } else {
                             [-0.5, 0.5].iter().all(|side| {
                                 let (x, y) = (place.x + width * side, place.text_y);
