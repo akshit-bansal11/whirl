@@ -11,10 +11,10 @@ use whirl_core::editor;
 use whirl_core::store::CHANGED;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    BeginPaint, DRAW_TEXT_FORMAT, DT_CALCRECT, DT_CENTER, DT_END_ELLIPSIS, DT_NOPREFIX,
-    DT_SINGLELINE, DT_VCENTER, DT_WORDBREAK, DeleteObject, DrawFocusRect, DrawTextW, EndPaint,
-    FillRect, CreateSolidBrush, GetDC, HDC, HFONT, InvalidateRect, MapWindowPoints, PAINTSTRUCT,
-    ReleaseDC, SelectObject, SetBkColor, SetBkMode, SetTextColor, TRANSPARENT,
+    BeginPaint, CreateSolidBrush, DRAW_TEXT_FORMAT, DT_CALCRECT, DT_CENTER, DT_END_ELLIPSIS,
+    DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, DT_WORDBREAK, DeleteObject, DrawFocusRect, DrawTextW,
+    EndPaint, FillRect, GetDC, HDC, HFONT, InvalidateRect, MapWindowPoints, PAINTSTRUCT, ReleaseDC,
+    SelectObject, SetBkColor, SetBkMode, SetTextColor, TRANSPARENT,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Controls::{DRAWITEMSTRUCT, NMHDR, TCIF_TEXT, TCITEMW};
@@ -25,11 +25,11 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::WindowsAndMessaging::{
     CallWindowProcW, CreateWindowExW, DefWindowProcW, DestroyWindow, GWLP_USERDATA, GWLP_WNDPROC,
     GetClassNameW, GetClientRect, GetNextDlgTabItem, GetParent, GetWindowLongPtrW, GetWindowRect,
-    GetWindowTextLengthW, GetWindowTextW, IDC_ARROW, IsChild, IsIconic, KillTimer,
-    LoadCursorW, LoadIconW, MINMAXINFO, MSG, MoveWindow, PostMessageW, PostQuitMessage,
-    RegisterClassExW, SPI_GETWORKAREA, SW_HIDE, SW_RESTORE, SW_SHOW, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOZORDER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SendMessageW, SetForegroundWindow,
-    SetTimer, SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow, SystemParametersInfoW,
+    GetWindowTextLengthW, GetWindowTextW, IDC_ARROW, IsChild, IsIconic, KillTimer, LoadCursorW,
+    LoadIconW, MINMAXINFO, MSG, MoveWindow, PostMessageW, PostQuitMessage, RegisterClassExW,
+    SPI_GETWORKAREA, SW_HIDE, SW_RESTORE, SW_SHOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER,
+    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SendMessageW, SetForegroundWindow, SetTimer,
+    SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow, SystemParametersInfoW,
     WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN, WM_CTLCOLOREDIT,
     WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC, WM_DESTROY, WM_DPICHANGED, WM_DRAWITEM, WM_ERASEBKGND,
     WM_GETDLGCODE, WM_GETMINMAXINFO, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEWHEEL,
@@ -249,15 +249,7 @@ fn win<'a>(window: HWND) -> Option<&'a Win> {
 
 fn send(window: HWND, message: u32, wparam: usize, lparam: isize) -> isize {
     // SAFETY: the messages sent here carry numbers, or pointers that live through the call.
-    unsafe {
-        SendMessageW(
-            window,
-            message,
-            Some(WPARAM(wparam)),
-            Some(LPARAM(lparam)),
-        )
-    }
-    .0
+    unsafe { SendMessageW(window, message, Some(WPARAM(wparam)), Some(LPARAM(lparam))) }.0
 }
 
 fn post(window: HWND, message: u32, wparam: usize, lparam: isize) {
@@ -409,7 +401,9 @@ fn child(
             0,
             0,
             Some(parent),
-            Some(windows::Win32::UI::WindowsAndMessaging::HMENU(id as *mut c_void)),
+            Some(windows::Win32::UI::WindowsAndMessaging::HMENU(
+                id as *mut c_void,
+            )),
             None,
             None,
         )?
@@ -451,7 +445,10 @@ fn classes() {
         // SAFETY: the names and the procedure are static.
         unsafe {
             let instance = GetModuleHandleW(None).unwrap_or_default();
-            for (name, icon) in [(w!("WhirlSettings"), true), (w!("WhirlSettingsForm"), false)] {
+            for (name, icon) in [
+                (w!("WhirlSettings"), true),
+                (w!("WhirlSettingsForm"), false),
+            ] {
                 let class = WNDCLASSEXW {
                     cbSize: size_of::<WNDCLASSEXW>() as u32,
                     lpfnWndProc: Some(procedure),
@@ -689,12 +686,7 @@ fn subclass(control: HWND, procedure: Procedure) {
     }
 }
 
-fn own_procedure(
-    control: HWND,
-    message: u32,
-    wparam: WPARAM,
-    lparam: LPARAM,
-) -> LRESULT {
+fn own_procedure(control: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     // SAFETY: the value is the procedure `subclass` replaced.
     unsafe {
         let own = GetWindowLongPtrW(control, GWLP_USERDATA);
@@ -783,7 +775,10 @@ unsafe extern "system" fn tabs_procedure(
         _ => {
             let result = own_procedure(tabs, message, wparam, lparam);
             // The control draws some changes by itself: draw over them.
-            if matches!(message, WM_KEYDOWN | WM_LBUTTONDOWN | 0x7 | 0x8 | TCM_SETCURSEL) {
+            if matches!(
+                message,
+                WM_KEYDOWN | WM_LBUTTONDOWN | 0x7 | 0x8 | TCM_SETCURSEL
+            ) {
                 // SAFETY: our own control.
                 let _ = unsafe { InvalidateRect(Some(tabs), None, true) };
             }
@@ -956,13 +951,20 @@ fn sync_top(state: &mut State) {
     let config = model.config();
     let (names, ids) = wheel_rows(model);
     set_rows(top.wheel, &names, false);
-    set_selected(top.wheel, ids.iter().position(|id| *id == model.wheel), false);
+    set_selected(
+        top.wheel,
+        ids.iter().position(|id| *id == model.wheel),
+        false,
+    );
     let wheel = editor::find_wheel(config, &model.wheel);
     set_text(top.name, wheel.map_or("", |w| &w.name));
     enable(top.add_set, config.sets.len() < editor::MAX_SETS);
     enable(top.remove, editor::can_remove_wheel(config, &model.wheel));
     set_text(top.exe, &state.exe);
-    enable(top.add_app, editor::new_app_exe(config, &state.exe).is_some());
+    enable(
+        top.add_app,
+        editor::new_app_exe(config, &state.exe).is_some(),
+    );
     let name_error = model.name_error();
     let (hint, kind) = match &name_error {
         Some(error) => (format!("Wheel name: {error}"), ERROR),
@@ -1053,7 +1055,10 @@ fn sync_form(win: &Win, state: &mut State, items: Vec<Item>) {
     }
     state.form = items;
     let wanted = if opened_confirm {
-        state.controls.iter().find(|c| c.key.2 == Some(Cmd::ResetNo))
+        state
+            .controls
+            .iter()
+            .find(|c| c.key.2 == Some(Cmd::ResetNo))
     } else {
         had.and_then(|key| state.controls.iter().find(|c| c.key == key))
     };
@@ -1107,7 +1112,15 @@ fn create_control(look: &Look, panel: HWND, item: &Item, index: usize) -> Result
             let window = child(look, panel, w!("BUTTON"), value, TABSTOP | BS_CHECK, id, 0)?;
             look.dark(window, w!("DarkMode_Explorer"));
             let id = ID_CHECK_TEXT + index;
-            let beside = child(look, panel, w!("STATIC"), value, SS_PLAIN | SS_NOTIFY, id, 0)?;
+            let beside = child(
+                look,
+                panel,
+                w!("STATIC"),
+                value,
+                SS_PLAIN | SS_NOTIFY,
+                id,
+                0,
+            )?;
             text = Some(beside);
             window
         }
@@ -1162,7 +1175,13 @@ fn layout(win: &Win, state: &mut State) {
     );
     place(top.tabs, px(196), px(12), px(188), px(32));
     place(top.undo, width - margin - px(72), px(12), px(72), px(30));
-    place(top.status, width - margin - px(72 + 12 + 160), px(17), px(160), px(22));
+    place(
+        top.status,
+        width - margin - px(72 + 12 + 160),
+        px(17),
+        px(160),
+        px(22),
+    );
 
     let mut y = px(52);
     let banner = text_of(top.banner);
@@ -1195,7 +1214,13 @@ fn layout(win: &Win, state: &mut State) {
         place(top.exe_label, margin, row + px(4), px(44), px(22));
         place(top.exe, px(64), row, px(160), px(28));
         place(top.add_app, px(236), row, px(124), px(28));
-        place(top.exe_hint, px(372), row + px(4), width - margin - px(372), px(22));
+        place(
+            top.exe_hint,
+            px(372),
+            row + px(4),
+            width - margin - px(372),
+            px(22),
+        );
 
         let columns = row + px(40);
         // The list and the preview grow a little with the window.
@@ -1315,7 +1340,12 @@ fn scroll_to(win: &Win, state: &mut State, at: i32) {
         let mut frame = RECT::default();
         // SAFETY: the out pointer is valid.
         let _ = unsafe { GetWindowRect(state.top.panel, &mut frame) };
-        layout_form(win, state, frame.right - frame.left, frame.bottom - frame.top);
+        layout_form(
+            win,
+            state,
+            frame.right - frame.left,
+            frame.bottom - frame.top,
+        );
     }
 }
 
@@ -1355,7 +1385,11 @@ pub fn follow_focus(window: HWND) {
         if top < 0 {
             scroll_to(win, state, state.scroll + top - pad);
         } else if bottom > visible {
-            scroll_to(win, state, state.scroll + bottom - visible + pad.min(visible / 4));
+            scroll_to(
+                win,
+                state,
+                state.scroll + bottom - visible + pad.min(visible / 4),
+            );
         }
     }
 }
@@ -1562,9 +1596,11 @@ fn command(win: &Win, id: usize, code: u32, control: HWND) {
     }
     if id >= ID_CHECK_TEXT {
         // A click on the text of a check box clicks the box.
-        let target = win.state.try_borrow().ok().and_then(|state| {
-            state.controls.get(id - ID_CHECK_TEXT).map(|c| c.window)
-        });
+        let target = win
+            .state
+            .try_borrow()
+            .ok()
+            .and_then(|state| state.controls.get(id - ID_CHECK_TEXT).map(|c| c.window));
         if let Some(target) = target {
             send(target, BM_CLICK, 0, 0);
         }
@@ -1689,7 +1725,11 @@ fn notify(win: &Win, header: &NMHDR) {
     if header.idFrom == ID_TABS && header.code == TCN_SELCHANGE {
         let index = send(header.hwndFrom, TCM_GETCURSEL, 0, 0);
         edit_model(win, |model| {
-            model.tab = if index == 1 { Tab::General } else { Tab::Wheels };
+            model.tab = if index == 1 {
+                Tab::General
+            } else {
+                Tab::Wheels
+            };
             model.confirm_reset = false;
         });
         if let Ok(mut state) = win.state.try_borrow_mut() {
@@ -1732,8 +1772,7 @@ fn draw_row(win: &Win, item: &DRAWITEMSTRUCT) {
             left: rect.left + px(14),
             ..rect
         };
-        let flags: DRAW_TEXT_FORMAT =
-            DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS;
+        let flags: DRAW_TEXT_FORMAT = DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS;
         DrawTextW(dc, &mut wide, &mut inside, flags);
         SelectObject(dc, old);
         if focused {
@@ -1950,7 +1989,9 @@ unsafe extern "system" fn procedure(
 }
 
 fn vertical(win: &Win, code: u32) {
-    use windows::Win32::UI::WindowsAndMessaging::{GetScrollInfo, SB_VERT, SCROLLINFO, SIF_TRACKPOS};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetScrollInfo, SB_VERT, SCROLLINFO, SIF_TRACKPOS,
+    };
     let Ok(mut state) = win.state.try_borrow_mut() else {
         return;
     };
@@ -2003,8 +2044,18 @@ fn rescale(win: &Win, dpi: u32) {
     for window in state.top.all() {
         send(window, WM_SETFONT, body, 1);
     }
-    send(state.top.title, WM_SETFONT, win.look.fonts().title.0 as usize, 1);
-    send(state.top.list, LB_SETITEMHEIGHT, 0, win.look.px(34) as isize);
+    send(
+        state.top.title,
+        WM_SETFONT,
+        win.look.fonts().title.0 as usize,
+        1,
+    );
+    send(
+        state.top.list,
+        LB_SETITEMHEIGHT,
+        0,
+        win.look.px(34) as isize,
+    );
     // The form is made again with the new fonts.
     for control in state.controls.drain(..) {
         // SAFETY: our own controls.

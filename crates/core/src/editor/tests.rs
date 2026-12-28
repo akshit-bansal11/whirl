@@ -169,7 +169,10 @@ fn sets_or_clears_only_a_valid_slot() {
     assert_eq!(slots(&changed, "set-a")[1], Some(ring_slot()));
     let removed = after(|c| set_slot(c, "set-a", 0, None));
     assert_eq!(slots(&removed, "set-a")[0], None);
-    assert_eq!(after(|c| set_slot(c, "set-a", 0, Some(ring_slot()))), config());
+    assert_eq!(
+        after(|c| set_slot(c, "set-a", 0, Some(ring_slot()))),
+        config()
+    );
     assert_eq!(after(|c| set_slot(c, "set-a", 20, None)), config());
 }
 
@@ -203,7 +206,10 @@ fn adds_a_default_ring_item_up_to_eight() {
 
 #[test]
 fn keeps_the_last_item_and_swaps_valid_ones() {
-    assert_eq!(ring(&after(|c| move_child(c, "set-a", 0, 0, 1))), ["b", "a"]);
+    assert_eq!(
+        ring(&after(|c| move_child(c, "set-a", 0, 0, 1))),
+        ["b", "a"]
+    );
     let mut one = config();
     remove_child(&mut one, "set-a", 0, 1);
     let before = one.clone();
@@ -306,7 +312,10 @@ fn changing_the_slot_type_keeps_the_face_and_the_action() {
     assert_eq!(id, "plain-slot");
     assert_eq!(children[0].action, open("plain"));
     let new = after(|c| set_slot_type(c, "set-a", 2, SlotType::Action));
-    assert_eq!(slot(&new, "set-a", 2).map(|s| s.label.as_str()), Some("New"));
+    assert_eq!(
+        slot(&new, "set-a", 2).map(|s| s.label.as_str()),
+        Some("New")
+    );
     let cleared = after(|c| set_slot_type(c, "set-a", 1, SlotType::Empty));
     assert_eq!(slot(&cleared, "set-a", 1), None);
 }

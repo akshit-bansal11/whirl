@@ -350,7 +350,11 @@ fn slot_items(model: &Model) -> Vec<Item> {
     let mut out = vec![
         Item::Heading(format!("Slot {}", model.slot + 1)),
         Item::Label("Type"),
-        choice(Field::SlotType, &editor::SLOT_TYPES, &editor::slot_type(slot)),
+        choice(
+            Field::SlotType,
+            &editor::SLOT_TYPES,
+            &editor::slot_type(slot),
+        ),
     ];
     let Some(Slot {
         label, icon, body, ..
@@ -392,7 +396,13 @@ fn slot_items(model: &Model) -> Vec<Item> {
                     child: Some(i),
                     step: None,
                 };
-                action_items(&mut out, model, &child.action, at, &format!("{path}.action"));
+                action_items(
+                    &mut out,
+                    model,
+                    &child.action,
+                    at,
+                    &format!("{path}.action"),
+                );
             }
             out.push(button(
                 Cmd::AddChild,
@@ -563,8 +573,8 @@ pub fn command(model: &mut Model, cmd: Cmd) {
     model.editor.apply(None, |c| {
         let mut on_action = |at: ActionAt, change: &dyn Fn(&mut Action, usize)| {
             let combo = ActionAt { step: None, ..at };
-            if let Some(action) = editor::slot_mut(c, &wheel, index)
-                .and_then(|slot| editor::action_mut(slot, combo))
+            if let Some(action) =
+                editor::slot_mut(c, &wheel, index).and_then(|slot| editor::action_mut(slot, combo))
             {
                 change(action, at.step.unwrap_or(0));
             }
@@ -591,10 +601,15 @@ pub fn command(model: &mut Model, cmd: Cmd) {
 
 /// A shortcut pressed in its field: modifiers in the order they are stored, and the key.
 pub fn record_shortcut(model: &mut Model, [ctrl, alt, shift, win]: [bool; 4], code: &str) {
-    let mods: Vec<&str> = [(ctrl, "Ctrl"), (alt, "Alt"), (shift, "Shift"), (win, "Super")]
-        .into_iter()
-        .filter_map(|(held, name)| held.then_some(name))
-        .collect();
+    let mods: Vec<&str> = [
+        (ctrl, "Ctrl"),
+        (alt, "Alt"),
+        (shift, "Shift"),
+        (win, "Super"),
+    ]
+    .into_iter()
+    .filter_map(|(held, name)| held.then_some(name))
+    .collect();
     if mods.is_empty() {
         return;
     }
@@ -641,10 +656,17 @@ mod tests {
             (Kind::Keys, &["Keys"]),
             (Kind::Text, &["Operation"]),
             (Kind::Convert, &["Source"]),
-            (Kind::Combo, &["Action", "Target", "App", "Action", "Target", "App"]),
+            (
+                Kind::Combo,
+                &["Action", "Target", "App", "Action", "Target", "App"],
+            ),
         ];
         for (i, (kind, fields)) in expected.into_iter().enumerate() {
-            change(&mut model, Field::Kind(ActionAt::default()), Value::Index(i));
+            change(
+                &mut model,
+                Field::Kind(ActionAt::default()),
+                Value::Index(i),
+            );
             let labels = values(&items(&model));
             assert_eq!(labels[..4], ["Type", "Label", "Icon", "Action"], "{kind:?}");
             assert_eq!(labels[4..], *fields, "{kind:?}");
@@ -680,7 +702,15 @@ mod tests {
         let items = items(&model);
         let at = items
             .iter()
-            .position(|item| matches!(item, Item::Edit { field: Field::SlotLabel, .. }))
+            .position(|item| {
+                matches!(
+                    item,
+                    Item::Edit {
+                        field: Field::SlotLabel,
+                        ..
+                    }
+                )
+            })
             .expect("label");
         assert_eq!(
             items[at + 1],

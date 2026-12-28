@@ -6,9 +6,9 @@ use whirl_core::geometry::HUE;
 use windows::Win32::Foundation::{COLORREF, HANDLE, HWND, MAX_PATH};
 use windows::Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{
-    CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, CreateFontW, CreateSolidBrush, DEFAULT_CHARSET,
-    DeleteObject, GetSysColor, HBRUSH, HFONT, OUT_DEFAULT_PRECIS, SYS_COLOR_INDEX, COLOR_BTNFACE,
-    COLOR_BTNTEXT, COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_WINDOW, COLOR_WINDOWTEXT,
+    CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, COLOR_BTNFACE, COLOR_BTNTEXT, COLOR_HIGHLIGHT,
+    COLOR_HIGHLIGHTTEXT, COLOR_WINDOW, COLOR_WINDOWTEXT, CreateFontW, CreateSolidBrush,
+    DEFAULT_CHARSET, DeleteObject, GetSysColor, HBRUSH, HFONT, OUT_DEFAULT_PRECIS, SYS_COLOR_INDEX,
 };
 use windows::Win32::System::ApplicationInstallationAndServicing::{
     ACTCTXW, ActivateActCtx, CreateActCtxW, DeactivateActCtx, ReleaseActCtx,
@@ -220,7 +220,11 @@ impl Look {
                 let text = system(COLOR_HIGHLIGHTTEXT);
                 (system(COLOR_HIGHLIGHT), text, text)
             } else {
-                (system(COLOR_BTNFACE), system(COLOR_BTNTEXT), system(COLOR_BTNTEXT))
+                (
+                    system(COLOR_BTNFACE),
+                    system(COLOR_BTNTEXT),
+                    system(COLOR_BTNTEXT),
+                )
             };
         }
         let hue = HUE[index % HUE.len()];

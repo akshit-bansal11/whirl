@@ -14,8 +14,8 @@ use whirl_core::defaults::defaults;
 use whirl_core::store;
 use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleBitmap, CreateCompatibleDC, DIB_RGB_COLORS,
-    DeleteDC, DeleteObject, GetDC, GetDIBits, ReleaseDC, SelectObject,
+    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleBitmap, CreateCompatibleDC,
+    DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, GetDIBits, ReleaseDC, SelectObject,
 };
 use windows::Win32::Storage::Xps::{PRINT_WINDOW_FLAGS, PrintWindow};
 use windows::Win32::System::Diagnostics::ToolHelp::{
@@ -108,15 +108,7 @@ fn h(window: isize) -> HWND {
 
 fn send(window: HWND, message: u32, wparam: usize, lparam: isize) -> isize {
     // SAFETY: the test sends numbers, and pointers that live through the call.
-    unsafe {
-        SendMessageW(
-            window,
-            message,
-            Some(WPARAM(wparam)),
-            Some(LPARAM(lparam)),
-        )
-    }
-    .0
+    unsafe { SendMessageW(window, message, Some(WPARAM(wparam)), Some(LPARAM(lparam))) }.0
 }
 
 fn post(window: HWND, message: u32, wparam: usize, lparam: isize) {
@@ -278,7 +270,10 @@ fn picture(window: HWND, name: &str) {
         let bitmap = CreateCompatibleBitmap(screen, width, height);
         let old = SelectObject(dc, bitmap.into());
         // PW_RENDERFULLCONTENT
-        assert!(PrintWindow(window, dc, PRINT_WINDOW_FLAGS(2)).as_bool(), "print");
+        assert!(
+            PrintWindow(window, dc, PRINT_WINDOW_FLAGS(2)).as_bool(),
+            "print"
+        );
         SelectObject(dc, old);
         let mut info = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
@@ -397,7 +392,11 @@ fn the_window() {
     // A renamed slot is saved, and in memory for the next wheel.
     let window = open(&app, None);
     type_in(labelled(window, "Label"), "Renamed");
-    let renamed = |c: &Config| c.sets[0].slots[0].as_ref().is_some_and(|s| s.label == "Renamed");
+    let renamed = |c: &Config| {
+        c.sets[0].slots[0]
+            .as_ref()
+            .is_some_and(|s| s.label == "Renamed")
+    };
     until("the rename", || renamed(&app.config()));
     assert!(renamed(&store::load(&app.dir).config));
     until("Saved", || named(window, "Saved").is_some());
@@ -461,7 +460,9 @@ fn the_window() {
     // The General tab: shortcut, autostart and reset.
     let tabs = named(window, "Settings sections").expect("tabs");
     post(tabs, 0x100, 0x27, 0x014d_0001);
-    until("the General tab", || named(window, "Reset to defaults").is_some());
+    until("the General tab", || {
+        named(window, "Reset to defaults").is_some()
+    });
     sleep(Duration::from_millis(600));
     let saved = file(&app);
     // Ctrl+C: modifiers 1 is Ctrl, scan 0x2e is C.
@@ -513,7 +514,9 @@ fn pictures(app: &Arc<Fake>) {
         picture(window, &format!("wheels-{width}x{height}-{percent}.png"));
         let tabs = named(window, "Settings sections").expect("tabs");
         post(tabs, 0x100, 0x27, 0x014d_0001);
-        until("the General tab", || named(window, "Reset to defaults").is_some());
+        until("the General tab", || {
+            named(window, "Reset to defaults").is_some()
+        });
         picture(window, &format!("general-{width}x{height}-{percent}.png"));
         super::close();
     }
@@ -545,10 +548,16 @@ fn opens_and_closes(app: &Arc<Fake>) {
     sleep(Duration::from_secs(3));
     let (gdi_after, user_after) = objects();
     let after = threads();
-    println!("private bytes: before first open {cold}, closed {closed}, open {opened}, after 30 more {}", private_bytes());
+    println!(
+        "private bytes: before first open {cold}, closed {closed}, open {opened}, after 30 more {}",
+        private_bytes()
+    );
     println!("GDI {gdi} -> {gdi_after}, USER {user} -> {user_after}, threads {started} -> {after}");
     // 30 cycles that leaked one object each would show 30 or more.
     assert!(gdi_after <= gdi + 5, "GDI objects {gdi} -> {gdi_after}");
-    assert!(user_after <= user + 5, "USER objects {user} -> {user_after}");
+    assert!(
+        user_after <= user + 5,
+        "USER objects {user} -> {user_after}"
+    );
     assert!(after <= started + 3, "threads {started} -> {after}");
 }
