@@ -69,7 +69,7 @@ if (-not (Test-Path $link)) { throw 'no Start menu entry' }
 $exe = Join-Path $dir 'whirl.exe'
 $size = (Get-ChildItem -LiteralPath $dir -Recurse -File | Measure-Object Length -Sum).Sum
 Write-Host "MEASURE sizes (bytes): exe $((Get-Item $exe).Length), installer $((Get-Item $Setup).Length), installed $size"
-Get-ChildItem -LiteralPath $dir -Recurse -File | Sort-Object Name | ForEach-Object { Write-Host "MEASURE file $($_.Name): $($_.Length) bytes" }
+Get-ChildItem -LiteralPath $dir -Recurse -File | Sort-Object Name | ForEach-Object { Write-Host "MEASURE file $($_.Name): $($_.Length) bytes, sha256 $((Get-FileHash -LiteralPath $_.FullName).Hash.ToLower())" }
 
 $from = Get-Count
 $app = Start-Process $exe -PassThru
