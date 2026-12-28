@@ -436,6 +436,48 @@ fn a_call_to_the_main_thread_gives_up() {
     assert_eq!(quick, Some(8));
 }
 
+/// A key pressed in `control`, as the message loop gets it.
+fn key(control: HWND, code: usize) {
+    post(control, 0x100, code, 1);
+}
+
+/// Tabs until `target` has the keyboard.
+fn focus_on(window: HWND, target: HWND) {
+    for _ in 0..200 {
+        let at = focused(window);
+        if at == target {
+            return;
+        }
+        key(at, 0x9);
+        until("the focus to move", || focused(window) != at);
+    }
+    panic!("Tab never got there");
+}
+
+/// Makes slot 1 a single action of the kind in this row of the Action list.
+fn action(window: HWND, kind: usize) {
+    pick(labelled(window, "Type"), 1);
+    until("the action", || named(window, "Action").is_some());
+    pick(labelled(window, "Action"), kind);
+}
+
+#[test]
+fn escape_and_tab_leave_the_paste_field() {
+    let _serial = lock(&SERIAL);
+    let app = fake("paste");
+    let window = open(&app, None);
+    action(window, 4);
+    until("the text", || named(window, "Text").is_some());
+    let field = labelled(window, "Text");
+    focus_on(window, field);
+    key(field, 0x1b);
+    sleep(Duration::from_millis(500));
+    assert!(named(window, "Text").is_some_and(shown), "the form is gone");
+    key(field, 0x9);
+    until("Tab to leave", || focused(window) != field);
+    super::close();
+}
+
 #[test]
 fn the_window() {
     let _serial = lock(&SERIAL);

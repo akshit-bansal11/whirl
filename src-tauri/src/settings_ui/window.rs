@@ -1545,6 +1545,22 @@ fn modifiers() -> [bool; 4] {
     [held(0x11), held(0x12), held(0x10), held(0x5b) || held(0x5c)]
 }
 
+fn class_of(window: HWND) -> String {
+    let mut class = [0u16; 16];
+    // SAFETY: the buffer is given with its length.
+    let length = unsafe { GetClassNameW(window, &mut class) };
+    String::from_utf16_lossy(&class[..usize::try_from(length).unwrap_or(0)])
+}
+
+/// Whether it is an edit of several lines.
+fn paragraph(window: HWND) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::GWL_STYLE;
+    // SAFETY: a plain query.
+    let style = unsafe { GetWindowLongPtrW(window, GWL_STYLE) };
+    // ES_MULTILINE
+    class_of(window) == "Edit" && style & 0x4 != 0
+}
+
 /// The keys that are ours before the dialog keys: recording a shortcut, Undo and the wheel.
 pub fn before_dialog(window: HWND, message: &MSG) -> bool {
     let Some(win) = win(window) else {
@@ -1587,6 +1603,20 @@ pub fn before_dialog(window: HWND, message: &MSG) -> bool {
         }
         return true;
     }
+    // A multi-line field keeps Tab and Escape to itself. They do here what they do elsewhere.
+    if (key == 0x9 || key == 0x1b) && !ctrl && !alt && paragraph(message.hwnd) {
+        if key == 0x1b {
+            command(win, ID_ESCAPE, CLICKED, HWND::default());
+            return true;
+        }
+        // SAFETY: moves on from our own control.
+        unsafe {
+            if let Ok(next) = GetNextDlgTabItem(window, Some(message.hwnd), shift) {
+                let _ = SetFocus(Some(next));
+            }
+        }
+        return true;
+    }
     if key == u32::from(b'Z') && ctrl && !alt && !shift && !windows {
         undo(win);
         return true;
@@ -1606,10 +1636,7 @@ fn wheel(win: &Win, message: &MSG) -> bool {
     let x = i32::from((message.lParam.0 & 0xffff) as u16 as i16);
     let y = i32::from(((message.lParam.0 >> 16) & 0xffff) as u16 as i16);
     let over = x >= frame.left && x < frame.right && y >= frame.top && y < frame.bottom;
-    let mut class = [0u16; 16];
-    // SAFETY: the buffer is given with its length.
-    let length = unsafe { GetClassNameW(message.hwnd, &mut class) };
-    let class = String::from_utf16_lossy(&class[..usize::try_from(length).unwrap_or(0)]);
+    let class = class_of(message.hwnd);
     let dropped = class == "ComboBox" && send(message.hwnd, CB_GETDROPPEDSTATE, 0, 0) != 0;
     // An open list and a list of its own scroll themselves.
     if !over || dropped || class == "ComboLBox" {
@@ -1834,10 +1861,7 @@ fn enter(win: &Win) {
     if exe {
         return add_app(win);
     }
-    let mut class = [0u16; 16];
-    // SAFETY: the buffer is given with its length.
-    let length = unsafe { GetClassNameW(focus, &mut class) };
-    if String::from_utf16_lossy(&class[..usize::try_from(length).unwrap_or(0)]) == "Button" {
+    if class_of(focus) == "Button" {
         send(focus, BM_CLICK, 0, 0);
     }
 }
@@ -2012,6 +2036,8 @@ unsafe extern "system" fn procedure(
             vertical(win, (wparam.0 & 0xffff) as u32);
             LRESULT(0)
         }
+        // A multi-line field sends this to its parent on Escape, which would destroy the form.
+        WM_CLOSE if is_form => LRESULT(0),
         _ if is_form => default(),
         WM_PAINT => {
             paint_window(win);
