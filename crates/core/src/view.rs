@@ -88,9 +88,7 @@ fn is_destructive(action: &Action) -> bool {
     match action {
         Action::System { command } => matches!(
             command,
-            SystemCommand::Restart
-                | SystemCommand::ShutDown
-                | SystemCommand::ClearClipboardHistory
+            SystemCommand::Restart | SystemCommand::ShutDown | SystemCommand::ClearClipboardHistory
         ),
         Action::Combo { steps } => steps.iter().any(is_destructive),
         _ => false,
@@ -102,10 +100,7 @@ pub fn config_session(cfg: &Config, ctx: Context, session: u32, mode: Mode) -> S
         Context::Everyday => &cfg.sets,
     };
     let mut actions = HashMap::new();
-    let sets = defs
-        .iter()
-        .map(|set| view_set(set, &mut actions))
-        .collect();
+    let sets = defs.iter().map(|set| view_set(set, &mut actions)).collect();
     let model = WheelModel {
         session,
         mode,
