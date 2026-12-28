@@ -99,6 +99,7 @@ jobs:
           - { family: docs, tests: 'docs::' }
           - { family: 3d, tests: 'more::mesh::' }
           - { family: maps, tests: 'more::geo::' }
+          - { family: contacts, tests: 'more::contacts::' }
     runs-on: windows-latest
     timeout-minutes: 45
     steps:

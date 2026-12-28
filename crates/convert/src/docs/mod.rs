@@ -3,7 +3,7 @@
 
 mod archive;
 pub(crate) mod base64;
-mod csv;
+pub(crate) mod csv;
 mod data;
 mod doc;
 mod document;

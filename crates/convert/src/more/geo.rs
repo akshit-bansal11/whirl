@@ -109,7 +109,12 @@ pub(super) fn offers(inputs: &[Kind]) -> Vec<Offer> {
     .collect()
 }
 
-pub(super) fn convert(job: &Job, ctx: &Ctx, source: &Path, kind: &str) -> Result<Vec<PathBuf>, Error> {
+pub(super) fn convert(
+    job: &Job,
+    ctx: &Ctx,
+    source: &Path,
+    kind: &str,
+) -> Result<Vec<PathBuf>, Error> {
     let bytes = super::read(ctx, source, MAX_INPUT)?;
     let all = load(bytes, kind)?;
     if all.features.is_empty() {
@@ -166,7 +171,11 @@ fn read_geojson(bytes: &[u8], all: &mut Collection) -> Result<(), Error> {
         return Err(Error::new("Only WGS 84 coordinates are read"));
     }
     let features = match value["type"].as_str() {
-        Some("FeatureCollection") => value["features"].as_array().ok_or_else(damaged)?.iter().collect(),
+        Some("FeatureCollection") => value["features"]
+            .as_array()
+            .ok_or_else(damaged)?
+            .iter()
+            .collect(),
         Some(_) => vec![&value],
         None => return Err(damaged()),
     };
@@ -329,7 +338,9 @@ fn read_kml(e: &Elem, all: &mut Collection) -> Result<(), Error> {
                 for data in child.elems() {
                     let simple = data.elems().filter(|c| c.local() == "SimpleData");
                     for one in simple.chain((data.local() == "Data").then_some(data)) {
-                        let Some(name) = one.attr("name") else { continue };
+                        let Some(name) = one.attr("name") else {
+                            continue;
+                        };
                         let value = match one.local() {
                             "Data" => one.child("value").map(Elem::text).unwrap_or_default(),
                             _ => one.text(),
@@ -651,7 +662,11 @@ mod tests {
         for f in &all.features {
             let (mut p, mut l) = (Vec::new(), Vec::new());
             flatten(&f.geometry, &mut p, &mut l);
-            out.extend(p.into_iter().chain(l.into_iter().flatten()).map(|p| (p.lon, p.lat)));
+            out.extend(
+                p.into_iter()
+                    .chain(l.into_iter().flatten())
+                    .map(|p| (p.lon, p.lat)),
+            );
         }
         out.sort_by(|a, b| a.partial_cmp(b).expect("finite"));
         out
@@ -678,9 +693,16 @@ mod tests {
                 let made = std::fs::read(&out[0]).expect("output");
                 if to == "csv" {
                     let text = text::decode(&made);
-                    assert!(text.contains("A & <B>") && text.contains("13.4,52.5,34"), "{text}");
+                    assert!(
+                        text.contains("A & <B>") && text.contains("13.4,52.5,34"),
+                        "{text}"
+                    );
                 } else {
-                    assert_eq!(points(&load(made, to).expect(to)), wanted, "{first} to {to}");
+                    assert_eq!(
+                        points(&load(made, to).expect(to)),
+                        wanted,
+                        "{first} to {to}"
+                    );
                 }
             }
         }
@@ -693,16 +715,30 @@ mod tests {
             "{\"type\":\"GeometryCollection\",\"geometries\":[".repeat(200)
         );
         let bad: [(&str, &str); 6] = [
-            ("a.geojson", r#"{"type":"Point","coordinates":[52.5,213.4]}"#),
+            (
+                "a.geojson",
+                r#"{"type":"Point","coordinates":[52.5,213.4]}"#,
+            ),
             ("a.geojson", r#"{"type":"Point","coordinates":[1e999,0]}"#),
             ("a.geojson", &deep),
-            ("a.kml", "<kml><Placemark><Point><coordinates>NaN,1</coordinates></Point></Placemark></kml>"),
-            ("a.gpx", "<!DOCTYPE g [<!ENTITY x SYSTEM \"file:///x\">]><gpx>&x;</gpx>"),
+            (
+                "a.kml",
+                "<kml><Placemark><Point><coordinates>NaN,1</coordinates></Point></Placemark></kml>",
+            ),
+            (
+                "a.gpx",
+                "<!DOCTYPE g [<!ENTITY x SYSTEM \"file:///x\">]><gpx>&x;</gpx>",
+            ),
             ("a.kmz", "PK\u{3}\u{4}junk"),
         ];
         for (name, text) in bad {
             let to = if name.ends_with("csv") { "kml" } else { "csv" };
-            assert!(Bench::new(&[(name, text.as_bytes())]).run(to, None).is_err(), "{text}");
+            assert!(
+                Bench::new(&[(name, text.as_bytes())])
+                    .run(to, None)
+                    .is_err(),
+                "{text}"
+            );
         }
     }
 }
