@@ -139,6 +139,8 @@ const TCM_INSERTITEMW: u32 = 0x133e;
 // Notifications.
 const EN_CHANGE: u32 = 0x300;
 const CBN_SELCHANGE: u32 = 1;
+const CBN_SELENDOK: u32 = 9;
+const CBN_SELENDCANCEL: u32 = 10;
 const LBN_SELCHANGE: u32 = 1;
 const CLICKED: u32 = 0;
 const TCN_SELCHANGE: u32 = -551i32 as u32;
@@ -352,6 +354,10 @@ fn set_selected(window: HWND, selected: Option<usize>, list: bool) {
     } else {
         (CB_GETCURSEL, CB_SETCURSEL)
     };
+    // The row the person is on in an open list is left alone.
+    if !list && send(window, CB_GETDROPPEDSTATE, 0, 0) != 0 {
+        return;
+    }
     let wanted = selected.map_or(-1, |i| i as isize);
     if send(window, get, 0, 0) != wanted {
         send(window, set, wanted as usize, 0);
@@ -1783,7 +1789,17 @@ fn edit_model(win: &Win, change: impl FnOnce(&mut Model)) {
     post(win.window, APP_REFRESH, 0, 0);
 }
 
+/// Whether this tells of a row that was chosen, not only passed over in an open list.
+fn chosen(code: u32, control: HWND) -> bool {
+    code == CBN_SELENDOK
+        || (code == CBN_SELCHANGE && send(control, CB_GETDROPPEDSTATE, 0, 0) == 0)
+}
+
 fn command(win: &Win, id: usize, code: u32, control: HWND) {
+    // A list left without a choice goes back to the value it had.
+    if code == CBN_SELENDCANCEL && class_of(control) == "ComboBox" {
+        return post(win.window, APP_REFRESH, 0, 0);
+    }
     match (id, code) {
         (ID_ENTER, CLICKED) => return enter(win),
         (ID_KEEP, CLICKED) => return keep_editing(win),
@@ -1839,7 +1855,7 @@ fn command(win: &Win, id: usize, code: u32, control: HWND) {
                     .apply(None, |c| editor::remove_wheel(c, &wheel));
             });
         }
-        (ID_WHEEL, CBN_SELCHANGE) => {
+        (ID_WHEEL, _) if chosen(code, control) => {
             let index = send(control, CB_GETCURSEL, 0, 0);
             return edit_model(win, |model| {
                 let ids = wheel_rows(model).1;
@@ -1910,7 +1926,7 @@ fn form_command(win: &Win, index: usize, code: u32, control: HWND) {
             let text = text_of(control).replace("\r\n", "\n");
             edit_model(win, |m| form::change(m, field, Value::Text(text)));
         }
-        Some((3, Some(field), _)) if code == CBN_SELCHANGE => {
+        Some((3, Some(field), _)) if chosen(code, control) => {
             if let Ok(i) = usize::try_from(send(control, CB_GETCURSEL, 0, 0)) {
                 edit_model(win, |m| form::change(m, field, Value::Index(i)));
             }

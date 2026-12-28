@@ -615,6 +615,35 @@ fn a_held_key_and_a_second_click_do_nothing() {
 }
 
 #[test]
+fn an_open_list_changes_nothing_until_accepted() {
+    let _serial = lock(&SERIAL);
+    let app = fake("list");
+    let window = open(&app, None);
+    let list = labelled(window, "Type");
+    focus_on(window, list);
+    let before = app.config().clone();
+    let row = || send(list, 0x147, 0, 0);
+    let was = row();
+    // Open, one row up, Escape.
+    send(list, 0x14f, 1, 0);
+    key(list, 0x26);
+    until("the row", || row() != was);
+    sleep(Duration::from_millis(500));
+    assert!(*app.config() == before, "browsing changed the slot");
+    key(list, 0x1b);
+    until("the list to close", || send(list, 0x157, 0, 0) == 0);
+    until("the old row", || row() == was);
+    assert!(*app.config() == before, "Escape changed the slot");
+    // The same, with Enter.
+    send(list, 0x14f, 1, 0);
+    key(list, 0x26);
+    until("the row", || row() != was);
+    key(list, 0xd);
+    until("the choice", || *app.config() != before);
+    super::close();
+}
+
+#[test]
 fn the_window() {
     let _serial = lock(&SERIAL);
     let app = fake("window");
