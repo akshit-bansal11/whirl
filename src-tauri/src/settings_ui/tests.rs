@@ -555,7 +555,8 @@ fn escape_and_tab_leave_the_paste_field() {
     let app = fake("paste");
     let window = open(&app, None);
     action(window, 4);
-    until("the text", || named(window, "Text").is_some());
+    // An empty text cannot be saved. The form is made again when that shows.
+    until("the refusal", || named(window, "Not saved").is_some());
     let field = labelled(window, "Text");
     focus_on(window, field);
     key(field, 0x1b);
@@ -594,6 +595,10 @@ fn an_edit_that_cannot_be_saved_is_asked_about() {
 
     // Windows shutting down: nothing is asked, and the last valid edit is written.
     type_in(labelled(window, "Label"), "Good");
+    // The form is made again when the error under the field goes.
+    until("the error to go", || {
+        named(window, "must be 1 to 10 characters").is_none()
+    });
     type_in(labelled(window, "Label"), "");
     send(window, 0x11, 0, 0);
     assert_eq!(label_of(&store::load(&app.dir).config), "Good");
@@ -887,8 +892,28 @@ fn every_action_is_filled_and_read_back() {
     }
     pick(labelled(window, "Action"), 5);
     until("Snip", || saved() == Some(Action::Snip));
+    // A new combo has two steps that open something, and is saved once both say what.
     pick(labelled(window, "Action"), 9);
-    until("Combo", || matches!(saved(), Some(Action::Combo { .. })));
+    until("the steps", || named(window, "Add step").is_some());
+    for (i, target) in ["one.exe", "two.exe"].into_iter().enumerate() {
+        let fields: Vec<HWND> = {
+            let all = children(window);
+            all.windows(2)
+                .filter(|pair| shown(pair[0]) && text(pair[0]) == "Target")
+                .map(|pair| pair[1])
+                .collect()
+        };
+        type_in(fields[i], target);
+        // Saved or refused, and the form made again for it.
+        sleep(Duration::from_secs(1));
+    }
+    let open = |target: &str| Action::Open {
+        target: target.into(),
+    };
+    let steps = vec![open("one.exe"), open("two.exe")];
+    until("Combo", || {
+        saved() == Some(Action::Combo { steps: steps.clone() })
+    });
     discard();
 }
 

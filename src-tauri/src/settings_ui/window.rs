@@ -1795,6 +1795,14 @@ pub fn before_dialog(window: HWND, message: &MSG) -> bool {
     if key == 0xd && repeated && !paragraph(message.hwnd) {
         return true;
     }
+    // Enter and Escape belong to an open list. The dialog keys would take Enter from it.
+    if (key == 0xd || key == 0x1b)
+        && class_of(message.hwnd) == "ComboBox"
+        && send(message.hwnd, CB_GETDROPPEDSTATE, 0, 0) != 0
+    {
+        send(message.hwnd, WM_KEYDOWN, key as usize, message.lParam.0);
+        return true;
+    }
     // A multi-line field keeps Tab and Escape to itself. They do here what they do elsewhere.
     if (key == 0x9 || key == 0x1b) && !ctrl && !alt && paragraph(message.hwnd) {
         if key == 0x1b {
