@@ -10,9 +10,10 @@ use index_apps::com::ComGuard;
 use index_apps::launch::{LaunchKind, open_path};
 use index_apps::run::run_typed;
 use tauri::AppHandle;
-use whirl_core::config::{Action, SystemCommand};
-use whirl_core::keys;
+use whirl_core::config::{Action, SystemCommand, TextOp};
+use whirl_core::{keys, text};
 use whirl_core::view::{Session, SessionAction};
+use win::clipboard;
 use win::media::MediaCmd;
 use win::radios::RadioKind;
 use windows::ApplicationModel::DataTransfer::Clipboard;
@@ -22,6 +23,10 @@ use crate::input::{self, NO_RETURN};
 const FAILED: &str = "Could not open it";
 const NOT_FRONT: &str = "The app did not come to the front";
 const NOT_YET: &str = "Not available yet";
+const NO_TEXT: &str = "No text selected";
+const TOO_LONG: &str = "The selection is too long";
+/// Where the selection reader stops, so text this long may be cut short.
+const READ_CAP: usize = 32 * 1024;
 const VK_VOLUME_MUTE: u16 = 0xAD;
 /// Time for a window to take the keyboard after it was focused.
 const FOCUS_SETTLE: Duration = Duration::from_millis(80);
@@ -98,10 +103,59 @@ fn plan(action: &SessionAction, previous: isize) -> Vec<Vec<Call>> {
 
 /// True when the action starts by bringing something else to the front.
 pub fn launches(action: &SessionAction) -> bool {
-    matches!(
-        plan(action, 0).first().and_then(|step| step.first()),
-        Some(Call::Open(_) | Call::Run(_) | Call::Switch(_) | Call::Focus(_) | Call::Snip)
-    )
+    let search = Action::Text { op: TextOp::Search };
+    matches!(action, SessionAction::Config(action) if *action == search)
+        || matches!(
+            plan(action, 0).first().and_then(|step| step.first()),
+            Some(Call::Open(_) | Call::Run(_) | Call::Switch(_) | Call::Focus(_) | Call::Snip)
+        )
+}
+
+/// What a text action does with the selection.
+#[derive(Debug, PartialEq)]
+enum TextStep {
+    Search(String),
+    Copy(String),
+    /// Type this over the selection.
+    Replace(String),
+    Count(String),
+}
+
+fn text_step(op: TextOp, selection: Option<&str>) -> Result<TextStep, String> {
+    let selected = selection.ok_or(NO_TEXT)?;
+    // A search only takes the start. Anything else would silently lose the rest.
+    if op != TextOp::Search && selected.chars().count() >= READ_CAP {
+        return Err(TOO_LONG.to_owned());
+    }
+    let changed = match op {
+        TextOp::Search => return Ok(TextStep::Search(text::search_url(selected))),
+        TextOp::Copy => return Ok(TextStep::Copy(selected.to_owned())),
+        TextOp::Count => return Ok(TextStep::Count(text::count(selected))),
+        TextOp::Upper => text::upper(selected),
+        TextOp::Lower => text::lower(selected),
+        TextOp::Title => text::title(selected),
+        TextOp::Kebab => text::kebab(selected),
+    };
+    // Typing nothing over a selection could delete it.
+    if changed.is_empty() {
+        return Err("Nothing to change".to_owned());
+    }
+    Ok(TextStep::Replace(changed))
+}
+
+/// Returns a note for the wheel to show.
+fn text_action(step: TextStep, previous: isize) -> Result<Option<String>, String> {
+    match step {
+        TextStep::Search(url) => launch(|| open_path(Path::new(&url))).map(|_| None),
+        TextStep::Copy(text) => clipboard::write_text(&text)
+            .map(|()| Some("Copied".to_owned()))
+            .map_err(|_| "Could not copy it".to_owned()),
+        TextStep::Replace(text) => {
+            focus(previous, NO_RETURN)?;
+            input::paste(&text, previous).map(|()| None)
+        }
+        TextStep::Count(counted) => Ok(Some(counted)),
+    }
 }
 
 /// The launch errors hold the target, so they are replaced, never passed on.
@@ -276,16 +330,19 @@ fn carry_out(
     Ok(())
 }
 
-/// Blocks, so call it off the main thread. The error is text for the wheel to show.
+/// Blocks, so call it off the main thread. A note or an error is text for the wheel to show.
 pub fn run(
     _app: &AppHandle,
     action: SessionAction,
-    _session: Session,
+    session: Session,
     previous: isize,
-) -> Result<(), String> {
+) -> Result<Option<String>, String> {
+    if let SessionAction::Config(Action::Text { op }) = action {
+        return text_action(text_step(op, session.selection.as_deref())?, previous);
+    }
     let combo = matches!(action, SessionAction::Config(Action::Combo { .. }));
     let steps = plan(&action, previous);
-    carry_out(&steps, combo, previous, BETWEEN_STEPS, perform)
+    carry_out(&steps, combo, previous, BETWEEN_STEPS, perform).map(|()| None)
 }
 
 /// The only thing about an action that goes into the log.
@@ -494,6 +551,27 @@ mod tests {
         );
         assert_eq!(got, Err("Step 2 failed: no".to_owned()));
         assert_eq!(made.len(), 2);
+    }
+
+    #[test]
+    fn text_actions_need_a_whole_selection() {
+        assert_eq!(text_step(TextOp::Copy, None), Err(NO_TEXT.to_owned()));
+        assert_eq!(
+            text_step(TextOp::Upper, Some("ab")),
+            Ok(TextStep::Replace("AB".to_owned()))
+        );
+        assert!(text_step(TextOp::Kebab, Some("!!")).is_err());
+        let long = "a".repeat(READ_CAP);
+        for op in [TextOp::Copy, TextOp::Upper, TextOp::Count] {
+            assert_eq!(text_step(op, Some(&long)), Err(TOO_LONG.to_owned()));
+        }
+        assert!(matches!(
+            text_step(TextOp::Search, Some(&long)),
+            Ok(TextStep::Search(_))
+        ));
+        assert!(launches(&SessionAction::Config(Action::Text {
+            op: TextOp::Search
+        })));
     }
 
     #[test]

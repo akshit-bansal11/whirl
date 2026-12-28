@@ -8,11 +8,10 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use whirl_core::config::Config;
 use whirl_core::store::Loaded;
 use whirl_core::view::{
-    Context, Hold, ItemRef, Mode, Note, Session, ViewItem, WheelModel, add_windows, config_session,
-    lookup, take_action,
+    Hold, ItemRef, Mode, Note, Session, ViewItem, WheelModel, add_windows, lookup, take_action,
 };
 
-use crate::{run, window};
+use crate::{context, run, window};
 
 pub struct AppState {
     config: Mutex<Config>,
@@ -26,6 +25,7 @@ pub struct AppState {
     size: AtomicU32,
     t0: Mutex<Option<Instant>>,
     started: Instant,
+    reader: context::Reader,
 }
 
 impl AppState {
@@ -40,6 +40,7 @@ impl AppState {
             size: AtomicU32::new(0),
             t0: Mutex::default(),
             started: Instant::now(),
+            reader: context::Reader::start(),
         }
     }
 
@@ -94,6 +95,9 @@ pub fn open(app: &AppHandle) {
     if window::handle(app) != Some(foreground) {
         state.previous.store(foreground, Ordering::Relaxed);
     }
+    // Read before the wheel takes focus.
+    let id = state.next_session();
+    let mut session = context::session(&state.reader, &state.config, foreground, id);
     let Some(hwnd) = show(app, &state) else {
         return;
     };
@@ -102,8 +106,6 @@ pub fn open(app: &AppHandle) {
     if window::foreground() != hwnd {
         tracing::warn!("focus refused");
     }
-    let id = state.next_session();
-    let mut session = config_session(&lock(&state.config), Context::Everyday, id, Mode::Hotkey);
     session.model.note = lock(&state.problem)
         .take()
         .map(|text| Note { text, undo: false });
@@ -142,6 +144,7 @@ fn notify(app: &AppHandle, text: String) {
     *lock(&state.session) = Some(Session {
         model: model.clone(),
         actions: Default::default(),
+        selection: None,
     });
     send(app, &model);
 }
@@ -245,11 +248,11 @@ pub fn ring_children(
     session: u32,
     item: ItemRef,
 ) -> Result<Vec<ViewItem>, String> {
-    let windows: Vec<(isize, String)> = win::windows::list_windows()
+    let windows: Vec<(isize, String, String)> = win::windows::list_windows()
         .map_err(|_| "Could not list the windows")?
         .into_iter()
         .filter(|w| !w.exe.eq_ignore_ascii_case("whirl.exe"))
-        .map(|w| (w.hwnd, w.title))
+        .map(|w| (w.hwnd, w.exe, w.title))
         .collect();
     let mut open = lock(&state.session);
     let open = open
@@ -280,8 +283,11 @@ pub fn activate(
     let previous = state.previous.load(Ordering::Relaxed);
     tracing::info!("run kind={kind}");
     tauri::async_runtime::spawn_blocking(move || {
-        if let Err(text) = run::run(&app, action, taken, previous) {
+        let note = run::run(&app, action, taken, previous).unwrap_or_else(|text| {
             tracing::warn!("run failed kind={kind}");
+            Some(text)
+        });
+        if let Some(text) = note {
             let handle = app.clone();
             if let Err(e) = app.run_on_main_thread(move || notify(&handle, text)) {
                 tracing::warn!("notify failed: {e}");
