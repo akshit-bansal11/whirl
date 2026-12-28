@@ -1,6 +1,6 @@
 # Converts real files by dragging them onto the wheel, with the built-in converter. Needs an e2e
 # build of whirl and whirl-convert.
-#   1: two JSON files dropped on Format: two new files; Undo removes only those.
+#   1: two JSON files: the drag turns to Tools and drops on Format: two new files; Undo removes only those.
 #   2: a stand-in converter with three pages: a drag rests on a page mark to turn, and a drop on
 #      a choice waits for it.
 #   3: with whirl-convert.exe gone the wheel says so and starts nothing.
@@ -58,6 +58,12 @@ function Assert-Unchanged($what, $before, $after, $points) {
   $a.Dispose()
   $b.Dispose()
   Assert-Equal "$what pixels outside the slots" '' (@($changed) -join '; ')
+}
+
+# The names the last state line of an e2e build puts on the wheel, in order.
+function Get-Labels {
+  $line = (Read-Log $whirlLog) -split "`n" | Where-Object { $_ -match ' state session=' } | Select-Object -Last 1
+  if ($line -match ' at=\[(.*)\]') { ($Matches[1] -split ';' | Where-Object { $_ } | ForEach-Object { ($_ -split '@')[0] }) -join ',' }
 }
 
 # Clicks what the last state line of an e2e build puts at a label matching $label.
@@ -121,8 +127,14 @@ try {
   $from = (Read-Log $whirlLog).Length
   Start-FileDrag '1' $from (Read-Log $sourceLog).Length -before (Join-Path $pictures '0-before.png')
   Move-Mouse 400 390
-  Assert-Line '1' $whirlLog $from 'menu pages=1 items=2' 30000
+  Assert-Line '1' $whirlLog $from 'menu pages=2 items=9' 30000
   Start-Sleep -Milliseconds 500
+  Assert-Equal '1 formats' 'YAML,CSV,XML,TOML,JSONL,Page1,Page2' (Get-Labels)
+  $at = Find-Label 'Page2'
+  Move-Mouse $at[0] $at[1]
+  Assert-Line '1' $whirlLog $from 'set=tools ' 5000
+  Start-Sleep -Milliseconds 500
+  Assert-Equal '1 tools' 'Format,Minify,ZIP,7Z,Page1,Page2' (Get-Labels)
   Save-Screen '1-tools.png'
   # The corners of the large window must show what was there before the wheel opened.
   Assert-Unchanged '1' '0-before.png' '1-tools.png' @((245, 345), (245, 0), (245, 15), (240, 345), (210, 0), (240, 180), (230, 225), (230, 315))

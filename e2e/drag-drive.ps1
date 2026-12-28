@@ -58,10 +58,18 @@ try {
   Start-Sleep -Milliseconds 300
   Show-Wheel 500 380
   & (Join-Path $PSScriptRoot 'screen.ps1') -Out (Join-Path $out 'drag.png')
+  # Dropped on the hub, not a slot: the wheel takes the files, starts nothing and closes.
+  Move-Mouse 400 390
+  Start-Sleep -Milliseconds 300
   Set-Button $false
   Assert-Line 'A' $whirlLog $from 'drag enter files=2'
   Assert-Line 'A' $whirlLog $from 'drag drop files=2'
   Assert-Line 'A' $sourceLog $sourceFrom '(?m)effect=Copy\r?$'
+  Assert-Line 'A' $whirlLog $from 'close reason='
+  if ((Read-Log $whirlLog).Substring($from) -match 'run kind=') {
+    Write-Host 'A FAIL: a drop on the hub started a run'
+    $failures.Add('A a drop on the hub started a run')
+  }
   foreach ($name in 'drag-a.json', 'drag-b.json') {
     if (-not (Test-Path -LiteralPath (Join-Path $out $name))) { $failures.Add("A lost $name") }
   }
