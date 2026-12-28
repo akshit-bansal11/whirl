@@ -97,6 +97,7 @@ jobs:
           - { family: pdf, tests: 'pdf::' }
           - { family: media, tests: 'media::' }
           - { family: docs, tests: 'docs::' }
+          - { family: 3d, tests: 'more::mesh::' }
     runs-on: windows-latest
     timeout-minutes: 45
     steps:

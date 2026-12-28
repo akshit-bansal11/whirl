@@ -2,19 +2,19 @@
 //! writer.
 
 mod archive;
-mod base64;
+pub(crate) mod base64;
 mod csv;
 mod data;
 mod doc;
 mod document;
 mod layout;
 mod markup;
-mod pack;
+pub(crate) mod pack;
 mod read;
 mod sheet;
-mod text;
+pub(crate) mod text;
 mod write;
-mod xml;
+pub(crate) mod xml;
 
 use std::path::{Path, PathBuf};
 
