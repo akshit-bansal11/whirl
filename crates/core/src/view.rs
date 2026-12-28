@@ -176,7 +176,9 @@ pub fn add_windows(
     }
     open.actions
         .retain(|at, _| at.set != item.set || at.slot != item.slot);
-    let titled = windows.iter().filter(|(_, _, title)| !title.trim().is_empty());
+    let titled = windows
+        .iter()
+        .filter(|(_, _, title)| !title.trim().is_empty());
     Ok((0u8..)
         .zip(titled.take(MAX_WINDOWS))
         .map(|(index, (hwnd, exe, title))| {
