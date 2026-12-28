@@ -98,7 +98,7 @@ export function Wheel() {
   const [state, setState] = useState(initialState);
   const [turn, setTurn] = useState(0);
   const latest = useRef(initialState);
-  const svg = useRef<SVGSVGElement>(null);
+  const svg = useRef<HTMLDivElement>(null);
   const dwell = useRef<{ slot: number; timer: number } | null>(null);
   const ringSent = useRef<{ session: number | undefined; open: boolean }>({
     session: undefined,
@@ -290,11 +290,10 @@ export function Wheel() {
   return (
     <>
       {model && (
-        <svg
+        <div
           key={model.session}
           ref={svg}
           className="wheel"
-          viewBox={`0 0 ${SIZE} ${SIZE}`}
           role="menu"
           tabIndex={0}
           aria-label="Whirl"
@@ -310,62 +309,62 @@ export function Wheel() {
           onWheel={(e) => dispatch({ type: "spin", delta: e.deltaY })}
           onContextMenu={(e) => e.preventDefault()}
         >
-          <circle className="disc" cx={C} cy={C} r={R} />
-          {!model.waiting && !note && (
-            <g key={state.set} className={turn ? spin : undefined}>
-              {sectors.map(({ id, ...sector }) => (
-                <Sector
-                  key={id}
-                  id={id}
-                  {...sector}
-                  r0={HUB + 4}
-                  r1={R}
-                  gap={items.length > 1 ? 1.5 : 0}
-                />
-              ))}
-              {GROOVES.map((i) => (
-                <circle key={i} className="groove" cx={C} cy={C} r={HUB + ((R - HUB) * i) / 9} />
-              ))}
-              {kids.map(({ id, ...sector }) => (
-                <Sector key={id} id={id} {...sector} r0={G} r1={OUTER} gap={5} />
-              ))}
-            </g>
-          )}
-          <circle className="rim" cx={C} cy={C} r={R} />
-          {note ? (
-            <foreignObject
-              x={C - NOTE_SIDE / 2}
-              y={C - NOTE_SIDE / 2}
-              width={NOTE_SIDE}
-              height={NOTE_SIDE}
-            >
-              <output className="note">{note.text}</output>
-            </foreignObject>
-          ) : (
-            <>
-              <circle className="hub" cx={C} cy={C} r={HUB} />
-              {holding && (
-                <circle
-                  className="hold"
-                  cx={C}
-                  cy={C}
-                  r={HUB - 6}
-                  pathLength={1}
-                  transform={`rotate(-90 ${C} ${C})`}
-                />
-              )}
-              {state.progress !== null && (
-                <circle
-                  className="progress"
-                  cx={C}
-                  cy={C}
-                  r={HUB - 6}
-                  pathLength={1}
-                  strokeDashoffset={1 - state.progress}
-                  transform={`rotate(-90 ${C} ${C})`}
-                />
-              )}
-              <g aria-hidden="true">
+          <svg viewBox={`0 0 ${SIZE} ${SIZE}`} role="presentation">
+            <circle className="disc" cx={C} cy={C} r={R} />
+            {!model.waiting && !note && (
+              <g key={state.set} className={turn ? spin : undefined}>
+                {sectors.map(({ id, ...sector }) => (
+                  <Sector
+                    key={id}
+                    id={id}
+                    {...sector}
+                    r0={HUB + 4}
+                    r1={R}
+                    gap={items.length > 1 ? 1.5 : 0}
+                  />
+                ))}
+                {GROOVES.map((i) => (
+                  <circle key={i} className="groove" cx={C} cy={C} r={HUB + ((R - HUB) * i) / 9} />
+                ))}
+                {kids.map(({ id, ...sector }) => (
+                  <Sector key={id} id={id} {...sector} r0={G} r1={OUTER} gap={5} />
+                ))}
+              </g>
+            )}
+            <circle className="rim" cx={C} cy={C} r={R} />
+            {note ? (
+              <foreignObject
+                x={C - NOTE_SIDE / 2}
+                y={C - NOTE_SIDE / 2}
+                width={NOTE_SIDE}
+                height={NOTE_SIDE}
+              >
+                <output className="note">{note.text}</output>
+              </foreignObject>
+            ) : (
+              <>
+                <circle className="hub" cx={C} cy={C} r={HUB} />
+                {holding && (
+                  <circle
+                    className="hold"
+                    cx={C}
+                    cy={C}
+                    r={HUB - 6}
+                    pathLength={1}
+                    transform={`rotate(-90 ${C} ${C})`}
+                  />
+                )}
+                {state.progress !== null && (
+                  <circle
+                    className="progress"
+                    cx={C}
+                    cy={C}
+                    r={HUB - 6}
+                    pathLength={1}
+                    strokeDashoffset={1 - state.progress}
+                    transform={`rotate(-90 ${C} ${C})`}
+                  />
+                )}
                 <text className="hub-top" x={C} y={C - 16}>
                   {clip(top, 14)}
                 </text>
@@ -375,10 +374,10 @@ export function Wheel() {
                 <text className="hub-low" x={C} y={C + 27}>
                   {low}
                 </text>
-              </g>
-            </>
-          )}
-        </svg>
+              </>
+            )}
+          </svg>
+        </div>
       )}
       <output className="sr-only" aria-live="polite">
         {model && !note ? middle : ""}

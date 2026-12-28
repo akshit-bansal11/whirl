@@ -128,8 +128,7 @@ const cancel = (state: State): Step => ({
   state: { ...state, holding: null },
   intent: { type: "cancelHold" },
 });
-const closeRing = (state: State): Step =>
-  stay({ ...state, on: state.ring, ring: null, kid: null });
+const closeRing = (state: State): Step => stay({ ...state, on: state.ring, ring: null, kid: null });
 
 // Escape or a hub press on a note: show the sets behind it, or close if there are none.
 const dismiss = (state: State): Step =>
