@@ -210,7 +210,10 @@ impl Error {
 impl From<std::io::Error> for Error {
     fn from(error: std::io::Error) -> Error {
         // The full text of an I/O error can hold a path.
-        Error(format!("A file could not be read or written ({})", error.kind()))
+        Error(format!(
+            "A file could not be read or written ({})",
+            error.kind()
+        ))
     }
 }
 

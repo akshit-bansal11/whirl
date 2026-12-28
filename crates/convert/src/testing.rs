@@ -59,14 +59,9 @@ impl Bench {
     pub fn run(&self, to: &str, option: Option<&str>) -> Result<Vec<PathBuf>, Error> {
         let before = snapshot(self.dir.path(), &self.out);
         let events = std::cell::RefCell::new(Vec::new());
-        let result = crate::run(
-            to,
-            option,
-            &self.inputs,
-            &self.out,
-            &self.values,
-            &|line| events.borrow_mut().push(line),
-        );
+        let result = crate::run(to, option, &self.inputs, &self.out, &self.values, &|line| {
+            events.borrow_mut().push(line)
+        });
         assert_eq!(
             snapshot(self.dir.path(), &self.out),
             before,

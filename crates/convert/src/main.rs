@@ -31,7 +31,9 @@ fn command(args: &[OsString]) -> Result<(), Error> {
     let out = |text: String| writeln!(std::io::stdout(), "{text}").map_err(Error::from);
     match name.to_str() {
         Some("menu") => {
-            let count = text("--count").and_then(|c| c.parse().ok()).ok_or_else(usage)?;
+            let count = text("--count")
+                .and_then(|c| c.parse().ok())
+                .ok_or_else(usage)?;
             let extensions: Vec<&str> = text("--ext").ok_or_else(usage)?.split(',').collect();
             out(whirl_convert::menu(&extensions, count))
         }
