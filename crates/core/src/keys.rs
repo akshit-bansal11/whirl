@@ -155,7 +155,15 @@ mod tests {
     #[test]
     fn bad_shortcuts_fail() {
         let bad = [
-            "", "  ", "Ctrl+", "+A", "Foo+A", "Ctrl", "F0", "F25", "A B C D E",
+            "",
+            "  ",
+            "Ctrl+",
+            "+A",
+            "Foo+A",
+            "Ctrl",
+            "F0",
+            "F25",
+            "A B C D E",
         ];
         for s in bad {
             assert!(parse(s).is_err(), "{s:?}");
