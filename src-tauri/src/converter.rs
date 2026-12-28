@@ -45,6 +45,8 @@ pub struct Outcome {
     pub failed: usize,
     /// Why, in the converter's words.
     pub error: Option<String>,
+    /// What the converter said about its results.
+    pub note: Option<String>,
     /// Every new file or folder, for undo.
     pub created: Vec<Created>,
     /// Names every staging folder that still holds something.
@@ -170,6 +172,7 @@ struct Run {
     done: usize,
     outputs: Vec<String>,
     error: Option<String>,
+    note: Option<String>,
     /// The program ran to its end and reported no problem.
     success: bool,
 }
@@ -226,9 +229,11 @@ fn convert(
             state,
             outputs,
             error,
+            note,
             ..
         }) => {
             if state == "done" {
+                run.note = run.note.take().or(note);
                 run.done += 1;
                 run.outputs.extend(outputs);
             } else if run.error.is_none() {
@@ -480,6 +485,7 @@ pub fn run_conversion(
         let stopped = cancelled.load(Ordering::SeqCst);
         let failed = jobs(&group).saturating_sub(run.done);
         outcome.failed += failed;
+        outcome.note = outcome.note.take().or_else(|| run.note.clone());
         if failed > 0 {
             let error = if stopped {
                 Some(CANCELLED.to_string())

@@ -369,6 +369,9 @@ fn done(app: &AppState, outcome: Option<converter::Outcome>, sources: Vec<PathBu
                 .collect();
             let cancelled = job.cancel.load(Ordering::SeqCst);
             let mut text = note_text(failed, outcome.error.as_deref(), &saved, cancelled);
+            if let Some(note) = outcome.note {
+                text = format!("{text}. {note}");
+            }
             if let Some(leftover) = outcome.leftover {
                 text = format!("{text}. {leftover}");
             }

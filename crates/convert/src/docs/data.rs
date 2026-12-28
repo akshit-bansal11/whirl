@@ -12,12 +12,20 @@ const MAX_DEPTH: usize = 100;
 pub fn read(bytes: &[u8], ext: &str) -> Result<Value, String> {
     let source = text::decode(bytes);
     let value = match ext {
-        "json" => serde_json::from_str(&source).map_err(|e| format!("broken JSON: {e}"))?,
+        "json" => {
+            // Checked as written first, so the message speaks of the file itself.
+            serde_json::from_str::<serde::de::IgnoredAny>(&source)
+                .map_err(|e| format!("broken JSON: {e}"))?;
+            serde_json::from_str(&keep_exact(&source)).map_err(|e| format!("broken JSON: {e}"))?
+        }
         "jsonl" => Value::Array(
             source
                 .lines()
                 .filter(|l| !l.trim().is_empty())
-                .map(serde_json::from_str)
+                .map(|l| {
+                    serde_json::from_str::<serde::de::IgnoredAny>(l)?;
+                    serde_json::from_str(&keep_exact(l))
+                })
                 .collect::<Result<_, _>>()
                 .map_err(|_| "broken JSON lines")?,
         ),
@@ -35,6 +43,45 @@ pub fn read(bytes: &[u8], ext: &str) -> Result<Value, String> {
         }
     };
     Ok(value)
+}
+
+/// A number that would not be written back letter for letter.
+fn exact(token: &str) -> Option<Number> {
+    token.parse::<Number>().ok().filter(|n| n.to_string() == token)
+}
+
+/// Puts quotes around the numbers of valid JSON that are not `exact`, so they stay as text.
+fn keep_exact(json: &str) -> String {
+    let mut out = String::with_capacity(json.len());
+    let (mut in_string, mut escaped, mut number) = (false, false, None);
+    let mut done = 0;
+    let ends = json.char_indices().chain([(json.len(), ' ')]);
+    for (at, c) in ends {
+        if in_string {
+            in_string = escaped || c != '"';
+            escaped = !escaped && c == '\\';
+            continue;
+        }
+        let part = c.is_ascii_digit() || "+-.eE".contains(c);
+        match number {
+            None if c.is_ascii_digit() || c == '-' => number = Some(at),
+            Some(start) if !part => {
+                let token = &json[start..at];
+                if exact(token).is_none() {
+                    out.push_str(&json[done..start]);
+                    out.push('"');
+                    out.push_str(token);
+                    out.push('"');
+                    done = at;
+                }
+                number = None;
+            }
+            _ => {}
+        }
+        in_string = c == '"';
+    }
+    out.push_str(&json[done..]);
+    out
 }
 
 /// `minify` only changes JSON; the other writers have one layout.
@@ -148,10 +195,9 @@ fn scalar(text: &str) -> Value {
         "" | "~" | "null" | "Null" | "NULL" => Value::Null,
         "true" | "True" | "TRUE" => Value::Bool(true),
         "false" | "False" | "FALSE" => Value::Bool(false),
-        _ => text
-            .parse::<Number>()
+        _ => exact(text)
             .map(Value::Number)
-            .unwrap_or_else(|_| Value::String(text.to_string())),
+            .unwrap_or_else(|| Value::String(text.to_string())),
     }
 }
 
@@ -297,18 +343,25 @@ fn to_xml(name: &str, value: &Value, out: &mut String) {
     out.push_str(&format!("</{name}>\n"));
 }
 
-/// The first row names the columns.
+/// The first row names the columns. A column without a name of its own is called as a sheet
+/// calls it, and every row is as wide as the widest.
 pub fn from_sheet(sheet: &Sheet) -> Value {
+    let width = sheet.rows.iter().map(Vec::len).max().unwrap_or(0);
     let mut rows = sheet.rows.iter();
     let Some(head) = rows.next() else {
         return Value::Array(Vec::new());
     };
     let mut names: Vec<String> = Vec::new();
-    for (i, cell) in head.iter().enumerate() {
-        let mut name = cell.show();
-        if name.is_empty() || names.contains(&name) {
-            name = format!("column{}", i + 1);
+    let mut taken = std::collections::HashSet::new();
+    for i in 0..width {
+        let mut name = head.get(i).map(Cell::show).unwrap_or_default();
+        if name.is_empty() || taken.contains(&name) {
+            name = sheet::column(i);
+            while taken.contains(&name) {
+                name.push('_');
+            }
         }
+        taken.insert(name.clone());
         names.push(name);
     }
     let rows = rows.map(|row| {
@@ -354,10 +407,20 @@ pub fn to_sheet(value: &Value) -> Result<Sheet, String> {
         None | Some(Value::Null) => Cell::Empty,
         Some(Value::Bool(b)) => Cell::Bool(*b),
         Some(Value::String(s)) => Cell::Text(s.clone()),
-        Some(Value::Number(n)) => n.as_f64().map_or(Cell::Empty, Cell::Number),
+        // A sheet keeps 15 digits; a whole number that does not survive that stays text.
+        Some(Value::Number(n)) => match n.as_f64() {
+            Some(f) if n.is_f64() || (f.abs() < 1e15 && f.to_string() == n.to_string()) => {
+                Cell::Number(f)
+            }
+            _ => Cell::Text(n.to_string()),
+        },
         Some(nested) => Cell::Text(nested.to_string()),
     };
-    if list.len().saturating_mul(names.len().max(1)) > 4_000_000 {
+    let width = list
+        .iter()
+        .filter_map(|i| i.as_array().map(Vec::len))
+        .fold(names.len().max(1), usize::max);
+    if list.len().saturating_mul(width) > 4_000_000 {
         return Err("the table is too large".into());
     }
     let mut rows = Vec::new();
@@ -408,6 +471,30 @@ mod tests {
             csv::write(&to_sheet(&table).unwrap().strings(), ','),
             "name,n\r\nx,2\r\n"
         );
+    }
+
+    #[test]
+    fn a_row_wider_than_the_header_loses_nothing() {
+        let value = read(b"a,,a\n1,2,3,4\n", "csv").unwrap();
+        let row = value[0].as_object().unwrap();
+        assert_eq!(row.keys().collect::<Vec<_>>(), ["a", "B", "C", "D"]);
+        assert_eq!(row["D"], 4);
+    }
+
+    #[test]
+    fn numbers_that_would_change_stay_text() {
+        let json = br#"[{"long":12345678901234567890123,"zero":1.50,"id":9007199254740993,"n":2.5,"s":"1.50 \" 7"}]"#;
+        let value = read(json, "json").unwrap();
+        assert_eq!(value[0]["long"], "12345678901234567890123");
+        assert_eq!(value[0]["zero"], "1.50");
+        assert_eq!(value[0]["n"], 2.5);
+        assert_eq!(value[0]["s"], "1.50 \" 7");
+        let yaml = read(b"a: 1.50\nb: 123456789012345678901\nc: -7\n", "yaml").unwrap();
+        assert_eq!(yaml["a"], "1.50");
+        assert_eq!(yaml["b"], "123456789012345678901");
+        assert_eq!(yaml["c"], -7);
+        let sheet = to_sheet(&value).unwrap();
+        assert!(sheet.rows[1].contains(&Cell::Text("9007199254740993".into())));
     }
 
     #[test]

@@ -419,6 +419,7 @@ mod video {
             limits: LIMITS,
             cancel: &cancel,
             report: &report,
+            note: &|_| {},
         };
         let values = Map::<String, Value>::new();
         let job = Job {
