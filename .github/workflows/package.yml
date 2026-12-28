@@ -166,6 +166,15 @@ jobs:
           Stop-Process -Id $app.Id -Force
           $app.WaitForExit()
 
+          # "Start with Windows", written by the app's own function. The path must be in quotes.
+          $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+          $env:WHIRL_INSTALLED_EXE = Join-Path $dir 'whirl.exe'
+          cargo test -p whirl --lib -- --ignored --exact autostart::tests::register_installed
+          if ($LASTEXITCODE -ne 0) { throw 'the Run entry was not written' }
+          $value = (Get-ItemProperty $run).Whirl
+          Write-Host "Run value: $value"
+          if ($value -ne "`"$env:WHIRL_INSTALLED_EXE`"") { throw 'The Run value is not the quoted path' }
+
           $config = Join-Path $data 'config.json'
           if (-not (Test-Path $config)) { Set-Content $config '{ "version": 1 }' }
           $before = (Get-FileHash $config).Hash
@@ -176,6 +185,8 @@ jobs:
           for ($i = 0; $i -lt 150 -and ((Test-Path $exe) -or (Test-Path $key)); $i++) { Start-Sleep -Milliseconds 200 }
           if ((Test-Path $exe) -or (Test-Path $key)) { throw 'Uninstall left the program behind' }
           Write-Host 'uninstalled: whirl.exe and the uninstall entry are gone'
+          if ((Get-ItemProperty $run).Whirl) { throw 'Uninstall left the Run entry' }
+          Write-Host 'removed: the Run entry'
           if ((Get-FileHash $config).Hash -ne $before) { throw 'Uninstall changed config.json' }
           Write-Host "kept: $config unchanged"
 

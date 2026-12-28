@@ -14,7 +14,7 @@ use whirl_core::store;
 use whirl_core::validate::validate;
 
 use crate::wheel::{self, AppState};
-use crate::{data_dir, filee, hotkey};
+use crate::{autostart, data_dir, filee, hotkey};
 
 pub const LABEL: &str = "settings";
 /// How long the page has to write a pending edit before the window goes anyway.
@@ -229,12 +229,12 @@ pub fn get_autostart(window: WebviewWindow, app: AppHandle) -> Result<bool, Stri
 pub fn set_autostart(window: WebviewWindow, app: AppHandle, on: bool) -> Result<(), String> {
     only_settings(&window)?;
     let manager = app.autolaunch();
-    if on {
-        manager.enable()
-    } else {
-        manager.disable()
+    if !on {
+        return manager.disable().map_err(|e| e.to_string());
     }
-    .map_err(|e| e.to_string())
+    manager.enable().map_err(|e| e.to_string())?;
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    autostart::write_quoted(&app.package_info().name, &exe)
 }
 
 #[tauri::command]

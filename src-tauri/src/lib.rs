@@ -1,5 +1,6 @@
 //! Whirl shell: one tray process with one pre-created, hidden wheel window.
 
+mod autostart;
 mod context;
 mod drag;
 mod drop_target;
