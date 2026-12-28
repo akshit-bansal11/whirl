@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 
 use crate::config::{Action, Body, CONFIG_VERSION, Child, Config, SLOTS, SetDef, Slot};
+use crate::keys;
 
 const MODIFIERS: [&str; 6] = ["ctrl", "control", "alt", "shift", "super", "win"];
 
@@ -163,12 +164,12 @@ fn check_action(e: &mut Vec<String>, path: &str, action: &Action) {
                 }
             }
         }
-        // `keys` parsing arrives with the Keys action itself.
-        Action::System { .. }
-        | Action::Snip
-        | Action::Keys { .. }
-        | Action::Text { .. }
-        | Action::Convert { .. } => {}
+        Action::Keys { keys } => {
+            if let Err(error) = keys::parse(keys) {
+                e.push(format!("{path}.keys: {error}"));
+            }
+        }
+        Action::System { .. } | Action::Snip | Action::Text { .. } | Action::Convert { .. } => {}
     }
 }
 
@@ -415,6 +416,15 @@ mod tests {
                 ["sets[0].slots[4].action.text: must be 1 to 10000 characters"]
             );
         }
+    }
+
+    #[test]
+    fn keys_must_parse() {
+        let keys = "Foo+A".to_string();
+        assert_eq!(
+            action_errors(Action::Keys { keys }),
+            ["sets[0].slots[4].action.keys: unknown modifier \"Foo\""]
+        );
     }
 
     #[test]

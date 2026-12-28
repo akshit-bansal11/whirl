@@ -1,7 +1,9 @@
 pub mod config;
 pub mod defaults;
 pub mod drag;
+pub mod keys;
 pub mod layout;
 pub mod store;
+pub mod text;
 pub mod validate;
 pub mod view;
