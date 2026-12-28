@@ -32,6 +32,28 @@ fn wide(path: &Path) -> Vec<u16> {
     path.as_os_str().encode_wide().chain(Some(0)).collect()
 }
 
+/// The longest path the shell's recycle call takes.
+const SHELL_LIMIT: usize = 259;
+
+/// `path` in the form that passes the 260 character limit of the file calls.
+fn long(path: &Path) -> PathBuf {
+    let units: Vec<u16> = path.as_os_str().encode_wide().collect();
+    // Folders reach the limit a little before files do.
+    if units.len() < 248 {
+        return path.to_path_buf();
+    }
+    let Some(Component::Prefix(prefix)) = path.components().next() else {
+        return path.to_path_buf();
+    };
+    let (mut out, skip) = match prefix.kind() {
+        Prefix::Disk(_) => (OsString::from(r"\\?\"), 0),
+        Prefix::UNC(..) => (OsString::from(r"\\?\UNC\"), 2),
+        _ => return path.to_path_buf(),
+    };
+    out.push(OsString::from_wide(&units[skip..]));
+    PathBuf::from(out)
+}
+
 /// Copies and frees a string that the shell allocated.
 ///
 /// # Safety
@@ -150,10 +172,10 @@ pub fn clipboard_files() -> Result<Vec<PathBuf>, String> {
 
 /// Moves `from` into `to_dir` as `name`, or as `name (2)` and so on. Never replaces anything.
 pub fn move_new(from: &Path, to_dir: &Path, name: &str) -> Result<PathBuf, String> {
-    let source = wide(from);
+    let source = wide(&long(from));
     for n in 1..=MAX_NAMES {
         let target = to_dir.join(candidate(name, n));
-        let wide_target = wide(&target);
+        let wide_target = wide(&long(&target));
         // SAFETY: both strings are NUL-terminated and outlive the call. `MoveFileW` has no
         // replace flag, so an existing target makes it fail.
         match unsafe { MoveFileW(PCWSTR(source.as_ptr()), PCWSTR(wide_target.as_ptr())) } {
@@ -171,20 +193,27 @@ fn has_recycle_bin(path: &Path) -> bool {
         return false;
     };
     match prefix.kind() {
-        Prefix::Disk(letter) => {
+        Prefix::Disk(letter) | Prefix::VerbatimDisk(letter) => {
             path.is_absolute() && drive_kind(char::from(letter)) == DriveKind::Fixed
         }
         _ => false,
     }
 }
 
-/// Sends the paths to the Recycle Bin. Refuses all of them if one is not on a fixed drive.
-pub fn recycle(paths: &[PathBuf]) -> Result<(), String> {
+/// Sends the paths to the Recycle Bin. Refuses all of them if one is not on a fixed drive. A path
+/// too long for the shell stays where it is; the number of those is returned.
+pub fn recycle(paths: &[PathBuf]) -> Result<usize, String> {
     if !paths.iter().all(|p| has_recycle_bin(p)) {
         return Err(NO_UNDO.to_string());
     }
+    let all = paths.len();
+    let paths: Vec<&PathBuf> = paths
+        .iter()
+        .filter(|p| p.as_os_str().encode_wide().count() <= SHELL_LIMIT)
+        .collect();
+    let kept = all - paths.len();
     if paths.is_empty() {
-        return Ok(());
+        return Ok(kept);
     }
     // A list of NUL-terminated strings, ended by one more NUL.
     let from: Vec<u16> = paths.iter().flat_map(|p| wide(p)).chain(Some(0)).collect();
@@ -200,7 +229,7 @@ pub fn recycle(paths: &[PathBuf]) -> Result<(), String> {
     if code != 0 || operation.fAnyOperationsAborted.as_bool() {
         return Err("Could not move the files to the Recycle Bin".to_string());
     }
-    Ok(())
+    Ok(kept)
 }
 
 #[cfg(test)]
@@ -231,6 +260,20 @@ mod tests {
         let program = Path::new(command.get_program());
         assert!(program.is_absolute() && program.is_file());
         assert_eq!(command.get_current_dir(), program.parent());
+    }
+
+    #[test]
+    fn long_paths_move_and_are_kept_by_recycle() {
+        let dir = Temp::new("long");
+        let deep = dir.path().join("d".repeat(120)).join("e".repeat(120));
+        fs::create_dir_all(&deep).expect("mkdir");
+        let new = dir.file("incoming", b"new");
+        let moved = move_new(&new, &deep, "name.ext").expect("move");
+        assert!(moved.as_os_str().len() > 260);
+        assert_eq!(recycle(std::slice::from_ref(&moved)), Ok(1));
+        assert_eq!(fs::read(&moved).expect("read"), b"new");
+        let share = PathBuf::from(format!(r"\\server\share\{}", "a".repeat(260)));
+        assert!(long(&share).to_string_lossy().starts_with(r"\\?\UNC\server\share"));
     }
 
     #[test]

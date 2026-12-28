@@ -242,6 +242,20 @@ pub fn parse_progress(line: &str) -> Option<(String, f64)> {
     (event.event == "progress").then(|| (event.source, event.fraction.clamp(0.0, 1.0)))
 }
 
+/// A stderr line saying a source is finished: the source and the complete files made of it.
+pub fn parse_done(line: &str) -> Option<(String, Vec<String>)> {
+    #[derive(Deserialize)]
+    struct Event {
+        event: String,
+        source: String,
+        state: String,
+        #[serde(default)]
+        outputs: Vec<String>,
+    }
+    let event: Event = serde_json::from_str(line).ok()?;
+    (event.event == "file" && event.state == "done").then_some((event.source, event.outputs))
+}
+
 /// The one line shown when a run ends. `saved` holds the names of the new files.
 pub fn summary(report: &Report, saved: &[String]) -> String {
     let failed = report.failed;
@@ -441,6 +455,17 @@ mod tests {
         let line = r#"{"event":"progress","source":"a.png","fraction":1.5}"#;
         assert_eq!(parse_progress(line), Some(("a.png".to_string(), 1.0)));
         assert_eq!(parse_progress("warning: something"), None);
+    }
+
+    #[test]
+    fn done_lines() {
+        let line = r#"{"event":"file","source":"a","state":"done","outputs":["b"]}"#;
+        assert_eq!(
+            parse_done(line),
+            Some(("a".to_string(), vec!["b".to_string()]))
+        );
+        assert_eq!(parse_done(&line.replace("done", "failed")), None);
+        assert_eq!(parse_done("warning"), None);
     }
 
     #[test]
