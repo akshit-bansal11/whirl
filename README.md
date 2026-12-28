@@ -48,7 +48,25 @@ Whirl has its own converter: there is nothing else to install. It starts only wh
 2. Press Alt+Q. The wheel shows the formats these files can become.
 3. Drop the files on a format.
 
-The new files are saved next to the originals. The originals are not changed and nothing is overwritten. "Undo last conversion" in the tray menu sends the new files to the Recycle Bin. "Cancel conversion" there stops a running one, and Quit cancels it and waits for finished files before it closes.
+The new files are saved next to the originals. The originals are not changed and nothing is overwritten. "Undo last conversion" in the tray menu sends the new files to the Recycle Bin. "Cancel conversion" there, or a click on the middle of the wheel, stops a running one, and Quit cancels it and waits for finished files before it closes.
+
+A drop of different kinds of files offers only what works for all of them, which can be just packing them into a ZIP or 7Z.
+
+### What it converts
+
+| Files | What you can do |
+| --- | --- |
+| Pictures (JPG, PNG, WEBP, GIF, BMP, TIFF, ICO, ICNS, SVG, JXL, PSD, TGA and more) | Save as another picture format or as PDF; resize, rotate, greyscale, compress, remove information, trim, join |
+| PDF | Pages as pictures, text as TXT, DOCX or HTML; merge, split, keep or rotate pages, several pages a sheet, compress, greyscale, remove information |
+| Video and audio | Save as MP4, MKV, WEBM, MOV, AVI, GIF, MP3, M4A, WAV, FLAC and more; make smaller, resize, mute, join, change speed, take pictures out |
+| Subtitles (SRT, VTT, ASS, SMI, LRC, TTML) | Save as one of the others or as text |
+| Documents and slides (DOCX, ODT, RTF, EML, Markdown, HTML, TXT, PPTX, ODP) | Save as PDF or as another text format |
+| Sheets and data (XLSX, XLS, ODS, CSV, TSV, JSON, YAML, TOML, XML) | Save as one of the others, format or minify |
+| Archives (ZIP, 7Z, RAR, TAR and more) | Extract, pack again, or pack any files together |
+| E-books (EPUB, FB2, MOBI, AZW3 without DRM) and fonts | Save as another format |
+| 3D models, maps, contacts and calendars, DXF drawings | Save as another format of the same kind |
+
+Some limits: a PDF made from a document does not look exactly like it does in Word; old DOC and PPT files, DWG, STEP and books with DRM are not read; AVIF cannot be written. HEIC, AVIF and camera RAW input have not been tried on a real file.
 
 ### Converter options
 
