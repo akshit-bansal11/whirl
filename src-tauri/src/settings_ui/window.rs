@@ -1398,6 +1398,7 @@ fn layout_form(win: &Win, state: &mut State, width: i32, visible: i32) {
     let (mut x, mut y, mut row) = (pad, pad, 0);
     for (item, control) in state.form.iter().zip(&state.controls) {
         let window = control.window;
+        eprintln!("T item {item:?}");
         if let Item::Button { text, .. } = item {
             let w = (measure(win.window, fonts.body, text, 0).0 + px(28))
                 .max(px(72))
@@ -1449,10 +1450,16 @@ fn layout_form(win: &Win, state: &mut State, width: i32, visible: i32) {
             Item::Button { .. } => {}
         }
     }
+    eprintln!("T measured");
     state.height = y + row + pad;
     state.scroll = state.scroll.min(state.height - visible).max(0);
     scroll_bar(state.top.panel, state.height, visible, state.scroll);
+    eprintln!("T scrolled");
     for (window, x, y, w, h) in places {
+        let mut class = [0u16; 32];
+        // SAFETY: the buffer is given with its length.
+        let length = unsafe { GetClassNameW(window, &mut class) };
+        eprintln!("T place {}", String::from_utf16_lossy(&class[..length as usize]));
         place(window, x, y - state.scroll, w, h);
     }
     // SAFETY: our own window.
