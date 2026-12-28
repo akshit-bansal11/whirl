@@ -448,26 +448,10 @@ fn the_window() {
     until("the new set", || app.config().sets.len() == 3);
     type_in(labelled(window, "App"), "Notepad.EXE");
     click(window, "Add app wheel");
-    until("the app wheel", || app.config().apps.len() == 1);
-    let combo = labelled(window, "Wheel");
-    let remove = named(window, "Remove wheel").expect("remove");
-    let facts = |when: &str| {
-        // SAFETY: a plain query.
-        let enabled =
-            unsafe { windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(remove) }
-                .as_bool();
-        format!(
-            "{when}: enabled {enabled}, row {} of {}, apps {}, not saved {}",
-            send(combo, 0x147, 0, 0),
-            send(combo, 0x146, 0, 0),
-            app.config().apps.len(),
-            named(window, "Not saved").is_some()
-        )
-    };
-    let before = facts("before");
+    // The defaults already have one, for VS Code.
+    until("the app wheel", || app.config().apps.len() == 2);
     click(window, "Remove wheel");
-    sleep(Duration::from_secs(2));
-    assert!(app.config().apps.is_empty(), "{before}; {}", facts("after"));
+    until("the removal", || app.config().apps.len() == 1);
     pick(labelled(window, "Wheel"), 0);
     let first = |i: usize| app.config().sets[0].slots[i].as_ref().map(|s| s.id.clone());
     let one = first(0);
