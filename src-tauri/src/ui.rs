@@ -201,9 +201,7 @@ fn warm() {
     let start = Instant::now();
     let _ = with(|ui| {
         let drawn = Painter::new().and_then(|mut painter| {
-            let surface = painter.surface(SIZE as u32)?;
-            let state = step(State::default(), Event::Model(model)).0;
-            painter.draw(&surface, &state, Frame::default(), &colours())?;
+            painter.preview(model, 0, SIZE as u32, &colours())?;
             Ok(painter)
         });
         match drawn {

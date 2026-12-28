@@ -228,7 +228,7 @@ pub fn open(app: &impl Handle) {
 
 fn toggle(state: &AppState) {
     let app = state;
-    if current(&state).is_some() {
+    if current(state).is_some() {
         // A drag wheel stays: the shortcut may repeat while the file is still held.
         if !drag::active() {
             close(app, "toggle");
@@ -295,7 +295,7 @@ fn toggle(state: &AppState) {
 fn notify(app: &AppState, text: String) {
     let state = app;
     // A wheel opened in the meantime is not replaced.
-    if current(&state).is_some() {
+    if current(state).is_some() {
         return;
     }
     let previous = state.previous.load(Ordering::Relaxed);

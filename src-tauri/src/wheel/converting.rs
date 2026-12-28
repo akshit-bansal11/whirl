@@ -159,12 +159,12 @@ fn offer(app: &AppState, id: u32, infos: Result<Vec<FormatInfo>, String>) {
     match items {
         Ok(items) if !items.is_empty() => {
             tracing::info!("menu items={}", items.len());
-            replace(&state, id, convert_session(&items, title(&files), id, mode));
+            replace(state, id, convert_session(&items, title(&files), id, mode));
         }
         other => {
             drag::end();
             let text = other.err().unwrap_or_else(|| NO_FORMAT.to_owned());
-            show_in(&state, id, text, false);
+            show_in(state, id, text, false);
         }
     }
 }
@@ -183,7 +183,7 @@ pub fn drag_enter(app: &AppState, id: u32, paths: Vec<PathBuf>) -> bool {
         }
         open.files = paths;
     }
-    build(app, &state, id, Mode::Drag)
+    build(app, state, id, Mode::Drag)
 }
 
 /// The files were released on the wheel. True when it stays to take the pick.
@@ -408,8 +408,8 @@ fn done(app: &AppState, outcome: Option<filee::Outcome>, sources: Vec<PathBuf>) 
             (text, undo)
         }
     };
-    match current(&state) {
-        Some(open) if open == job.session => show_in(&state, open, text, undo),
+    match current(state) {
+        Some(open) if open == job.session => show_in(state, open, text, undo),
         // Another wheel is open: the tray still offers undo.
         Some(_) => {}
         None => reshow(state, job.bounds, text, undo),
@@ -517,7 +517,7 @@ fn undone(app: &AppState, result: Result<usize, String>, last: Last) {
         .as_ref()
         .map(|s| (s.model.session, s.model.note.is_some()));
     match note {
-        Some((id, true)) => show_in(&state, id, text, false),
+        Some((id, true)) => show_in(state, id, text, false),
         Some(_) => {}
         None => notify(app, text),
     }

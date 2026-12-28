@@ -10,8 +10,8 @@ use whirl_core::geometry::{
 };
 #[cfg(test)]
 use whirl_core::view::Mode;
-use whirl_core::view::ViewItem;
-use whirl_core::wheel_state::{State, hub_text, note_of, outer_text, shown};
+use whirl_core::view::{ViewItem, WheelModel};
+use whirl_core::wheel_state::{Event, State, hub_text, note_of, outer_text, shown, step};
 use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Direct2D::Common::{
     D2D_RECT_F, D2D_SIZE_F, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BEZIER_SEGMENT, D2D1_COLOR_F,
@@ -786,6 +786,22 @@ impl Painter {
         }
     }
 
+    /// A new picture of one set of `model`, `size` pixels square. Also for a preview elsewhere:
+    /// a painter belongs to the thread that made it, and shares nothing with another.
+    pub fn preview(
+        &mut self,
+        model: WheelModel,
+        set: usize,
+        size: u32,
+        colours: &Colours,
+    ) -> Result<Surface> {
+        let mut state = step(State::default(), Event::Model(model)).0;
+        state.set = set.min(state.model.as_ref().map_or(0, |m| m.sets.len().saturating_sub(1)));
+        let surface = self.surface(size)?;
+        self.draw(&surface, &state, Frame::default(), colours)?;
+        Ok(surface)
+    }
+
     /// A transparent square of `size` pixels.
     pub fn surface(&self, size: u32) -> Result<Surface> {
         let info = BITMAPINFO {
@@ -1100,7 +1116,7 @@ mod tests {
 
     use whirl_core::defaults::defaults;
     use whirl_core::view::{Context, config_session};
-    use whirl_core::wheel_state::{Event, Key, step};
+    use whirl_core::wheel_state::Key;
     use windows::Win32::Foundation::{GENERIC_READ, GENERIC_WRITE};
     use windows::Win32::Graphics::Imaging::{
         CLSID_WICImagingFactory, GUID_ContainerFormatPng, GUID_WICPixelFormat32bppBGRA,
@@ -1271,7 +1287,7 @@ mod tests {
         let mut pixels = Vec::with_capacity((width * height * 4) as usize);
         for y in 0..520usize {
             for picture in [old, new] {
-                for pixel in picture[y * 520 * 4..(y + 1) * 520 * 4].chunks_exact(4) {
+                for pixel in picture[y * 520 * 4..(y + 1) * 520 * 4].as_chunks::<4>().0 {
                     let under = 255 - u16::from(pixel[3]);
                     for &channel in &pixel[..3] {
                         pixels.push((u16::from(channel) + under * 128 / 255).min(255) as u8);
@@ -1327,8 +1343,10 @@ mod tests {
             let surface = render(&mut painter, &wheel(keys), 520);
             write_pair(&out.join(format!("{name}.png")), &old, surface.pixels());
             let differences = old
-                .chunks_exact(4)
-                .zip(surface.pixels().chunks_exact(4))
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(surface.pixels().as_chunks::<4>().0)
                 .map(|(a, b)| a.iter().zip(b).map(|(a, b)| a.abs_diff(*b)).max());
             let (mut sum, mut far) = (0u64, 0u32);
             for worst in differences.flatten() {
