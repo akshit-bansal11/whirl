@@ -7,7 +7,7 @@ mod look;
 mod tests;
 mod window;
 
-use std::sync::atomic::{AtomicIsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -28,6 +28,8 @@ use crate::settings::App;
 pub struct Shared {
     /// 0 until the window is made.
     pub window: AtomicIsize,
+    /// The person chose to keep editing when asked whether to close.
+    pub kept: AtomicBool,
 }
 
 struct Running {
@@ -95,25 +97,29 @@ fn open_at(app: Arc<dyn App>, dpi: Option<u32>) -> Option<Arc<Shared>> {
     }
 }
 
-/// Closes the window, after it has written a pending edit, and waits for its thread. Not for the
-/// main thread.
-pub fn close() {
+/// Closes the window, after it has written a pending edit, and waits for its thread. `false`
+/// when an edit cannot be saved and the person keeps editing. Not for the main thread.
+pub fn close() -> bool {
     let mut asked = false;
     loop {
         {
             let mut open = lock();
             let Some(running) = open.as_ref() else {
-                return;
+                return true;
             };
             if running.thread.is_finished() {
                 if open.take().is_some_and(|r| r.thread.join().is_err()) {
                     tracing::warn!("settings thread failed");
                 }
-                return;
+                return true;
+            }
+            if asked && running.shared.kept.swap(false, Ordering::SeqCst) {
+                return false;
             }
             let window = running.shared.window.load(Ordering::SeqCst);
             if window != 0 && !asked {
                 asked = true;
+                running.shared.kept.store(false, Ordering::SeqCst);
                 post(window, WM_CLOSE);
             }
         }
@@ -121,12 +127,12 @@ pub fn close() {
     }
 }
 
-fn run(app: Arc<dyn App>, dpi: Option<u32>, shared: &Shared) {
+fn run(app: Arc<dyn App>, dpi: Option<u32>, shared: &Arc<Shared>) {
     // SAFETY: changes only this thread.
     unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
     // Held until the window is gone.
     let _styles = look::Styles::activate();
-    let window = match window::create(app, dpi) {
+    let window = match window::create(app, dpi, shared.clone()) {
         Ok(window) => window,
         Err(e) => {
             tracing::warn!("settings failed: {e}");

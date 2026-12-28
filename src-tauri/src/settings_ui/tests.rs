@@ -520,6 +520,44 @@ fn escape_and_tab_leave_the_paste_field() {
     super::close();
 }
 
+fn label_of(c: &Config) -> String {
+    c.sets[0].slots[0]
+        .as_ref()
+        .map(|s| s.label.clone())
+        .unwrap_or_default()
+}
+
+#[test]
+fn an_edit_that_cannot_be_saved_is_asked_about() {
+    let _serial = lock(&SERIAL);
+    let app = fake("ask");
+    let window = open(&app, None);
+    type_in(labelled(window, "Label"), "");
+    until("the refusal", || named(window, "Not saved").is_some());
+
+    // Tray Quit: it asks, with "Keep editing" focused, and Quit is called off.
+    let quit = std::thread::spawn(super::close);
+    until("the question", || named(window, "Keep editing").is_some());
+    let keep = named(window, "Keep editing").expect("keep");
+    assert_eq!(focused(window), keep);
+    click(window, "Keep editing");
+    assert!(!quit.join().expect("quit"));
+    until("the question to go", || named(window, "Keep editing").is_none());
+
+    // Windows shutting down: nothing is asked, and the last valid edit is written.
+    type_in(labelled(window, "Label"), "Good");
+    type_in(labelled(window, "Label"), "");
+    send(window, 0x11, 0, 0);
+    assert_eq!(label_of(&store::load(&app.dir).config), "Good");
+    assert!(named(window, "Keep editing").is_none());
+
+    post(window, 0x10, 0, 0);
+    until("the question", || named(window, "Keep editing").is_some());
+    click(window, "Close without saving");
+    assert!(super::close());
+    assert_eq!(label_of(&store::load(&app.dir).config), "Good");
+}
+
 #[test]
 fn the_window() {
     let _serial = lock(&SERIAL);

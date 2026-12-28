@@ -66,8 +66,10 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
                 // Off this thread: a last save may need it for the shortcut.
                 let app = app.clone();
                 std::thread::spawn(move || {
-                    settings_ui::close();
-                    wheel::converting::quit(&app);
+                    // Not while there is an edit the person still wants to fix.
+                    if settings_ui::close() {
+                        wheel::converting::quit(&app);
+                    }
                 });
             }
             _ => {}

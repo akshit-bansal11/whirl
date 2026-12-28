@@ -5,11 +5,13 @@
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, OnceLock, mpsc};
 
 use whirl_core::config::Config;
 use whirl_core::editor;
 use whirl_core::store::CHANGED;
+use whirl_core::validate::validate;
 use whirl_core::view::{Context, Mode, config_session};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
@@ -44,6 +46,7 @@ use windows::core::{HSTRING, PCWSTR, PWSTR, Result, w};
 use super::form::{self, Cmd, Field, Item, Model, Tab, Value};
 use super::look::Look;
 use crate::paint::{Colours, Painter, Surface};
+use super::Shared;
 use crate::settings::{self, App, AppChoice, FileeStatus, Seen};
 
 // Messages of our own, from WM_APP.
@@ -71,6 +74,8 @@ const ID_LIST: usize = 109;
 const ID_UP: usize = 110;
 const ID_DOWN: usize = 111;
 const ID_PANEL: usize = 112;
+const ID_KEEP: usize = 113;
+const ID_DISCARD: usize = 114;
 /// The form's controls are this plus their place in it.
 const ID_FORM: usize = 1000;
 /// The text beside a check box is this plus the box's place.
@@ -156,6 +161,8 @@ struct Top {
     undo: HWND,
     banner: HWND,
     reload: HWND,
+    keep: HWND,
+    discard: HWND,
     wheel_label: HWND,
     wheel: HWND,
     name_label: HWND,
@@ -202,6 +209,8 @@ impl Top {
             self.undo,
             self.banner,
             self.reload,
+            self.keep,
+            self.discard,
             self.panel,
         ]
         .into_iter()
@@ -223,8 +232,12 @@ struct State {
     seen: Seen,
     /// What was wrong with the file when it was loaded.
     problem: Option<String>,
-    /// An edit waits for its timer.
+    /// An edit is not in the file: it waits for its timer, or its save failed.
     pending: bool,
+    /// The last edited config that passed validation, for a shutdown.
+    valid: Option<Config>,
+    /// "Close without saving?" is showing.
+    asking: bool,
     saved: bool,
     /// What is typed in the app field.
     exe: String,
@@ -251,6 +264,7 @@ struct Win {
     app: Arc<dyn App>,
     window: HWND,
     look: Look,
+    shared: Arc<Shared>,
     state: RefCell<State>,
     art: RefCell<Art>,
     /// Where the preview goes; empty when there is none.
@@ -511,7 +525,11 @@ pub fn outer_size(width: i32, height: i32, dpi: u32) -> (i32, i32) {
     (rect.right - rect.left, rect.bottom - rect.top)
 }
 
-pub fn create(app: Arc<dyn App>, forced_dpi: Option<u32>) -> Result<HWND> {
+pub fn create(
+    app: Arc<dyn App>,
+    forced_dpi: Option<u32>,
+    shared: Arc<Shared>,
+) -> Result<HWND> {
     classes();
     // SAFETY: our own class.
     let window = unsafe {
@@ -550,6 +568,8 @@ pub fn create(app: Arc<dyn App>, forced_dpi: Option<u32>) -> Result<HWND> {
         seen: None,
         problem: None,
         pending: false,
+        valid: None,
+        asking: false,
         saved: false,
         exe: String::new(),
         form: Vec::new(),
@@ -564,6 +584,7 @@ pub fn create(app: Arc<dyn App>, forced_dpi: Option<u32>) -> Result<HWND> {
         app,
         window,
         look,
+        shared,
         state: RefCell::new(state),
         art: RefCell::default(),
         preview: Cell::default(),
@@ -635,6 +656,8 @@ fn build(look: &Look, window: HWND) -> Result<Top> {
     let undo = button(look, window, "Undo", ID_UNDO)?;
     let banner = label(look, window, "", ERROR, 0)?;
     let reload = button(look, window, "Reload", ID_RELOAD)?;
+    let keep = button(look, window, "Keep editing", ID_KEEP)?;
+    let discard = button(look, window, "Close without saving", ID_DISCARD)?;
     let wheel_label = label(look, window, "Wheel", PLAIN, 0)?;
     let wheel = combo(look, window, ID_WHEEL)?;
     let name_label = label(look, window, "Wheel name", PLAIN, 0)?;
@@ -678,6 +701,8 @@ fn build(look: &Look, window: HWND) -> Result<Top> {
         undo,
         banner,
         reload,
+        keep,
+        discard,
         wheel_label,
         wheel,
         name_label,
@@ -817,6 +842,8 @@ fn load(win: &Win) {
     let state = &mut *state;
     stop_timer(win);
     state.pending = false;
+    state.valid = None;
+    state.asking = false;
     state.saved = false;
     let tab = state.model.as_ref().map_or_else(Tab::default, |m| m.tab);
     match settings::load(&*win.app, &mut state.seen) {
@@ -876,17 +903,73 @@ fn flush(win: &Win) {
     let Some(model) = &mut state.model else {
         return;
     };
-    if !std::mem::take(&mut state.pending) {
+    if !state.pending {
         return;
     }
     match settings::save(&*win.app, &mut state.seen, model.config()) {
         Ok(warning) => {
+            state.pending = false;
+            state.asking = false;
             state.saved = true;
             state.problem = warning.map(str::to_owned);
             model.errors.clear();
         }
         Err(errors) => model.errors = errors,
     }
+}
+
+/// Windows is shutting down and nobody can be asked: writes the last edit that is valid.
+fn save_what_is_valid(win: &Win) {
+    flush(win);
+    let Ok(mut state) = win.state.try_borrow_mut() else {
+        return;
+    };
+    let state = &mut *state;
+    if state.pending
+        && let Some(valid) = &state.valid
+        && let Err(errors) = settings::save(&*win.app, &mut state.seen, valid)
+    {
+        tracing::warn!("not saved at shutdown, errors={}", errors.len());
+    }
+}
+
+/// Saves and closes. With an edit that cannot be saved it asks first.
+fn close_window(win: &Win) {
+    flush(win);
+    let ask = {
+        let Ok(mut state) = win.state.try_borrow_mut() else {
+            return;
+        };
+        state.asking = state.pending;
+        state.asking.then_some(state.top.keep)
+    };
+    let Some(keep) = ask else {
+        // SAFETY: our own window.
+        let _ = unsafe { DestroyWindow(win.window) };
+        return;
+    };
+    refresh(win);
+    // SAFETY: our own window and control.
+    unsafe {
+        if IsIconic(win.window).as_bool() {
+            let _ = ShowWindow(win.window, SW_RESTORE);
+        }
+        let _ = SetForegroundWindow(win.window);
+        let _ = SetFocus(Some(keep));
+    }
+}
+
+fn keep_editing(win: &Win) {
+    {
+        let Ok(mut state) = win.state.try_borrow_mut() else {
+            return;
+        };
+        state.asking = false;
+        // SAFETY: our own control.
+        let _ = unsafe { SetFocus(Some(state.top.tabs)) };
+    }
+    win.shared.kept.store(true, Ordering::SeqCst);
+    post(win.window, APP_REFRESH, 0, 0);
 }
 
 /// Brings every control in line with the state.
@@ -952,15 +1035,19 @@ fn sync_top(state: &mut State) {
     };
     set_text(top.status, status);
     enable(top.undo, model.is_some_and(|m| m.editor.can_undo()));
-    let lines: Vec<&str> = state
-        .problem
-        .iter()
-        .chain(errors)
-        .map(String::as_str)
+    let question = state.asking.then_some("Close without saving?");
+    let lines: Vec<&str> = question
+        .into_iter()
+        .chain(state.problem.iter().chain(errors).map(String::as_str))
         .collect();
     set_text(top.banner, &lines.join("\r\n"));
     show(top.banner, !lines.is_empty());
-    show(top.reload, errors.iter().any(|e| e == CHANGED));
+    show(
+        top.reload,
+        !state.asking && errors.iter().any(|e| e == CHANGED),
+    );
+    show(top.keep, state.asking);
+    show(top.discard, state.asking);
     let Some(model) = model else {
         return;
     };
@@ -1317,10 +1404,14 @@ fn layout(win: &Win, state: &mut State) {
     let banner = text_of(top.banner);
     if !banner.is_empty() {
         let room = width - 2 * margin - px(100);
+        let asking = state.asking;
+        let room = if asking { width - 2 * margin - px(300) } else { room };
         let (_, h) = measure(win.window, look.fonts().body, &banner, room);
         let h = h.min(px(64));
         place(top.banner, margin, y + px(4), room, h);
         place(top.reload, width - margin - px(88), y, px(88), px(28));
+        place(top.keep, width - margin - px(288), y, px(108), px(28));
+        place(top.discard, width - margin - px(172), y, px(172), px(28));
         y += h.max(px(28)) + px(8);
     }
 
@@ -1677,6 +1768,9 @@ fn edit_model(win: &Win, change: impl FnOnce(&mut Model)) {
         change(model);
         model.settle();
         if *model.config() != before {
+            if validate(model.config()).is_ok() {
+                state.valid = Some(model.config().clone());
+            }
             schedule(win, state);
         }
     }
@@ -1686,7 +1780,16 @@ fn edit_model(win: &Win, change: impl FnOnce(&mut Model)) {
 fn command(win: &Win, id: usize, code: u32, control: HWND) {
     match (id, code) {
         (ID_ENTER, CLICKED) => return enter(win),
+        (ID_KEEP, CLICKED) => return keep_editing(win),
+        (ID_DISCARD, CLICKED) => {
+            // SAFETY: our own window.
+            let _ = unsafe { DestroyWindow(win.window) };
+            return;
+        }
         (ID_ESCAPE, CLICKED) => {
+            if win.state.try_borrow().is_ok_and(|state| state.asking) {
+                return keep_editing(win);
+            }
             return edit_model(win, |model| model.confirm_reset = false);
         }
         (ID_UNDO, CLICKED) => return undo(win),
@@ -2137,13 +2240,11 @@ unsafe extern "system" fn procedure(
             LRESULT(0)
         }
         WM_QUERYENDSESSION => {
-            flush(win);
+            save_what_is_valid(win);
             LRESULT(1)
         }
         WM_CLOSE => {
-            flush(win);
-            // SAFETY: our own window.
-            let _ = unsafe { DestroyWindow(window) };
+            close_window(win);
             LRESULT(0)
         }
         WM_DESTROY => {
