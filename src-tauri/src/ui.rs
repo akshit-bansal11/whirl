@@ -11,7 +11,7 @@ use whirl_core::view::{ItemRef, ViewItem, WheelModel};
 use whirl_core::wheel_state::{
     Event, Intent, Key, State, announcement, expires, hit_at, note_of, shown, step,
 };
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyState, ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
@@ -19,7 +19,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_RWIN, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    KillTimer, SC_KEYMENU, SPI_GETCLIENTAREAANIMATION, SPI_GETHIGHCONTRAST,
+    GetCursorPos, KillTimer, SC_KEYMENU, SPI_GETCLIENTAREAANIMATION, SPI_GETHIGHCONTRAST,
     SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetTimer, SystemParametersInfoW, WA_INACTIVE, WM_ACTIVATE,
     WM_APP, WM_CAPTURECHANGED, WM_CHAR, WM_CLOSE, WM_DPICHANGED, WM_GETOBJECT, WM_KEYDOWN,
     WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_SETTINGCHANGE,
@@ -32,6 +32,8 @@ use crate::wheel::{self, AppState};
 use crate::{uia, window};
 
 const WM_MOUSELEAVE: u32 = 0x02A3;
+const WM_TABLET_QUERYSYSTEMGESTURESTATUS: u32 = 0x02CC;
+const TABLET_DISABLE_PRESSANDHOLD: isize = 1;
 
 const ANIMATE: usize = 1;
 const DWELL: usize = 2;
@@ -75,6 +77,8 @@ struct Ui {
     undo_focused: bool,
     undo_pressed: bool,
     tracking: bool,
+    /// Where the mouse was last, on the screen.
+    mouse: Option<(i32, i32)>,
     focused: bool,
     surrogate: u16,
     said: String,
@@ -351,11 +355,30 @@ impl Ui {
             undo_focused: self.undo_focused,
             focused: self.focused,
         };
-        let drawn = painter
-            .draw(surface, &self.state, frame, &colours())
-            .and_then(|()| window::present(surface.dc, bounds, (eased * 255.0).round() as u8));
+        let alpha = (eased * 255.0).round() as u8;
+        let colours = colours();
+        let paint = |painter: &mut Painter, surface: &Surface| {
+            painter
+                .draw(surface, &self.state, frame, &colours)
+                .and_then(|()| window::present(surface.dc, bounds, alpha))
+        };
+        let drawn = paint(painter, surface).or_else(|e| {
+            tracing::warn!("draw failed, trying a new surface: {e}");
+            let new = painter.surface(bounds.size)?;
+            paint(painter, &new)?;
+            self.surface = Some(new);
+            Ok::<_, windows::core::Error>(())
+        });
         if let Err(e) = drawn {
+            // An invisible wheel must not keep the keyboard. Closing has to wait: the state is
+            // borrowed here.
             tracing::warn!("draw failed: {e}");
+            self.surface = None;
+            stop(ANIMATE);
+            if let Some(app) = app() {
+                app.post(|app| wheel::close(app, "draw"));
+            }
+            return;
         }
         if enter < 1.0 || spin.is_some() || (self.held_since.is_some() && hold < 1.0) {
             timer(ANIMATE, FRAME_MS);
@@ -474,6 +497,7 @@ fn apply(effects: Vec<Effect>) {
 
 /// Runs one event through the state, does what it means, then draws.
 fn dispatch(event: Event) -> Intent {
+    let pressed = matches!(event, Event::Press(_));
     let Some((session, intent)) = with(|ui| (ui.model_session(), ui.step(event))) else {
         return Intent::None;
     };
@@ -485,7 +509,12 @@ fn dispatch(event: Event) -> Intent {
                 let _ = wheel::activate(&app, session, &item);
             }
             Intent::Hold(item) => {
-                let _ = wheel::begin_hold(&app, session, item);
+                let by = if pressed {
+                    wheel::mouse_button()
+                } else {
+                    VK_RETURN.0
+                };
+                let _ = wheel::begin_hold(&app, session, item, by);
             }
             Intent::CancelHold => wheel::cancel_hold(&app),
             Intent::CancelConvert => wheel::converting::cancel(&app),
@@ -525,6 +554,12 @@ pub fn show(bounds: Bounds) -> bool {
         let cleared = window::present(surface.dc, bounds, 0);
         ui.surface = Some(surface);
         ui.bounds = Some(bounds);
+        // Showing a window under the mouse sends a move: that one is not a move.
+        let mut cursor = POINT::default();
+        // SAFETY: the call fills the point.
+        ui.mouse = unsafe { GetCursorPos(&mut cursor) }
+            .ok()
+            .map(|()| (cursor.x, cursor.y));
         if let Err(e) = cleared {
             tracing::warn!("draw failed: {e}");
         }
@@ -648,7 +683,7 @@ fn key(key: Key, repeat: bool) {
     }
     // The Undo button takes its own keys.
     if undo && matches!(key, Key::Enter | Key::Char(' ')) {
-        if let Some(app) = app() {
+        if !repeat && let Some(app) = app() {
             wheel::converting::undo(&app);
         }
         return;
@@ -695,7 +730,12 @@ fn tick(id: usize) {
         HOLD => {
             stop(HOLD);
             if let (Some(app), Some(Some((session, item)))) = (app(), with(|ui| ui.hold.clone())) {
-                let _ = wheel::activate(&app, session, &item);
+                if wheel::still_held(&app) {
+                    let _ = wheel::activate(&app, session, &item);
+                } else {
+                    // Its release never arrived.
+                    dispatch(Event::Release);
+                }
             }
         }
         IDLE => {
@@ -724,10 +764,19 @@ pub fn message(hwnd: isize, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
                 app.run_queued();
             }
         }
+        // Else a finger held down is taken for a right click.
+        WM_TABLET_QUERYSYSTEMGESTURESTATUS => return Some(LRESULT(TABLET_DISABLE_PRESSANDHOLD)),
         WM_GETOBJECT => return uia::object(hwnd, wparam, lparam),
         WM_MOUSEMOVE => {
             let (x, y) = point(lparam);
-            if let Some((x, y)) = units(x, y) {
+            let moved = with(|ui| {
+                let origin = ui.bounds.map_or((0, 0), |b| (b.x, b.y));
+                let at = Some((origin.0 + x as i32, origin.1 + y as i32));
+                std::mem::replace(&mut ui.mouse, at) != at
+            });
+            if moved == Some(true)
+                && let Some((x, y)) = units(x, y)
+            {
                 if with(|ui| !std::mem::replace(&mut ui.tracking, true)) == Some(true) {
                     let mut track = TRACKMOUSEEVENT {
                         cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
@@ -795,7 +844,8 @@ pub fn message(hwnd: isize, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
                 key(name, repeat);
             }
         }
-        WM_KEYUP => {
+        // With Alt down a release is a system one.
+        WM_KEYUP | WM_SYSKEYUP => {
             if let Some(name) = named(wparam.0 as u16) {
                 dispatch(Event::Keyup(name));
             }
@@ -805,7 +855,7 @@ pub fn message(hwnd: isize, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
         WM_SYSKEYDOWN => {
             return (VIRTUAL_KEY(wparam.0 as u16) != VK_F4).then_some(LRESULT(0));
         }
-        WM_SYSKEYUP | WM_SYSCHAR => {}
+        WM_SYSCHAR => {}
         WM_SYSCOMMAND if wparam.0 & 0xFFF0 == SC_KEYMENU as usize => {}
         WM_ACTIVATE => {
             let active = wparam.0 as u16 != WA_INACTIVE as u16;
@@ -833,4 +883,117 @@ pub fn message(hwnd: isize, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
         _ => return None,
     }
     Some(LRESULT(0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::wheel::fake;
+
+    /// The everyday wheel, as the window thread holds it. There is no window.
+    fn open() -> AppState {
+        let app = fake::app();
+        APP.with(|slot| *slot.borrow_mut() = Some(app.clone()));
+        let model = wheel::sample(&app);
+        let _ = with(|ui| ui.step(Event::Model(model)));
+        app
+    }
+
+    fn hold() -> ItemRef {
+        let item = ItemRef {
+            set: "everyday".to_owned(),
+            slot: 6,
+            child: Some(1),
+        };
+        let _ = with(|ui| {
+            ui.state.holding = Some(item.clone());
+            ui.hold = ui.model_session().zip(Some(item.clone()));
+        });
+        item
+    }
+
+    fn holding() -> bool {
+        with(|ui| ui.state.holding.is_some()) == Some(true)
+    }
+
+    fn send(msg: u32, wparam: usize, lparam: isize) -> Option<LRESULT> {
+        message(0, msg, WPARAM(wparam), LPARAM(lparam))
+    }
+
+    #[test]
+    fn a_finger_may_hold() {
+        assert_eq!(send(0x02CC, 0, 0), Some(LRESULT(1)));
+    }
+
+    #[test]
+    fn a_release_with_alt_down_ends_a_hold() {
+        open();
+        hold();
+        let answer = send(WM_SYSKEYUP, usize::from(VK_RETURN.0), 0);
+        assert_eq!(answer, Some(LRESULT(0)));
+        assert!(!holding());
+    }
+
+    #[test]
+    fn a_wheel_that_cannot_be_drawn_closes() {
+        let app = open();
+        let _ = with(|ui| {
+            let painter = Painter::new().expect("painter");
+            ui.surface = Some(painter.surface(520).expect("surface"));
+            ui.painter = Some(painter);
+            ui.bounds = Some(Bounds {
+                x: 0,
+                y: 0,
+                size: 520,
+            });
+        });
+        let painted = || with(|ui| ui.painted).flatten();
+        window::FAILS.set(2);
+        let _ = with(Ui::draw);
+        assert_eq!(painted(), None);
+        app.run_queued();
+        assert!(!fake::is_open(&app));
+
+        // One failure is mended by a new surface.
+        let _ = with(|ui| ui.surface = ui.painter.as_ref().and_then(|p| p.surface(520).ok()));
+        window::FAILS.set(1);
+        let _ = with(Ui::draw);
+        assert!(painted().is_some());
+    }
+
+    #[test]
+    fn a_move_to_the_same_place_highlights_nothing() {
+        open();
+        let _ = with(|ui| {
+            ui.bounds = Some(Bounds {
+                x: 100,
+                y: 100,
+                size: 520,
+            });
+            ui.mouse = Some((360, 188));
+        });
+        let highlighted = || with(|ui| ui.state.on).flatten();
+        // The first slot, 172 above the centre.
+        send(WM_MOUSEMOVE, 0, 260 | (88 << 16));
+        assert_eq!(highlighted(), None);
+        send(WM_MOUSEMOVE, 0, 260 | (90 << 16));
+        assert_eq!(highlighted(), Some(0));
+    }
+
+    #[test]
+    fn a_repeated_enter_does_not_undo() {
+        let app = open();
+        wheel::converting::arm_undo(&app);
+        let _ = with(|ui| ui.undo_focused = true);
+        send(WM_KEYDOWN, usize::from(VK_RETURN.0), 1 << 30);
+        assert!(wheel::converting::undo_armed(&app));
+    }
+
+    #[test]
+    fn a_hold_timer_with_nothing_down_cancels() {
+        open();
+        hold();
+        tick(HOLD);
+        assert!(!holding());
+    }
 }
