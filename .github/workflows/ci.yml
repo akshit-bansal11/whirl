@@ -102,6 +102,10 @@ jobs:
           - { family: pdf, tests: 'pdf::' }
           - { family: subtitles, tests: 'media::tests::subtitles media::ffmpeg' }
           - { family: docs, tests: 'docs::' }
+          - { family: 3d, tests: 'more::mesh::' }
+          - { family: maps, tests: 'more::geo::' }
+          - { family: contacts, tests: 'more::contacts::' }
+          - { family: cad, tests: 'more::dxf::' }
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
