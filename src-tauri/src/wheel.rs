@@ -91,6 +91,21 @@ fn show(app: &AppHandle, state: &AppState) -> Option<isize> {
     Some(hwnd)
 }
 
+/// Brings `hwnd` to the front, trying a second way once. True when it is there.
+fn take_keyboard(
+    hwnd: isize,
+    first: impl FnOnce(),
+    retry: impl FnOnce(),
+    front: impl Fn() -> isize,
+) -> bool {
+    first();
+    if front() == hwnd {
+        return true;
+    }
+    retry();
+    front() == hwnd
+}
+
 fn send(app: &AppHandle, model: &WheelModel) {
     if let Err(e) = app.emit_to(window::LABEL, "wheel://model", model) {
         tracing::warn!("emit failed: {e}");
@@ -120,9 +135,20 @@ pub fn open(app: &AppHandle) {
         return;
     };
     // Tauri's set_focus does nothing here: it never saw the window being shown.
-    window::set_foreground(hwnd);
-    if window::foreground() != hwnd {
-        tracing::warn!("focus refused");
+    let focused = take_keyboard(
+        hwnd,
+        || window::set_foreground(hwnd),
+        || {
+            // A refusal shows in the check that follows.
+            let _ = win::windows::focus(hwnd);
+        },
+        window::foreground,
+    );
+    // Without the keyboard, keys meant for the wheel would go into the user's document.
+    if !focused {
+        window::hide(hwnd);
+        tracing::info!("close reason=nofocus");
+        return;
     }
     session.model.note = lock(&state.problem)
         .take()
@@ -325,6 +351,16 @@ pub fn activate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_refused_focus_is_tried_once_more() {
+        let front = std::cell::Cell::new(1);
+        assert!(take_keyboard(5, || front.set(5), || panic!("retried"), || front.get()));
+        front.set(1);
+        assert!(take_keyboard(5, || {}, || front.set(5), || front.get()));
+        front.set(1);
+        assert!(!take_keyboard(5, || {}, || {}, || front.get()));
+    }
 
     #[test]
     fn only_one_action_runs_at_a_time() {
