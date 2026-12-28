@@ -171,18 +171,6 @@ jobs:
       - name: Tests
         run: cargo test
 
-      # Once, to see what is heavy; removed again.
-      - name: Size per crate
-        shell: bash
-        env:
-          CARGO_PROFILE_RELEASE_LTO: "off"
-          CARGO_PROFILE_RELEASE_STRIP: "false"
-        run: |
-          cargo install --locked cargo-bloat
-          echo "Stand-in for a size measurement." > THIRD-PARTY-NOTICES.txt
-          cargo bloat --release -p whirl --bin whirl --crates -n 30
-          cargo bloat --release -p whirl-shell-test --crates -n 20
-
   settings-shot:
     name: settings-shot
     needs: changes
