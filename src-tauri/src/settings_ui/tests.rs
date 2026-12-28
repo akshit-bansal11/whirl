@@ -34,7 +34,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{BOOL, HSTRING};
 
-use super::window::{self, APP_BLUR, APP_CHORD, APP_SHOW};
+use super::window::{self, APP_BLUR, APP_CHORD, APP_PANIC, APP_SHOW};
 use crate::settings::App;
 
 struct Fake {
@@ -693,6 +693,22 @@ fn the_keyboard_follows_a_moved_item() {
     until("three steps", || named(window, "Move step 3 up").is_some());
     click(window, "Move step 1 down");
     until("the step", || on("Move step 2 down"));
+    super::close();
+}
+
+#[test]
+fn a_panic_closes_the_window_and_no_more() {
+    let _serial = lock(&SERIAL);
+    let app = fake("panic");
+    let window = open(&app, None);
+    post(window, APP_PANIC, 0, 0);
+    // SAFETY: a plain query.
+    until("the window to go", || {
+        !unsafe { windows::Win32::UI::WindowsAndMessaging::IsWindow(Some(window)) }.as_bool()
+    });
+    assert!(super::close());
+    let window = open(&app, None);
+    assert!(named(window, "Undo").is_some());
     super::close();
 }
 

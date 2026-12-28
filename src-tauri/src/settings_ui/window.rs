@@ -28,7 +28,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     EnableWindow, GetFocus, GetKeyState, IsWindowEnabled, SetFocus,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallWindowProcW, CreateWindowExW, DefWindowProcW, DestroyWindow, GWLP_USERDATA, GWLP_WNDPROC,
+    CallWindowProcW, CreateWindowExW, GA_ROOT, GetAncestor, DefWindowProcW, DestroyWindow, GWLP_USERDATA, GWLP_WNDPROC,
     GetClassNameW, GetClientRect, GetNextDlgTabItem, GetParent, GetWindowLongPtrW, GetWindowRect,
     GetWindowTextLengthW, GetWindowTextW, IDC_ARROW, IsChild, IsIconic, KillTimer, LoadCursorW,
     LoadIconW, MINMAXINFO, MSG, MoveWindow, PostMessageW, PostQuitMessage, RegisterClassExW,
@@ -57,6 +57,9 @@ const APP_DRAG: u32 = 0x8004;
 /// Takes the keyboard off the controls, as Windows does to a window in the background.
 #[cfg(test)]
 pub const APP_BLUR: u32 = 0x8006;
+/// Makes the window's code fail.
+#[cfg(test)]
+pub const APP_PANIC: u32 = 0x8007;
 /// A chord for the shortcut field, as if it had been pressed: the tests cannot hold keys down.
 #[cfg(test)]
 pub const APP_CHORD: u32 = 0x8005;
@@ -2208,6 +2211,16 @@ unsafe extern "system" fn procedure(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
+    // A panic must not cross into Windows. It closes the settings and nothing else.
+    std::panic::catch_unwind(|| handle(window, message, wparam, lparam)).unwrap_or_else(|_| {
+        tracing::warn!("settings window failed");
+        // SAFETY: the window at the top of this one, on its own thread.
+        let _ = unsafe { DestroyWindow(GetAncestor(window, GA_ROOT)) };
+        LRESULT(0)
+    })
+}
+
+fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     // SAFETY: the default for what is not handled.
     let default = || unsafe { DefWindowProcW(window, message, wparam, lparam) };
     // SAFETY: a plain query. The form is a child of the window and hands its messages up.
@@ -2289,6 +2302,8 @@ unsafe extern "system" fn procedure(
             }
             LRESULT(0)
         }
+        #[cfg(test)]
+        APP_PANIC => panic!("asked to by a test"),
         #[cfg(test)]
         APP_BLUR => {
             // SAFETY: our own window.
