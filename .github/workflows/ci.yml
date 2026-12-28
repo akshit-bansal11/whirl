@@ -39,7 +39,7 @@ jobs:
           has() { grep -qE "$1" <<<"$files" && echo true || echo false; }
           { echo "core=$(has '^(crates/|Cargo\.|deny\.toml|rust-toolchain|\.github/workflows/ci\.yml)')"
             echo "shell=$(has '^(src-tauri/|crates/|installer/|e2e/(shell-drive|installer-check|footprint)|\.cargo/|Cargo\.|rust-toolchain|\.github/workflows/ci\.yml)')"
-            echo "js=$(has '^(src/|src-tauri/src/icons\.rs|scripts/|package\.json|pnpm-|biome\.json|tsconfig|vite\.config|e2e/settings-|[^/]+\.html|\.github/workflows/ci\.yml)')"
+            echo "js=$(has '^(src/|src-tauri/src/icons\.rs|scripts/|package\.json|pnpm-|biome\.json|tsconfig|vite\.config|[^/]+\.html|\.github/workflows/ci\.yml)')"
           } >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
@@ -153,19 +153,6 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26.15.1
-          cache: pnpm
-
-      - name: Install JS dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build frontend
-        run: pnpm build
-
       # The core job is skipped when only the shell changes.
       - name: Format check
         run: cargo fmt --all --check
@@ -174,7 +161,9 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
 
       - name: Tests
-        run: cargo test
+        env:
+          WHIRL_SHOTS: ${{ github.workspace }}/shots
+        run: cargo test -- --nocapture
 
       # The old web wheel on the left, the drawn one on the right.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -183,39 +172,13 @@ jobs:
           name: wheel-pictures
           path: target/pictures/
 
-  settings-shot:
-    name: settings-shot
-    needs: changes
-    if: needs.changes.outputs.js == 'true'
-    runs-on: windows-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26.15.1
-          cache: pnpm
-
-      - name: Install JS dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build frontend
-        run: pnpm build
-
-      - name: Screenshot the settings page
-        shell: bash
-        run: bash e2e/settings-shot.sh
-
+      # Pictures of the settings window, taken by its test.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: settings-shots
-          path: e2e/out/
+          path: shots/
 
   # The shell modules on their own, with the installer, at both size levels.
   shell-lite:
@@ -298,7 +261,7 @@ jobs:
 
   ci-ok:
     if: always()
-    needs: [changes, secrets, core, audit, js, shell, settings-shot, shell-lite]
+    needs: [changes, secrets, core, audit, js, shell, shell-lite]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

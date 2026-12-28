@@ -20,20 +20,5 @@ fn require_notices() {
 
 fn main() {
     require_notices();
-    let commands = &[
-        "close_settings",
-        "get_config",
-        "save_config",
-        "default_config",
-        "list_apps",
-        "get_autostart",
-        "set_autostart",
-        "filee_status",
-        "install_filee",
-    ];
-    let attrs = tauri_build::Attributes::new()
-        .app_manifest(tauri_build::AppManifest::new().commands(commands));
-    if let Err(e) = tauri_build::try_build(attrs) {
-        panic!("tauri build failed: {e:#}");
-    }
+    tauri_build::build();
 }

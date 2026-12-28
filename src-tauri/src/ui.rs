@@ -201,7 +201,7 @@ fn warm() {
     let start = Instant::now();
     let _ = with(|ui| {
         let drawn = Painter::new().and_then(|mut painter| {
-            painter.preview(model, 0, SIZE as u32, &colours())?;
+            painter.preview(model, 0, None, SIZE as u32, &colours())?;
             Ok(painter)
         });
         match drawn {

@@ -3,12 +3,6 @@
   "productName": "Whirl",
   "identifier": "io.github.akshit-bansal11.whirl",
   "version": "0.1.0",
-  "build": {
-    "beforeDevCommand": "pnpm dev",
-    "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "pnpm build",
-    "frontendDist": "../dist"
-  },
   "app": {
     "windows": [
       {

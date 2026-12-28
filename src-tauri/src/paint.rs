@@ -794,6 +794,7 @@ impl Painter {
         &mut self,
         model: WheelModel,
         set: usize,
+        on: Option<usize>,
         size: u32,
         colours: &Colours,
     ) -> Result<Surface> {
@@ -804,9 +805,37 @@ impl Painter {
                 .as_ref()
                 .map_or(0, |m| m.sets.len().saturating_sub(1)),
         );
+        state.on = on;
         let surface = self.surface(size)?;
         self.draw(&surface, &state, Frame::default(), colours)?;
         Ok(surface)
+    }
+
+    /// One icon alone on a transparent square of `size` pixels, for a list elsewhere.
+    pub fn glyph(&mut self, name: &str, size: u32, colour: D2D1_COLOR_F) -> Result<Surface> {
+        let surface = self.surface(size)?;
+        let target = surface.target.clone();
+        // SAFETY: the brush belongs to this target and is dropped with the canvas.
+        let brush = unsafe { target.CreateSolidColorBrush(&colour, None)? };
+        let still = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+        let canvas = Canvas {
+            painter: self,
+            base: still,
+            target,
+            brush,
+        };
+        // SAFETY: every draw call is between BeginDraw and EndDraw.
+        unsafe {
+            canvas.target.BeginDraw();
+            canvas.target.Clear(None);
+        }
+        let middle = size as f32 / 2.0;
+        let drawn = canvas.icon(name, (middle, middle), size as f32, colour, 1.0, still);
+        // SAFETY: as above.
+        let ended = unsafe { canvas.target.EndDraw(None, None) };
+        // SAFETY: waits until GDI has written what was drawn.
+        let _ = unsafe { GdiFlush() };
+        drawn.and(ended).map(|()| surface)
     }
 
     /// A transparent square of `size` pixels.

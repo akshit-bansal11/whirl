@@ -11,6 +11,7 @@ mod input;
 mod paint;
 mod run;
 mod settings;
+mod settings_ui;
 pub mod shell;
 mod svg;
 mod tray;
@@ -23,7 +24,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
+use tauri::{AppHandle, Manager, RunEvent};
 use whirl_core::defaults::defaults;
 use whirl_core::store::{self, Loaded};
 
@@ -69,10 +70,6 @@ fn init_logging() {
             .init();
     }
 }
-
-/// Test builds only (cargo feature `e2e`): a remote-debugging port for the smoke test.
-#[cfg(feature = "e2e")]
-const E2E_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port=9222 --remote-debugging-address=127.0.0.1";
 
 /// What the wheel asks of the Tauri program around it.
 struct Shell(AppHandle);
@@ -137,25 +134,6 @@ pub fn run() {
             }
             Ok(())
         })
-        .on_window_event(|window, event| {
-            if window.label() == settings::LABEL
-                && let WindowEvent::CloseRequested { api, .. } = event
-            {
-                api.prevent_close();
-                settings::close_requested(window.app_handle());
-            }
-        })
-        .invoke_handler(tauri::generate_handler![
-            settings::close_settings,
-            settings::get_config,
-            settings::save_config,
-            settings::default_config,
-            settings::list_apps,
-            settings::get_autostart,
-            settings::set_autostart,
-            settings::filee_status,
-            settings::install_filee
-        ])
         .build(context)
         .map(|app| {
             app.run(|_app, event| {

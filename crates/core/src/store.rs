@@ -13,7 +13,7 @@ use crate::validate::validate;
 pub const MAX_BYTES: u64 = 1024 * 1024;
 
 const FILE: &str = "config.json";
-const CHANGED: &str = "config.json was changed outside Whirl. Reload to continue.";
+pub const CHANGED: &str = "config.json was changed outside Whirl. Reload to continue.";
 
 pub struct Loaded {
     pub config: Config,

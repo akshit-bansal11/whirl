@@ -6,10 +6,8 @@
   "license": "MIT",
   "packageManager": "pnpm@10.28.1",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
     "tauri": "tauri",
-    "check:js": "biome check . && tsc --noEmit && vitest run",
+    "check:js": "biome check . && tsc --noEmit",
     "check:rust": "cargo fmt --all --check && cargo clippy --all-targets -- -D warnings && cargo test && cargo deny check && cargo audit",
     "check": "pnpm check:js && pnpm check:rust"
   },

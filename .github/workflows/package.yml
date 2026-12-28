@@ -56,9 +56,6 @@ jobs:
           cargo about generate --fail --locked -m src-tauri/Cargo.toml -o .tmp/rust-notices.txt about.hbs
           node scripts/js-notices.mjs .tmp/rust-notices.txt
 
-      - name: Build frontend
-        run: pnpm build
-
       - name: JS checks
         run: pnpm check:js
 
