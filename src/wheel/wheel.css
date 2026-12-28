@@ -1,33 +1,46 @@
 html,
 body {
+  background: transparent;
   margin: 0;
   overflow: hidden;
-  background: transparent;
 }
 
+/* Not a bare `svg` selector: that would also stretch the icons inside the wheel. */
 #root,
-svg {
+.wheel {
   width: 100vw;
   height: 100vh;
 }
 
 .wheel {
-  display: block;
+  cursor: pointer;
+  outline: none;
+  touch-action: none;
+  user-select: none;
   animation: enter var(--reveal) var(--ease-out);
+}
+
+.wheel > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.wheel text {
+  font-family: var(--font-wheel);
+  font-size: 13px;
+  text-anchor: middle;
 }
 
 .disc {
   fill: var(--disc);
 }
 
-.sector-rim {
-  fill: none;
-  stroke-width: 2;
-}
-
 .groove {
   fill: none;
   stroke: var(--groove);
+  pointer-events: none;
 }
 
 .rim {
@@ -35,16 +48,110 @@ svg {
   stroke: var(--rim);
 }
 
-.hub {
-  fill: var(--hub);
+.s {
+  color: var(--h);
+  outline: none;
 }
 
-.title {
+.s .b {
+  fill: var(--disc);
+}
+
+.s .r {
+  fill: none;
+  stroke: var(--h);
+  stroke-width: 2;
+}
+
+.s text {
+  fill: var(--h);
+}
+
+/* contrast.test.ts assumes this mix. Selection also thickens the rim, so it is not colour alone. */
+.s.on .b {
+  fill: color-mix(in oklab, var(--h) 42%, var(--disc));
+}
+
+.s.on .r {
+  stroke-width: 5;
+}
+
+.s.on {
+  color: var(--text);
+}
+
+.s.on text {
   fill: var(--text);
-  font-family: var(--font-wheel);
-  font-size: 15px;
-  text-anchor: middle;
-  dominant-baseline: middle;
+}
+
+.empty {
+  fill: var(--disc);
+  stroke: var(--groove);
+}
+
+.hub {
+  fill: var(--hub);
+  stroke: var(--rim);
+}
+
+/* Fills under reduced motion too: it is information. Duration matches HOLD_MS. */
+.hold,
+.progress {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 5;
+  stroke-dasharray: 1;
+}
+
+.hold {
+  animation: hold 1600ms linear forwards;
+}
+
+.wheel .hub-top,
+.wheel .hub-low {
+  fill: var(--sub);
+}
+
+.wheel .hub-middle {
+  fill: var(--text);
+  font-size: 18px;
+  font-weight: 500;
+}
+
+.note {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  text-align: center;
+  color: var(--text);
+  font: 15px / 1.45 var(--font-ui);
+}
+
+.spin-next,
+.spin-prev {
+  transform-origin: 260px 260px;
+  animation: spin 260ms var(--ease-out);
+}
+
+.spin-next {
+  --from: 40deg;
+}
+
+.spin-prev {
+  --from: -40deg;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 @keyframes enter {
@@ -54,8 +161,27 @@ svg {
   }
 }
 
+@keyframes spin {
+  from {
+    opacity: 0.3;
+    transform: rotate(var(--from));
+  }
+}
+
+@keyframes hold {
+  from {
+    stroke-dashoffset: 1;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .wheel {
+  .wheel,
+  .spin-next,
+  .spin-prev {
     animation: none;
   }
 }

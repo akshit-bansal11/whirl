@@ -56,7 +56,7 @@ function runPs1(script, args = []) {
   }
 }
 
-async function captureWheelScreenshot(outFile) {
+async function findWheelPage() {
   const deadline = Date.now() + 5000;
   let targets = null;
   let lastError = null;
@@ -82,16 +82,20 @@ async function captureWheelScreenshot(outFile) {
   if (!page) {
     throw new Error("CDP page target for wheel window is missing");
   }
+  return page;
+}
 
-  const data = await new Promise((resolve, reject) => {
+async function cdp(method, params = {}) {
+  const page = await findWheelPage();
+  return new Promise((resolve, reject) => {
     const ws = new WebSocket(page.webSocketDebuggerUrl);
     const timer = setTimeout(() => {
       ws.close();
-      reject(new Error("Timed out waiting for Page.captureScreenshot"));
+      reject(new Error(`Timed out waiting for ${method}`));
     }, 10000);
 
     ws.addEventListener("open", () => {
-      ws.send(JSON.stringify({ id: 1, method: "Page.captureScreenshot" }));
+      ws.send(JSON.stringify({ id: 1, method, params }));
     });
     ws.addEventListener("message", (event) => {
       const text = typeof event.data === "string" ? event.data : String(event.data);
@@ -101,19 +105,123 @@ async function captureWheelScreenshot(outFile) {
       }
       clearTimeout(timer);
       ws.close();
-      if (msg.error || !msg.result?.data) {
-        reject(new Error(`Page.captureScreenshot failed: ${JSON.stringify(msg.error ?? msg)}`));
+      if (msg.error || !msg.result) {
+        reject(new Error(`${method} failed: ${JSON.stringify(msg.error ?? msg)}`));
         return;
       }
-      resolve(Buffer.from(msg.result.data, "base64"));
+      resolve(msg.result);
     });
     ws.addEventListener("error", (event) => {
       clearTimeout(timer);
       reject(new Error(`CDP WebSocket error: ${event.message ?? "connection failed"}`));
     });
   });
+}
 
-  fs.writeFileSync(outFile, data);
+async function captureWheelScreenshot(outFile) {
+  const { data } = await cdp("Page.captureScreenshot");
+  fs.writeFileSync(outFile, Buffer.from(data, "base64"));
+}
+
+const item = ([label, icon, extra]) => ({
+  label,
+  icon,
+  hold: false,
+  lazy: false,
+  children: null,
+  defaultChild: null,
+  ...extra,
+});
+const ring = (label, icon, children) => item([label, icon, { children: children.map(item) }]);
+const hold = { hold: true };
+
+// Sample menu for the pictures only. The app does not send sets yet.
+const SAMPLE_SLOTS = [
+  ring("Apps", "LayoutGrid", [
+    ["Notepad", "StickyNote"],
+    ["Calc", "Calculator"],
+    ["Terminal", "Terminal"],
+    ["Tasks", "Activity"],
+    ["Explorer", "Folder"],
+  ]),
+  ring("Folders", "Folder", [["Downloads", "Download"]]),
+  ring("Run", "Terminal", [["Flush DNS", "RefreshCw"]]),
+  ring("Convert", "Repeat", [["Last file", "FileDown"]]),
+  item(["Snip", "Scan"]),
+  item(["Windows", "AppWindow", { lazy: true }]),
+  ring("Clips", "Clipboard", [["History", "History"]]),
+  ring("System", "Settings", [
+    ["Dark mode", "Moon"],
+    ["Mute", "VolumeX"],
+    ["Wi-Fi", "Wifi"],
+    ["Lock", "Lock"],
+    ["Sleep", "Moon"],
+    ["Restart", "Power", hold],
+    ["Shut down", "PowerOff", hold],
+  ]),
+];
+
+// Runs in the page: hands a wheel://model event to the callbacks Tauri holds for the app's
+// listeners, one by one, until the menu is drawn. The model listener is registered first.
+async function showModel(model) {
+  const event = { event: "wheel://model", id: 0, payload: model };
+  const expression = `(async () => {
+    const callbacks = window.__TAURI_INTERNALS__?.callbacks;
+    for (const callback of [...(callbacks?.values() ?? [])]) {
+      callback(${JSON.stringify(event)});
+      await new Promise((done) => setTimeout(done, 100));
+      if (document.querySelector('[role="menuitem"]')) return true;
+    }
+    return false;
+  })()`;
+  const reply = await cdp("Runtime.evaluate", {
+    expression,
+    awaitPromise: true,
+    returnByValue: true,
+  });
+  return reply.result?.value === true;
+}
+
+async function keyDown(key) {
+  await cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", key });
+}
+
+async function press(...keys) {
+  for (const key of keys) {
+    await keyDown(key);
+    await cdp("Input.dispatchKeyEvent", { type: "keyUp", key });
+  }
+}
+
+async function captureSampleMenu(session) {
+  const model = {
+    session,
+    mode: "hotkey",
+    title: "Everything",
+    waiting: false,
+    sets: [
+      { id: "everyday", name: "Everything", slots: SAMPLE_SLOTS },
+      { id: "more", name: "More", slots: SAMPLE_SLOTS.map(() => null) },
+    ],
+    activeSet: 0,
+    note: null,
+  };
+  if (!(await showModel(model))) {
+    console.log("Sample menu skipped: wheel://model could not be dispatched from CDP");
+    return;
+  }
+  const shot = async (name) => {
+    await sleep(400);
+    await captureWheelScreenshot(path.join(OUT_DIR, name));
+  };
+  await shot("wheel-full.png");
+  await press("ArrowRight", "ArrowUp");
+  await shot("ring.png");
+  // Back to the first ring level, then System (8) and five steps right to Restart.
+  await press("Escape", "8", "ArrowRight", "ArrowRight", "ArrowRight", "ArrowRight", "ArrowRight");
+  await keyDown("Enter");
+  await sleep(700);
+  await captureWheelScreenshot(path.join(OUT_DIR, "hold.png"));
 }
 
 function isSettingsUrl(url) {
@@ -197,6 +305,11 @@ async function main() {
     if (med > MEDIAN_LIMIT_MS) {
       throw new Error(`Median paint latency ${med} ms exceeds limit of ${MEDIAN_LIMIT_MS} ms`);
     }
+
+    await sleep(DEBOUNCE_GAP_MS);
+    runPs1(TAP_PS1, ["alt+q"]);
+    const shown = await waitForMatch(offset, PAINTED_RE, 3000, "painted session= (sample menu)");
+    await captureSampleMenu(Number(shown.match[1]));
   } finally {
     stopChild(child);
   }

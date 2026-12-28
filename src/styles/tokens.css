@@ -1,3 +1,4 @@
+/* Slate, the only theme. No web fonts, no drop shadow (the window region clips it). */
 :root {
   color-scheme: dark;
   --disc: #1d1d1f;
