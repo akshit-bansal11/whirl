@@ -1,23 +1,34 @@
+// Wheel window commands and events.
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import type { WheelModel } from "./types";
+import type { ItemRef, ViewItem, WheelModel } from "./types";
 
-export function wheelMounted(): Promise<void> {
-  return invoke("wheel_mounted");
+export const wheelMounted = () => invoke<void>("wheel_mounted");
+export const painted = (session: number) => invoke<void>("painted", { session });
+export const closeWheel = (session: number) => invoke<void>("close_wheel", { session });
+export const setRing = (session: number, open: boolean) =>
+  invoke<void>("set_ring", { session, open });
+export const activate = (session: number, item: ItemRef) =>
+  invoke<void>("activate", { session, item });
+export const beginHold = (session: number, item: ItemRef) =>
+  invoke<void>("begin_hold", { session, item });
+export const cancelHold = () => invoke<void>("cancel_hold");
+export const ringChildren = (session: number, item: ItemRef) =>
+  invoke<ViewItem[]>("ring_children", { session, item });
+export const cancelConvert = () => invoke<void>("cancel_convert");
+export const undoLast = () => invoke<void>("undo_last");
+
+/** Wheel units, 0..520. */
+export type Point = { x: number; y: number };
+
+function on<T>(event: string, handler: (payload: T) => void): Promise<UnlistenFn> {
+  return listen<T>(event, (e) => handler(e.payload));
 }
 
-export function painted(session: number): Promise<void> {
-  return invoke("painted", { session });
-}
-
-export function closeWheel(session: number): Promise<void> {
-  return invoke("close_wheel", { session });
-}
-
-export function onModel(handler: (model: WheelModel) => void): Promise<UnlistenFn> {
-  return listen<WheelModel>("wheel://model", (event) => handler(event.payload));
-}
-
-export function onClosed(handler: () => void): Promise<UnlistenFn> {
-  return listen("wheel://closed", () => handler());
-}
+export const onModel = (handler: (model: WheelModel) => void) => on("wheel://model", handler);
+export const onClosed = (handler: () => void) => on("wheel://closed", handler);
+export const onDrag = (handler: (point: Point) => void) => on("wheel://drag", handler);
+export const onDrop = (handler: (point: Point) => void) => on("wheel://drop", handler);
+export const onLeave = (handler: () => void) => on("wheel://leave", handler);
+export const onProgress = (handler: (progress: { fraction: number }) => void) =>
+  on("wheel://progress", handler);
