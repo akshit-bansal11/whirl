@@ -2,6 +2,8 @@
 
 mod anim;
 pub(crate) mod icons;
+mod jxl;
+mod media;
 pub(crate) mod img;
 pub(crate) mod meta;
 mod svg;
@@ -20,7 +22,7 @@ const RAW: &[&str] = &[
 ];
 const NATIVE: &[&str] = &[
     "jpg", "png", "apng", "webp", "gif", "bmp", "dib", "tiff", "ico", "cur", "icns", "heic",
-    "heif", "avif", "jxr", "wdp", "dds", "svg", "svgz",
+    "heif", "avif", "jxl", "jxr", "wdp", "dds", "svg", "svgz",
 ];
 /// Read through `whirl-media.exe`.
 const RARE: &[&str] = &[
@@ -47,6 +49,16 @@ const SETTINGS: &[Setting] = &[
             min: 1,
             max: 100,
             default: 90,
+        },
+    },
+    Setting {
+        key: "webp.quality",
+        group: "WEBP",
+        label: "Quality (pictures with few colours are saved lossless)",
+        input: Input::Number {
+            min: 1,
+            max: 100,
+            default: 80,
         },
     },
     Setting {
@@ -175,11 +187,17 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
                 offer.choose = true;
                 offer
             } else {
-                Offer::format(id, label, "Image")
+                let offer = Offer::format(id, label, "Image");
+                if id == "webp" && has_media() {
+                    offer.options(&[("lossy", "Lossy"), ("lossless", "Lossless")])
+                } else {
+                    offer
+                }
             }
         })
         .collect();
     if has_media() {
+        all.push(Offer::format("jp2", "JP2", "Image"));
         all.push(Offer::format("tga", "TGA", "Image"));
         all.push(Offer::format("qoi", "QOI", "Image"));
     }
@@ -241,20 +259,23 @@ impl Picture {
     }
 }
 
-/// Lets FFmpeg read what Windows cannot: it writes a PNG into the output folder, which is read
-/// and removed again.
-fn through_media(source: &Path, ctx: &Ctx) -> Result<Vec<u8>, Error> {
-    let temp = ctx.output(source, "tmp.png");
-    let args = [
-        "-i".into(),
-        source.as_os_str().to_owned(),
-        "-frames:v".into(),
-        "1".into(),
-        temp.as_os_str().to_owned(),
-    ];
-    let result = ctx.media(&args, &mut |_| {}).and_then(|_| ctx.read(&temp));
-    let _ = std::fs::remove_file(&temp);
-    result
+/// What a person has to install when Windows cannot open this kind.
+fn codec_hint(kind: &Kind) -> Option<&'static str> {
+    match kind.ext() {
+        "heic" | "heif" => Some(
+            "Windows needs the HEIF Image Extensions and HEVC Video Extensions codecs from the \
+             Microsoft Store to open this picture",
+        ),
+        "avif" => Some(
+            "Windows needs the AV1 Video Extension codec from the Microsoft Store to open this \
+             picture",
+        ),
+        e if RAW.contains(&e) => Some(
+            "Windows needs the Raw Image Extension codec from the Microsoft Store to open this \
+             picture",
+        ),
+        _ => None,
+    }
 }
 
 pub(crate) fn decode(source: &Path, ctx: &Ctx) -> Result<Picture, Error> {
@@ -265,8 +286,12 @@ pub(crate) fn decode(source: &Path, ctx: &Ctx) -> Result<Picture, Error> {
         let img = svg::draw(&file, 1024, max, ctx.limits.unpacked)?;
         return Ok(Picture::still(img, Vec::new()));
     }
+    if kind.ext() == "jxl" {
+        let (img, icc) = jxl::decode(&file, max)?;
+        return Ok(Picture::still(img, icc));
+    }
     if kind.is_any(RARE) {
-        let (img, icc) = wic::decode(&through_media(source, ctx)?, false, max)?;
+        let (img, icc) = wic::decode(&media::to_png(source, ctx)?, false, max)?;
         return Ok(Picture::still(img, icc));
     }
     if file.starts_with(b"GIF8") {
@@ -289,11 +314,20 @@ pub(crate) fn decode(source: &Path, ctx: &Ctx) -> Result<Picture, Error> {
         let (img, icc) = wic::decode(png, false, max)?;
         return Ok(Picture::still(img, icc));
     }
+    let mut file = file;
+    if kind.ext() == "cur" {
+        icons::cursor_as_icon(&mut file);
+    }
     match wic::decode(&file, kind.is_any(&["ico", "cur"]), max) {
         Ok((img, icc)) => Ok(Picture::still(img, icc)),
         // Windows without the WEBP extension.
         Err(error) if kind.ext() == "webp" => read_webp(&file, max).ok_or(error),
-        Err(error) => Err(error),
+        // Windows reads only the block-compressed kinds of DDS.
+        Err(_) if kind.ext() == "dds" && has_media() => {
+            let (img, icc) = wic::decode(&media::to_png(source, ctx)?, false, max)?;
+            Ok(Picture::still(img, icc))
+        }
+        Err(error) => Err(codec_hint(&kind).map_or(error, Error::new)),
     }
 }
 
@@ -416,6 +450,9 @@ fn square(img: &Img, side: u32) -> Img {
 }
 
 struct Write<'a> {
+    ctx: &'a Ctx<'a>,
+    /// For WEBP: lossless or not, by the colours of the picture when not chosen.
+    lossless: Option<bool>,
     format: &'a str,
     quality: u8,
     settings: &'a Settings<'a>,
@@ -446,20 +483,7 @@ fn encode(picture: &Picture, write: &Write) -> Result<Vec<u8>, Error> {
         "png" if picture.frames.len() > 1 => return anim::write_apng(&picture.frames),
         "png" => wic::Format::Png,
         "gif" => return anim::write_gif(&picture.frames),
-        "webp" => {
-            if first.w > 16_383 || first.h > 16_383 {
-                return Err(Error::new("The picture is too large for WEBP"));
-            }
-            let mut out = Vec::new();
-            let mut encoder = image_webp::WebPEncoder::new(&mut out);
-            if !picture.icc.is_empty() {
-                encoder.set_icc_profile(picture.icc.clone());
-            }
-            encoder
-                .encode(&first.px, first.w, first.h, image_webp::ColorType::Rgba8)
-                .map_err(|_| Error::new("The picture could not be written as WEBP"))?;
-            return Ok(out);
-        }
+        "webp" => return webp(picture, write),
         "ico" => {
             let entries = ico_sizes(write.settings.text("ico.sizes"))
                 .into_iter()
@@ -500,38 +524,46 @@ fn encode(picture: &Picture, write: &Write) -> Result<Vec<u8>, Error> {
     )
 }
 
+fn few_colours(img: &Img) -> bool {
+    let mut seen = std::collections::HashSet::new();
+    img.px.as_chunks::<4>().0.iter().all(|p| {
+        seen.insert(*p);
+        seen.len() <= 256
+    })
+}
+
+fn webp(picture: &Picture, write: &Write) -> Result<Vec<u8>, Error> {
+    let first = &picture.frames[0].img;
+    if first.w > 16_383 || first.h > 16_383 {
+        return Err(Error::new("The picture is too large for WEBP"));
+    }
+    let lossless = write
+        .lossless
+        .unwrap_or_else(|| picture.frames.iter().all(|f| few_colours(&f.img)));
+    if has_media() {
+        let quality = i64::from(write.settings.number("webp.quality") as u8);
+        return media::webp(write.ctx, picture, lossless, quality);
+    }
+    let mut out = Vec::new();
+    let mut encoder = image_webp::WebPEncoder::new(&mut out);
+    if !picture.icc.is_empty() {
+        encoder.set_icc_profile(picture.icc.clone());
+    }
+    encoder
+        .encode(&first.px, first.w, first.h, image_webp::ColorType::Rgba8)
+        .map_err(|_| Error::new("The picture could not be written as WEBP"))?;
+    Ok(out)
+}
+
 fn save(ctx: &Ctx, source: &Path, ext: &str, bytes: &[u8]) -> Result<PathBuf, Error> {
     let path = ctx.output(source, ext);
     std::fs::write(&path, bytes)?;
     Ok(path)
 }
 
-/// TGA and QOI, which Windows cannot write: FFmpeg makes them from a PNG.
-fn write_through_media(
-    ctx: &Ctx,
-    source: &Path,
-    ext: &str,
-    picture: &Picture,
-) -> Result<PathBuf, Error> {
-    let temp = save(
-        ctx,
-        source,
-        "tmp.png",
-        &png_of(&picture.frames[0].img, &[])?,
-    )?;
-    let path = ctx.output(source, ext);
-    let args = [
-        "-i".into(),
-        temp.as_os_str().to_owned(),
-        path.as_os_str().to_owned(),
-    ];
-    let result = ctx.media(&args, &mut |_| {});
-    let _ = std::fs::remove_file(&temp);
-    result.map(|_| path)
-}
-
 /// Compresses at a level, or until the file is within a size.
 fn compress(
+    ctx: &Ctx,
     mut picture: Picture,
     source_format: &str,
     option: &str,
@@ -555,6 +587,8 @@ fn compress(
         let bytes = encode(
             &picture,
             &Write {
+                ctx,
+                lossless: None,
                 format,
                 quality,
                 settings,
@@ -608,6 +642,12 @@ fn join(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
     let bytes = encode(
         &Picture::still(joined, Vec::new()),
         &Write {
+            ctx,
+            lossless: match option {
+                "lossless" => Some(true),
+                "lossy" => Some(false),
+                _ => None,
+            },
             format,
             quality: job.settings.number("jpg.quality") as u8,
             settings: &job.settings,
@@ -681,13 +721,14 @@ pub fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
         }
         "clean" => same_format(&kind),
         "compress" => {
-            let (ext, bytes) = compress(picture, same_format(&kind), option, &job.settings)?;
+            let (ext, bytes) = compress(ctx, picture, same_format(&kind), option, &job.settings)?;
             return Ok(vec![save(ctx, source, &ext, &bytes)?]);
         }
         target => {
             apply_settings(&mut picture, &job.settings, max)?;
-            if target == "tga" || target == "qoi" {
-                return Ok(vec![write_through_media(ctx, source, target, &picture)?]);
+            if matches!(target, "jp2" | "tga" | "qoi") {
+                let bytes = media::from_png(ctx, &png_of(&picture.frames[0].img, &[])?, target)?;
+                return Ok(vec![save(ctx, source, target, &bytes)?]);
             }
             target
         }
@@ -697,6 +738,12 @@ pub fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
     let bytes = encode(
         &picture,
         &Write {
+            ctx,
+            lossless: match option {
+                "lossless" => Some(true),
+                "lossy" => Some(false),
+                _ => None,
+            },
             format,
             quality: job.settings.number("jpg.quality") as u8,
             settings: &job.settings,

@@ -122,11 +122,205 @@ fn broken_files_are_refused() {
     }
 }
 
+/// A picture with many colours, like a photograph.
+fn photo() -> Img {
+    let mut img = Img::new(320, 240, [0, 0, 0, 255]);
+    let mut seed = 1u32;
+    for y in 0..240 {
+        for x in 0..320 {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            let noise = (seed >> 16) % 12;
+            let r = (x * 255 / 320 + noise).min(255) as u8;
+            let g = (y * 255 / 240 + noise).min(255) as u8;
+            let b = ((x + y) * 255 / 560 + noise).min(255) as u8;
+            img.put(x, y, [r, g, b, 255]);
+        }
+    }
+    img
+}
+
 #[test]
-#[ignore = "needs whirl-media.exe beside the test program"]
-fn rare_formats_through_media() {
+fn lossy_webp_is_smaller_than_jpg() {
+    let file = png_of(&photo(), &[]).expect("PNG");
+    let mut bench = Bench::new(&[("p.png", &file)]);
+    bench.values.insert("jpg.quality".into(), 85.into());
+    let length = |to: &str, option: Option<&str>| {
+        let out = bench.run(to, option).expect(to);
+        assert_eq!(dimensions(&out[0]), (320, 240));
+        std::fs::metadata(&out[0]).expect("output").len()
+    };
+    let jpg = length("jpg", None);
+    let webp = length("webp", None);
+    let lossless = length("webp", Some("lossless"));
+    assert!(webp < jpg, "WEBP {webp}, JPG {jpg}");
+    assert!(webp < lossless);
+}
+
+#[test]
+fn jpeg_2000_tga_and_qoi_go_out_and_come_back() {
     let bench = Bench::new(&[("a.png", &png())]);
-    for to in ["tga", "qoi"] {
-        bench.run(to, None).expect(to);
+    for to in ["jp2", "tga", "qoi"] {
+        let made = bench.run(to, None).expect(to);
+        let file = std::fs::read(&made[0]).expect("output");
+        let again = Bench::new(&[(&format!("x.{to}"), &file)]);
+        let out = again.run("png", None).expect(to);
+        assert_eq!(dimensions(&out[0]), (40, 20), "{to}");
+    }
+}
+
+/// A 4 by 2 file of each kind that nothing here can write, made by hand.
+fn rare_samples() -> Vec<(&'static str, Vec<u8>)> {
+    let rgb = [200u8, 40, 40].repeat(8);
+    let text = |head: &str, data: &[u8]| [head.as_bytes(), data].concat();
+
+    let mut psd = b"8BPS\0\x01\0\0\0\0\0\0\0\x03\0\0\0\x02\0\0\0\x04\0\x08\0\x03".to_vec();
+    psd.extend([0; 14]);
+    psd.extend([120; 24]);
+
+    let mut pcx = vec![0u8; 128];
+    pcx[..4].copy_from_slice(&[10, 5, 1, 8]);
+    pcx[8] = 3;
+    pcx[10] = 1;
+    pcx[65] = 3;
+    pcx[66] = 4;
+    // Two rows of three planes, each a run of four equal bytes.
+    for _ in 0..2 {
+        for value in [200, 40, 40] {
+            pcx.extend([0xc4, value]);
+        }
+    }
+
+    let mut dds = b"DDS ".to_vec();
+    for v in [124, 0x100f, 2, 4, 16, 0, 0] {
+        dds.extend(u32::to_le_bytes(v));
+    }
+    dds.extend([0; 44]);
+    for v in [32, 0x41, 0, 32, 0x00ff_0000, 0x0000_ff00, 0x0000_00ff, 0xff00_0000] {
+        dds.extend(u32::to_le_bytes(v));
+    }
+    for v in [0x1000, 0, 0, 0, 0] {
+        dds.extend(u32::to_le_bytes(v));
+    }
+    dds.extend([40, 40, 200, 255].repeat(8));
+
+    let mut hdr = b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 2 +X 4\n".to_vec();
+    hdr.extend([200, 40, 40, 128].repeat(8));
+
+    let mut dpx = vec![0u8; 2048];
+    dpx[..4].copy_from_slice(b"SDPX");
+    dpx[4..8].copy_from_slice(&2048u32.to_be_bytes());
+    dpx[8..12].copy_from_slice(b"V1.0");
+    dpx[16..20].copy_from_slice(&2072u32.to_be_bytes());
+    dpx[660..664].copy_from_slice(&u32::MAX.to_be_bytes());
+    dpx[771] = 1;
+    dpx[772..776].copy_from_slice(&4u32.to_be_bytes());
+    dpx[776..780].copy_from_slice(&2u32.to_be_bytes());
+    dpx[800] = 50;
+    dpx[801] = 2;
+    dpx[802] = 2;
+    dpx[803] = 8;
+    dpx[808..812].copy_from_slice(&2048u32.to_be_bytes());
+    dpx.extend(&rgb);
+
+    let mut exr = vec![0x76, 0x2f, 0x31, 0x01, 2, 0, 0, 0];
+    let attribute = |exr: &mut Vec<u8>, name: &str, kind: &str, value: &[u8]| {
+        exr.extend(name.bytes().chain([0]).chain(kind.bytes()).chain([0]));
+        exr.extend((value.len() as u32).to_le_bytes());
+        exr.extend_from_slice(value);
+    };
+    let mut channels = Vec::new();
+    for name in *b"BGR" {
+        // Half floats, sampled at every pixel.
+        channels.extend([name, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]);
+    }
+    channels.push(0);
+    let window: Vec<u8> = [0i32, 0, 3, 1].iter().flat_map(|v| v.to_le_bytes()).collect();
+    attribute(&mut exr, "channels", "chlist", &channels);
+    attribute(&mut exr, "compression", "compression", &[0]);
+    attribute(&mut exr, "dataWindow", "box2i", &window);
+    attribute(&mut exr, "displayWindow", "box2i", &window);
+    attribute(&mut exr, "lineOrder", "lineOrder", &[0]);
+    attribute(&mut exr, "pixelAspectRatio", "float", &1f32.to_le_bytes());
+    attribute(&mut exr, "screenWindowCenter", "v2f", &[0; 8]);
+    attribute(&mut exr, "screenWindowWidth", "float", &1f32.to_le_bytes());
+    exr.push(0);
+    let first = exr.len() as u64 + 16;
+    for y in 0..2u64 {
+        exr.extend((first + y * 32).to_le_bytes());
+    }
+    for y in 0..2u32 {
+        exr.extend(y.to_le_bytes());
+        exr.extend(24u32.to_le_bytes());
+        exr.extend([0x00, 0x38].repeat(12));
+    }
+
+    vec![
+        ("psd", psd),
+        ("pcx", pcx),
+        ("dds", dds),
+        ("hdr", hdr),
+        ("dpx", dpx),
+        ("exr", exr),
+        ("ppm", text("P6\n4 2\n255\n", &rgb)),
+        ("pgm", text("P5\n4 2\n255\n", &[90; 8])),
+        ("pbm", text("P4\n4 2\n", &[0xa0, 0x50])),
+        ("pnm", text("P6\n4 2\n255\n", &rgb)),
+    ]
+}
+
+#[test]
+fn rare_formats_come_in() {
+    let mut failed = Vec::new();
+    for (ext, file) in rare_samples() {
+        let bench = Bench::new(&[(&format!("a.{ext}"), &file)]);
+        match bench.run("png", None) {
+            Ok(out) => assert_eq!(dimensions(&out[0]), (4, 2), "{ext}"),
+            Err(error) => failed.push((ext, error.0)),
+        }
+    }
+    assert!(failed.is_empty(), "{failed:?}");
+}
+
+#[test]
+fn what_windows_itself_writes_comes_back() {
+    use super::wic::{Format, Options, encode};
+    for (ext, format) in [("jxr", Format::Jxr), ("dds", Format::Dds)] {
+        let options = Options {
+            format,
+            quality: 90,
+            tiff: 0,
+            dpi: 0.0,
+            icc: &[],
+            metadata: None,
+        };
+        let file = encode(&sample(), &options).expect(ext);
+        let bench = Bench::new(&[(&format!("a.{ext}"), &file)]);
+        let out = bench.run("png", None).expect(ext);
+        assert_eq!(dimensions(&out[0]), (40, 20), "{ext}");
+    }
+}
+
+#[test]
+fn a_cursor_comes_in() {
+    let mut cur = icons::ico(&[(32, png_of(&Img::new(32, 32, [1, 2, 3, 255]), &[]).expect("PNG"))]);
+    // Type 2, and the hotspot where an icon has planes and bits.
+    cur[2] = 2;
+    cur[10..14].copy_from_slice(&[5, 0, 7, 0]);
+    let bench = Bench::new(&[("a.cur", &cur)]);
+    let out = bench.run("png", None).expect("cur");
+    assert_eq!(dimensions(&out[0]), (32, 32));
+}
+
+#[test]
+fn a_missing_codec_is_named_and_leaves_nothing() {
+    for (name, codec) in [
+        ("a.heic", "HEVC"),
+        ("a.avif", "AV1"),
+        ("a.cr2", "Raw Image Extension"),
+    ] {
+        let bench = Bench::new(&[(name, b"not a picture")]);
+        let error = bench.run("png", None).expect_err(name);
+        assert!(error.0.contains(codec), "{name}: {}", error.0);
+        assert_eq!(std::fs::read_dir(&bench.out).expect("folder").count(), 0);
     }
 }

@@ -144,6 +144,11 @@ pub enum Format {
     Jpg,
     Bmp,
     Tiff,
+    /// Only to make samples.
+    #[cfg(test)]
+    Jxr,
+    #[cfg(test)]
+    Dds,
 }
 
 #[derive(Clone, Copy)]
@@ -232,8 +237,13 @@ pub fn encode(img: &Img, options: &Options) -> Result<Vec<u8>, Error> {
         Format::Jpg => (GUID_ContainerFormatJpeg, GUID_WICPixelFormat24bppBGR),
         Format::Bmp => (GUID_ContainerFormatBmp, GUID_WICPixelFormat32bppBGRA),
         Format::Tiff => (GUID_ContainerFormatTiff, GUID_WICPixelFormat32bppBGRA),
+        #[cfg(test)]
+        Format::Jxr => (GUID_ContainerFormatWmp, GUID_WICPixelFormat32bppBGRA),
+        #[cfg(test)]
+        Format::Dds => (GUID_ContainerFormatDds, GUID_WICPixelFormat32bppBGRA),
     };
-    if img.opaque() {
+    if img.opaque() && matches!(options.format, Format::Png | Format::Jpg | Format::Bmp | Format::Tiff)
+    {
         pixels = GUID_WICPixelFormat24bppBGR;
     }
     // SAFETY: COM calls on objects that live through this function.

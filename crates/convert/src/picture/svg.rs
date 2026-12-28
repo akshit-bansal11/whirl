@@ -20,17 +20,17 @@ pub fn draw(file: &[u8], at_least: u32, max_pixels: u64, unpacked: u64) -> Resul
     } else {
         file.to_vec()
     };
-    // Letters are not drawn without a font engine, and a picture without its text would be wrong.
-    if data.windows(5).any(|w| w == b"<text") {
-        return Err(Error::new("SVG files with text are not supported yet"));
-    }
-    let options = usvg::Options {
+    let mut options = usvg::Options {
         image_href_resolver: usvg::ImageHrefResolver {
             resolve_string: Box::new(|_, _| None),
             ..Default::default()
         },
         ..Default::default()
     };
+    // Reading the fonts of the PC takes a while, so only for a file with letters.
+    if data.windows(4).any(|w| w == b"text") {
+        options.fontdb_mut().load_system_fonts();
+    }
     let tree = usvg::Tree::from_data(&data, &options).map_err(|_| broken())?;
     let size = tree.size();
     let scale = (at_least as f32 / size.width().max(size.height())).max(1.0);
@@ -69,5 +69,17 @@ mod tests {
         assert_eq!((img.w, img.h, img.get(7, 3)), (8, 4, [255, 0, 0, 255]));
         assert!(draw(b"<svg", 1, 100, 100).is_err());
         assert!(draw(svg, 100, 10, 100).is_err());
+    }
+
+    #[test]
+    fn draws_letters_of_two_scripts() {
+        for word in ["Hello", "\u{928}\u{92e}\u{938}\u{94d}\u{924}\u{947}"] {
+            let svg = format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="60"><text x="5" y="40" font-size="30">{word}</text></svg>"#
+            );
+            let img = draw(svg.as_bytes(), 1, 100_000, 1 << 20).unwrap();
+            let drawn = img.px.as_chunks::<4>().0.iter().filter(|p| p[3] > 0).count();
+            assert!(drawn > 50, "{word}: {drawn}");
+        }
     }
 }
