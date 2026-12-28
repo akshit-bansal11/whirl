@@ -18,7 +18,7 @@ export function WheelPreview({ wheel, title, selectedSlot }: WheelPreviewProps) 
 
   return (
     <div className="preview-frame">
-      <svg className="wheel-preview-svg" viewBox="70 70 380 380" aria-hidden="true">
+      <svg className="wheel-preview-svg" viewBox="84 84 352 352" aria-hidden="true">
         <circle className="preview-disc" cx={C} cy={C} r={R} />
         {SLOT_INDICES.map((slotIndex) => {
           const slot = wheel.slots[slotIndex] ?? null;
@@ -53,7 +53,7 @@ export function WheelPreview({ wheel, title, selectedSlot }: WheelPreviewProps) 
             >
               <path className="b" d={path.body} />
               <path className="r" d={path.rim} />
-              <Icon x={x - 10} y={y - 18} size={20} aria-hidden="true" />
+              <Icon x={x - 10} y={y - 22} size={22} aria-hidden="true" />
               <text x={x} y={y + 16}>
                 {slot.label}
               </text>

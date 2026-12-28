@@ -464,7 +464,7 @@ input[type="checkbox"] {
 .wheel-preview-svg {
   display: block;
   width: 100%;
-  max-width: 220px;
+  max-width: 260px;
   height: auto;
 }
 
@@ -485,7 +485,7 @@ input[type="checkbox"] {
 .preview-hub-title {
   fill: var(--text);
   font-family: var(--font-wheel);
-  font-size: 14px;
+  font-size: 18px;
   text-anchor: middle;
 }
 
@@ -524,7 +524,7 @@ input[type="checkbox"] {
 .preview-sector text {
   fill: var(--h);
   font-family: var(--font-wheel);
-  font-size: 12px;
+  font-size: 17px;
   text-anchor: middle;
 }
 
