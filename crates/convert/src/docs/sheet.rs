@@ -235,12 +235,12 @@ fn scan_ods(bytes: &[u8]) -> Result<bool, String> {
         let mut row_ends = matches!(&event, Event::End(e) if e.name().as_ref() == "table:table-row");
         if let Some(e) = start {
             match e.name().as_ref() {
-                b"table:table" => (row, first, last, width) = (0, None, 0, 0),
-                b"table:table-row" => {
+                "table:table" => (row, first, last, width) = (0, None, 0, 0),
+                "table:table-row" => {
                     (column, used, times) = (0, 0, repeat(e, "table:number-rows-repeated"));
                     row_ends = empty;
                 }
-                b"table:table-cell" | b"table:covered-table-cell" => {
+                "table:table-cell" | "table:covered-table-cell" => {
                     let formula = attr(e, "table:formula").is_some();
                     formulas |= formula;
                     column = column
@@ -265,7 +265,7 @@ fn scan_ods(bytes: &[u8]) -> Result<bool, String> {
             row = end;
         }
         match &event {
-            Event::End(e) if e.name().as_ref() == b"table:table" => {
+            Event::End(e) if e.name().as_ref() == "table:table" => {
                 let height = first.map_or(0, |f| last - f);
                 total = total.saturating_add(height.saturating_mul(width));
             }
@@ -291,11 +291,13 @@ fn substream(stream: &[u8], at: usize) -> impl Iterator<Item = (u16, &[u8])> {
         rest = &rest[4 + length..];
         match kind {
             0x0809 => depth += 1,
-            0x000A => depth -= 1,
+            0x000A => {
+                depth -= 1;
+                if depth <= 0 {
+                    rest = &[];
+                }
+            }
             _ => {}
-        }
-        if depth <= 0 {
-            rest = &[];
         }
         Some((kind, data))
     })

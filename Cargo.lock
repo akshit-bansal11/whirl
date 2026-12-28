@@ -2003,6 +2003,7 @@ version = "0.1.0"
 dependencies = [
  "bzip2",
  "calamine",
+ "cfb",
  "encoding_rs",
  "flate2",
  "gif",
@@ -2012,6 +2013,7 @@ dependencies = [
  "lzma-rust2",
  "miniz_oxide 0.8.9",
  "png",
+ "quick-xml",
  "resvg",
  "ruzstd",
  "serde",

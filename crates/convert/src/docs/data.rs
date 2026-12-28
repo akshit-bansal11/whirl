@@ -22,7 +22,7 @@ pub fn read(bytes: &[u8], ext: &str) -> Result<Value, String> {
             source
                 .lines()
                 .filter(|l| !l.trim().is_empty())
-                .map(|l| {
+                .map(|l| -> serde_json::Result<Value> {
                     serde_json::from_str::<serde::de::IgnoredAny>(l)?;
                     serde_json::from_str(&keep_exact(l))
                 })
