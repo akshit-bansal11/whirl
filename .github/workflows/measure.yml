@@ -1,0 +1,51 @@
+name: Measure
+
+# Run by hand only. Numbers in the log; nothing is published.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Kando's latest official Windows release, measured like Whirl.
+  kando:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Measure Kando
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          . ./e2e/footprint.ps1
+          $release = gh api repos/kando-menu/kando/releases/latest | ConvertFrom-Json
+          $asset = @($release.assets | Where-Object name -match 'Setup-x64\.exe$')[0]
+          Write-Host "Kando $($release.tag_name): $($asset.name), $($asset.size) bytes"
+          $dir = Join-Path $env:RUNNER_TEMP 'kando-download'
+          New-Item -ItemType Directory $dir | Out-Null
+          gh release download $release.tag_name -R kando-menu/kando -p $asset.name -D $dir
+          $setup = Join-Path $dir $asset.name
+          if ($asset.digest -and "sha256:$((Get-FileHash $setup).Hash.ToLower())" -ne $asset.digest) { throw 'the download does not match its digest' }
+          Start-Process $setup -ArgumentList '--silent' -Wait
+          $root = Join-Path $env:LOCALAPPDATA 'kando'
+          $exe = $null
+          for ($i = 0; $i -lt 120 -and -not $exe; $i++) {
+            Start-Sleep -Seconds 1
+            $exe = Get-ChildItem $root -Filter Kando.exe -Recurse -ErrorAction SilentlyContinue | Where-Object DirectoryName -match 'app-' | Select-Object -First 1
+          }
+          if (-not $exe) { throw 'Kando did not install' }
+          # The setup starts Kando by itself; measure a normal start instead.
+          Start-Sleep -Seconds 15
+          Get-Process Kando -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep -Seconds 5
+          Show-Size 'installed program folder' $exe.DirectoryName
+          Show-Size 'everything the installer leaves' $root
+          $app = Start-Process $exe.FullName -PassThru
+          Start-Sleep -Seconds 20
+          Show-Footprint "Kando $($release.tag_name), 20 s after start" $app.Id
+          Get-Process Kando -ErrorAction SilentlyContinue | Stop-Process -Force
