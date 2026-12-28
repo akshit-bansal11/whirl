@@ -1,0 +1,278 @@
+# Real conversions of real files, dragged onto the wheel. Needs an e2e build of whirl, with
+# whirl-convert.exe and whirl-media.exe beside it. Every run is undone again, and the originals
+# keep their hashes.
+#   -Part files: pictures, PDF, documents, sheets, archives and the Converter tab.
+#   -Part media: video, sound and Cancel.
+param([Parameter(Mandatory)][ValidateSet('files', 'media')][string]$Part)
+. (Join-Path $PSScriptRoot 'drag-lib.ps1')
+Add-Type -AssemblyName System.Drawing, System.IO.Compression, System.IO.Compression.FileSystem
+
+$pictures = Join-Path $out "real-$Part"
+New-Item -ItemType Directory -Force $pictures | Out-Null
+$work = Join-Path $env:TEMP "whirl-real-$PID"
+New-Item -ItemType Directory -Force $work | Out-Null
+$media = (Resolve-Path 'target/release/whirl-media.exe').Path
+$config = Join-Path $env:APPDATA 'Whirl/config.json'
+. (Join-Path $PSScriptRoot 'convert-lib.ps1')
+
+function New-Case($name) {
+  $folder = Join-Path $work $name
+  New-Item -ItemType Directory -Force $folder | Out-Null
+  $folder
+}
+
+# A picture with noise, so that a lossy format has something to lose.
+function New-Picture($path, $format) {
+  $bitmap = [System.Drawing.Bitmap]::new(320, 240)
+  $random = [Random]::new(1)
+  foreach ($x in 0..319) {
+    foreach ($y in 0..239) {
+      $bitmap.SetPixel($x, $y, [System.Drawing.Color]::FromArgb($random.Next(256), ($x % 256), ($y % 256)))
+    }
+  }
+  $bitmap.Save($path, [System.Drawing.Imaging.ImageFormat]::$format)
+  $bitmap.Dispose()
+}
+
+function New-Zip($path, [hashtable]$entries) {
+  $zip = [System.IO.Compression.ZipFile]::Open($path, 'Create')
+  foreach ($name in $entries.Keys) {
+    $writer = [System.IO.StreamWriter]::new($zip.CreateEntry($name).Open())
+    $writer.Write($entries[$name])
+    $writer.Dispose()
+  }
+  $zip.Dispose()
+}
+
+function New-Docx($path) {
+  New-Zip $path @{
+    '[Content_Types].xml' = '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'
+    '_rels/.rels' = '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'
+    'word/document.xml' = '<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>A line of the document.</w:t></w:r></w:p></w:body></w:document>'
+  }
+}
+
+# One page with one filled square.
+function New-Pdf($path) {
+  $objects = @(
+    '<</Type/Catalog/Pages 2 0 R>>',
+    '<</Type/Pages/Kids[3 0 R]/Count 1>>',
+    '<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]/Contents 4 0 R>>',
+    "<</Length 18>>stream`n20 20 100 100 re f`nendstream"
+  )
+  $text = "%PDF-1.4`n"
+  $places = foreach ($i in 0..3) {
+    $text.Length
+    $text += "$($i + 1) 0 obj`n$($objects[$i])`nendobj`n"
+  }
+  $xref = $text.Length
+  $text += "xref`n0 5`n0000000000 65535 f `n" + (($places | ForEach-Object { '{0:D10} 00000 n ' -f $_ }) -join "`n") + "`ntrailer`n<</Size 5/Root 1 0 R>>`nstartxref`n$xref`n%%EOF`n"
+  [System.IO.File]::WriteAllText($path, $text, [System.Text.Encoding]::ASCII)
+}
+
+# A second of a tone, 16 bit mono.
+function New-Wav($path) {
+  $writer = [System.IO.BinaryWriter]::new([System.IO.File]::Create($path))
+  $writer.Write([char[]]'RIFF'); $writer.Write([int]96036); $writer.Write([char[]]'WAVEfmt ')
+  $writer.Write([int]16); $writer.Write([int16]1); $writer.Write([int16]1); $writer.Write([int]48000)
+  $writer.Write([int]96000); $writer.Write([int16]2); $writer.Write([int16]16)
+  $writer.Write([char[]]'data'); $writer.Write([int]96000)
+  foreach ($i in 0..47999) { $writer.Write([int16](8000 * [Math]::Sin($i / 17))) }
+  $writer.Dispose()
+}
+
+function New-Video($path, $seconds, $size) {
+  & $media -hide_banner -nostdin -loglevel error -y -filter_complex "testsrc2=s=${size}:r=25:d=${seconds}[v];sine=r=48000:d=${seconds}[a]" -map '[v]' -map '[a]' -c:v mpeg4 -q:v 3 -c:a aac $path
+  if ($LASTEXITCODE -ne 0) { throw "no sample video $path" }
+}
+
+# Every file under a folder, with its hash.
+function Get-Tree($folder) {
+  (Get-ChildItem -LiteralPath $folder -Recurse -Force | Sort-Object FullName | ForEach-Object {
+      $name = $_.FullName.Substring($folder.Length + 1)
+      if ($_.PSIsContainer) { $name } else { "$name $((Get-FileHash -LiteralPath $_.FullName).Hash)" }
+    }) -join '; '
+}
+
+# Drags the files onto the wheel and waits for its menu. Returns where the log was then.
+function Start-Drag($what, $files) {
+  $script:source = Start-Source $files
+  $from = (Read-Log $whirlLog).Length
+  Start-FileDrag $what $from (Read-Log $sourceLog).Length
+  Move-Mouse 400 390
+  Assert-Line $what $whirlLog $from 'menu pages=\d' 30000 | Out-Host
+  Start-Sleep -Milliseconds 500
+  $from
+}
+
+# A picture of every page, mid-drag: a drag turns a page by resting on its mark.
+function Save-Pages($what, $from) {
+  Save-Screen "wheel-$what-page1.png"
+  $line = (Read-Log $whirlLog).Substring($from)
+  if ($line -notmatch 'menu pages=(\d)') { return }
+  $count = [int]$Matches[1]
+  foreach ($page in @(2, 3, 1)) {
+    if ($page -gt $count -or $count -lt 2) { continue }
+    $at = Find-Label "Page$page"
+    $mark = (Read-Log $whirlLog).Length
+    Move-Mouse $at[0] $at[1]
+    Assert-Line $what $whirlLog $mark 'set=' 5000
+    Start-Sleep -Milliseconds 300
+    Save-Screen "wheel-$what-page$page.png"
+  }
+}
+
+# One conversion: drop on the slot (and take a choice), check what is new, undo, check again.
+function Test-Conversion($what, $folder, $files, $slot, $new, [scriptblock]$check, $choice, [switch]$pages) {
+  Write-Host "--- $what"
+  $before = Get-Tree $folder
+  $names = @(Get-ChildItem -LiteralPath $folder -Force | ForEach-Object Name)
+  $from = Start-Drag $what $files
+  if ($pages) { Save-Pages $what $from }
+  $at = Find-Label $slot
+  Move-Mouse $at[0] $at[1]
+  Start-Sleep -Milliseconds 400
+  Set-Button $false
+  Assert-Line $what $whirlLog $from 'drag drop files=\d'
+  if ($choice) {
+    Start-Sleep -Milliseconds 500
+    Invoke-Click $choice
+  }
+  Assert-Line $what $whirlLog $from 'convert done converted=\d+ failed=0' 120000
+  Start-Sleep -Milliseconds 700
+  $made = @(Get-ChildItem -LiteralPath $folder -Force | Where-Object { $names -notcontains $_.Name } | Sort-Object Name)
+  Assert-Equal "$what new files" $new (($made | ForEach-Object Name) -join ',')
+  if ($check -and $made) { Assert-Equal "$what result" $true ([bool](& $check $made)) }
+  Assert-NoConverter $what
+  Invoke-Click 'Undo'
+  Assert-Line $what $whirlLog $from 'undo done failed=0' 30000
+  Assert-Line $what $whirlLog $from 'close reason=' 20000
+  Assert-Equal "$what after undo" $before (Get-Tree $folder)
+  Stop-Process -Id $script:source.Id
+}
+
+function Test-Start($file, $text) {
+  $bytes = [System.IO.File]::ReadAllBytes($file.FullName)
+  $bytes.Length -ge $text.Length -and [System.Text.Encoding]::GetEncoding(28591).GetString($bytes, 0, $text.Length) -ceq $text
+}
+
+function Test-Webp($file) {
+  (Test-Start $file 'RIFF') -and [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($file.FullName), 8, 4) -eq 'WEBP'
+}
+
+# Sets the WEBP quality in the Converter tab, as a person does, and waits until it is saved.
+function Set-WebpQuality($value) {
+  Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+  $app = Start-Process (Resolve-Path 'target/release/whirl.exe') -ArgumentList '--settings' -PassThru
+  $scope = [System.Windows.Automation.TreeScope]::Descendants
+  $named = { param($root, $property, $wanted) $root.FindFirst($scope, [System.Windows.Automation.PropertyCondition]::new($property, $wanted)) }
+  $until = (Get-Date).AddSeconds(30)
+  do {
+    Start-Sleep -Milliseconds 200
+    $hwnd = [W.U]::FindWindowW('WhirlSettings', [NullString]::Value)
+  } while ($hwnd -eq [IntPtr]::Zero -and (Get-Date) -lt $until)
+  $window = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
+  [W.U]::SetForegroundWindow($hwnd) | Out-Null
+  $tab = & $named $window ([System.Windows.Automation.AutomationElement]::NameProperty) 'Converter'
+  $tab.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+  $edit = $null
+  $until = (Get-Date).AddSeconds(15)
+  do {
+    Start-Sleep -Milliseconds 300
+    $edit = $window.FindAll($scope, [System.Windows.Automation.Condition]::TrueCondition) |
+      Where-Object { $_.Current.ClassName -eq 'Edit' -and $_.Current.Name -like 'WEBP: Quality*' } | Select-Object -First 1
+  } while (-not $edit -and (Get-Date) -lt $until)
+  if (-not $edit) { throw 'the Converter tab has no WEBP quality' }
+  Save-Screen 'converter-tab.png'
+  $edit.SetFocus()
+  $edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue("$value")
+  Send-Keys 'tab'
+  $until = (Get-Date).AddSeconds(10)
+  do { Start-Sleep -Milliseconds 200 } while ((Get-Content -LiteralPath $config -Raw) -notmatch 'webp\.quality' -and (Get-Date) -lt $until)
+  Assert-Equal 'settings saved' $true ((Get-Content -LiteralPath $config -Raw) -match "`"webp\.quality`":\s*`"?$value\b")
+  Stop-Process -Id $app.Id
+  Start-Sleep -Seconds 1
+}
+
+$whirl = $null
+$source = $null
+try {
+  if ($Part -eq 'files') {
+    $jpg = New-Case 'jpg'
+    New-Picture (Join-Path $jpg 'photo.jpg') 'Jpeg'
+    $png = New-Case 'png'
+    New-Picture (Join-Path $png 'one.png') 'Png'
+    New-Picture (Join-Path $png 'two.png') 'Png'
+    $two = (Join-Path $png 'one.png'), (Join-Path $png 'two.png')
+    $csv = New-Case 'csv'
+    Set-Content -LiteralPath (Join-Path $csv 'table.csv') "name,count`nbolt,4"
+    $docx = New-Case 'docx'
+    New-Docx (Join-Path $docx 'letter.docx')
+    $pdf = New-Case 'pdf'
+    New-Pdf (Join-Path $pdf 'page.pdf')
+    $zip = New-Case 'zip'
+    New-Zip (Join-Path $zip 'pack.zip') @{ 'inside.txt' = 'kept' }
+
+    $script:plain = 0
+    $whirl = Start-Whirl
+    Test-Conversion 'jpg-webp' $jpg @(Join-Path $jpg 'photo.jpg') 'WEBP' 'photo.webp' { param($m) $script:plain = $m[0].Length; Test-Webp $m[0] } -pages
+    Test-Conversion 'png-one-pdf' $png $two 'PDF' 'one.pdf' { param($m) (Test-Start $m[0] '%PDF') -and (Get-Content -LiteralPath $m[0].FullName -Raw) -match '/Count 2\b' } 'One PDF'
+    Test-Conversion 'png-separate' $png $two 'PDF' 'one.pdf,two.pdf' { param($m) (Test-Start $m[0] '%PDF') -and (Test-Start $m[1] '%PDF') } 'Separate'
+    Test-Conversion 'csv-xlsx' $csv @(Join-Path $csv 'table.csv') 'XLSX' 'table.xlsx' { param($m) Test-Start $m[0] 'PK' }
+    Test-Conversion 'docx-pdf' $docx @(Join-Path $docx 'letter.docx') 'PDF' 'letter.pdf' { param($m) Test-Start $m[0] '%PDF' } -pages
+    Test-Conversion 'pdf-jpg' $pdf @(Join-Path $pdf 'page.pdf') 'JPG' 'page.jpg' { param($m) $b = [System.Drawing.Image]::FromFile($m[0].FullName); $ok = $b.Width -gt 100; $b.Dispose(); $ok }
+    Test-Conversion 'zip-extract' $zip @(Join-Path $zip 'pack.zip') 'Extract' 'pack' { param($m) (Get-Content -LiteralPath (Join-Path $m[0].FullName 'inside.txt') -Raw) -eq 'kept' }
+    Stop-Process -Id $whirl.Id
+    Start-Sleep -Seconds 2
+
+    Set-WebpQuality 10
+    $whirl = Start-Whirl
+    Test-Conversion 'jpg-webp-quality-10' $jpg @(Join-Path $jpg 'photo.jpg') 'WEBP' 'photo.webp' { param($m) Write-Host "WEBP bytes: $script:plain by default, $($m[0].Length) at 10"; $m[0].Length -lt $script:plain }
+  } else {
+    $mp4 = New-Case 'mp4'
+    New-Video (Join-Path $mp4 'clip.mp4') 2 '320x240'
+    $wav = New-Case 'wav'
+    New-Wav (Join-Path $wav 'tone.wav')
+    $long = New-Case 'long'
+    New-Video (Join-Path $long 'long.mp4') 600 '1280x720'
+
+    $whirl = Start-Whirl
+    Test-Conversion 'mp4-gif' $mp4 @(Join-Path $mp4 'clip.mp4') 'GIF' 'clip.gif' { param($m) Test-Start $m[0] 'GIF89a' } -pages
+    Test-Conversion 'wav-mp3' $wav @(Join-Path $wav 'tone.wav') 'MP3' 'tone.mp3' { param($m) $m[0].Length -gt 4000 }
+
+    Write-Host '--- cancel'
+    $before = Get-Tree $long
+    $from = Start-Drag 'cancel' @(Join-Path $long 'long.mp4')
+    $at = Find-Label 'MP4 smaller'
+    Move-Mouse $at[0] $at[1]
+    Start-Sleep -Milliseconds 400
+    Set-Button $false
+    Assert-Line 'cancel' $whirlLog $from 'run kind=convert' 10000
+    $until = (Get-Date).AddSeconds(20)
+    while (-not (Get-Process whirl-media -ErrorAction SilentlyContinue) -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 100 }
+    Start-Sleep -Seconds 2
+    Assert-Equal 'cancel: the encoder runs' $true ([bool](Get-Process whirl-media -ErrorAction SilentlyContinue))
+    # The hub cancels.
+    Move-Mouse 400 380
+    Set-Button $true
+    Set-Button $false
+    Assert-Line 'cancel' $whirlLog $from 'convert done converted=0' 30000
+    Start-Sleep -Seconds 2
+    Assert-Equal 'cancel: nothing left' $before (Get-Tree $long)
+    Assert-NoConverter 'cancel'
+  }
+} finally {
+  Set-Button $false
+  foreach ($process in $source, $whirl) {
+    if ($process) { Stop-Process -Id $process.Id -ErrorAction SilentlyContinue }
+  }
+  Write-Host '--- whirl.log'
+  Write-Host (Read-Log $whirlLog)
+  if (Test-Path -LiteralPath $whirlLog) { Copy-Item -LiteralPath $whirlLog (Join-Path $pictures 'whirl.log') -Force }
+}
+
+if ($failures.Count -gt 0) {
+  Write-Host "FAILED: $($failures -join '; ')"
+  exit 1
+}
+Write-Host "PASS: real conversions, $Part"
