@@ -372,7 +372,10 @@ impl<'a> Pen<'a, '_> {
         let drop = if e.kind == "MTEXT" { size } else { 0.0 };
         let longest = words.iter().map(|w| w.chars().count()).max().unwrap_or(0);
         self.see([x, -y - size])?;
-        self.see([x + size * 0.6 * longest as f64, -y + drop * words.len() as f64])?;
+        self.see([
+            x + size * 0.6 * longest as f64,
+            -y + drop * words.len() as f64,
+        ])?;
         let _ = write!(
             self.out,
             "<text transform=\"translate({x},{}) rotate({angle})\" font-size=\"{size}\" fill=\"#{color:06x}\">",
@@ -380,7 +383,11 @@ impl<'a> Pen<'a, '_> {
         );
         for (i, line) in words.iter().enumerate() {
             let dy = drop + size * 1.3 * i as f64;
-            let _ = write!(self.out, "<tspan x=\"0\" y=\"{dy}\">{}</tspan>", xml::escape(line));
+            let _ = write!(
+                self.out,
+                "<tspan x=\"0\" y=\"{dy}\">{}</tspan>",
+                xml::escape(line)
+            );
         }
         self.out.push_str("</text>");
         Ok(())
@@ -417,7 +424,10 @@ impl<'a> Pen<'a, '_> {
                 _ => self.drawing.layers.get(layer).copied().unwrap_or(BLACK),
             };
             // An extrusion downwards mirrors the object's own coordinates.
-            let flat = matches!(e.kind, "CIRCLE" | "ARC" | "LWPOLYLINE" | "POLYLINE" | "INSERT");
+            let flat = matches!(
+                e.kind,
+                "CIRCLE" | "ARC" | "LWPOLYLINE" | "POLYLINE" | "INSERT"
+            );
             let m = if flat && e.or(230, 1.0) < 0.0 {
                 m.then(Affine([-1.0, 0.0, 0.0, 1.0, 0.0, 0.0]))
             } else {
@@ -525,7 +535,14 @@ impl<'a> Pen<'a, '_> {
                     e.or(10, 0.0) + c * dx - s * dy,
                     e.or(20, 0.0) + s * dx + c * dy,
                 ])
-                .then(Affine([sx, 0.0, 0.0, sy, -block.base[0] * sx, -block.base[1] * sy]));
+                .then(Affine([
+                    sx,
+                    0.0,
+                    0.0,
+                    sy,
+                    -block.base[0] * sx,
+                    -block.base[1] * sy,
+                ]));
                 self.draw(&block.entities, m.then(place), Some(owner), depth + 1)?;
             }
         }
@@ -635,8 +652,14 @@ mod tests {
         let body = "0 SECTION\n2 TABLES\n0 LAYER\n2 red\n62 1\n0 ENDSEC\n0 SECTION\n2 BLOCKS\n0 BLOCK\n2 b\n0 LINE\n8 0\n10 0\n20 0\n11 1\n21 1\n0 ENDBLK\n0 ENDSEC\n0 SECTION\n2 ENTITIES\n0 INSERT\n8 red\n2 b\n10 5\n20 5\n0 LWPOLYLINE\n70 1\n10 0\n20 0\n42 1\n10 2\n20 0\n0 POLYLINE\n0 VERTEX\n10 0\n20 0\n0 VERTEX\n10 3\n20 3\n0 SEQEND\n0 CIRCLE\n10 1\n20 1\n40 1\n0 ARC\n10 1\n20 1\n40 2\n50 0\n51 90\n0 ELLIPSE\n10 0\n20 0\n11 2\n21 0\n40 0.5\n0 SPLINE\n71 1\n40 0\n40 0\n40 1\n40 1\n10 0\n20 0\n10 4\n20 4\n0 TEXT\n10 0\n20 0\n40 1\n1 45%%d <x>\n0 MTEXT\n10 0\n20 9\n40 1\n1 {\\fArial;one}\\Ptwo\n0 ENDSEC\n0 EOF";
         let out = svg(&dxf(body)).expect("svg");
         assert_eq!(out.matches("<polyline").count(), 7, "{out}");
-        assert!(out.contains("stroke=\"#ff0000\" points=\"5,-5 6,-6 \""), "{out}");
-        assert!(out.contains("45° &lt;x&gt;") && out.contains(">one</tspan>"), "{out}");
+        assert!(
+            out.contains("stroke=\"#ff0000\" points=\"5,-5 6,-6 \""),
+            "{out}"
+        );
+        assert!(
+            out.contains("45° &lt;x&gt;") && out.contains(">one</tspan>"),
+            "{out}"
+        );
     }
 
     #[test]
