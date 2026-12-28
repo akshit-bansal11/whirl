@@ -80,7 +80,9 @@ pub fn extension(file_name: &str) -> Option<String> {
 
 fn preferred(category: &str) -> &'static [&'static str] {
     match category {
-        "image" => &["jpg", "png", "webp", "pdf", "avif", "@half", "@strip", "ico"],
+        "image" => &[
+            "jpg", "png", "webp", "pdf", "avif", "@half", "@strip", "ico",
+        ],
         "pdf" | "document" | "spreadsheet" | "presentation" | "hwp" | "text" | "ebook" => {
             &["pdf", "docx", "txt", "html", "md", "png", "jpg", "epub"]
         }
@@ -320,7 +322,11 @@ mod tests {
     }
 
     fn png() -> FormatInfo {
-        info("png", "image", &["bmp", "jpg", "webp", "pdf", "avif", "ico"])
+        info(
+            "png",
+            "image",
+            &["bmp", "jpg", "webp", "pdf", "avif", "ico"],
+        )
     }
 
     fn labels(items: &[ConvertItem]) -> Vec<&str> {
@@ -332,7 +338,16 @@ mod tests {
         let items = menu(&[png()], 1);
         assert_eq!(
             labels(&items),
-            ["JPG", "WebP", "PDF", "AVIF", "Half", "Strip info", "Icon", "BMP"]
+            [
+                "JPG",
+                "WebP",
+                "PDF",
+                "AVIF",
+                "Half",
+                "Strip info",
+                "Icon",
+                "BMP"
+            ]
         );
         assert_eq!(items[0].op, None);
         assert_eq!(labels(&items[0].children), ["Small", "Balanced", "Best"]);
@@ -389,7 +404,17 @@ mod tests {
         };
         assert_eq!(
             args(&op, &[PathBuf::from("a.png")], Path::new("o")),
-            ["convert", "a.png", "--to", "jpg", "--quality", "80", "--json", "-o", "o"]
+            [
+                "convert",
+                "a.png",
+                "--to",
+                "jpg",
+                "--quality",
+                "80",
+                "--json",
+                "-o",
+                "o"
+            ]
         );
         let op = ConvertOp::Preset {
             id: "merge-pdf".to_string(),
@@ -397,7 +422,17 @@ mod tests {
         };
         assert_eq!(
             args(&op, &[PathBuf::from("a.png")], Path::new("o")),
-            ["convert", "a.png", "--preset", "merge-pdf", "--sort", "name", "--json", "-o", "o"]
+            [
+                "convert",
+                "a.png",
+                "--preset",
+                "merge-pdf",
+                "--sort",
+                "name",
+                "--json",
+                "-o",
+                "o"
+            ]
         );
     }
 

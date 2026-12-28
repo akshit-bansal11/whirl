@@ -36,7 +36,11 @@ fn walk(root: &Path, path: &Path, entries: &mut Vec<(String, u64, u128)>) -> io:
         .modified()?
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_millis());
-    entries.push((relative.to_string_lossy().into_owned(), meta.len(), modified));
+    entries.push((
+        relative.to_string_lossy().into_owned(),
+        meta.len(),
+        modified,
+    ));
     Ok(())
 }
 

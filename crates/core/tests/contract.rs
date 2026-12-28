@@ -1,7 +1,7 @@
 //! The Filee CLI output the core has to read.
 //! The fixtures are recorded from Filee 2.8.0, with the runner paths replaced by `C:\t\`.
 
-use whirl_core::convert::{menu, parse_progress, FormatInfo, Report};
+use whirl_core::convert::{FormatInfo, Report, menu, parse_progress};
 
 fn report(json: &str) -> Report {
     serde_json::from_str(json).expect("a convert report")
@@ -17,13 +17,22 @@ fn done(json: &str, converted: u32) -> Report {
 
 #[test]
 fn formats_of_png() {
-    let info: FormatInfo = serde_json::from_str(include_str!("fixtures/formats-png.json"))
-        .expect("a format");
+    let info: FormatInfo =
+        serde_json::from_str(include_str!("fixtures/formats-png.json")).expect("a format");
     assert_eq!((info.id.as_str(), info.category.as_str()), ("png", "image"));
     let labels: Vec<String> = menu(&[info], 1).into_iter().map(|i| i.label).collect();
     assert_eq!(
         labels,
-        ["JPG", "WebP", "PDF", "AVIF", "Half", "Strip info", "Icon", "TIFF"]
+        [
+            "JPG",
+            "WebP",
+            "PDF",
+            "AVIF",
+            "Half",
+            "Strip info",
+            "Icon",
+            "TIFF"
+        ]
     );
 }
 
