@@ -6,8 +6,8 @@ Add-Type -AssemblyName System.Windows.Forms,System.Drawing
 $out = Join-Path $PSScriptRoot 'out'
 New-Item -ItemType Directory -Force $out | Out-Null
 $script:log = Join-Path $out 'source.log'
-$script:a = Join-Path $out 'drag-a.txt'
-$script:b = Join-Path $out 'drag-b.txt'
+$script:a = Join-Path $out 'drag-a.json'
+$script:b = Join-Path $out 'drag-b.json'
 Set-Content -LiteralPath $script:a 'a'
 Set-Content -LiteralPath $script:b 'b'
 $script:held = if ($Files) { $Files -split ';' } else { $script:a, $script:b }
