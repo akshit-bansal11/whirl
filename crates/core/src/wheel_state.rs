@@ -1,4 +1,4 @@
-            if state.query.is_empty() && c == ' ' {//! Pure wheel behaviour: `step(state, event)` returns the next state and what to do.
+//! Pure wheel behaviour: `step(state, event)` returns the next state and what to do.
 //! It matches `src/wheel/wheel-state.ts` and the pure parts of `src/wheel/wheel.tsx`.
 
 use crate::geometry::{self, Hit, LABEL_MAX, Ring};
@@ -637,8 +637,7 @@ fn press_key(mut state: State, key: Key, repeat: bool) -> (State, Intent) {
             search(state, query)
         }
         Key::Char(c) => {
-            // As in the page: a character outside the basic plane, such as an emoji, is not typed.
-            if c.len_utf16() != 1 || (state.query.is_empty() && c == ' ') {
+            if state.query.is_empty() && c == ' ' {
                 return stay(state);
             }
             // Once a search has started, digits are part of it.
