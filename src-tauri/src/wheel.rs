@@ -137,6 +137,31 @@ fn show(app: &AppHandle, state: &AppState) -> Option<isize> {
     Some(hwnd)
 }
 
+/// Gives the shown wheel the keyboard. Without it, keys meant for the wheel would go into the
+/// user's document, so a refusal hides the window again.
+fn claim_keyboard(hwnd: isize) -> bool {
+    // Tauri's set_focus does nothing here: it never saw the window being shown.
+    let focused = take_keyboard(
+        hwnd,
+        || window::set_foreground(hwnd),
+        || {
+            // A refusal shows in the check that follows.
+            let _ = win::windows::focus(hwnd);
+        },
+        window::foreground,
+    );
+    if !focused {
+        window::hide(hwnd);
+        tracing::info!("close reason=nofocus");
+    }
+    focused
+}
+
+/// A wheel that only shows a note. It closes on its own timer.
+fn is_notice(model: &WheelModel) -> bool {
+    model.note.is_some() && model.sets.is_empty()
+}
+
 /// Brings `hwnd` to the front, trying a second way once. True when it is there.
 fn take_keyboard(
     hwnd: isize,
@@ -230,20 +255,7 @@ pub fn open(app: &AppHandle) {
         return;
     };
     if !dragging {
-        // Tauri's set_focus does nothing here: it never saw the window being shown.
-        let focused = take_keyboard(
-            hwnd,
-            || window::set_foreground(hwnd),
-            || {
-                // A refusal shows in the check that follows.
-                let _ = win::windows::focus(hwnd);
-            },
-            window::foreground,
-        );
-        // Without the keyboard, keys meant for the wheel would go into the user's document.
-        if !focused {
-            window::hide(hwnd);
-            tracing::info!("close reason=nofocus");
+        if !claim_keyboard(hwnd) {
             return;
         }
         session.model.note = lock(&state.problem)
@@ -341,7 +353,7 @@ pub fn blur(app: &AppHandle) {
     };
     let notice = lock(&state.session)
         .as_ref()
-        .is_some_and(|s| s.model.sets.is_empty());
+        .is_some_and(|s| is_notice(&s.model));
     if !notice {
         close(app, "blur");
     }
@@ -534,6 +546,25 @@ mod tests {
         let mut slow = Page::default();
         assert!(!slow.press(start));
         assert!(!slow.mount(start + EARLY_PRESS + Duration::from_millis(1)));
+    }
+
+    #[test]
+    fn only_a_wheel_with_a_note_survives_a_blur() {
+        let mut model = WheelModel {
+            session: 1,
+            mode: Mode::Hotkey,
+            title: String::new(),
+            waiting: true,
+            sets: Vec::new(),
+            active_set: 0,
+            note: None,
+        };
+        assert!(!is_notice(&model));
+        model.note = Some(Note {
+            text: String::new(),
+            undo: false,
+        });
+        assert!(is_notice(&model));
     }
 
     #[test]

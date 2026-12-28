@@ -231,7 +231,9 @@ fn open_for(app: &AppHandle, files: Vec<PathBuf>) {
     let Some(hwnd) = show(app, &state) else {
         return;
     };
-    window::set_foreground(hwnd);
+    if !super::claim_keyboard(hwnd) {
+        return;
+    }
     let id = state.next_session();
     *lock(&state.session) = Some(Session {
         model: bare(id, Mode::Hotkey, title(&files), true),
