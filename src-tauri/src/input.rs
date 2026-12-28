@@ -1,15 +1,21 @@
-//! The only place that sends keystrokes.
+//! The only place that sends keystrokes. It types only into the window it was told to expect, and
+//! sends nothing when another one is in front.
 
 use std::thread;
 use std::time::Duration;
 
 use whirl_core::keys::{Chord, is_extended};
+use win::clipboard;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
     KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY,
 };
+use windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
+
+use crate::window;
 
 const BLOCKED: &str = "Windows blocked the keystrokes. The app may be running as administrator.";
+pub const NO_RETURN: &str = "Could not return to your window";
 const BETWEEN_CHORDS: Duration = Duration::from_millis(30);
 
 /// Left and right Alt, Ctrl, Shift and Win. The user may still hold the wheel shortcut.
@@ -20,6 +26,34 @@ const MODIFIERS: [u16; 8] = [0xA4, 0xA5, 0xA2, 0xA3, 0xA0, 0xA1, 0x5B, 0x5C];
 struct Key {
     vk: u16,
     up: bool,
+}
+
+/// The window in front, and whether it is one of Whirl's.
+pub fn foreground() -> (isize, bool) {
+    let hwnd = window::foreground();
+    (hwnd, is_ours(hwnd))
+}
+
+pub fn is_ours(hwnd: isize) -> bool {
+    let mut pid = 0;
+    // SAFETY: any handle value is accepted, and `pid` outlives the call.
+    unsafe {
+        GetWindowThreadProcessId(
+            windows::Win32::Foundation::HWND(hwnd as *mut _),
+            Some(&mut pid),
+        )
+    };
+    pid == std::process::id()
+}
+
+/// Fails unless the expected window, a real one that is not Whirl's, is in front.
+fn check(expected: isize, front: (isize, bool)) -> Result<(), String> {
+    let (now, ours) = front;
+    if expected != 0 && now == expected && !ours {
+        Ok(())
+    } else {
+        Err(NO_RETURN.to_owned())
+    }
 }
 
 fn released() -> Vec<Key> {
@@ -73,16 +107,57 @@ fn send(keys: &[Key]) -> Result<(), String> {
     }
 }
 
-/// Releases held modifiers, then presses the chords in order in the foreground window.
-pub fn send_chords(chords: &[Chord]) -> Result<(), String> {
+/// Releases held modifiers, then presses the chords in order, looking at the window in front
+/// before each one. The release only lets keys up, so it is sent whatever is in front.
+fn type_chords(
+    chords: &[Chord],
+    expected: isize,
+    mut front: impl FnMut() -> (isize, bool),
+    mut send: impl FnMut(&[Key]) -> Result<(), String>,
+) -> Result<(), String> {
     send(&released())?;
     for (i, chord) in chords.iter().enumerate() {
         if i > 0 {
             thread::sleep(BETWEEN_CHORDS);
         }
+        check(expected, front())?;
         send(&events(chord))?;
     }
     Ok(())
+}
+
+pub fn send_chords(chords: &[Chord], expected: isize) -> Result<(), String> {
+    type_chords(chords, expected, foreground, send)
+}
+
+/// The clipboard is left alone unless the expected window is in front.
+fn paste_with(
+    expected: isize,
+    mut front: impl FnMut() -> (isize, bool),
+    write: impl FnOnce() -> Result<(), String>,
+    send: impl FnMut(&[Key]) -> Result<(), String>,
+) -> Result<(), String> {
+    check(expected, front())?;
+    write()?;
+    let ctrl_v = Chord {
+        mods: vec![0x11],
+        key: 0x56,
+    };
+    type_chords(&[ctrl_v], expected, front, send)
+}
+
+pub fn paste(text: &str, expected: isize) -> Result<(), String> {
+    let write = || clipboard::write_text(text).map_err(|_| "Could not copy it".to_owned());
+    paste_with(expected, foreground, write, send)
+}
+
+/// A key Windows itself acts on, such as mute, so no window is expected.
+pub fn press_system_key(vk: u16) -> Result<(), String> {
+    send(&released())?;
+    send(&events(&Chord {
+        mods: Vec::new(),
+        key: vk,
+    }))
 }
 
 #[cfg(test)]
@@ -105,6 +180,54 @@ mod tests {
             (0x11, true),
         ];
         assert_eq!(got, want);
+    }
+
+    fn chord(key: u16) -> Chord {
+        Chord {
+            mods: Vec::new(),
+            key,
+        }
+    }
+
+    #[test]
+    fn only_the_expected_window_may_be_typed_into() {
+        assert!(check(5, (5, false)).is_ok());
+        for (expected, front) in [
+            (5, (6, false)),
+            (5, (0, false)),
+            (0, (0, false)),
+            (5, (5, true)),
+        ] {
+            assert_eq!(check(expected, front), Err(NO_RETURN.to_owned()));
+        }
+    }
+
+    #[test]
+    fn a_focus_change_between_chords_sends_only_the_first() {
+        let mut fronts = [5, 6].into_iter();
+        let mut sent = Vec::new();
+        let got = type_chords(
+            &[chord(0x41), chord(0x42)],
+            5,
+            || (fronts.next().unwrap_or(0), false),
+            |keys| {
+                sent.push(keys.to_vec());
+                Ok(())
+            },
+        );
+        assert_eq!(got, Err(NO_RETURN.to_owned()));
+        assert_eq!(sent, [released(), events(&chord(0x41))]);
+    }
+
+    #[test]
+    fn a_paste_into_the_wrong_window_touches_nothing() {
+        let got = paste_with(
+            5,
+            || (6, false),
+            || panic!("the clipboard was written"),
+            |_| panic!("keys were sent"),
+        );
+        assert_eq!(got, Err(NO_RETURN.to_owned()));
     }
 
     #[test]

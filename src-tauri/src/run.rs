@@ -3,7 +3,7 @@
 
 use std::path::Path;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use index_apps::AppsError;
 use index_apps::com::ComGuard;
@@ -17,19 +17,21 @@ use win::media::MediaCmd;
 use win::radios::RadioKind;
 use windows::ApplicationModel::DataTransfer::Clipboard;
 
-use crate::input;
+use crate::input::{self, NO_RETURN};
 
 const FAILED: &str = "Could not open it";
-const NO_RETURN: &str = "Could not return to your window";
+const NOT_FRONT: &str = "The app did not come to the front";
 const NOT_YET: &str = "Not available yet";
-const PASTE_CHORD: &str = "Ctrl+V";
 const VK_VOLUME_MUTE: u16 = 0xAD;
 /// Time for a window to take the keyboard after it was focused.
 const FOCUS_SETTLE: Duration = Duration::from_millis(80);
 const BETWEEN_STEPS: Duration = Duration::from_millis(500);
+/// How long a launched app has to come to the front before nothing more is done.
+const APP_WAIT: Duration = Duration::from_secs(5);
+const APP_POLL: Duration = Duration::from_millis(50);
 
 /// One thing to do to the PC.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 enum Call {
     Open(String),
     /// Run like Win+R. Only ever built from the validated config.
@@ -41,7 +43,22 @@ enum Call {
     Return(isize),
     Paste(String),
     Keys(String),
+    Snip,
+    /// Note which window is in front, before a launch.
+    Front,
+    /// Wait for a window other than this one to come to the front.
+    Await(isize),
     Unavailable,
+}
+
+/// How a call ended, short of an error.
+#[derive(Debug, PartialEq)]
+enum Outcome {
+    Done,
+    /// The user said no to the elevation prompt, so nothing after it may run.
+    Cancelled,
+    /// Done, and this window is now the one to type into. 0 is none.
+    Window(isize),
 }
 
 fn call(action: &Action) -> Call {
@@ -51,7 +68,7 @@ fn call(action: &Action) -> Call {
         Action::System { command } => Call::System(*command),
         Action::Switch { exe } => Call::Switch(exe.clone()),
         Action::Paste { text } => Call::Paste(text.clone()),
-        Action::Snip => Call::Open("ms-screenclip:".to_owned()),
+        Action::Snip => Call::Snip,
         Action::Keys { keys } => Call::Keys(keys.clone()),
         Action::Text { .. } | Action::Convert { .. } | Action::Combo { .. } => Call::Unavailable,
     }
@@ -83,16 +100,20 @@ fn plan(action: &SessionAction, previous: isize) -> Vec<Vec<Call>> {
 pub fn launches(action: &SessionAction) -> bool {
     matches!(
         plan(action, 0).first().and_then(|step| step.first()),
-        Some(Call::Open(_) | Call::Run(_) | Call::Switch(_) | Call::Focus(_))
+        Some(Call::Open(_) | Call::Run(_) | Call::Switch(_) | Call::Focus(_) | Call::Snip)
     )
 }
 
 /// The launch errors hold the target, so they are replaced, never passed on.
-fn launch(start: impl FnOnce() -> Result<(), AppsError>) -> Result<(), String> {
+fn launch(start: impl FnOnce() -> Result<(), AppsError>) -> Result<Outcome, String> {
     let _com = ComGuard::new().map_err(|_| FAILED.to_owned())?;
-    match start() {
-        // The user closed the elevation prompt.
-        Ok(()) | Err(AppsError::Cancelled) => Ok(()),
+    outcome(start())
+}
+
+fn outcome(launched: Result<(), AppsError>) -> Result<Outcome, String> {
+    match launched {
+        Ok(()) => Ok(Outcome::Done),
+        Err(AppsError::Cancelled) => Ok(Outcome::Cancelled),
         Err(_) => Err(FAILED.to_owned()),
     }
 }
@@ -109,10 +130,7 @@ fn system(command: SystemCommand) -> Result<(), String> {
                 .map(drop)
                 .map_err(failed)
         }
-        SystemCommand::Mute => input::send_chords(&[keys::Chord {
-            mods: Vec::new(),
-            key: VK_VOLUME_MUTE,
-        }]),
+        SystemCommand::Mute => input::press_system_key(VK_VOLUME_MUTE),
         SystemCommand::PlayPause => media(MediaCmd::PlayPause),
         SystemCommand::NextTrack => media(MediaCmd::Next),
         SystemCommand::PreviousTrack => media(MediaCmd::Previous),
@@ -139,65 +157,120 @@ fn media(command: MediaCmd) -> Result<(), String> {
     }
 }
 
-fn switch(exe: &str) -> Result<(), String> {
+fn switch(exe: &str) -> Result<Outcome, String> {
     let window = win::windows::list_windows()
         .map_err(|_| "Could not list the windows")?
         .into_iter()
         .find(|w| w.exe.eq_ignore_ascii_case(exe))
         .ok_or_else(|| format!("{exe} is not open"))?;
-    focus(window.hwnd)
+    focus(window.hwnd, "Could not switch to it")
 }
 
-fn focus(hwnd: isize) -> Result<(), String> {
-    win::windows::focus(hwnd).map_err(|_| "Could not switch to it".to_owned())
+fn focus(hwnd: isize, failed: &str) -> Result<Outcome, String> {
+    if hwnd == 0 || input::is_ours(hwnd) {
+        return Err(failed.to_owned());
+    }
+    win::windows::focus(hwnd).map_err(|_| failed.to_owned())?;
+    thread::sleep(FOCUS_SETTLE);
+    Ok(Outcome::Window(hwnd))
 }
 
-fn chords(written: &str) -> Result<(), String> {
+/// True when `now` is a window that appeared: real, not Whirl's and not the one from before.
+fn is_newcomer(before: isize, now: isize, ours: bool) -> bool {
+    now != 0 && !ours && now != before
+}
+
+fn await_window(before: isize) -> Result<Outcome, String> {
+    let end = Instant::now() + APP_WAIT;
+    loop {
+        let (now, ours) = input::foreground();
+        if is_newcomer(before, now, ours) {
+            thread::sleep(FOCUS_SETTLE);
+            return Ok(Outcome::Window(now));
+        }
+        if Instant::now() >= end {
+            return Err(NOT_FRONT.to_owned());
+        }
+        thread::sleep(APP_POLL);
+    }
+}
+
+fn chords(written: &str) -> Result<Vec<keys::Chord>, String> {
     // Validation parsed it already, so this cannot fail for a loaded config.
-    let chords = keys::parse(written).map_err(|_| "That shortcut is not valid")?;
-    input::send_chords(&chords)
+    keys::parse(written).map_err(|_| "That shortcut is not valid".to_owned())
 }
 
-fn perform(call: Call) -> Result<(), String> {
+fn perform(call: Call, expected: isize) -> Result<Outcome, String> {
+    let done = |()| Outcome::Done;
     match call {
         Call::Open(target) => launch(|| open_path(Path::new(&target))),
         Call::Run(command) => launch(|| run_typed(&command, LaunchKind::Normal)),
-        Call::System(command) => system(command),
+        Call::Snip => launch(|| open_path(Path::new("ms-screenclip:"))),
+        Call::System(command) => system(command).map(done),
         Call::Switch(exe) => switch(&exe),
-        Call::Focus(hwnd) => focus(hwnd),
-        Call::Return(hwnd) => {
-            win::windows::focus(hwnd).map_err(|_| NO_RETURN.to_owned())?;
-            thread::sleep(FOCUS_SETTLE);
-            Ok(())
+        Call::Focus(hwnd) => focus(hwnd, "Could not switch to it"),
+        Call::Return(hwnd) => focus(hwnd, NO_RETURN),
+        Call::Paste(text) => input::paste(&text, expected).map(done),
+        Call::Keys(written) => input::send_chords(&chords(&written)?, expected).map(done),
+        Call::Front => {
+            let (now, ours) = input::foreground();
+            Ok(Outcome::Window(if ours { 0 } else { now }))
         }
-        Call::Paste(text) => {
-            win::clipboard::write_text(&text).map_err(|_| "Could not copy it".to_owned())?;
-            chords(PASTE_CHORD)
-        }
-        Call::Keys(written) => chords(&written),
+        Call::Await(before) => await_window(before),
         Call::Unavailable => Err(NOT_YET.to_owned()),
     }
 }
 
-/// Makes the calls in order and stops at the first that fails.
+/// True when a later step types into what a launch brings forward, with no switch in between.
+fn types_later(rest: &[Vec<Call>]) -> bool {
+    rest.iter()
+        .flatten()
+        .take_while(|call| !matches!(call, Call::Switch(_) | Call::Focus(_)))
+        .any(|call| matches!(call, Call::Paste(_) | Call::Keys(_)))
+}
+
+/// Makes the calls in order, keeping track of the window to type into: `previous` at first, then
+/// whatever a switch or a launch brought forward. Stops at the first error or cancelled prompt.
 fn carry_out(
-    steps: Vec<Vec<Call>>,
+    steps: &[Vec<Call>],
     combo: bool,
+    previous: isize,
     pause: Duration,
-    mut perform: impl FnMut(Call) -> Result<(), String>,
+    mut perform: impl FnMut(Call, isize) -> Result<Outcome, String>,
 ) -> Result<(), String> {
-    for (i, step) in steps.into_iter().enumerate() {
+    let mut expected = previous;
+    for (i, step) in steps.iter().enumerate() {
         if i > 0 {
             thread::sleep(pause);
         }
-        for call in step {
-            perform(call).map_err(|error| {
+        let mut make = |call, expected| {
+            perform(call, expected).map_err(|error| {
                 if combo {
                     format!("Step {} failed: {error}", i + 1)
                 } else {
                     error
                 }
-            })?;
+            })
+        };
+        for call in step {
+            let awaits = matches!(call, Call::Open(_) | Call::Run(_))
+                && types_later(steps.get(i + 1..).unwrap_or_default());
+            let mut before = previous;
+            if awaits {
+                // The hidden wheel may still be in front; the user's window is then `previous`.
+                match make(Call::Front, expected)? {
+                    Outcome::Window(front) if front != 0 => before = front,
+                    _ => {}
+                }
+            }
+            match make(call.clone(), expected)? {
+                Outcome::Cancelled => return Ok(()),
+                Outcome::Window(hwnd) => expected = hwnd,
+                Outcome::Done => {}
+            }
+            if awaits && let Outcome::Window(hwnd) = make(Call::Await(before), expected)? {
+                expected = hwnd;
+            }
         }
     }
     Ok(())
@@ -211,7 +284,8 @@ pub fn run(
     previous: isize,
 ) -> Result<(), String> {
     let combo = matches!(action, SessionAction::Config(Action::Combo { .. }));
-    carry_out(plan(&action, previous), combo, BETWEEN_STEPS, perform)
+    let steps = plan(&action, previous);
+    carry_out(&steps, combo, previous, BETWEEN_STEPS, perform)
 }
 
 /// The only thing about an action that goes into the log.
@@ -262,10 +336,7 @@ mod tests {
             }),
             [[Call::Run(command)]]
         );
-        assert_eq!(
-            single(Action::Snip),
-            [[Call::Open("ms-screenclip:".to_owned())]]
-        );
+        assert_eq!(single(Action::Snip), [[Call::Snip]]);
         assert_eq!(
             single(Action::System {
                 command: SystemCommand::Lock
@@ -305,33 +376,123 @@ mod tests {
         assert_eq!(later[1], [Call::Keys("F5".to_owned())]);
     }
 
+    const PREVIOUS: isize = 42;
+
+    /// Carries out a combo against a fake desktop. Returns the result and each call with the
+    /// window it was told to expect.
+    fn drive(
+        steps: Vec<Action>,
+        reply: impl Fn(&Call) -> Result<Outcome, String>,
+    ) -> (Result<(), String>, Vec<(Call, isize)>) {
+        let steps = single(Action::Combo { steps });
+        let mut made = Vec::new();
+        let got = carry_out(&steps, true, PREVIOUS, Duration::ZERO, |call, expected| {
+            made.push((call.clone(), expected));
+            reply(&call)
+        });
+        (got, made)
+    }
+
+    fn desktop(call: &Call) -> Result<Outcome, String> {
+        Ok(match call {
+            Call::Return(hwnd) => Outcome::Window(*hwnd),
+            Call::Switch(_) => Outcome::Window(7),
+            Call::Front => Outcome::Window(0),
+            Call::Await(_) => Outcome::Window(8),
+            _ => Outcome::Done,
+        })
+    }
+
+    fn run_action() -> Action {
+        Action::Run {
+            command: "cmd".to_owned(),
+        }
+    }
+
+    /// The window the last call, a typing one, was told to expect.
+    fn typed_into(steps: Vec<Action>) -> isize {
+        let (got, made) = drive(steps, desktop);
+        assert_eq!(got, Ok(()));
+        let (call, expected) = made.last().unwrap();
+        assert!(matches!(call, Call::Keys(_) | Call::Paste(_)));
+        *expected
+    }
+
+    #[test]
+    fn a_first_step_types_into_the_previous_window() {
+        assert_eq!(typed_into(vec![Action::Snip, keys_action()]), PREVIOUS);
+        let (_, made) = drive(vec![keys_action(), Action::Snip], desktop);
+        assert_eq!(made[1], (Call::Keys("F5".to_owned()), PREVIOUS));
+    }
+
+    #[test]
+    fn a_switch_step_sets_the_window() {
+        let switch = Action::Switch {
+            exe: "code.exe".to_owned(),
+        };
+        assert_eq!(typed_into(vec![switch.clone(), keys_action()]), 7);
+        // Any other step keeps it.
+        assert_eq!(typed_into(vec![switch, Action::Snip, paste_action()]), 7);
+    }
+
+    #[test]
+    fn a_launch_waits_for_the_window_it_brings_forward() {
+        assert_eq!(typed_into(vec![run_action(), keys_action()]), 8);
+        let (_, made) = drive(vec![run_action(), keys_action()], desktop);
+        // With only the wheel in front, the previous window does not count as new.
+        assert_eq!(made[2].0, Call::Await(PREVIOUS));
+        assert!(!is_newcomer(PREVIOUS, PREVIOUS, false));
+        assert!(!is_newcomer(PREVIOUS, 0, false));
+        assert!(!is_newcomer(PREVIOUS, 9, true));
+        assert!(is_newcomer(PREVIOUS, 9, false));
+    }
+
+    #[test]
+    fn a_launch_with_nothing_to_type_does_not_wait() {
+        let (_, made) = drive(vec![run_action(), Action::Snip], desktop);
+        assert_eq!(made.len(), 2);
+    }
+
+    #[test]
+    fn an_app_that_never_comes_forward_stops_the_combo() {
+        let (got, made) = drive(vec![run_action(), keys_action()], |call| match call {
+            Call::Await(_) => Err(NOT_FRONT.to_owned()),
+            call => desktop(call),
+        });
+        assert_eq!(got, Err(format!("Step 1 failed: {NOT_FRONT}")));
+        assert!(matches!(made.last(), Some((Call::Await(_), _))));
+    }
+
+    #[test]
+    fn a_cancelled_prompt_sends_nothing_after_it() {
+        let (got, made) = drive(vec![run_action(), keys_action()], |call| match call {
+            Call::Run(_) => Ok(Outcome::Cancelled),
+            call => desktop(call),
+        });
+        assert_eq!(got, Ok(()));
+        assert!(matches!(made.last(), Some((Call::Run(_), _))));
+        assert_eq!(outcome(Err(AppsError::Cancelled)), Ok(Outcome::Cancelled));
+    }
+
     #[test]
     fn a_failed_return_sends_nothing() {
-        let mut made = Vec::new();
-        let got = carry_out(single(keys_action()), false, Duration::ZERO, |call| {
-            made.push(call);
+        let (got, made) = drive(vec![keys_action(), Action::Snip], |_| {
             Err(NO_RETURN.to_owned())
         });
-        assert_eq!(got, Err(NO_RETURN.to_owned()));
-        assert_eq!(made, [Call::Return(42)]);
+        assert_eq!(got, Err(format!("Step 1 failed: {NO_RETURN}")));
+        assert_eq!(made, [(Call::Return(PREVIOUS), PREVIOUS)]);
     }
 
     #[test]
     fn a_combo_stops_at_the_failed_step() {
-        let steps = single(Action::Combo {
-            steps: vec![Action::Snip, Action::Snip, Action::Snip],
-        });
-        let mut made = 0;
-        let got = carry_out(steps, true, Duration::ZERO, |_| {
-            made += 1;
-            if made == 2 {
-                Err("no".to_owned())
-            } else {
-                Ok(())
+        let (got, made) = drive(vec![Action::Snip, run_action(), Action::Snip], |call| {
+            match call {
+                Call::Run(_) => Err("no".to_owned()),
+                call => desktop(call),
             }
         });
         assert_eq!(got, Err("Step 2 failed: no".to_owned()));
-        assert_eq!(made, 2);
+        assert_eq!(made.len(), 2);
     }
 
     #[test]
