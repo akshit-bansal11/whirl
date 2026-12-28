@@ -294,12 +294,15 @@ mod tests {
         );
         assert_eq!(page(&["mov"], 1, "Formats")[..3], ["MP4", "GIF", "MP3"]);
         assert_eq!(page(&["pdf"], 1, "Formats")[..2], ["JPG", "DOCX"]);
-        assert_eq!(page(&["pdf", "pdf"], 2, "Tools")[..2], ["Merge", "Split pages"]);
+        assert_eq!(
+            page(&["pdf", "pdf"], 2, "Tools")[..2],
+            ["Merge", "Split pages"]
+        );
     }
 
     #[test]
     fn a_mixed_drop_offers_only_what_takes_all() {
-        let mixed: Vec<&str> = KNOWN.split_whitespace().step_by(6).take(20).collect();
+        let mixed: Vec<&str> = KNOWN.split_whitespace().step_by(5).take(20).collect();
         assert_eq!(mixed.len(), 20);
         assert_eq!(page(&mixed, 20, "Tools"), ["ZIP", "7Z"]);
         assert_eq!(pages(&mixed, 20).len(), 1);
