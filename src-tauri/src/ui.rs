@@ -33,6 +33,8 @@ use crate::wheel::{self, AppState};
 use crate::{uia, window};
 
 const WM_MOUSELEAVE: u32 = 0x02A3;
+const WM_TABLET_QUERYSYSTEMGESTURESTATUS: u32 = 0x02CC;
+const TABLET_DISABLE_PRESSANDHOLD: isize = 1;
 
 const ANIMATE: usize = 1;
 const DWELL: usize = 2;
@@ -763,6 +765,8 @@ pub fn message(hwnd: isize, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
                 app.run_queued();
             }
         }
+        // Else a finger held down is taken for a right click.
+        WM_TABLET_QUERYSYSTEMGESTURESTATUS => return Some(LRESULT(TABLET_DISABLE_PRESSANDHOLD)),
         WM_GETOBJECT => return uia::object(hwnd, wparam, lparam),
         WM_MOUSEMOVE => {
             let (x, y) = point(lparam);
@@ -915,6 +919,11 @@ mod tests {
 
     fn send(msg: u32, wparam: usize, lparam: isize) -> Option<LRESULT> {
         message(0, msg, WPARAM(wparam), LPARAM(lparam))
+    }
+
+    #[test]
+    fn a_finger_may_hold() {
+        assert_eq!(send(0x02CC, 0, 0), Some(LRESULT(1)));
     }
 
     #[test]
