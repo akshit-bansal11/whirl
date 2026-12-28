@@ -8,6 +8,7 @@ const TAP_PS1 = path.resolve("e2e/tap.ps1");
 const SCREEN_PS1 = path.resolve("e2e/screen.ps1");
 const LOG_PATH = path.join(process.env.APPDATA ?? "", "Whirl", "logs", "whirl.log");
 const CDP_URL = "http://127.0.0.1:9222/json/list";
+const CONFIG_PATH = path.join(process.env.APPDATA ?? "", "Whirl", "config.json");
 const REPEATS = 10;
 const MEDIAN_LIMIT_MS = 150;
 const DEBOUNCE_GAP_MS = 300;
@@ -56,7 +57,7 @@ function runPs1(script, args = []) {
   }
 }
 
-async function findWheelPage() {
+async function findPage(settings) {
   const deadline = Date.now() + 5000;
   let targets = null;
   let lastError = null;
@@ -77,16 +78,16 @@ async function findWheelPage() {
     throw new Error(`CDP target list unavailable: ${lastError?.message ?? "unknown"}`);
   }
   const page = targets.find(
-    (t) => t?.type === "page" && Boolean(t.webSocketDebuggerUrl) && !isSettingsUrl(t.url),
+    (t) => t?.type === "page" && Boolean(t.webSocketDebuggerUrl) && isSettingsUrl(t.url) === settings,
   );
   if (!page) {
-    throw new Error("CDP page target for wheel window is missing");
+    throw new Error(`CDP page target for ${settings ? "settings" : "wheel"} window is missing`);
   }
   return page;
 }
 
-async function cdp(method, params = {}) {
-  const page = await findWheelPage();
+async function cdp(method, params = {}, settings = false) {
+  const page = await findPage(settings);
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(page.webSocketDebuggerUrl);
     const timer = setTimeout(() => {
@@ -226,6 +227,115 @@ function isSettingsUrl(url) {
   return String(url ?? "").includes("settings");
 }
 
+// Runs `expression` in one of the two pages and returns its value.
+async function evaluate(expression, settings) {
+  const { result, exceptionDetails } = await cdp(
+    "Runtime.evaluate",
+    { expression, awaitPromise: true, returnByValue: true },
+    settings,
+  );
+  if (exceptionDetails) {
+    throw new Error(`evaluate failed: ${exceptionDetails.exception?.description ?? "unknown"}`);
+  }
+  return result.value;
+}
+
+async function until(check, label) {
+  const deadline = Date.now() + 15000;
+  let last = null;
+  while (Date.now() < deadline) {
+    try {
+      const value = await check();
+      if (value) return value;
+    } catch (err) {
+      last = err;
+    }
+    await sleep(200);
+  }
+  throw new Error(`Timed out waiting for ${label}${last ? `: ${last.message}` : ""}`);
+}
+
+// "resolved", or what the command rejected with.
+function invokeText(command, args) {
+  return `window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)}, ${JSON.stringify(args)})
+    .then(() => "resolved", (e) => "rejected: " + JSON.stringify(e instanceof Error ? e.message : e))`;
+}
+
+function expectUnchanged(before, label) {
+  if (!fs.readFileSync(CONFIG_PATH).equals(before)) {
+    throw new Error(`config.json changed after ${label}`);
+  }
+}
+
+// A second run of the app, started with the settings window open.
+async function checkSettings() {
+  const original = fs.readFileSync(CONFIG_PATH);
+  const start = readLog().length;
+  const child = spawn(EXE, ["--settings"], { stdio: "ignore" });
+  try {
+    await waitForMatch(start, READY_RE, 30000, "ready (settings)");
+    const slots = `[...document.querySelectorAll('ol[aria-label="Slots"] li .slot-btn')]`;
+    const names = await until(
+      () => evaluate(`${slots}.length === 8 && ${slots}.map((b) => b.textContent)`, true),
+      "eight slot buttons",
+    );
+    console.log(`settings window open, slot buttons=${names.length}: ${names.join(" | ")}`);
+    await sleep(500);
+    const { data } = await cdp("Page.captureScreenshot", {}, true);
+    fs.writeFileSync(path.join(OUT_DIR, "settings.png"), Buffer.from(data, "base64"));
+
+    // Typed into the page, so the change goes through its own autosave.
+    await evaluate(
+      `(() => {
+        const input = document.querySelector(".slot-fieldset input[type=text]");
+        const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+        set.call(input, "Renamed");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      })()`,
+      true,
+    );
+    await until(
+      () => fs.readFileSync(CONFIG_PATH, "utf8").includes('"Renamed"'),
+      "the renamed slot in config.json",
+    );
+    // The settings window is still open here, so this also proves Alt+Q works beside it.
+    await openWheel(readLog().length, "renamed");
+    await until(
+      () => evaluate(`Boolean(document.querySelector('[aria-label="Renamed"]'))`, false),
+      "the new name on the wheel",
+    );
+    console.log("renamed slot shows at the next wheel open, no restart, settings still open");
+    await tap("esc");
+
+    const saved = fs.readFileSync(CONFIG_PATH);
+    const config = JSON.parse(saved.toString("utf8"));
+    const invalid = structuredClone(config);
+    invalid.sets[0].slots = [];
+    const refused = await evaluate(invokeText("save_config", { config: invalid }), true);
+    if (!refused.startsWith("rejected")) throw new Error("An invalid config was saved");
+    expectUnchanged(saved, "an invalid save");
+    console.log(`invalid config ${refused}, file byte-identical`);
+
+    const valid = structuredClone(config);
+    valid.sets[0].name = "From wheel";
+    for (const [command, args] of [
+      ["save_config", { config: valid }],
+      ["get_config", {}],
+    ]) {
+      const denied = await evaluate(invokeText(command, args), false);
+      if (!/^rejected.*not allowed/i.test(denied)) {
+        throw new Error(`${command} from the wheel page: ${denied}`);
+      }
+      console.log(`${command} from the wheel page ${denied}`);
+    }
+    expectUnchanged(saved, "a save from the wheel page");
+  } finally {
+    stopChild(child);
+    fs.writeFileSync(CONFIG_PATH, original);
+    console.log("config.json restored");
+  }
+}
+
 function median(sorted) {
   const mid = Math.floor(sorted.length / 2);
   if (sorted.length % 2 === 1) {
@@ -308,6 +418,10 @@ async function main() {
   } finally {
     stopChild(child);
   }
+
+  // The single-instance lock and the debugging port free up once the first run is gone.
+  await sleep(2000);
+  await checkSettings();
 }
 
 main().catch((err) => {
