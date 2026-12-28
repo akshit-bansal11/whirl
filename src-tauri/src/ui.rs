@@ -888,7 +888,10 @@ pub fn message(hwnd: isize, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::wheel::fake;
+    use crate::wheel::{converting, fake};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        DispatchMessageW, MSG, PM_REMOVE, PeekMessageW,
+    };
 
     /// The everyday wheel, as the window thread holds it. There is no window.
     fn open() -> AppState {
@@ -918,6 +921,35 @@ mod tests {
 
     fn send(msg: u32, wparam: usize, lparam: isize) -> Option<LRESULT> {
         message(0, msg, WPARAM(wparam), LPARAM(lparam))
+    }
+
+    #[test]
+    fn quit_during_a_conversion_says_finishing_up() {
+        let app = fake::app();
+        init(&app).expect("window");
+        converting::arm_job(&app);
+        let theirs = app.clone();
+        std::thread::spawn(move || theirs.post(|app| converting::quit(app)))
+            .join()
+            .expect("posted");
+        let said = || {
+            with(|ui| {
+                let note = ui.state.model.as_ref().and_then(|m| m.note.as_ref());
+                note.is_some_and(|n| n.text == "Finishing up")
+            }) == Some(true)
+        };
+        let end = Instant::now() + std::time::Duration::from_secs(2);
+        let mut message = MSG::default();
+        while !said() && Instant::now() < end {
+            // SAFETY: `message` outlives each call.
+            unsafe {
+                while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
+                    DispatchMessageW(&message);
+                }
+            }
+        }
+        converting::disarm_job(&app);
+        assert!(said());
     }
 
     #[test]

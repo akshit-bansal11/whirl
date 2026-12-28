@@ -121,7 +121,8 @@ fn on_command(command: Command) {
             let state = state.clone();
             std::thread::spawn(move || {
                 settings_ui::close();
-                wheel::converting::quit(&state);
+                // The wheel belongs to the main thread.
+                state.post(|app| wheel::converting::quit(app));
             });
         }
     }

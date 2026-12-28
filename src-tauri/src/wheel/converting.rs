@@ -478,6 +478,21 @@ pub(crate) fn arm_undo(app: &AppState) {
     });
 }
 
+/// A conversion that runs until the test drops it.
+#[cfg(test)]
+pub(crate) fn arm_job(app: &AppState) {
+    *lock(&app.job) = Some(Job {
+        session: 0,
+        cancel: Arc::default(),
+        bounds: None,
+    });
+}
+
+#[cfg(test)]
+pub(crate) fn disarm_job(app: &AppState) {
+    *lock(&app.job) = None;
+}
+
 #[cfg(test)]
 pub(crate) fn undo_armed(app: &AppState) -> bool {
     lock(&app.last).is_some()
