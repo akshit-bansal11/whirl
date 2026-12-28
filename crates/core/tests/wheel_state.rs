@@ -585,11 +585,14 @@ fn random_event(random: &mut Random, state: &State) -> Event {
         8 => Event::Keyup(key),
         9 => Event::Spin(random.pick(&[-1.0, 0.0, 1.0])),
         10 => Event::Expire,
-        // A list is empty or always as long: see `load` for a list that got shorter.
         11 => Event::Children {
             session: 1,
             item_ref: at("a", 5, None),
-            items: random.pick(&[Vec::new(), vec![item("Notes"), held("Gone")]]),
+            items: random.pick(&[
+                Vec::new(),
+                vec![item("Notes")],
+                vec![item("Notes"), held("Gone")],
+            ]),
         },
         _ => Event::Key {
             key,
@@ -651,4 +654,15 @@ fn an_emoji_is_typed_and_erased_whole() {
     let (state, _) = run(open(), [typed('🎉'), typed('a'), key(Key::Backspace)]);
     assert_eq!(state.query, "🎉");
     assert_eq!(run(state, [key(Key::Backspace)]).0.query, "");
+}
+
+#[test]
+fn a_shorter_lazy_list_highlights_nothing_past_its_end() {
+    let three = vec![item("a"), item("b"), item("c")];
+    let events = [typed('1'), load(three, 1), key(Key::Right), key(Key::Right)];
+    let (state, _) = run(start(lazy_model()), events);
+    assert_eq!(state.kid, Some(2));
+    let (state, _) = run(state, [load(vec![item("a")], 1)]);
+    assert_eq!(state.kid, None);
+    assert_eq!(run(state, [key(Key::Enter)]).1, Intent::None);
 }

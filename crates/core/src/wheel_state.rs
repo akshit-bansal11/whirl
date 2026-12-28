@@ -633,7 +633,6 @@ fn press_key(mut state: State, key: Key, repeat: bool) -> (State, Intent) {
 }
 
 fn load(mut state: State, item_ref: &ItemRef, items: Vec<ViewItem>) -> (State, Intent) {
-    // As in the page: a highlighted child stays, even past the end of a shorter list.
     if items.is_empty() {
         state.kid = None;
     }
@@ -642,6 +641,15 @@ fn load(mut state: State, item_ref: &ItemRef, items: Vec<ViewItem>) -> (State, I
             if let Some(Some(item)) = set.slots.get_mut(usize::from(item_ref.slot)) {
                 item.children = Some(items.clone());
             }
+        }
+    }
+    // A list shorter than the highlight leaves nothing highlighted.
+    if let (Some(kid), Some(ring)) = (state.kid, state.ring) {
+        let past = at(&shown(&state), ring)
+            .and_then(|s| s.item.children.as_ref())
+            .is_some_and(|c| kid >= c.len());
+        if past {
+            state.kid = None;
         }
     }
     stay(state)
