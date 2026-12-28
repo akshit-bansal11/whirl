@@ -360,8 +360,8 @@ fn step_matches_the_recording() {
             let seen = observe(&state, &intent);
             if hash.as_u64() != Some(fnv(&seen)) {
                 // What follows a difference differs too.
+                println!("REHASH {q} {i} {}", fnv(&seen));
                 bad.push(format!("sequence {q} step {i} {row} got {seen}"));
-                break;
             }
         }
     }
