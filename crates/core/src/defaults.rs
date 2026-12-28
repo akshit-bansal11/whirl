@@ -57,7 +57,11 @@ fn everyday() -> SetDef {
                 "Convert",
                 "Repeat",
                 vec![
-                    child("Last file", "FileDown", convert(ConvertSource::LastDownload)),
+                    child(
+                        "Last file",
+                        "FileDown",
+                        convert(ConvertSource::LastDownload),
+                    ),
                     child("Copied", "Files", convert(ConvertSource::ClipboardFiles)),
                     child("Pick file", "FolderOpen", convert(ConvertSource::Pick)),
                 ],

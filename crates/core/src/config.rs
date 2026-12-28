@@ -9,9 +9,9 @@ pub const SLOTS: usize = 8;
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Config {
     pub version: u32,
-    pub hotkey: String, // tauri accelerator, default "Alt+KeyQ"
-    pub sets: Vec<SetDef>, // everyday wheel, 1..=8
-    pub text: SetDef, // text-selection wheel
+    pub hotkey: String,      // tauri accelerator, default "Alt+KeyQ"
+    pub sets: Vec<SetDef>,   // everyday wheel, 1..=8
+    pub text: SetDef,        // text-selection wheel
     pub apps: Vec<AppWheel>, // per-app wheels, 0..=32
 }
 
@@ -65,9 +65,9 @@ pub enum Action {
     System { command: SystemCommand },
     Switch { exe: String }, // focus the first window of this exe
     Paste { text: String }, // clipboard item / snippet
-    Snip, // Windows Snipping Tool
-    Keys { keys: String }, // "Ctrl+Shift+P", chords separated by spaces: "Ctrl+; A"
-    Text { op: TextOp }, // acts on the selected text
+    Snip,                   // Windows Snipping Tool
+    Keys { keys: String },  // "Ctrl+Shift+P", chords separated by spaces: "Ctrl+; A"
+    Text { op: TextOp },    // acts on the selected text
     Convert { source: ConvertSource },
     Combo { steps: Vec<Action> }, // 2..=8 steps; never Combo, Convert or Text
 }
@@ -115,7 +115,8 @@ mod tests {
 
     #[test]
     fn slot_json_matches_the_documented_shape() {
-        let json = r#"{"id":"snip","label":"Snip","icon":"Scan","body":{"action":{"kind":"snip"}}}"#;
+        let json =
+            r#"{"id":"snip","label":"Snip","icon":"Scan","body":{"action":{"kind":"snip"}}}"#;
         let slot: Slot = serde_json::from_str(json).unwrap();
         assert_eq!(slot.body, Body::Action(Action::Snip));
         assert_eq!(serde_json::to_string(&slot).unwrap(), json);

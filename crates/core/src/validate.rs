@@ -34,7 +34,9 @@ pub fn validate(c: &Config) -> Result<(), Vec<String>> {
     for (i, app) in c.apps.iter().enumerate() {
         let path = format!("apps[{i}]");
         if !is_exe(&app.exe) || app.exe != app.exe.to_lowercase() {
-            e.push(format!("{path}.exe: must be a lowercase name ending in .exe"));
+            e.push(format!(
+                "{path}.exe: must be a lowercase name ending in .exe"
+            ));
         }
         if !exes.insert(app.exe.as_str()) {
             e.push(format!("{path}.exe: is used twice"));
@@ -42,7 +44,11 @@ pub fn validate(c: &Config) -> Result<(), Vec<String>> {
         check_set(e, &format!("{path}.set"), &app.set, &mut set_ids);
     }
 
-    if errors.is_empty() { Ok(()) } else { Err(errors) }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors)
+    }
 }
 
 fn is_hotkey(hotkey: &str) -> bool {
@@ -149,7 +155,9 @@ fn check_action(e: &mut Vec<String>, path: &str, action: &Action) {
                 let path = format!("{path}.steps[{i}]");
                 match step {
                     Action::Combo { .. } | Action::Convert { .. } | Action::Text { .. } => {
-                        e.push(format!("{path}: must not be a combo, convert or text action"));
+                        e.push(format!(
+                            "{path}: must not be a combo, convert or text action"
+                        ));
                     }
                     _ => check_action(e, &path, step),
                 }
@@ -207,20 +215,34 @@ mod tests {
     #[test]
     fn hotkey_needs_a_modifier_and_a_key() {
         let bad = [
-            "", "KeyQ", "Alt", "Alt+", "+KeyQ", "Alt++KeyQ", "Ctrl+Alt", "KeyQ+Alt", "Meta+KeyQ",
+            "",
+            "KeyQ",
+            "Alt",
+            "Alt+",
+            "+KeyQ",
+            "Alt++KeyQ",
+            "Ctrl+Alt",
+            "KeyQ+Alt",
+            "Meta+KeyQ",
         ];
         for hotkey in bad {
             let found = errors(|c| c.hotkey = hotkey.to_string());
             assert_eq!(found.len(), 1, "{hotkey:?}");
         }
         for hotkey in ["ctrl+shift+Space", "SUPER+KeyA", "Win+Period", "Control+F5"] {
-            assert!(errors(|c| c.hotkey = hotkey.to_string()).is_empty(), "{hotkey:?}");
+            assert!(
+                errors(|c| c.hotkey = hotkey.to_string()).is_empty(),
+                "{hotkey:?}"
+            );
         }
     }
 
     #[test]
     fn set_count_is_bounded() {
-        assert_eq!(errors(|c| c.sets.clear()), ["sets: must have 1 to 8 entries"]);
+        assert_eq!(
+            errors(|c| c.sets.clear()),
+            ["sets: must have 1 to 8 entries"]
+        );
         let found = errors(|c| {
             for i in 0..7 {
                 let mut set = c.sets[0].clone();
