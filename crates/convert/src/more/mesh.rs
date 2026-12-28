@@ -221,7 +221,7 @@ fn stl(bytes: &[u8]) -> Result<Mesh, Error> {
         if n > MAX_TRIANGLES {
             return Err(too_big());
         }
-        for record in bytes[84..].chunks_exact(50).take(n) {
+        for record in bytes[84..].as_chunks::<50>().0.iter().take(n) {
             let f = |at: usize| {
                 f64::from(f32::from_le_bytes([
                     record[at],
