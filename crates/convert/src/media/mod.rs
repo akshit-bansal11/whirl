@@ -1,19 +1,287 @@
-//! The media family. Nothing offered yet.
+//! The media family: video and audio through `whirl-media.exe`, subtitles through our own code.
+
+mod audio;
+mod ffmpeg;
+mod subs;
+#[cfg(test)]
+mod tests;
+mod video;
 
 use std::path::PathBuf;
 
-use crate::{Ctx, Error, Family, Job, Kind, Offer};
+use crate::{Ctx, Error, Family, Input, Job, Kind, Offer, Setting};
 
 pub(crate) const FAMILY: Family = Family {
     offers,
     run,
-    settings: &[],
+    settings: SETTINGS,
 };
 
-pub fn offers(_inputs: &[Kind], _count: usize) -> Vec<Offer> {
-    Vec::new()
+const VIDEO: &[&str] = &[
+    "mp4", "m4v", "mov", "mkv", "webm", "avi", "wmv", "flv", "mpeg", "mpg", "ts", "m2ts", "mts",
+    "3gp", "ogv", "vob", "mxf",
+];
+const AUDIO: &[&str] = &[
+    "mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "wma", "aiff", "aif", "amr", "ape", "wv",
+    "tta", "dsf", "ac3", "dts", "m4r",
+];
+const SUBTITLES: &[&str] = &[
+    "srt", "ass", "ssa", "vtt", "smi", "sami", "lrc", "ttml", "dfxp",
+];
+
+const SETTINGS: &[Setting] = &[
+    choice(
+        "media.video_quality",
+        "Video",
+        "Quality",
+        &[("high", "High"), ("normal", "Normal"), ("small", "Small")],
+        "normal",
+    ),
+    choice(
+        "media.max_height",
+        "Video",
+        "Largest resolution",
+        &[
+            ("original", "As the original"),
+            ("1080", "1080p"),
+            ("720", "720p"),
+            ("480", "480p"),
+        ],
+        "original",
+    ),
+    number(
+        "media.fps",
+        "Video",
+        "Frame rate (0: as the original)",
+        0,
+        120,
+        0,
+    ),
+    number(
+        "media.email_mb",
+        "Video",
+        "Size limit for e-mail (MB)",
+        1,
+        100,
+        18,
+    ),
+    number(
+        "media.discord_mb",
+        "Video",
+        "Size limit for Discord (MB)",
+        1,
+        500,
+        10,
+    ),
+    choice(
+        "media.audio_bitrate",
+        "Audio",
+        "Bit rate",
+        &[
+            ("auto", "Automatic"),
+            ("96", "96 kbit/s"),
+            ("128", "128 kbit/s"),
+            ("192", "192 kbit/s"),
+            ("256", "256 kbit/s"),
+            ("320", "320 kbit/s"),
+        ],
+        "auto",
+    ),
+    choice(
+        "media.sample_rate",
+        "Audio",
+        "Sample rate",
+        &[
+            ("auto", "As the original"),
+            ("44100", "44.1 kHz"),
+            ("48000", "48 kHz"),
+        ],
+        "auto",
+    ),
+    choice(
+        "media.channels",
+        "Audio",
+        "Channels",
+        &[("auto", "As the original"), ("1", "Mono"), ("2", "Stereo")],
+        "auto",
+    ),
+];
+
+const fn choice(
+    key: &'static str,
+    group: &'static str,
+    label: &'static str,
+    choices: &'static [(&'static str, &'static str)],
+    default: &'static str,
+) -> Setting {
+    Setting {
+        key,
+        group,
+        label,
+        input: Input::Choice { choices, default },
+    }
 }
 
-pub fn run(_job: &Job, _ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
-    Err(Error::new("These files cannot be converted like that"))
+const fn number(
+    key: &'static str,
+    group: &'static str,
+    label: &'static str,
+    min: i64,
+    max: i64,
+    default: i64,
+) -> Setting {
+    Setting {
+        key,
+        group,
+        label,
+        input: Input::Number { min, max, default },
+    }
+}
+
+fn all(inputs: &[Kind], of: &[&str]) -> bool {
+    !inputs.is_empty() && inputs.iter().all(|k| k.is_any(of))
+}
+
+fn joining(mut offer: Offer) -> Offer {
+    offer.join = true;
+    offer.options(&[
+        ("selected", "As selected"),
+        ("name", "By name"),
+        ("date", "Oldest first"),
+    ])
+}
+
+const LEVELS: &[(&str, &str)] = &[
+    ("light", "Light"),
+    ("medium", "Medium"),
+    ("strong", "Strong"),
+];
+const SPEEDS: &[(&str, &str)] = &[
+    ("0.5", "0.5x"),
+    ("0.75", "0.75x"),
+    ("1.25", "1.25x"),
+    ("1.5", "1.5x"),
+    ("2", "2x"),
+    ("4", "4x"),
+];
+
+fn needs_choice(mut offer: Offer) -> Offer {
+    offer.choose = true;
+    offer
+}
+
+pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
+    let format = Offer::format;
+    let tool = Offer::tool;
+    if all(inputs, SUBTITLES) {
+        return [
+            ("srt", "SRT"),
+            ("vtt", "VTT"),
+            ("ass", "ASS"),
+            ("txt", "Text"),
+            ("smi", "SMI"),
+            ("lrc", "LRC"),
+            ("ttml", "TTML"),
+        ]
+        .into_iter()
+        .map(|(id, label)| format(id, label, "FileText"))
+        .collect();
+    }
+    let video = all(inputs, VIDEO);
+    if !video && !inputs.iter().all(|k| k.is_any(VIDEO) || k.is_any(AUDIO)) {
+        return Vec::new();
+    }
+    if inputs.is_empty() {
+        return Vec::new();
+    }
+    let mut offers = Vec::new();
+    if video {
+        offers.push(format("mp4", "MP4", "Video").options(&[
+            ("h264", "H.264"),
+            ("hevc", "HEVC"),
+            ("av1", "AV1"),
+        ]));
+        offers.extend([
+            format("mkv", "MKV", "Video"),
+            format("webm", "WEBM", "Video"),
+            format("mov", "MOV", "Video"),
+            format("gif", "GIF", "Image"),
+        ]);
+    }
+    offers.push(format("mp3", "MP3", "Music"));
+    offers.push(format("m4a", "M4A", "Music").options(&[("aac", "AAC"), ("alac", "Lossless")]));
+    offers.push(format("wav", "WAV", "Music"));
+    if video {
+        offers.extend([
+            format("avi", "AVI", "Video"),
+            format("webp", "WEBP", "Image"),
+            format("audio", "Sound as it is", "Music"),
+        ]);
+        offers.push(tool("compress", "Compress", "Minimize2").options(LEVELS));
+        offers.push(needs_choice(
+            tool("share", "For sharing", "Mail")
+                .options(&[("email", "E-mail"), ("discord", "Discord")]),
+        ));
+        offers.push(needs_choice(
+            tool("resize", "Resize", "Monitor").options(&[
+                ("1080", "1080p"),
+                ("720", "720p"),
+                ("480", "480p"),
+            ]),
+        ));
+        offers.push(tool("mute", "Mute", "VolumeX"));
+        if count > 1 {
+            offers.push(joining(tool("join", "Join", "Files")));
+        }
+        offers.push(needs_choice(
+            tool("speed", "Speed", "Clock").options(SPEEDS),
+        ));
+        offers.push(tool("frames", "Pictures", "Image").options(&[
+            ("second", "One a second"),
+            ("ten", "One in 10 s"),
+            ("all", "Every frame"),
+        ]));
+        offers.push(tool("subtitles", "Subtitles", "FileText"));
+    } else {
+        offers.extend([
+            format("flac", "FLAC", "Music"),
+            format("ogg", "OGG", "Music"),
+            format("opus", "OPUS", "Music"),
+            format("m4r", "Ringtone", "Music"),
+            format("aac", "AAC", "Music"),
+            format("aiff", "AIFF", "Music"),
+        ]);
+        // Mixed video and audio: only the sound of each.
+        if all(inputs, AUDIO) {
+            offers.push(tool("compress", "Compress", "Minimize2").options(LEVELS));
+            if count > 1 {
+                offers.push(joining(tool("join", "Join", "Files")));
+            }
+            offers.push(tool("mono", "Mono", "Music"));
+            offers.push(tool("loudness", "Even loudness", "Sparkles"));
+            offers.push(needs_choice(
+                tool("speed", "Speed", "Clock").options(SPEEDS),
+            ));
+        }
+    }
+    offers
+}
+
+pub fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
+    let first = job
+        .inputs
+        .first()
+        .ok_or_else(|| Error::new("There is nothing to convert"))?;
+    let kind = Kind::of(first);
+    if kind.is_any(SUBTITLES) {
+        return subs::run(job, ctx);
+    }
+    let result = match job.to {
+        "mp3" | "m4a" | "wav" | "flac" | "ogg" | "opus" | "m4r" | "aac" | "aiff" | "audio"
+        | "mono" | "loudness" => audio::run(job, ctx),
+        "compress" | "speed" | "join" if kind.is_any(AUDIO) => audio::run(job, ctx),
+        _ => video::run(job, ctx),
+    }?;
+    ctx.progress(1.0);
+    Ok(result)
 }

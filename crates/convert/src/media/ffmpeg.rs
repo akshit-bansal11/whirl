@@ -1,0 +1,246 @@
+//! Talking to `whirl-media.exe`: what a file holds, and one run that writes one file.
+
+use std::ffi::OsString;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use crate::{Ctx, Error};
+
+/// A file as an argument. The `file:` prefix makes every name a plain local file, also one that
+/// starts with `-` or holds `%` or `:`.
+pub(super) fn file(path: &Path) -> Result<OsString, Error> {
+    let mut arg = OsString::from("file:");
+    arg.push(std::path::absolute(path)?);
+    Ok(arg)
+}
+
+pub(super) fn args<const N: usize>(list: [&str; N]) -> Vec<OsString> {
+    list.into_iter().map(OsString::from).collect()
+}
+
+pub(super) fn push<const N: usize>(to: &mut Vec<OsString>, list: [&str; N]) {
+    to.extend(list.into_iter().map(OsString::from));
+}
+
+/// The containers a video or sound file may really be. FFmpeg guesses from the content, so without
+/// this a script or playlist with a video's name could make it open other files. No picture
+/// readers, and nothing that follows references. MOV's `enable_drefs` and `use_absolute_path`
+/// stay off, as they are by default.
+const CONTAINERS: &str = "aac,ac3,aiff,amr,ape,asf,avi,dsf,dts,dtshd,eac3,flac,flv,h264,hevc,matroska,mov,mp3,mpeg,mpegts,mpegvideo,mxf,ogg,tta,w64,wav,wv";
+
+/// `-i file:...` with the limits every input gets.
+pub(super) fn input(to: &mut Vec<OsString>, ctx: &Ctx, path: &Path) -> Result<(), Error> {
+    push(to, ["-max_pixels"]);
+    to.push(ctx.limits.pixels.to_string().into());
+    push(to, ["-format_whitelist", CONTAINERS, "-i"]);
+    to.push(file(path)?);
+    Ok(())
+}
+
+#[derive(Debug, Default, Clone)]
+pub(super) struct Stream {
+    pub index: u32,
+    /// "Video", "Audio", "Subtitle", "Data" or "Attachment".
+    pub kind: String,
+    pub codec: String,
+    pub width: u32,
+    pub height: u32,
+    pub fps: f64,
+    /// A cover picture, not the film.
+    pub cover: bool,
+}
+
+#[derive(Debug, Default, Clone)]
+pub(super) struct Info {
+    /// Seconds, 0 if unknown.
+    pub duration: f64,
+    pub streams: Vec<Stream>,
+    /// Bytes of the file.
+    pub size: u64,
+}
+
+impl Info {
+    pub fn video(&self) -> Option<&Stream> {
+        self.streams.iter().find(|s| s.kind == "Video" && !s.cover)
+    }
+
+    pub fn audio(&self) -> impl Iterator<Item = &Stream> {
+        self.streams.iter().filter(|s| s.kind == "Audio")
+    }
+
+    pub fn subtitles(&self) -> impl Iterator<Item = &Stream> {
+        self.streams.iter().filter(|s| s.kind == "Subtitle")
+    }
+
+    pub fn cover(&self) -> Option<&Stream> {
+        self.streams.iter().find(|s| s.cover)
+    }
+}
+
+/// Reads what the log says about the first input. Lines of tags are indented further than the
+/// lines read here, so text from the file cannot pose as one.
+pub(super) fn parse(log: &str) -> Info {
+    let mut info = Info::default();
+    let mut rotated = false;
+    // Streams tied together, a film and its time code, are listed one step further in.
+    let mut grouped = false;
+    for line in log.lines() {
+        if line.starts_with("Output #") || line.starts_with("Stream mapping") {
+            break;
+        }
+        if let Some(rest) = line.strip_prefix("  Duration: ") {
+            info.duration = seconds(rest.split(',').next().unwrap_or(""));
+        } else if line.starts_with("  Stream group #0:") {
+            grouped = true;
+        } else if let Some(rest) = line
+            .strip_prefix("  Stream #0:")
+            .or_else(|| line.strip_prefix("    Stream #0:").filter(|_| grouped))
+        {
+            if let Some(stream) = stream(rest) {
+                info.streams.push(stream);
+            }
+        } else if line.contains("displaymatrix: rotation of")
+            && (line.contains("90.00") || line.contains("270.00"))
+        {
+            rotated = true;
+        }
+    }
+    // FFmpeg turns the picture upright when it recompresses, so the sides swap.
+    if rotated && let Some(video) = info.streams.iter_mut().find(|s| s.kind == "Video") {
+        std::mem::swap(&mut video.width, &mut video.height);
+    }
+    info
+}
+
+fn stream(rest: &str) -> Option<Stream> {
+    let digits = rest.find(|c: char| !c.is_ascii_digit())?;
+    let index = rest[..digits].parse().ok()?;
+    let (kind, detail) = ["Video", "Audio", "Subtitle", "Data", "Attachment"]
+        .into_iter()
+        .find_map(|kind| Some((kind, rest.split_once(&format!(": {kind}: "))?.1)))?;
+    let codec = detail
+        .split([' ', ',', '('])
+        .next()
+        .unwrap_or("")
+        .to_owned();
+    let mut stream = Stream {
+        index,
+        kind: kind.into(),
+        codec,
+        cover: detail.contains("(attached pic)"),
+        ..Stream::default()
+    };
+    if kind == "Video" {
+        for part in detail.split(", ") {
+            let word = part.split(' ').next().unwrap_or("");
+            if stream.width == 0
+                && let Some((w, h)) = word.split_once('x')
+                && let (Ok(w), Ok(h)) = (w.parse::<u32>(), h.parse::<u32>())
+            {
+                (stream.width, stream.height) = (w, h);
+            }
+            if let Some(fps) = part.strip_suffix(" fps") {
+                stream.fps = fps.parse().unwrap_or(0.0);
+            }
+        }
+    }
+    Some(stream)
+}
+
+fn seconds(clock: &str) -> f64 {
+    let parts: Option<Vec<f64>> = clock.split(':').map(|p| p.trim().parse().ok()).collect();
+    parts.map_or(0.0, |p| p.iter().fold(0.0, |all, x| all * 60.0 + x))
+}
+
+/// Opens a file and says what it holds. An error if FFmpeg cannot read it.
+pub(super) fn probe(ctx: &Ctx, path: &Path) -> Result<Info, Error> {
+    let size = fs::metadata(path)?.len();
+    let mut all = Vec::new();
+    input(&mut all, ctx, path)?;
+    // Copying no time at all opens the file and names its streams, decoding nothing.
+    push(
+        &mut all,
+        [
+            "-map", "0:v?", "-map", "0:a?", "-map", "0:s?", "-c", "copy", "-t", "0", "-f", "null",
+            "-",
+        ],
+    );
+    let log = ctx.media(&all, &mut |_| {}).map_err(|e| {
+        if ctx.cancelled() {
+            e
+        } else {
+            Error::new("The file is damaged or not a kind that can be read")
+        }
+    })?;
+    let info = parse(&log);
+    if info.video().is_none() && info.audio().next().is_none() {
+        return Err(Error::new("There is no picture or sound in the file"));
+    }
+    Ok(Info { size, ..info })
+}
+
+/// One run writing `out`, whose path is added last. A failed run leaves nothing behind.
+pub(super) fn write(
+    ctx: &Ctx,
+    mut all: Vec<OsString>,
+    out: &Path,
+    duration: f64,
+) -> Result<PathBuf, Error> {
+    all.push(file(out)?);
+    let result = ctx.media(&all, &mut |line| {
+        if let Some(us) = line.strip_prefix("out_time_us=")
+            && let Ok(us) = us.parse::<f64>()
+            && duration > 0.0
+        {
+            ctx.progress((us / 1e6 / duration).min(0.99) as f32);
+        }
+    });
+    let written = fs::metadata(out).is_ok_and(|m| m.len() > 0);
+    match result {
+        Ok(_) if written => Ok(out.to_path_buf()),
+        other => {
+            // Our own half-written file in the output folder.
+            let _ = fs::remove_file(out);
+            Err(other
+                .err()
+                .unwrap_or_else(|| Error::new("The file could not be converted")))
+        }
+    }
+}
+
+/// `write`, then the result is opened again before it counts.
+pub(super) fn write_checked(
+    ctx: &Ctx,
+    all: Vec<OsString>,
+    out: &Path,
+    duration: f64,
+) -> Result<PathBuf, Error> {
+    let path = write(ctx, all, out, duration)?;
+    if let Err(error) = probe(ctx, &path) {
+        let _ = fs::remove_file(&path);
+        return Err(error);
+    }
+    Ok(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_log() {
+        let log = "Input #0, mov, from 'x':\n  Metadata:\n    title           : Stream #0:9: Video: no\n  Duration: 00:01:02.50, start: 0.000000, bitrate: 100 kb/s\n  Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(tv, bt709), 640x360 [SAR 1:1 DAR 16:9], 90 kb/s, 29.97 fps, 30 tbr (default)\n  Stream #0:1: Audio: aac (LC), 48000 Hz, stereo\n  Stream #0:2: Video: png, rgb24, 20x20, 90k tbr (attached pic)\nOutput #0, null, to 'pipe:':\n  Stream #0:0: Video: wrapped\n";
+        let info = parse(log);
+        assert_eq!(info.duration, 62.5);
+        assert_eq!(info.streams.len(), 3);
+        let grouped =
+            parse("  Stream group #0:0: Track Reference:\n    Stream #0:0: Video: h264, 8x8\n");
+        assert_eq!(grouped.streams.len(), 1);
+        let video = info.video().expect("video");
+        assert_eq!(
+            (video.codec.as_str(), video.width, video.height, video.fps),
+            ("h264", 640, 360, 29.97)
+        );
+        assert_eq!(info.cover().map(|s| s.index), Some(2));
+    }
+}
