@@ -54,9 +54,10 @@ fn code_page(bytes: &[u8]) -> String {
 pub(super) fn decode(bytes: &[u8]) -> String {
     let utf16 = |bytes: &[u8], big: bool| {
         let units: Vec<u16> = bytes
-            .chunks_exact(2)
-            .map(|p| {
-                let pair = [p[0], p[1]];
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&pair| {
                 if big {
                     u16::from_be_bytes(pair)
                 } else {
@@ -275,10 +276,10 @@ fn smi(text: &str) -> Vec<Cue> {
         }) else {
             continue;
         };
-        if let Some(class) = class(block) {
-            if wanted.get_or_insert_with(|| class.clone()) != &class {
-                continue;
-            }
+        if let Some(class) = class(block)
+            && wanted.get_or_insert_with(|| class.clone()) != &class
+        {
+            continue;
         }
         if open && let Some(last) = cues.last_mut() {
             last.end = start;

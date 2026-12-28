@@ -16,11 +16,11 @@ fn ffmpeg(args: &[&str]) -> (bool, String) {
     let exe = std::env::current_exe()
         .expect("test program")
         .with_file_name("whirl-media.exe");
-    let out = Command::new(exe)
+    let out = Command::new(&exe)
         .args(["-hide_banner", "-nostdin", "-y"])
         .args(args)
         .output()
-        .expect("whirl-media.exe runs");
+        .unwrap_or_else(|e| panic!("{} does not run: {e}", exe.display()));
     (
         out.status.success(),
         String::from_utf8_lossy(&out.stderr).into_owned(),
