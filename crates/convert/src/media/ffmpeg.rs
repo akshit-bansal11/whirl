@@ -76,13 +76,20 @@ impl Info {
 pub(super) fn parse(log: &str) -> Info {
     let mut info = Info::default();
     let mut rotated = false;
+    // Streams tied together, a film and its time code, are listed one step further in.
+    let mut grouped = false;
     for line in log.lines() {
         if line.starts_with("Output #") || line.starts_with("Stream mapping") {
             break;
         }
         if let Some(rest) = line.strip_prefix("  Duration: ") {
             info.duration = seconds(rest.split(',').next().unwrap_or(""));
-        } else if let Some(rest) = line.strip_prefix("  Stream #0:") {
+        } else if line.starts_with("  Stream group #0:") {
+            grouped = true;
+        } else if let Some(rest) = line
+            .strip_prefix("  Stream #0:")
+            .or_else(|| line.strip_prefix("    Stream #0:").filter(|_| grouped))
+        {
             if let Some(stream) = stream(rest) {
                 info.streams.push(stream);
             }
@@ -220,6 +227,8 @@ mod tests {
         let info = parse(log);
         assert_eq!(info.duration, 62.5);
         assert_eq!(info.streams.len(), 3);
+        let grouped = parse("  Stream group #0:0: Track Reference:\n    Stream #0:0: Video: h264, 8x8\n");
+        assert_eq!(grouped.streams.len(), 1);
         let video = info.video().expect("video");
         assert_eq!(
             (video.codec.as_str(), video.width, video.height, video.fps),
