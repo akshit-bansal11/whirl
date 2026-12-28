@@ -7,6 +7,8 @@ use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager};
 use whirl_core::config::ConvertSource;
@@ -320,6 +322,12 @@ pub fn start(app: &AppHandle, state: &AppState, id: u32, op: ConvertOp) -> Resul
     if files.is_empty() {
         return Err("Unknown item".to_owned());
     }
+    if !filee::fits(&op, &files) {
+        drop(job);
+        let text = "Too many files for one PDF".to_owned();
+        show_in(app, state, id, text, false);
+        return Ok(());
+    }
     let cancel = Arc::new(AtomicBool::new(false));
     *job = Some(Job {
         session: id,
@@ -438,6 +446,38 @@ fn reshow(app: &AppHandle, state: &AppState, bounds: Option<Bounds>, text: Strin
     send(app, &model);
 }
 
+/// How long Quit waits for a cancelled conversion to put its finished files in place.
+const QUIT_WAIT: Duration = Duration::from_secs(10);
+
+fn running(app: &AppHandle) -> bool {
+    app.try_state::<AppState>()
+        .is_some_and(|state| lock(&state.job).is_some())
+}
+
+/// Quits, after a running conversion has been stopped and tidied up.
+pub fn quit(app: &AppHandle) {
+    if !running(app) {
+        app.exit(0);
+        return;
+    }
+    cancel(app);
+    if let Some(state) = app.try_state::<AppState>() {
+        let text = "Finishing up".to_owned();
+        match current(&state) {
+            Some(id) => show_in(app, &state, id, text, false),
+            None => notify(app, text),
+        }
+    }
+    let app = app.clone();
+    thread::spawn(move || {
+        let end = Instant::now() + QUIT_WAIT;
+        while running(&app) && Instant::now() < end {
+            thread::sleep(Duration::from_millis(100));
+        }
+        app.exit(0);
+    });
+}
+
 /// Ends the running conversion. Groups already finished stay, and undo covers them.
 pub fn cancel(app: &AppHandle) {
     if let Some(state) = app.try_state::<AppState>()
@@ -459,7 +499,7 @@ pub fn undo(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let (gone, kept) = plan(&last.created, &last.sources);
-        let result = shell::recycle(&gone).map(|()| kept.len());
+        let result = shell::recycle(&gone).map(|long| kept.len() + long);
         on_main(&app, move |app| undone(app, result, last));
     });
 }

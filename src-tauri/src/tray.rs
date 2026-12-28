@@ -31,7 +31,7 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
             "settings" => settings::open(app),
             "cancel" => wheel::converting::cancel(app),
             "undo" => wheel::converting::undo(app),
-            "quit" => app.exit(0),
+            "quit" => wheel::converting::quit(app),
             _ => {}
         });
     if let Some(icon) = app.default_window_icon() {
