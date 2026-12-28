@@ -375,6 +375,10 @@ fn client(window: HWND) -> RECT {
 /// The height of `text` wrapped to `width`, or its width on one line.
 fn measure(window: HWND, font: HFONT, text: &str, width: i32) -> (i32, i32) {
     let mut wide: Vec<u16> = text.encode_utf16().collect();
+    // An empty slice has no pointer that can be read, and `DrawTextW` reads it.
+    if wide.is_empty() {
+        return (0, 0);
+    }
     let mut rect = RECT {
         right: width,
         ..Default::default()
