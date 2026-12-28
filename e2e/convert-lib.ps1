@@ -67,3 +67,8 @@ function Assert-NoConverter($what) {
   Assert-Equal "$what converter processes" 0 @(Get-Process whirl-convert, whirl-media -ErrorAction SilentlyContinue).Count
 }
 
+# The names the last state line of an e2e build puts on the wheel, in order.
+function Get-Labels {
+  $line = (Read-Log $whirlLog) -split "`n" | Where-Object { $_ -match ' state session=' } | Select-Object -Last 1
+  if ($line -match ' at=\[(.*)\]') { ($Matches[1] -split ';' | Where-Object { $_ } | ForEach-Object { ($_ -split '@')[0] }) -join ',' }
+}
