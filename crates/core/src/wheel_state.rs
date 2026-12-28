@@ -629,7 +629,8 @@ fn press_key(mut state: State, key: Key, repeat: bool) -> (State, Intent) {
         Key::Left => arrow(state, false),
         Key::Right => arrow(state, true),
         Key::Up => {
-            if state.kid.is_some() {
+            // A held key never opens a ring.
+            if repeat || state.kid.is_some() {
                 return stay(state);
             }
             let items = shown(&state);
@@ -659,6 +660,9 @@ fn press_key(mut state: State, key: Key, repeat: bool) -> (State, Intent) {
             if state.query.is_empty()
                 && let '1'..='8' = c
             {
+                if repeat {
+                    return stay(state);
+                }
                 return digit(state, usize::from(c as u8 - b'1'));
             }
             let mut query = state.query.clone();

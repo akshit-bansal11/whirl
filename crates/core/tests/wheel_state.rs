@@ -675,3 +675,21 @@ fn clip_keeps_characters_whole_and_wide_ones_count_twice() {
     assert_eq!(clip("日本語のとても長いラベル", 10), "日本語の…");
     assert_eq!(label_width("a日🎉"), 5);
 }
+
+#[test]
+fn a_held_key_never_picks_or_opens() {
+    let model = config_session(&defaults(), Context::Everyday, 1, Mode::Hotkey).model;
+    let (open, _) = step(State::default(), Event::Model(model));
+    let held = |state: State, key| step(state, Event::Key { key, repeat: true });
+    for key in [Key::Char('1'), Key::Char('5'), Key::Enter] {
+        assert_eq!(held(open.clone(), key), (open.clone(), Intent::None));
+    }
+    let (on, _) = step(
+        open,
+        Event::Key {
+            key: Key::Right,
+            repeat: false,
+        },
+    );
+    assert_eq!(held(on.clone(), Key::Up), (on, Intent::None));
+}
