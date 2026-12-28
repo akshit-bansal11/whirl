@@ -217,7 +217,10 @@ fn labelled(window: HWND, label: &str) -> HWND {
     let at = all
         .iter()
         .position(|c| shown(*c) && class(*c) == "Static" && text(*c) == label)
-        .unwrap_or_else(|| panic!("no label {label}"));
+        .unwrap_or_else(|| {
+            let there: Vec<String> = all.iter().filter(|c| shown(**c)).map(|c| text(*c)).collect();
+            panic!("no label {label} among {there:?}")
+        });
     all[at + 1]
 }
 
@@ -246,6 +249,25 @@ fn pick(control: HWND, index: usize) {
 
 /// There is one window at a time, so there is one test with a window at a time.
 static SERIAL: Mutex<()> = Mutex::new(());
+
+/// Closes whatever window there is, without saving and without being asked: a test may end with
+/// an edit that cannot be saved, or fail and leave its window behind.
+fn discard() {
+    let window = super::lock()
+        .as_ref()
+        .map_or(0, |running| running.shared.window.load(Ordering::SeqCst));
+    if window != 0 {
+        // SAFETY: posting to a window that is gone only fails.
+        let _ = unsafe { PostMessageW(Some(h(window)), APP_PANIC, WPARAM(0), LPARAM(0)) };
+    }
+    super::close();
+}
+
+fn serial() -> MutexGuard<'static, ()> {
+    let guard = lock(&SERIAL);
+    discard();
+    guard
+}
 
 fn open(app: &Arc<Fake>, dpi: Option<u32>) -> HWND {
     let shared = super::open_at(app.clone(), dpi).expect("thread");
@@ -442,7 +464,7 @@ fn unreached(window: HWND) -> Vec<String> {
 
 #[test]
 fn opening_never_waits_for_the_window() {
-    let _serial = lock(&SERIAL);
+    let _serial = serial();
     let app = fake("busy");
     // The shortcut is not registered, so the window claims it while it opens.
     app.busy.store(true, Ordering::SeqCst);
@@ -525,7 +547,7 @@ fn action(window: HWND, kind: usize) {
 
 #[test]
 fn escape_and_tab_leave_the_paste_field() {
-    let _serial = lock(&SERIAL);
+    let _serial = serial();
     let app = fake("paste");
     let window = open(&app, None);
     action(window, 4);
@@ -537,7 +559,7 @@ fn escape_and_tab_leave_the_paste_field() {
     assert!(named(window, "Text").is_some_and(shown), "the form is gone");
     key(field, 0x9);
     until("Tab to leave", || focused(window) != field);
-    super::close();
+    discard();
 }
 
 fn label_of(c: &Config) -> String {
@@ -549,7 +571,7 @@ fn label_of(c: &Config) -> String {
 
 #[test]
 fn an_edit_that_cannot_be_saved_is_asked_about() {
-    let _serial = lock(&SERIAL);
+    let _serial = serial();
     let app = fake("ask");
     let window = open(&app, None);
     type_in(labelled(window, "Label"), "");
@@ -595,7 +617,7 @@ fn enabled(window: HWND) -> bool {
 
 #[test]
 fn a_held_key_and_a_second_click_do_nothing() {
-    let _serial = lock(&SERIAL);
+    let _serial = serial();
     let app = fake("repeat");
     let window = open(&app, None);
     let add = named(window, "Add set").expect("add");
@@ -622,7 +644,7 @@ fn a_held_key_and_a_second_click_do_nothing() {
 
 #[test]
 fn an_open_list_changes_nothing_until_accepted() {
-    let _serial = lock(&SERIAL);
+    let _serial = serial();
     let app = fake("list");
     let window = open(&app, None);
     let list = labelled(window, "Type");
@@ -651,7 +673,7 @@ fn an_open_list_changes_nothing_until_accepted() {
 
 #[test]
 fn the_keyboard_comes_back_to_where_it_was() {
-    let _serial = lock(&SERIAL);
+    let _serial = serial();
     let app = fake("activate");
     let window = open(&app, None);
     let add = named(window, "Add set").expect("add");
@@ -666,7 +688,7 @@ fn the_keyboard_comes_back_to_where_it_was() {
 
 #[test]
 fn saved_and_errors_are_announced() {
-    let _serial = lock(&SERIAL);
+    let _serial = serial();
     let app = fake("say");
     let window = open(&app, None);
     lock(&window::SAID).clear();
@@ -684,7 +706,7 @@ fn saved_and_errors_are_announced() {
 
 #[test]
 fn the_keyboard_follows_a_moved_item() {
-    let _serial = lock(&SERIAL);
+    let _serial = serial();
     let app = fake("move");
     let window = open(&app, None);
     let on = |name: &str| named(window, name) == Some(focused(window));
@@ -699,12 +721,12 @@ fn the_keyboard_follows_a_moved_item() {
     until("three steps", || named(window, "Move step 3 up").is_some());
     click(window, "Move step 1 down");
     until("the step", || on("Move step 2 down"));
-    super::close();
+    discard();
 }
 
 #[test]
 fn a_panic_closes_the_window_and_no_more() {
-    let _serial = lock(&SERIAL);
+    let _serial = serial();
     let app = fake("panic");
     let window = open(&app, None);
     post(window, APP_PANIC, 0, 0);
@@ -720,7 +742,7 @@ fn a_panic_closes_the_window_and_no_more() {
 
 #[test]
 fn a_file_that_cannot_be_read_is_shown_with_retry() {
-    let _serial = lock(&SERIAL);
+    let _serial = serial();
     let app = fake("unreadable");
     // A folder where the file should be cannot be read.
     let file = app.dir.join("config.json");
@@ -743,7 +765,7 @@ fn a_file_that_cannot_be_read_is_shown_with_retry() {
 
 #[test]
 fn fields_and_the_check_box_follow_the_scale() {
-    let _serial = lock(&SERIAL);
+    let _serial = serial();
     let app = fake("scale");
     let window = open(&app, Some(144));
     let frame = |control: HWND| {
@@ -766,7 +788,7 @@ fn fields_and_the_check_box_follow_the_scale() {
 
 #[test]
 fn every_action_is_filled_and_read_back() {
-    let _serial = lock(&SERIAL);
+    let _serial = serial();
     let app = fake("actions");
     let window = open(&app, None);
     pick(labelled(window, "Type"), 1);
@@ -863,7 +885,7 @@ fn every_action_is_filled_and_read_back() {
     until("Snip", || saved() == Some(Action::Snip));
     pick(labelled(window, "Action"), 9);
     until("Combo", || matches!(saved(), Some(Action::Combo { .. })));
-    super::close();
+    discard();
 }
 
 /// Whether a shown label has this text.
@@ -875,7 +897,7 @@ fn labelled_now(window: HWND, label: &str) -> bool {
 
 #[test]
 fn the_window() {
-    let _serial = lock(&SERIAL);
+    let _serial = serial();
     let app = fake("window");
 
     // A renamed slot is saved, and in memory for the next wheel.
