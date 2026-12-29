@@ -12,7 +12,9 @@ use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, DeleteObject, GetDC, GetDIBits,
     GetObjectW, HBITMAP, HGDIOBJ, ReleaseDC,
 };
-use windows::Win32::Storage::FileSystem::{FILE_FLAGS_AND_ATTRIBUTES, GetDriveTypeW, WIN32_FIND_DATAW};
+use windows::Win32::Storage::FileSystem::{
+    FILE_FLAGS_AND_ATTRIBUTES, GetDriveTypeW, WIN32_FIND_DATAW,
+};
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, IPersistFile,
     STGM_READ,
@@ -26,7 +28,7 @@ use windows::Win32::System::Registry::{
 use windows::Win32::System::Threading::{
     OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
-use windows::Win32::UI::Controls::{ILD_TRANSPARENT, IImageList};
+use windows::Win32::UI::Controls::{IImageList, ILD_TRANSPARENT};
 use windows::Win32::UI::Shell::{
     IShellItemImageFactory, IShellLinkW, SHCreateItemFromParsingName, SHFILEINFOW,
     SHGFI_SYSICONINDEX, SHGFI_USEFILEATTRIBUTES, SHGetFileInfoW, SHGetImageList, SHIL_JUMBO,
@@ -289,9 +291,7 @@ pub(super) fn resolve(disk: &impl Disk, target: &str) -> Result<Found, Error> {
                 ext: String::new(),
             }),
             Some(id)
-                if id.starts_with('\\')
-                    && id.contains('!')
-                    && !id[1..].contains(['\\', '/']) =>
+                if id.starts_with('\\') && id.contains('!') && !id[1..].contains(['\\', '/']) =>
             {
                 Ok(Found::Store(target.to_owned()))
             }
@@ -524,7 +524,8 @@ fn of_type(folder: bool, ext: &str) -> Result<Img, Error> {
             return Err(Error::new(NO_ICON));
         }
         let list: IImageList = SHGetImageList(SHIL_JUMBO as i32).map_err(failed)?;
-        list.GetIcon(info.iIcon, ILD_TRANSPARENT.0).map_err(failed)?
+        list.GetIcon(info.iIcon, ILD_TRANSPARENT.0)
+            .map_err(failed)?
     };
     of_icon(icon)
 }

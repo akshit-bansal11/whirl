@@ -48,9 +48,9 @@ use windows::Win32::Graphics::Gdi::{
     GdiFlush, GetSysColor, HBITMAP, HDC, HGDIOBJ, SYS_COLOR_INDEX, SelectObject,
 };
 use windows::Win32::Graphics::Imaging::{
-    CLSID_WICImagingFactory, GUID_ContainerFormatPng, GUID_WICPixelFormat32bppPBGRA, IWICBitmapSource, IWICImagingFactory,
-    WICBitmapDitherTypeNone, WICBitmapInterpolationModeFant, WICBitmapPaletteTypeCustom,
-    WICDecodeMetadataCacheOnDemand,
+    CLSID_WICImagingFactory, GUID_ContainerFormatPng, GUID_WICPixelFormat32bppPBGRA,
+    IWICBitmapSource, IWICImagingFactory, WICBitmapDitherTypeNone, WICBitmapInterpolationModeFant,
+    WICBitmapPaletteTypeCustom, WICDecodeMetadataCacheOnDemand,
 };
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
@@ -364,11 +364,7 @@ fn plain(text: &str) -> String {
 
 /// A PNG of the one size as pixels of `side`, ready for Direct2D. `png` is read while the result
 /// is used.
-fn picture_source(
-    factory: &IWICImagingFactory,
-    png: &[u8],
-    side: u32,
-) -> Result<IWICBitmapSource> {
+fn picture_source(factory: &IWICImagingFactory, png: &[u8], side: u32) -> Result<IWICBitmapSource> {
     // SAFETY: plain COM calls; `png` outlives the stream, as every caller keeps it.
     unsafe {
         let stream = factory.CreateStream()?;

@@ -434,14 +434,20 @@ fn nothing_on_a_server_is_ever_opened() {
         match target {
             r"C:\dir" | "shell:Personal" => assert_eq!(found.ok(), Some(folder()), "{target}"),
             r"C:\site.url" | r"C:\s.settingcontent-ms" => {
-                assert!(matches!(found, Ok(Found::Kind { folder: false, .. })), "{target}")
+                assert!(
+                    matches!(found, Ok(Found::Kind { folder: false, .. })),
+                    "{target}"
+                )
             }
             _ => assert!(found.is_err(), "{target}"),
         }
         let seen = disk.seen.lock().unwrap();
         for path in seen.iter() {
             // Nothing but the drive letter of a mapped drive is ever asked about it.
-            assert!(path.starts_with(r"C:\") || path == r"Z:\", "{target}: {path}");
+            assert!(
+                path.starts_with(r"C:\") || path == r"Z:\",
+                "{target}: {path}"
+            );
             assert!(!path.ends_with("desktop.ini"), "{path}");
         }
     }
@@ -474,8 +480,7 @@ fn shortcut(at: &std::path::Path, target: &str, icon: &str) {
     // SAFETY: COM calls on an object that lives through this block.
     unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
-        let link: IShellLinkW =
-            CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).unwrap();
+        let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).unwrap();
         link.SetPath(&HSTRING::from(target)).unwrap();
         link.SetIconLocation(&HSTRING::from(icon), 0).unwrap();
         link.cast::<IPersistFile>()
@@ -557,7 +562,10 @@ fn an_icon_on_another_host_is_skipped() {
         "/favicon.ico" => ok(&png(48)),
         _ => ok(b""),
     });
-    let other = format!("<link rel=icon href=\"http://localhost:{}/i.png\">", server.port);
+    let other = format!(
+        "<link rel=icon href=\"http://localhost:{}/i.png\">",
+        server.port
+    );
     let site = Server::new([127, 0, 0, 1], move |path| match path {
         "/" => ok(other.as_bytes()),
         "/favicon.ico" => ok(&png(48)),

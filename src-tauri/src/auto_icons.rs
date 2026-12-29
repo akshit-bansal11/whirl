@@ -163,11 +163,11 @@ fn readable(data: &Path) -> bool {
 /// The config whose unused icons may be recycled. None when this start made it, when it cannot be
 /// read, or when an unreadable one was set aside: their pictures would all look unused.
 fn sweepable(data: &Path, created: bool) -> Option<Config> {
-    let set_aside = fs::read_dir(data)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .any(|e| e.file_name().to_string_lossy().starts_with("config.broken-"));
+    let set_aside = fs::read_dir(data).into_iter().flatten().flatten().any(|e| {
+        e.file_name()
+            .to_string_lossy()
+            .starts_with("config.broken-")
+    });
     if created || set_aside || !readable(data) {
         return None;
     }
