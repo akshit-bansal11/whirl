@@ -478,7 +478,7 @@ mod video {
         let path = dir.path().join("v.mp3");
         let (ok, log) = ffmpeg(&[
             "-filter_complex",
-            "anoisesrc=d=15:a=0.001[x];anoisesrc=d=15:a=1[y];[x][y]concat=v=0:a=1[a]",
+            "sine=d=15,volume=0[x];sine=f=3000:d=15[y];[x][y]concat=v=0:a=1[a]",
             "-map",
             "[a]",
             "-c:a",
