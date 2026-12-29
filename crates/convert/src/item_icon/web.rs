@@ -154,6 +154,8 @@ unsafe extern "system" fn connected(
     information: *mut c_void,
     _length: u32,
 ) {
+    #[cfg(test)]
+    println!("DIAG callback status={status} context={}", context != 0);
     if status != WINHTTP_CALLBACK_STATUS_CONNECTED_TO_SERVER || context == 0 {
         return;
     }
@@ -178,6 +180,8 @@ unsafe extern "system" fn connected(
     // An address that cannot be read counts as a local one.
     let public = ip.is_some_and(watch.allow);
     watch.public = Some(public);
+    #[cfg(test)]
+    println!("DIAG ip={ip:?} public={public} only={}", watch.public_only);
     if watch.public_only && !public && !watch.refused {
         watch.refused = true;
         // SAFETY: WinHTTP allows closing a handle from its callback; the owner leaves it alone.

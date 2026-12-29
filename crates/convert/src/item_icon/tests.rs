@@ -97,7 +97,10 @@ fn fetch(url: &str) -> Result<Img, Error> {
 }
 
 fn message(result: Result<Img, Error>) -> String {
-    result.err().expect("an error").0
+    match result {
+        Ok(_) => panic!("an error was expected"),
+        Err(error) => error.0,
+    }
 }
 
 #[test]
@@ -175,7 +178,9 @@ fn a_public_site_may_not_send_to_the_local_network() {
                 reply("302 Found", &format!("Location: {target}\r\n"), b"")
             }
         });
-        assert!(fetch(&server.url("/")).is_err());
+        let got = fetch(&server.url("/"));
+        println!("DIAG icon={icon} ok={} server={:?} inside={:?}", got.is_ok(), server.paths(), inside.paths());
+        assert!(got.is_err());
         // Nothing was sent there, not even the request line.
         assert_eq!(inside.paths(), Vec::<String>::new(), "icon link: {icon}");
     }
