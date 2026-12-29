@@ -160,7 +160,7 @@ function Test-Webp($file) {
   (Test-Start $file 'RIFF') -and [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($file.FullName), 8, 4) -eq 'WEBP'
 }
 
-# Sets the WEBP quality in the Converter tab, as a person does, and waits until it is saved.
+# Sets the WEBP quality on the Converter page, as a person does, and waits until it is saved.
 function Set-WebpQuality($value) {
   Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
   $app = Start-Process (Resolve-Path 'target/release/whirl.exe') -ArgumentList '--settings' -PassThru
@@ -171,20 +171,8 @@ function Set-WebpQuality($value) {
     Start-Sleep -Milliseconds 200
     $hwnd = [W.U]::FindWindowW('WhirlSettings', [NullString]::Value)
   } while ($hwnd -eq [IntPtr]::Zero -and (Get-Date) -lt $until)
-  $window = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
   [W.U]::SetForegroundWindow($hwnd) | Out-Null
-  $until = (Get-Date).AddSeconds(15)
-  do {
-    Start-Sleep -Milliseconds 300
-    $tabs = & $named $window ([System.Windows.Automation.AutomationElement]::ClassNameProperty) 'SysTabControl32'
-  } while (-not $tabs -and (Get-Date) -lt $until)
-  if (-not $tabs) { throw 'the settings window has no tabs' }
-  # Converter is the third tab. The arrow key is posted to the tabs, as the settings test does it.
   Add-Type -Namespace W -Name P -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessageW(System.IntPtr hwnd, uint msg, System.IntPtr w, System.IntPtr l);'
-  foreach ($press in 1, 2) {
-    [W.P]::PostMessageW([IntPtr]$tabs.Current.NativeWindowHandle, 0x100, [IntPtr]0x27, [IntPtr]0x014d0001) | Out-Null
-    Start-Sleep -Milliseconds 700
-  }
   # The controls are read as the settings test reads them: an option's label, then its field.
   Add-Type -Namespace W -Name C -UsingNamespace System.Collections.Generic -MemberDefinition @'
 delegate bool Each(System.IntPtr hwnd, System.IntPtr lparam);
@@ -199,7 +187,9 @@ public static List<System.IntPtr> Children(System.IntPtr parent) {
 }
 '@
   $edit = $null
-  $until = (Get-Date).AddSeconds(15)
+  # The page is opened on the left, and the option is under "All options". Each is pressed once.
+  $presses = [System.Collections.Generic.List[string]]@('Converter', 'All options')
+  $until = (Get-Date).AddSeconds(30)
   do {
     Start-Sleep -Milliseconds 300
     $all = [W.C]::Children($hwnd)
@@ -208,11 +198,18 @@ public static List<System.IntPtr> Children(System.IntPtr parent) {
       [W.C]::GetWindowTextW($control, $text, 512) | Out-Null
       if ([W.C]::IsWindowVisible($control)) { $text.ToString() } else { '' }
     }
+    if ($presses.Count) {
+      $at = [array]::IndexOf(@($labels), $presses[0])
+      if ($at -ge 0) {
+        [W.P]::PostMessageW($all[$at], 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+        $presses.RemoveAt(0)
+      }
+    }
     for ($i = 0; $i -lt @($labels).Count - 1; $i++) {
       if (@($labels)[$i] -like 'WEBP: Quality*') { $edit = $all[$i + 1]; break }
     }
   } while (-not $edit -and (Get-Date) -lt $until)
-  if (-not $edit) { throw "the Converter tab has no WEBP quality among: $($labels -join ' | ')" }
+  if (-not $edit) { throw "the Converter page has no WEBP quality among: $($labels -join ' | ')" }
   Save-Screen 'converter-tab.png'
   # An edit control tells its parent about this as about typing.
   [W.C]::SendMessageW($edit, 0x000C, [IntPtr]::Zero, "$value") | Out-Null
