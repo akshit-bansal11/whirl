@@ -179,23 +179,43 @@ function Set-WebpQuality($value) {
     $tabs = & $named $window ([System.Windows.Automation.AutomationElement]::ClassNameProperty) 'SysTabControl32'
   } while (-not $tabs -and (Get-Date) -lt $until)
   if (-not $tabs) { throw 'the settings window has no tabs' }
-  # Converter is the third tab: the arrow keys change tabs, as for a person.
-  $tabs.SetFocus()
-  Send-Keys 'right'
-  Start-Sleep -Milliseconds 500
-  Send-Keys 'right'
+  # Converter is the third tab. The arrow key is posted to the tabs, as the settings test does it.
+  Add-Type -Namespace W -Name P -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessageW(System.IntPtr hwnd, uint msg, System.IntPtr w, System.IntPtr l);'
+  foreach ($press in 1, 2) {
+    [W.P]::PostMessageW([IntPtr]$tabs.Current.NativeWindowHandle, 0x100, [IntPtr]0x27, [IntPtr]0x014d0001) | Out-Null
+    Start-Sleep -Milliseconds 700
+  }
+  # The controls are read as the settings test reads them: an option's label, then its field.
+  Add-Type -Namespace W -Name C -UsingNamespace System.Collections.Generic -MemberDefinition @'
+delegate bool Each(System.IntPtr hwnd, System.IntPtr lparam);
+[DllImport("user32.dll")] static extern bool EnumChildWindows(System.IntPtr parent, Each each, System.IntPtr lparam);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowTextW(System.IntPtr hwnd, System.Text.StringBuilder text, int max);
+[DllImport("user32.dll")] public static extern bool IsWindowVisible(System.IntPtr hwnd);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern System.IntPtr SendMessageW(System.IntPtr hwnd, uint msg, System.IntPtr w, string l);
+public static List<System.IntPtr> Children(System.IntPtr parent) {
+  var found = new List<System.IntPtr>();
+  EnumChildWindows(parent, (hwnd, l) => { found.Add(hwnd); return true; }, System.IntPtr.Zero);
+  return found;
+}
+'@
   $edit = $null
   $until = (Get-Date).AddSeconds(15)
   do {
     Start-Sleep -Milliseconds 300
-    $edit = $window.FindAll($scope, [System.Windows.Automation.Condition]::TrueCondition) |
-      Where-Object { $_.Current.ClassName -eq 'Edit' -and $_.Current.Name -like 'WEBP: Quality*' } | Select-Object -First 1
+    $all = [W.C]::Children($hwnd)
+    $labels = foreach ($control in $all) {
+      $text = [System.Text.StringBuilder]::new(512)
+      [W.C]::GetWindowTextW($control, $text, 512) | Out-Null
+      if ([W.C]::IsWindowVisible($control)) { $text.ToString() } else { '' }
+    }
+    for ($i = 0; $i -lt @($labels).Count - 1; $i++) {
+      if (@($labels)[$i] -like 'WEBP: Quality*') { $edit = $all[$i + 1]; break }
+    }
   } while (-not $edit -and (Get-Date) -lt $until)
-  if (-not $edit) { throw 'the Converter tab has no WEBP quality' }
+  if (-not $edit) { throw "the Converter tab has no WEBP quality among: $($labels -join ' | ')" }
   Save-Screen 'converter-tab.png'
-  $edit.SetFocus()
-  $edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue("$value")
-  Send-Keys 'tab'
+  # An edit control tells its parent about this as about typing.
+  [W.C]::SendMessageW($edit, 0x000C, [IntPtr]::Zero, "$value") | Out-Null
   $until = (Get-Date).AddSeconds(10)
   do { Start-Sleep -Milliseconds 200 } while ((Get-Content -LiteralPath $config -Raw) -notmatch 'webp\.quality' -and (Get-Date) -lt $until)
   Assert-Equal 'settings saved' $true ((Get-Content -LiteralPath $config -Raw) -match "`"webp\.quality`":\s*`"?$value\b")
