@@ -340,7 +340,8 @@ fn a_page_that_unpacks_without_end_is_refused() {
 fn a_jpg_loses_its_private_blocks_on_the_way_into_a_pdf() {
     let plain = jpg();
     // An EXIF block (rotation and a marker) and a comment, right after the start of the picture.
-    let exif: &[u8] = b"Exif\0\0II\x2a\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x01\0\0\0marker-7f3a";
+    let exif: &[u8] =
+        b"Exif\0\0II\x2a\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x01\0\0\0marker-7f3a";
     let mut file = plain[..2].to_vec();
     for (tag, body) in [(0xe1, exif), (0xfe, b"marker-7f3a".as_slice())] {
         let length = u16::try_from(body.len() + 2).expect("short").to_be_bytes();
