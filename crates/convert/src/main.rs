@@ -1,8 +1,9 @@
 //! `whirl-convert menu --count N --ext a,b`, `whirl-convert settings`, `whirl-convert item-icon`,
+//! `whirl-convert icon` with the SVG on stdin,
 //! `whirl-convert run --to ID [--option ID] --out DIR -- files...`, with the settings as one line on stdin
 
 use std::ffi::OsString;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -52,6 +53,14 @@ fn command(args: &[OsString]) -> Result<(), Error> {
             out(whirl_convert::menu(&extensions, count))
         }
         Some("settings") => out(whirl_convert::settings_list()),
+        Some("icon") => {
+            let mut input = Vec::new();
+            // One byte more than is allowed, so that too much is seen.
+            std::io::stdin()
+                .take(whirl_convert::icon::MAX_IN as u64 + 1)
+                .read_to_end(&mut input)?;
+            out(whirl_convert::icon::resolve(&input)?)
+        }
         Some("run") => {
             let files: Vec<PathBuf> = files.iter().skip(1).map(PathBuf::from).collect();
             if files.is_empty() {

@@ -3,17 +3,17 @@
 
 use crate::config::{Action, Body, Config, SetDef};
 use crate::defaults::defaults;
+use crate::icon_name::{self, IconName};
 
 /// The switch in the general settings, stored as `siteIcons`.
 pub const SITE_ICONS_LABEL: &str = "Get website icons from the site";
 
-/// The 16 hex digits of a picture name. Only such a name is ever opened as a file.
+/// The 16 hex digits of a picture name.
 pub fn id(icon: &str) -> Option<&str> {
-    let id = icon
-        .strip_prefix("auto:")
-        .or_else(|| icon.strip_prefix("pic:"))?;
-    let hex = |b: u8| b.is_ascii_digit() || (b'a'..=b'f').contains(&b);
-    (id.len() == 16 && id.bytes().all(hex)).then_some(id)
+    match icon_name::parse(icon) {
+        Some(IconName::Picture(id)) => Some(id),
+        _ => None,
+    }
 }
 
 /// What an item's picture is taken from.
@@ -198,7 +198,7 @@ mod tests {
             "auto:0123456789abcdef0",
             "auto:0123456789ABCDEF",
             "auto:../../../windows",
-            "own:0123456789abcdef",
+            "web:0123456789abcdef",
             "auto:",
         ] {
             assert_eq!(id(bad), None, "{bad}");

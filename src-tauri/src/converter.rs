@@ -236,26 +236,6 @@ fn answer(mut command: Command, limit: Duration) -> Result<String, String> {
         let _ = child.wait();
         return Err(failed());
     };
-    let bytes = output(child, job, limit)?;
-    Ok(String::from_utf8_lossy(&bytes).into_owned())
-}
-
-/// The memory one icon may take, and how long: the helper gives up on its own after 8 seconds.
-const ICON_MEMORY: u64 = 512 << 20;
-const ICON_LIMIT: Duration = Duration::from_secs(15);
-
-/// What `item-icon` prints for `input`: a PNG, or a sentence that says why not.
-pub(crate) fn item_icon(exe: &Path, input: Vec<u8>) -> Result<Vec<u8>, String> {
-    let mut ask = command(exe);
-    ask.arg("item-icon")
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-    let (child, job) = start(ask, input, |child| Job::holding(child, ICON_MEMORY)).ok_or(BROKEN)?;
-    output(child, job, ICON_LIMIT)
-}
-
-/// Everything `child` prints until it ends, or nothing when `limit` passes first.
-fn output(mut child: Child, job: Job, limit: Duration) -> Result<Vec<u8>, String> {
     let (send, text) = mpsc::channel();
     if let Some(mut pipe) = child.stdout.take() {
         thread::spawn(move || {
@@ -272,7 +252,67 @@ fn output(mut child: Child, job: Job, limit: Duration) -> Result<Vec<u8>, String
     }
     drop(job);
     let _ = child.wait();
-    got.map_err(|_| "The converter did not answer".to_string())
+    let bytes = got.map_err(|_| "The converter did not answer".to_string())?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// The memory reading one icon may take.
+const ICON_MEMORY: u64 = 512 << 20;
+/// The helper gives up on an app's or a site's icon by itself after 8 seconds.
+const ICON_LIMIT: Duration = Duration::from_secs(15);
+
+/// What `item-icon` prints for `input`: a PNG, or a sentence that says why not.
+pub(crate) fn item_icon(exe: &Path, input: Vec<u8>) -> Result<Vec<u8>, String> {
+    let (out, _) = feed(exe, "item-icon", input, ICON_LIMIT).ok_or(BROKEN)?;
+    Ok(out)
+}
+
+/// Sends `input` to `program what`, one of the icon commands, inside a job, and returns what it
+/// wrote to stdout and stderr. `None` if it did not start or did not end within `limit`.
+pub(crate) fn feed(
+    program: &Path,
+    what: &str,
+    input: Vec<u8>,
+    limit: Duration,
+) -> Option<(Vec<u8>, Vec<u8>)> {
+    let mut run = command(program);
+    run.arg(what).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let (mut child, job) = start(run, input, |child| Job::holding(child, ICON_MEMORY))?;
+    let read = |pipe: Option<Box<dyn Read + Send>>| {
+        let (send, got) = mpsc::channel();
+        if let Some(pipe) = pipe {
+            thread::spawn(move || {
+                let mut bytes = Vec::new();
+                // No more than is ever wanted, whatever is written.
+                let _ = pipe.take(1 << 20).read_to_end(&mut bytes);
+                let _ = send.send(bytes);
+            });
+        }
+        got
+    };
+    let out = read(
+        child
+            .stdout
+            .take()
+            .map(|p| Box::new(p) as Box<dyn Read + Send>),
+    );
+    let errors = read(
+        child
+            .stderr
+            .take()
+            .map(|p| Box::new(p) as Box<dyn Read + Send>),
+    );
+    let end = Instant::now() + limit;
+    let left = || end.saturating_duration_since(Instant::now());
+    let got = out
+        .recv_timeout(left())
+        .and_then(|out| Ok((out, errors.recv_timeout(left())?)));
+    if got.is_err() {
+        job.end();
+    }
+    drop(job);
+    let _ = child.wait();
+    got.ok()
 }
 
 /// Gives `keep` each line, until it says no. Bytes that are not UTF-8 are replaced, so one odd

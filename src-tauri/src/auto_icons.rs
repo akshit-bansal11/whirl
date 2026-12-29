@@ -139,8 +139,8 @@ fn unused(dir: &Path, used: &[&str]) -> Vec<PathBuf> {
         let Some(id) = name.to_str().and_then(|name| name.strip_suffix(".png")) else {
             continue;
         };
-        let hex = id.len() == 16 && id.bytes().all(|b| b"0123456789abcdef".contains(&b));
-        if hex && !used.contains(&id) && entry.file_type().is_ok_and(|kind| kind.is_file()) {
+        let ours = picture_icon::id(&format!("pic:{id}")).is_some();
+        if ours && !used.contains(&id) && entry.file_type().is_ok_and(|kind| kind.is_file()) {
             unused.push(entry.path());
         }
     }
