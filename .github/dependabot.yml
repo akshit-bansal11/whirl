@@ -1,0 +1,24 @@
+version: 2
+# One group per ecosystem, so each opens one pull request a week. The title prefix keeps it a
+# Conventional Commit, which CI checks.
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore(deps)
+    labels: [dependencies]
+    groups:
+      all:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore(deps)
+    labels: [dependencies, github_actions]
+    groups:
+      all:
+        patterns: ["*"]
