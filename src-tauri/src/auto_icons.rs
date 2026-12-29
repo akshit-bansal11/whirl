@@ -221,8 +221,8 @@ fn upgrade(app: &AppState, data: &Path) {
                 return;
             }
             let folder = data.join("icons");
-            let _ = fs::create_dir_all(&folder)
-                .and_then(|()| fs::write(folder.join("upgraded"), []));
+            let _ =
+                fs::create_dir_all(&folder).and_then(|()| fs::write(folder.join("upgraded"), []));
         });
     }
 }
