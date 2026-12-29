@@ -2,6 +2,7 @@
 
 use std::io::{Cursor, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, TcpListener};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -457,16 +458,17 @@ fn nothing_on_a_server_is_ever_opened() {
     assert!(!disk.seen.lock().unwrap().iter().any(|p| p == r"C:\a.exe"));
 }
 
-/// The lines of `netstat` that name `address`.
-fn connections(address: &str) -> usize {
-    let out = std::process::Command::new("netstat")
-        .arg("-an")
-        .output()
-        .unwrap();
-    String::from_utf8_lossy(&out.stdout)
-        .lines()
-        .filter(|line| line.contains(address))
-        .count()
+/// An SMB port of our own at `ip`, which counts who connects and hangs up.
+fn smb_port(ip: [u8; 4]) -> Arc<AtomicUsize> {
+    let listener = TcpListener::bind((Ipv4Addr::from(ip), 445)).expect("port 445 on loopback");
+    let seen = Arc::new(AtomicUsize::new(0));
+    let count = seen.clone();
+    thread::spawn(move || {
+        for stream in listener.incoming() {
+            count.fetch_add(usize::from(stream.is_ok()), Ordering::SeqCst);
+        }
+    });
+    seen
 }
 
 /// Writes a shortcut as Explorer would.
@@ -497,9 +499,12 @@ fn ask_app(target: &std::path::Path) -> Result<Vec<u8>, Error> {
 
 #[test]
 fn a_server_on_loopback_sees_no_connection() {
-    // Windows itself listens on 445 of every loopback address.
-    let _ = std::fs::metadata(r"\\127.77.1.8\share\a");
-    assert!(connections("127.77.1.8:445") > 0, "netstat shows no SMB");
+    // A control first: a UNC path that is opened does arrive.
+    let control = smb_port([127, 77, 1, 8]);
+    let opened = std::fs::metadata(r"\\127.77.1.8\share\a");
+    thread::sleep(Duration::from_secs(1));
+    assert!(control.load(Ordering::SeqCst) > 0, "no SMB seen: {opened:?}");
+    let seen = smb_port([127, 77, 1, 9]);
 
     let dir = tempfile::tempdir().unwrap();
     let at = |name: &str| dir.path().join(name);
@@ -523,7 +528,8 @@ fn a_server_on_loopback_sees_no_connection() {
     marked.set_readonly(true);
     std::fs::set_permissions(at("folder"), marked).unwrap();
     std::os::windows::fs::symlink_dir(r"\\127.77.1.9\share", at("linked")).unwrap();
-    let before = connections("127.77.1.9:445");
+    thread::sleep(Duration::from_secs(1));
+    let before = seen.load(Ordering::SeqCst);
 
     for refused in ["icon.lnk", "target.lnk"] {
         assert!(ask_app(&at(refused)).is_err(), "{refused}");
@@ -532,7 +538,8 @@ fn a_server_on_loopback_sees_no_connection() {
     for plain in ["site.url", "folder"] {
         assert!(ask_app(&at(plain)).is_ok(), "{plain}");
     }
-    assert_eq!(connections("127.77.1.9:445"), before);
+    thread::sleep(Duration::from_secs(1));
+    assert_eq!(seen.load(Ordering::SeqCst), before);
 }
 
 #[test]
