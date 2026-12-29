@@ -4,10 +4,11 @@
 //! `.ico` files of this PC only; everything else gets the picture of its type.
 
 use std::os::windows::ffi::OsStrExt;
-use std::os::windows::fs::MetadataExt;
+use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+use std::os::windows::io::AsRawHandle;
 use std::path::{Path, PathBuf};
 
-use windows::Win32::Foundation::{CloseHandle, SIZE};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, SIZE};
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, DeleteObject, GetDC, GetDIBits,
     GetObjectW, HBITMAP, HGDIOBJ, ReleaseDC,
@@ -22,6 +23,7 @@ use windows::Win32::System::Com::{
 use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
+use windows::Win32::System::IO::DeviceIoControl;
 use windows::Win32::System::Registry::{
     HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW,
 };
@@ -53,6 +55,10 @@ const ASK: i32 = 256;
 /// Shortcuts and links that are followed, at the most.
 const SHORTCUTS: usize = 3;
 const LINKS: usize = 8;
+/// A Store app's alias, such as those in `%LOCALAPPDATA%\Microsoft\WindowsApps`.
+pub(super) const APPEXECLINK: u32 = 0x8000_001B;
+/// The most a reparse point holds.
+const REPARSE_MAX: usize = 16 << 10;
 
 /// Where an icon is taken from.
 #[derive(Debug, PartialEq)]
@@ -89,6 +95,38 @@ pub(super) trait Disk {
     /// The final path of what is there.
     fn real(&self, path: &Path) -> Option<PathBuf>;
     fn shortcut(&self, path: &Path) -> Option<Shortcut>;
+    /// The raw data of a reparse point, read without following it.
+    fn reparse(&self, path: &Path) -> Option<Vec<u8>>;
+}
+
+/// The app user model id an alias starts. Its data: tag, length, two bytes, then version 3 and
+/// null-ended UTF-16 strings: package, id, target. The target is never looked at.
+pub(super) fn alias_id(data: &[u8]) -> Option<String> {
+    if data.get(..4)? != APPEXECLINK.to_le_bytes() {
+        return None;
+    }
+    let length = usize::from(u16::from_le_bytes(data.get(4..6)?.try_into().ok()?));
+    let body = data.get(8..8 + length)?;
+    if body.get(..4)? != 3u32.to_le_bytes() {
+        return None;
+    }
+    let units: Vec<u16> = body[4..]
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|b| u16::from_le_bytes(*b))
+        .collect();
+    let mut strings = units.split_inclusive(|u| *u == 0);
+    strings.next()?.strip_suffix(&[0])?;
+    let id = String::from_utf16(strings.next()?.strip_suffix(&[0])?).ok()?;
+    let (package, app) = id.split_once('!')?;
+    let plain = |part: &str| {
+        !part.is_empty()
+            && part
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b".-_".contains(&b))
+    };
+    (id.len() <= 130 && plain(package) && plain(app)).then_some(id)
 }
 
 pub(super) struct Pc;
@@ -114,6 +152,33 @@ impl Disk for Pc {
     fn real(&self, path: &Path) -> Option<PathBuf> {
         // `GetFinalPathNameByHandleW`.
         std::fs::canonicalize(path).ok()
+    }
+
+    fn reparse(&self, path: &Path) -> Option<Vec<u8>> {
+        // The reparse point itself, with no right to its content.
+        let file = std::fs::OpenOptions::new()
+            .access_mode(0)
+            .custom_flags(0x0020_0000)
+            .open(path)
+            .ok()?;
+        let mut data = vec![0; REPARSE_MAX];
+        let mut got = 0;
+        // SAFETY: an open handle and a buffer of the size given. `FSCTL_GET_REPARSE_POINT`.
+        unsafe {
+            DeviceIoControl(
+                HANDLE(file.as_raw_handle()),
+                0x0009_00A8,
+                None,
+                0,
+                Some(data.as_mut_ptr().cast()),
+                REPARSE_MAX as u32,
+                Some(&mut got),
+                None,
+            )
+        }
+        .ok()?;
+        data.truncate(got as usize);
+        Some(data)
     }
 
     fn shortcut(&self, path: &Path) -> Option<Shortcut> {
@@ -185,9 +250,17 @@ fn drive_path(path: &str) -> Result<String, Error> {
     Ok(format!("{}{}", &plain[..3], parts.join("\\")))
 }
 
-/// The one local file or folder `path` leads to, and whether it is a folder. Every step is checked
-/// before it is opened, and links are followed here, so nothing off this PC is ever asked.
-fn local(disk: &impl Disk, path: &str) -> Result<(PathBuf, bool), Error> {
+/// What a path leads to on this PC.
+enum Local {
+    /// A file or folder, and whether it is a folder.
+    At(PathBuf, bool),
+    /// An alias of a Store app, by its app user model id.
+    Alias(String),
+}
+
+/// The one local file, folder or app alias `path` leads to. Every step is checked before it is
+/// opened, and links are followed here, so nothing off this PC is ever asked.
+fn local(disk: &impl Disk, path: &str) -> Result<Local, Error> {
     let fixed = |path: &str| {
         // Removable and fixed.
         if matches!(disk.drive(&path[..3]), 2 | 3) {
@@ -208,7 +281,7 @@ fn local(disk: &impl Disk, path: &str) -> Result<(PathBuf, bool), Error> {
     'links: for _ in 0..=LINKS {
         fixed(&todo)?;
         let mut at = PathBuf::from(&todo[..3]);
-        let mut folder = true;
+        let (mut folder, mut reparse) = (true, false);
         let parts: Vec<&str> = todo[3..].split('\\').filter(|p| !p.is_empty()).collect();
         for (i, part) in parts.iter().enumerate() {
             at.push(part);
@@ -229,21 +302,32 @@ fn local(disk: &impl Disk, path: &str) -> Result<(PathBuf, bool), Error> {
                 continue 'links;
             }
             folder = found.attributes & 0x10 != 0;
+            reparse = found.attributes & 0x400 != 0;
         }
         if parts.is_empty() {
             look(&at)?;
         }
+        // An alias cannot be opened the usual way.
+        if reparse
+            && !folder
+            && let Some(id) = disk.reparse(&at).as_deref().and_then(alias_id)
+        {
+            return Ok(Local::Alias(id));
+        }
         let real = disk.real(&at).ok_or_else(|| Error::new(NOT_FOUND))?;
         let real = drive_path(&real.to_string_lossy())?;
         fixed(&real)?;
-        return Ok((PathBuf::from(real), folder));
+        return Ok(Local::At(PathBuf::from(real), folder));
     }
     Err(Error::new(NO_ICON))
 }
 
 /// What gives the icon of the file at `path`, following shortcuts.
 fn follow(disk: &impl Disk, path: &str, index: i32, shortcuts: usize) -> Result<Found, Error> {
-    let (file, folder) = local(disk, path)?;
+    let (file, folder) = match local(disk, path)? {
+        Local::At(file, folder) => (file, folder),
+        Local::Alias(id) => return Ok(Found::Store(format!("shell:AppsFolder\\{id}"))),
+    };
     let ext = file
         .extension()
         .map(|e| e.to_string_lossy().to_ascii_lowercase())

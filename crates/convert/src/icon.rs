@@ -722,16 +722,100 @@ pub fn resolve(input: &[u8]) -> Result<String, Error> {
     resolve_with(input, load_fonts, || {})
 }
 
-/// The fonts of the PC, which takes a while on a slow one.
-pub fn load_fonts(options: &mut usvg::Options) {
-    options.fontdb_mut().load_system_fonts();
+/// Read first: the names a drawing uses most, and the default ones for serif, sans-serif and
+/// monospace.
+const FIRST_FONTS: [&str; 16] = [
+    "arial.ttf",
+    "arialbd.ttf",
+    "ariali.ttf",
+    "arialbi.ttf",
+    "times.ttf",
+    "timesbd.ttf",
+    "timesi.ttf",
+    "timesbi.ttf",
+    "cour.ttf",
+    "courbd.ttf",
+    "couri.ttf",
+    "courbi.ttf",
+    "segoeui.ttf",
+    "segoeuib.ttf",
+    "segoeuii.ttf",
+    "segoeuiz.ttf",
+];
+
+/// The fonts `document` needs: the first ones, and every font of the PC, which takes seconds when
+/// cold, only if it names another or has a letter they lack.
+pub fn load_fonts(options: &mut usvg::Options, document: &usvg::roxmltree::Document) {
+    let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
+    let folder = std::path::Path::new(&root).join("Fonts");
+    for name in FIRST_FONTS {
+        // One that is not there is made up for by reading them all.
+        let _ = options.fontdb_mut().load_font_file(folder.join(name));
+    }
+    if lacks_a_font(options.fontdb.clone(), document) {
+        options.fontdb_mut().load_system_fonts();
+    }
+}
+
+/// Lays the letters out once with `fonts`, to see whether they are enough.
+fn lacks_a_font(
+    fonts: std::sync::Arc<usvg::fontdb::Database>,
+    document: &usvg::roxmltree::Document,
+) -> bool {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use usvg::{FontFamily, FontResolver, fontdb};
+
+    let lacks = AtomicBool::new(false);
+    let select = FontResolver::default_font_selector();
+    let fallback = FontResolver::default_fallback_selector();
+    let options = usvg::Options {
+        image_href_resolver: no_images(),
+        fontdb: fonts,
+        font_resolver: FontResolver {
+            select_font: Box::new(|font, fonts| {
+                for family in font.families() {
+                    let family = match family {
+                        FontFamily::Named(name) => fontdb::Family::Name(name),
+                        FontFamily::Cursive => fontdb::Family::Cursive,
+                        FontFamily::Fantasy => fontdb::Family::Fantasy,
+                        _ => continue,
+                    };
+                    let query = fontdb::Query {
+                        families: &[family],
+                        ..Default::default()
+                    };
+                    if fonts.query(&query).is_none() {
+                        lacks.store(true, Ordering::Relaxed);
+                    }
+                }
+                select(font, fonts)
+            }),
+            select_fallback: Box::new(|letter, used, fonts| {
+                lacks.store(true, Ordering::Relaxed);
+                fallback(letter, used, fonts)
+            }),
+        },
+        ..Default::default()
+    };
+    // Whatever is wrong with the drawing is said when it is drawn.
+    let _ = usvg::Tree::from_xmltree(document, &options);
+    drop(options);
+    lacks.into_inner()
+}
+
+/// Nothing a drawing links to is opened.
+fn no_images() -> usvg::ImageHrefResolver<'static> {
+    usvg::ImageHrefResolver {
+        resolve_string: Box::new(|_, _| None),
+        resolve_data: Box::new(|_, _, _| None),
+    }
 }
 
 /// `resolve`, with `fonts` run only for a drawing with letters and `ready` once nothing but the
 /// drawing is left to do.
 pub fn resolve_with(
     input: &[u8],
-    fonts: impl FnOnce(&mut usvg::Options),
+    fonts: impl FnOnce(&mut usvg::Options, &usvg::roxmltree::Document),
     ready: impl FnOnce(),
 ) -> Result<String, Error> {
     if input.len() > MAX_IN {
@@ -763,15 +847,12 @@ pub fn resolve_with(
         })?;
     let elements = || document.descendants().filter(|n| n.is_element());
     let mut options = usvg::Options {
-        image_href_resolver: usvg::ImageHrefResolver {
-            resolve_string: Box::new(|_, _| None),
-            resolve_data: Box::new(|_, _, _| None),
-        },
+        image_href_resolver: no_images(),
         ..Default::default()
     };
     if elements().any(|n| n.tag_name().name() == "text") {
         letters_within_limit(&document).map_err(|_| too_large())?;
-        fonts(&mut options);
+        fonts(&mut options, &document);
     }
     ready();
     let images = elements().any(|n| matches!(n.tag_name().name(), "image" | "feImage"));

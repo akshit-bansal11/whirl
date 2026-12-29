@@ -522,7 +522,9 @@ fn an_icon_that_arrives_later_is_part_of_the_step_that_added_the_item() {
         let _ = insert(c, "set-a", Spot::Slot(5), item);
     });
     editor.apply(None, |c| rename_wheel(c, "set-a", "later"));
-    assert!(editor.amend(|c| set_icon(c, &what, "Circle", "auto:1")));
+    assert!(editor.amend(|c| {
+        set_icon(c, &what, "Circle", "auto:1");
+    }));
     assert!(editor.undo());
     assert_eq!(
         slot(editor.draft(), "set-a", 5).map(|s| s.icon.as_str()),
@@ -530,7 +532,9 @@ fn an_icon_that_arrives_later_is_part_of_the_step_that_added_the_item() {
     );
     assert!(editor.undo());
     assert_eq!(editor.draft(), &before);
-    assert!(!editor.amend(|c| set_icon(c, &what, "Circle", "auto:2")));
+    assert!(!editor.amend(|c| {
+        set_icon(c, &what, "Circle", "auto:2");
+    }));
 }
 
 #[test]
