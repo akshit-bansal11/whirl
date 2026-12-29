@@ -14,6 +14,7 @@ mod drop_target;
 mod icons;
 mod input;
 mod logfile;
+mod motion;
 mod paint;
 mod run;
 mod settings;
