@@ -45,7 +45,12 @@ pub(crate) fn request(
             let _one = QUEUE.lock().unwrap_or_else(PoisonError::into_inner);
             // The switch is read when the request is made to the helper, not when it was queued.
             let allowed = app.config().site_icons;
-            fetch(converter::find().as_deref(), dir().as_deref(), &what, allowed)
+            fetch(
+                converter::find().as_deref(),
+                dir().as_deref(),
+                &what,
+                allowed,
+            )
         };
         app.post(move |app| done(app, name));
     });
@@ -86,7 +91,11 @@ fn make(exe: Option<&Path>, dir: Option<&Path>, input: Vec<u8>) -> Result<String
     if !out.starts_with(b"\x89PNG") {
         let said = String::from_utf8_lossy(&out);
         let plain = !said.is_empty() && said.len() <= 100 && !said.contains(char::is_control);
-        return Err(if plain { said.into_owned() } else { BROKEN.to_owned() });
+        return Err(if plain {
+            said.into_owned()
+        } else {
+            BROKEN.to_owned()
+        });
     }
     keep(dir, &out)
 }
@@ -150,7 +159,11 @@ fn sweep(data: &Path) {
     let mark = data.join("icons").join("swept");
     let recent = fs::metadata(&mark)
         .and_then(|m| m.modified())
-        .is_ok_and(|at| SystemTime::now().duration_since(at).is_ok_and(|age| age < DAY));
+        .is_ok_and(|at| {
+            SystemTime::now()
+                .duration_since(at)
+                .is_ok_and(|age| age < DAY)
+        });
     let loaded = store::load(data);
     if recent || loaded.problem.is_some() || loaded.bytes.is_none() {
         return;
@@ -281,7 +294,10 @@ pub(crate) mod tests {
         assert!(name.starts_with("pic:"));
         let held = fs::read(dir.path().join(format!("{id}.png"))).unwrap();
         assert!(sound(&held));
-        assert_eq!(import(Some(&exe), Some(dir.path()), source), Ok(name.clone()));
+        assert_eq!(
+            import(Some(&exe), Some(dir.path()), source),
+            Ok(name.clone())
+        );
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
         assert_eq!(
             import(Some(&exe), Some(dir.path()), b"<svg/>"),

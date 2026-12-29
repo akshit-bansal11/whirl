@@ -39,7 +39,8 @@ impl Server {
                 thread::spawn(move || {
                     let mut request = Vec::new();
                     let mut byte = [0];
-                    while !request.ends_with(b"\r\n\r\n") && stream.read(&mut byte).is_ok_and(|n| n > 0)
+                    while !request.ends_with(b"\r\n\r\n")
+                        && stream.read(&mut byte).is_ok_and(|n| n > 0)
                     {
                         request.push(byte[0]);
                     }
@@ -127,9 +128,16 @@ fn a_site_without_an_icon_or_with_another_kind_of_file_says_so() {
         "/" => ok(b"<html></html>"),
         _ => not_found(),
     });
-    assert_eq!(message(fetch(&none.url("/"))), "The site has no icon that can be used");
+    assert_eq!(
+        message(fetch(&none.url("/"))),
+        "The site has no icon that can be used"
+    );
     let html = Server::new([127, 0, 0, 1], |_| {
-        reply("200 OK", "Content-Type: image/png\r\n", b"<html>not a picture</html>")
+        reply(
+            "200 OK",
+            "Content-Type: image/png\r\n",
+            b"<html>not a picture</html>",
+        )
     });
     assert!(fetch(&html.url("/")).is_err());
 }
@@ -243,7 +251,10 @@ fn a_picked_picture_keeps_its_shape_and_other_files_are_refused() {
     let (img, _) = wic::decode(&out, false, MAX_PIXELS).unwrap();
     assert_eq!((img.get(48, 10)[3], img.get(48, 48)[3]), (0, 255));
     let refused = run(Cursor::new(b"{\"picture\":null}\n<svg/>".to_vec()));
-    assert_eq!(refused.unwrap_err().0, "Pick a PNG, JPG, ICO or WEBP picture");
+    assert_eq!(
+        refused.unwrap_err().0,
+        "Pick a PNG, JPG, ICO or WEBP picture"
+    );
 }
 
 fn file_of(target: &str) -> PathBuf {
@@ -257,7 +268,13 @@ fn file_of(target: &str) -> PathBuf {
 fn every_form_of_app_target_is_resolved() {
     let system = PathBuf::from(std::env::var_os("SystemRoot").unwrap());
     let notepad = system.join("System32").join("notepad.exe");
-    let same = |a: PathBuf| assert!(a.to_string_lossy().eq_ignore_ascii_case(&notepad.to_string_lossy()), "{a:?}");
+    let same = |a: PathBuf| {
+        assert!(
+            a.to_string_lossy()
+                .eq_ignore_ascii_case(&notepad.to_string_lossy()),
+            "{a:?}"
+        )
+    };
     same(file_of("notepad.exe"));
     same(file_of("notepad"));
     same(file_of(notepad.to_str().unwrap()));
@@ -269,8 +286,16 @@ fn every_form_of_app_target_is_resolved() {
     for named in ["shell:Downloads", "shell:AppsFolder\\Some.App!App"] {
         assert_eq!(resolve(named).ok(), Some(Found::Named(named.into())));
     }
-    assert!(matches!(resolve("ms-settings:display"), Ok(Found::Named(n)) if n.contains("immersivecontrolpanel")));
-    for gone in ["no-such-program-7f3a.exe", "C:\\no\\such.exe", "mailto:a@example.com", "sub\\a.exe", ""] {
+    assert!(
+        matches!(resolve("ms-settings:display"), Ok(Found::Named(n)) if n.contains("immersivecontrolpanel"))
+    );
+    for gone in [
+        "no-such-program-7f3a.exe",
+        "C:\\no\\such.exe",
+        "mailto:a@example.com",
+        "sub\\a.exe",
+        "",
+    ] {
         assert!(resolve(gone).is_err(), "{gone}");
     }
 }

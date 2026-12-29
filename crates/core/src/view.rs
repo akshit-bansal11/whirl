@@ -362,10 +362,13 @@ fn view_set(set: &SetDef, actions: &mut HashMap<ItemRef, SessionAction>) -> View
 fn view_slot(slot: &Slot, at: ItemRef, actions: &mut HashMap<ItemRef, SessionAction>) -> ViewItem {
     let mut item = ViewItem {
         label: slot.label.clone(),
-        icon: picture_icon::shown(&slot.icon, match &slot.body {
-            Body::Action(action) => Some(action),
-            _ => None,
-        }),
+        icon: picture_icon::shown(
+            &slot.icon,
+            match &slot.body {
+                Body::Action(action) => Some(action),
+                _ => None,
+            },
+        ),
         hold: false,
         lazy: false,
         children: None,

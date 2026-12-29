@@ -222,8 +222,14 @@ mod tests {
         let names: Vec<_> = apps.iter().map(|(w, _)| w.request()).collect();
         assert_eq!(
             names,
-            ["notepad.exe", "calc.exe", "powershell.exe", "taskmgr.exe", "explorer.exe"]
-                .map(|app| json!({ "app": app }))
+            [
+                "notepad.exe",
+                "calc.exe",
+                "powershell.exe",
+                "taskmgr.exe",
+                "explorer.exe"
+            ]
+            .map(|app| json!({ "app": app }))
         );
         // The user picked another icon for Notepad.
         let Body::Ring(children) = &mut config.sets[0].slots[0].as_mut().unwrap().body else {
@@ -262,7 +268,11 @@ mod tests {
     fn the_website_switch_is_on_and_only_written_when_off() {
         let mut config = defaults();
         assert!(config.site_icons);
-        assert!(!serde_json::to_string(&config).unwrap().contains("siteIcons"));
+        assert!(
+            !serde_json::to_string(&config)
+                .unwrap()
+                .contains("siteIcons")
+        );
         config.site_icons = false;
         let written = serde_json::to_string(&config).unwrap();
         assert_eq!(serde_json::from_str::<Config>(&written).unwrap(), config);

@@ -11,9 +11,9 @@ use std::rc::Rc;
 use whirl_core::geometry::{
     self, C, HUB, HUE, ICON, OUTER, R, SIZE, child_arc, outer_label, pt, sector,
 };
+use whirl_core::picture_icon;
 #[cfg(test)]
 use whirl_core::view::Mode;
-use whirl_core::picture_icon;
 use whirl_core::view::{ViewItem, WheelModel};
 use whirl_core::wheel_state::{
     Event, State, hub_text, label_width, marks, note_of, outer_text, shown, step,
@@ -24,14 +24,15 @@ use windows::Win32::Graphics::Direct2D::Common::{
     D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_END_CLOSED, D2D1_FIGURE_END_OPEN, D2D1_PIXEL_FORMAT,
 };
 use windows::Win32::Graphics::Direct2D::{
-    D2D1_ARC_SEGMENT, D2D1_ARC_SIZE_LARGE, D2D1_ARC_SIZE_SMALL, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
-    D2D1_CAP_STYLE_ROUND,
-    D2D1_DRAW_TEXT_OPTIONS_NONE, D2D1_ELLIPSE, D2D1_FACTORY_TYPE_SINGLE_THREADED,
-    D2D1_FEATURE_LEVEL_DEFAULT, D2D1_LAYER_PARAMETERS, D2D1_LINE_JOIN_ROUND,
-    D2D1_RENDER_TARGET_PROPERTIES, D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1_RENDER_TARGET_USAGE_NONE,
-    D2D1_ROUNDED_RECT, D2D1_STROKE_STYLE_PROPERTIES, D2D1_SWEEP_DIRECTION_CLOCKWISE,
+    D2D1_ARC_SEGMENT, D2D1_ARC_SIZE_LARGE, D2D1_ARC_SIZE_SMALL,
+    D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, D2D1_CAP_STYLE_ROUND, D2D1_DRAW_TEXT_OPTIONS_NONE,
+    D2D1_ELLIPSE, D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_FEATURE_LEVEL_DEFAULT,
+    D2D1_LAYER_PARAMETERS, D2D1_LINE_JOIN_ROUND, D2D1_RENDER_TARGET_PROPERTIES,
+    D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1_RENDER_TARGET_USAGE_NONE, D2D1_ROUNDED_RECT,
+    D2D1_STROKE_STYLE_PROPERTIES, D2D1_SWEEP_DIRECTION_CLOCKWISE,
     D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateFactory,
-    ID2D1Bitmap, ID2D1DCRenderTarget, ID2D1Factory, ID2D1PathGeometry, ID2D1SolidColorBrush, ID2D1StrokeStyle,
+    ID2D1Bitmap, ID2D1DCRenderTarget, ID2D1Factory, ID2D1PathGeometry, ID2D1SolidColorBrush,
+    ID2D1StrokeStyle,
 };
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
@@ -420,7 +421,11 @@ impl Canvas<'_> {
             return held.clone();
         }
         let load = || {
-            let file = self.painter.pictures_dir.as_ref()?.join(format!("{id}.png"));
+            let file = self
+                .painter
+                .pictures_dir
+                .as_ref()?
+                .join(format!("{id}.png"));
             let png = std::fs::read(file).ok()?;
             let source = picture_source(&png, side).ok()?;
             // SAFETY: the source and `png` are alive; the bitmap takes a copy.
@@ -1548,9 +1553,7 @@ mod tests {
             frame.SetSize(width, height).expect("size");
             let mut format = GUID_WICPixelFormat32bppBGRA;
             frame.SetPixelFormat(&mut format).expect("format");
-            frame
-                .WritePixels(height, width * 4, pixels)
-                .expect("write");
+            frame.WritePixels(height, width * 4, pixels).expect("write");
             frame.Commit().expect("end frame");
             encoder.Commit().expect("end");
         }
@@ -1613,7 +1616,12 @@ mod tests {
                 }
                 pixel[3] = 255;
             }
-            write_png(&out.join(format!("app-icons-{percent}.png")), size, size, &grey);
+            write_png(
+                &out.join(format!("app-icons-{percent}.png")),
+                size,
+                size,
+                &grey,
+            );
         }
         // Each drawing gets a surface of its own, so the pictures are loaded every time.
         let mut best = |config| {

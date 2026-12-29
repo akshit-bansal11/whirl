@@ -264,7 +264,8 @@ fn send(address: &Address, watch: &mut Watch, cap: usize) -> Result<Reply, Error
         WinHttpSetStatusCallback(
             request.0,
             Some(connected),
-            WINHTTP_CALLBACK_FLAG_CONNECT_TO_SERVER,
+            WINHTTP_CALLBACK_STATUS_CONNECTING_TO_SERVER
+                | WINHTTP_CALLBACK_STATUS_CONNECTED_TO_SERVER,
             0,
         );
         let context = std::ptr::from_mut(watch) as usize;
@@ -438,7 +439,10 @@ fn find(html: &[u8], from: usize, needle: &[u8]) -> usize {
 fn rank(rel: &str, sizes: &str, kind: &str, href: &str) -> (u8, u32) {
     let svg = kind.contains("svg")
         || sizes == "any"
-        || href.split(['?', '#']).next().is_some_and(|p| p.ends_with(".svg"));
+        || href
+            .split(['?', '#'])
+            .next()
+            .is_some_and(|p| p.ends_with(".svg"));
     if svg {
         return (0, 1);
     }
@@ -620,7 +624,12 @@ mod parse_tests {
 
     #[test]
     fn only_public_addresses_are_public() {
-        for public in ["1.1.1.1", "93.184.216.34", "2606:4700::1111", "::ffff:8.8.8.8"] {
+        for public in [
+            "1.1.1.1",
+            "93.184.216.34",
+            "2606:4700::1111",
+            "::ffff:8.8.8.8",
+        ] {
             assert!(is_public(public.parse().unwrap()), "{public}");
         }
         for local in [

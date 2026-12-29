@@ -443,7 +443,11 @@ const STILL: &[&str] = &["jpg", "bmp", "tiff", "ico", "icns", "jp2", "tga", "qoi
 
 /// The pixels of a still WEBP, for an icon on a Windows without the extension.
 pub(crate) fn read_webp_still(file: &[u8], max_pixels: u64) -> Option<Img> {
-    read_webp(file, max_pixels)?.frames.into_iter().next().map(|f| f.img)
+    read_webp(file, max_pixels)?
+        .frames
+        .into_iter()
+        .next()
+        .map(|f| f.img)
 }
 
 fn read_webp(file: &[u8], max_pixels: u64) -> Option<Picture> {
