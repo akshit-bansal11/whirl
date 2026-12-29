@@ -244,7 +244,11 @@ mod tests {
         let mut seen = Default::default();
         let mut advanced = |line| crate::contract::advanced(&mut seen, line);
         assert!(advanced("out_time_us=15000091"));
-        for same in ["out_time_us=15000091", "out_time_us=N/A", "progress=continue"] {
+        for same in [
+            "out_time_us=15000091",
+            "out_time_us=N/A",
+            "progress=continue",
+        ] {
             assert!(!advanced(same), "{same}");
         }
         assert!(advanced("frame=2"));
