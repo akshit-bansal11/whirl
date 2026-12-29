@@ -143,6 +143,8 @@ async function measureViews() {
     runPs1(MOUSE_PS1, args(slot.match[1], slot.match[2]));
     const shown = await waitForMatch(asked, pattern, 3000, name);
     console.log(`${name}: ms=${shown.match[1]}`);
+    const frames = await waitForMatch(asked, /frames (.*)/, 3000, `frames (${name})`);
+    console.log(`${name} frames: ${frames.match[1].trim()}`);
     await tap("esc");
     await waitForMatch(asked, CLOSE_RE, 3000, `close reason= (${name})`);
   }

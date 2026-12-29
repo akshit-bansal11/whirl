@@ -94,6 +94,9 @@ struct Ui {
     asked: Option<Instant>,
     #[cfg(feature = "e2e")]
     view: (usize, Option<usize>),
+    /// Test builds only: when each frame of the movement under way began, and how long it took.
+    #[cfg(feature = "e2e")]
+    frames: Vec<(Instant, f64)>,
 }
 
 /// What must happen once the state is no longer borrowed.
@@ -382,6 +385,8 @@ impl Ui {
         };
         let alpha = opacity(eased);
         let colours = colours();
+        #[cfg(feature = "e2e")]
+        let begun = Instant::now();
         let paint = |painter: &mut Painter, surface: &Surface| {
             painter
                 .draw(surface, &self.state, frame, &colours)
@@ -408,7 +413,8 @@ impl Ui {
         if enter >= 1.0 {
             self.entered = None;
         }
-        if enter < 1.0 || spin.is_some() || (self.held_since.is_some() && hold < 1.0) {
+        let moves = enter < 1.0 || spin.is_some() || (self.held_since.is_some() && hold < 1.0);
+        if moves {
             timer(ANIMATE, FRAME_MS);
         } else {
             stop(ANIMATE);
@@ -421,7 +427,10 @@ impl Ui {
             }
         }
         #[cfg(feature = "e2e")]
-        self.log_view();
+        {
+            let changed = self.log_view();
+            self.meter(begun, changed, moves);
+        }
         #[cfg(feature = "e2e")]
         self.log_state();
     }
@@ -434,16 +443,47 @@ impl Ui {
 
     /// Test builds only: how long the input took to show its ring or set.
     #[cfg(feature = "e2e")]
-    fn log_view(&mut self) {
+    fn log_view(&mut self) -> bool {
         let view = (self.state.set, self.state.ring);
         if view == self.view {
-            return;
+            return false;
         }
         self.view = view;
         if let Some(at) = self.asked.take() {
             let ms = at.elapsed().as_secs_f64() * 1000.0;
             tracing::info!("view set={} ring={:?} ms={ms:.1}", view.0, view.1);
         }
+        true
+    }
+
+    /// Test builds only: counts the frames from a new ring or set until nothing moves.
+    #[cfg(feature = "e2e")]
+    fn meter(&mut self, begun: Instant, changed: bool, moves: bool) {
+        if changed {
+            self.frames.clear();
+        } else if self.frames.is_empty() {
+            return;
+        }
+        self.frames
+            .push((begun, begun.elapsed().as_secs_f64() * 1000.0));
+        if moves {
+            return;
+        }
+        let gap = self
+            .frames
+            .windows(2)
+            .map(|w| w[1].0.duration_since(w[0].0).as_secs_f64() * 1000.0)
+            .fold(0.0, f64::max);
+        let mut took: Vec<f64> = self.frames.drain(..).map(|f| f.1).collect();
+        took.sort_by(f64::total_cmp);
+        tracing::info!(
+            "frames set={} ring={:?} count={} median_ms={:.2} max_ms={:.2} gap_ms={gap:.1}",
+            self.state.set,
+            self.state.ring,
+            took.len(),
+            took[took.len() / 2],
+            took[took.len() - 1],
+        );
     }
 
     /// Test builds only: what is on screen and where, so that a test can read and click it.
