@@ -21,7 +21,9 @@ pub(super) fn load(win: &Win) {
             model.autostart = win.app.autostart().unwrap_or(false);
             model.own = win.app.own_icons();
             model.downloads = system::downloads();
+            model.want_websites();
             state.model = Some(model);
+            ask_icons(win, state);
             state.problem = view.problem;
             state.load_error.clear();
             let send = state.send.clone();
@@ -55,21 +57,21 @@ fn ask_icons(win: &Win, state: &mut State) {
     let Some(model) = &mut state.model else {
         return;
     };
-    let new: Vec<(String, String)> = model
+    let new: Vec<(What, String)> = model
         .wanted
         .iter()
-        .filter(|(id, _)| !model.asked.contains(*id))
-        .map(|(id, target)| (id.clone(), target.clone()))
+        .filter(|entry| !model.asked.contains(entry))
+        .cloned()
         .collect();
-    for (id, target) in new {
-        model.asked.insert(id.clone());
+    for (what, old) in new {
+        model.asked.push((what.clone(), old.clone()));
         let send = state.send.clone();
         let window = win.window.0 as isize;
-        let of = target.clone();
+        let of = what.clone();
         win.app.request_icon(
-            &target,
+            what,
             Box::new(move |answer| {
-                if send.send(Work::Icon(id, of, answer)).is_ok() {
+                if send.send(Work::Icon(of, old, answer)).is_ok() {
                     post(HWND(window as *mut c_void), APP_WORK, 0, 0);
                 }
             }),
@@ -191,9 +193,10 @@ pub(super) fn work(win: &Win) {
                 match done {
                     Work::Apps(apps) => model.apps = apps,
                     Work::Options(options) => model.options = Some(options),
-                    Work::Icon(id, target, answer) => {
+                    Work::Icon(what, old, answer) => {
                         let before = model.config().clone();
-                        model.arrived(&id, &target, answer);
+                        model.arrived(&what, &old, answer);
+                        redraw = true;
                         changed |= *model.config() != before;
                     }
                     Work::Imported(id, answer) => {

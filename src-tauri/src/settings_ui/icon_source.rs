@@ -1,14 +1,8 @@
-//! The only door to the icon engines: what icons there are, and how new ones are made.
-//!
-//! The engine for automatic icons and for pictures is not connected yet. Those functions say so
-//! until it is.
+//! The icons to pick from, and how new ones are made.
 
 use whirl_core::editor;
 
-use crate::own_icons;
-
-/// What a function that waits for its engine answers.
-pub const NOT_YET: &str = "This kind of icon is not available yet.";
+use crate::{auto_icons, own_icons};
 
 /// An icon of a list.
 #[derive(Clone, Debug, PartialEq)]
@@ -44,19 +38,16 @@ pub fn own() -> Vec<Icon> {
         .collect()
 }
 
-/// Adds an SVG file or text, or a picture (PNG, JPG, ICO, WEBP), as an own icon. Returns at once;
-/// `done` gets the icon's name or a sentence, on any thread.
+/// Adds an SVG file or text as an own icon, or a picture (PNG, JPG, ICO, WEBP) as one. Returns at
+/// once; `done` gets the icon's name or a sentence, on any thread.
 pub fn import(bytes: Vec<u8>, svg: bool, done: Box<dyn FnOnce(Result<String, String>) + Send>) {
-    if !svg {
-        return done(Err(NOT_YET.to_owned()));
-    }
-    std::thread::spawn(move || done(own_icons::import(&bytes)));
-}
-
-/// Asks for the icon of the app, file, folder or website `what`. Returns at once; `done` gets the
-/// icon's name or a sentence, on any thread.
-pub fn request(_what: &str, done: Box<dyn FnOnce(Result<String, String>) + Send>) {
-    done(Err(NOT_YET.to_owned()));
+    std::thread::spawn(move || {
+        done(if svg {
+            own_icons::import(&bytes)
+        } else {
+            auto_icons::import_picture(&bytes)
+        });
+    });
 }
 
 /// The icons of a list that match what is typed.

@@ -8,12 +8,12 @@ use crate::config::{
 pub fn defaults() -> Config {
     Config {
         convert: Default::default(),
+        site_icons: true,
         version: CONFIG_VERSION,
         hotkey: "Alt+KeyQ".to_string(),
         sets: vec![everyday(), more()],
         text: text(),
         apps: vec![vscode()],
-        web_icons: true,
     }
 }
 

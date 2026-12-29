@@ -108,6 +108,7 @@ jobs:
           - { family: maps, tests: 'more::geo::' }
           - { family: contacts, tests: 'more::contacts::' }
           - { family: cad, tests: 'more::dxf::' }
+          - { family: item-icon, tests: 'item_icon::' }
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -241,7 +242,7 @@ jobs:
         if: matrix.part == 'app'
         run: cargo clippy --all-targets -- -D warnings
 
-      # The tests of own icons run the real converter.
+      # The tests of own icons and of app icons run the real converter.
       # Optimised: unoptimised, reading the fonts of the PC can take longer than an import may.
       - name: Build the converter
         if: matrix.part == 'app'
@@ -251,6 +252,7 @@ jobs:
       - name: Tests
         env:
           WHIRL_SHOTS: ${{ github.workspace }}/shots
+          WHIRL_CONVERT: ${{ matrix.part == 'app' && format('{0}/target/debug/whirl-convert.exe', github.workspace) || '' }}
         run: cargo test --workspace --exclude whirl-convert -- --nocapture ${{ matrix.tests }}
 
       # Pictures of the drawn wheel, taken by its tests.

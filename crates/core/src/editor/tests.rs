@@ -1,3 +1,4 @@
+use crate::picture_icon::{What, set_icon};
 use super::*;
 
 fn open(target: &str) -> Action {
@@ -43,6 +44,7 @@ fn set(id: &str, slots: Vec<Option<Slot>>) -> SetDef {
 fn config() -> Config {
     Config {
         convert: Default::default(),
+        site_icons: true,
         version: 1,
         hotkey: "Ctrl+Space".to_owned(),
         sets: vec![
@@ -50,7 +52,6 @@ fn config() -> Config {
             set("set-b", vec![None]),
         ],
         text: set("text-set", vec![Some(ring_slot())]),
-        web_icons: true,
         apps: vec![AppWheel {
             exe: "editor.exe".to_owned(),
             set: set("app-set", vec![Some(ring_slot())]),
@@ -516,12 +517,12 @@ fn an_icon_that_arrives_later_is_part_of_the_step_that_added_the_item() {
     let mut editor = Editor::new(arranged());
     let before = editor.draft().clone();
     let item = fresh("n", "Circle", open("n"));
-    let id = item.id.clone();
+    let what = What::of(&open("n")).expect("what");
     editor.apply(None, |c| {
         let _ = insert(c, "set-a", Spot::Slot(5), item);
     });
     editor.apply(None, |c| rename_wheel(c, "set-a", "later"));
-    assert!(editor.amend(|c| set_icon(c, &id, &open("n"), "auto:1")));
+    assert!(editor.amend(|c| set_icon(c, &what, "Circle", "auto:1")));
     assert!(editor.undo());
     assert_eq!(
         slot(editor.draft(), "set-a", 5).map(|s| s.icon.as_str()),
@@ -529,7 +530,7 @@ fn an_icon_that_arrives_later_is_part_of_the_step_that_added_the_item() {
     );
     assert!(editor.undo());
     assert_eq!(editor.draft(), &before);
-    assert!(!editor.amend(|c| set_icon(c, &id, &open("n"), "auto:2")));
+    assert!(!editor.amend(|c| set_icon(c, &what, "Circle", "auto:2")));
 }
 
 #[test]

@@ -4,6 +4,8 @@ use serde_json::Value as Json;
 use whirl_core::convert::{Setting, SettingInput};
 use whirl_core::validate::EDITING;
 
+use whirl_core::picture_icon::SITE_ICONS_LABEL;
+
 use super::form::{Cmd, Field, Item, Model, Value, button, line, push_error};
 
 const FOLDER: &str = "output.folder";
@@ -36,8 +38,8 @@ pub fn general(model: &Model) -> Vec<Item> {
     push_error(&mut out, model.autostart_error.clone());
     out.push(Item::Check {
         field: Field::WebIcons,
-        text: "Get website icons from the site".into(),
-        on: model.config().web_icons,
+        text: SITE_ICONS_LABEL.into(),
+        on: model.config().site_icons,
     });
     out.push(Item::Hint("Whirl goes online only for this.".to_owned()));
     if model.confirm_reset {
@@ -280,7 +282,7 @@ pub fn set_folder(model: &mut Model, folder: String) {
 pub fn change(model: &mut Model, field: Field, value: Value) {
     match (field, value) {
         (Field::WebIcons, Value::Index(on)) => {
-            model.editor.apply(None, |c| c.web_icons = on == 1);
+            model.editor.apply(None, |c| c.site_icons = on == 1);
         }
         (Field::OutputFolder, Value::Index(0)) => set_folder(model, String::new()),
         (Field::OutputFolder, Value::Index(1)) => {

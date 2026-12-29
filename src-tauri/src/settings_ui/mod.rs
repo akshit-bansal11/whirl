@@ -59,6 +59,13 @@ fn post(window: isize, message: u32) {
     let _ = unsafe { PostMessageW(Some(handle(window)), message, WPARAM(0), LPARAM(0)) };
 }
 
+/// Whether the window is open or being made.
+pub fn is_open() -> bool {
+    lock()
+        .as_ref()
+        .is_some_and(|running| !running.thread.is_finished())
+}
+
 /// Shows the window, creating it when there is none. Returns at once: the window's thread calls
 /// back into this one, so this one never waits for it.
 pub fn open(app: Arc<dyn App>) {

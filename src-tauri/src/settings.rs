@@ -4,11 +4,13 @@
 use std::path::PathBuf;
 use std::sync::{Arc, MutexGuard};
 
+use whirl_core::picture_icon::What;
 use whirl_core::config::Config;
 use whirl_core::convert::Setting;
 use whirl_core::store;
 use whirl_core::validate::validate;
 
+use crate::auto_icons;
 use crate::settings_ui::icon_source::{self, Icon};
 use crate::settings_ui::system;
 use crate::wheel::AppState;
@@ -46,14 +48,13 @@ pub trait App: Send + Sync {
     ) {
         icon_source::import(bytes, svg, done);
     }
-    /// Removes an own icon that the saved settings do not use.
-    fn remove_icon(&self, name: &str) -> Result<(), String> {
-        crate::own_icons::remove(name)
+    /// Removes an own icon that neither the saved settings nor `editing` use.
+    fn remove_icon(&self, name: &str, editing: &Config) -> Result<(), String> {
+        crate::own_icons::remove(name, editing)
     }
-    /// Returns at once; `done` gets the icon's name or a sentence, on any thread.
-    fn request_icon(&self, what: &str, done: Box<dyn FnOnce(Result<String, String>) + Send>) {
-        icon_source::request(what, done);
-    }
+    /// Gets the icon of an app or a website. Returns at once; `done` gets the icon's name or a
+    /// sentence, on any thread.
+    fn request_icon(&self, what: What, done: Box<dyn FnOnce(Result<String, String>) + Send>);
 }
 
 pub const TAKEN: &str = "Shortcut is taken by another app";
@@ -221,6 +222,10 @@ impl App for Shell {
 
     fn converter_options(&self) -> Result<Vec<Setting>, String> {
         converter_options()
+    }
+
+    fn request_icon(&self, what: What, done: Box<dyn FnOnce(Result<String, String>) + Send>) {
+        auto_icons::request(&self.0, what, move |_, answer| done(answer));
     }
 }
 

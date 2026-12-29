@@ -14,7 +14,7 @@ lopdf = { version = "0.45", default-features = false }
 miniz_oxide = "0.8"
 png = "0.18"
 resvg = { version = "0.48", default-features = false, features = ["svgz", "text", "system-fonts"] }
-windows = { workspace = true, features = ["Data_Pdf", "Win32_Globalization", "Storage_Streams", "Win32_Graphics_DirectWrite", "UI", "Win32_Foundation", "Win32_Graphics_Imaging", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Ole", "Win32_System_Variant", "Win32_System_WinRT", "Win32_UI_Shell"] }
+windows = { workspace = true, features = ["Data_Pdf", "Win32_Globalization", "Win32_Graphics_Gdi", "Win32_Networking_WinHttp", "Win32_Networking_WinSock", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_UI_Controls", "Win32_UI_WindowsAndMessaging", "Win32_Storage_FileSystem", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Registry", "Win32_System_Threading", "Storage_Streams", "Win32_Graphics_DirectWrite", "UI", "Win32_Foundation", "Win32_Graphics_Imaging", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Ole", "Win32_System_Variant", "Win32_System_WinRT", "Win32_UI_Shell"] }
 serde_json = { workspace = true, features = ["preserve_order"] }
 bzip2 = "0.6"
 calamine = "0.41"

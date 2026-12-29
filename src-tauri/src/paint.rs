@@ -2,12 +2,16 @@
 //! made: that alone would cost tens of megabytes. Sizes and colours are those of the wheel units,
 //! a 520 x 520 square.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::c_void;
+use std::path::PathBuf;
+use std::rc::Rc;
 
 use whirl_core::geometry::{
     self, C, HUB, HUE, ICON, OUTER, R, SIZE, child_arc, outer_label, pt, sector,
 };
+use whirl_core::picture_icon;
 #[cfg(test)]
 use whirl_core::view::Mode;
 use whirl_core::view::{ViewItem, WheelModel};
@@ -20,13 +24,15 @@ use windows::Win32::Graphics::Direct2D::Common::{
     D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_END_CLOSED, D2D1_FIGURE_END_OPEN, D2D1_PIXEL_FORMAT,
 };
 use windows::Win32::Graphics::Direct2D::{
-    D2D1_ARC_SEGMENT, D2D1_ARC_SIZE_LARGE, D2D1_ARC_SIZE_SMALL, D2D1_CAP_STYLE_ROUND,
-    D2D1_DRAW_TEXT_OPTIONS_NONE, D2D1_ELLIPSE, D2D1_FACTORY_TYPE_SINGLE_THREADED,
-    D2D1_FEATURE_LEVEL_DEFAULT, D2D1_LAYER_PARAMETERS, D2D1_LINE_JOIN_ROUND,
-    D2D1_RENDER_TARGET_PROPERTIES, D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1_RENDER_TARGET_USAGE_NONE,
-    D2D1_ROUNDED_RECT, D2D1_STROKE_STYLE_PROPERTIES, D2D1_SWEEP_DIRECTION_CLOCKWISE,
+    D2D1_ARC_SEGMENT, D2D1_ARC_SIZE_LARGE, D2D1_ARC_SIZE_SMALL,
+    D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, D2D1_CAP_STYLE_ROUND, D2D1_DRAW_TEXT_OPTIONS_NONE,
+    D2D1_ELLIPSE, D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_FEATURE_LEVEL_DEFAULT,
+    D2D1_LAYER_PARAMETERS, D2D1_LINE_JOIN_ROUND, D2D1_RENDER_TARGET_PROPERTIES,
+    D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1_RENDER_TARGET_USAGE_NONE, D2D1_ROUNDED_RECT,
+    D2D1_STROKE_STYLE_PROPERTIES, D2D1_SWEEP_DIRECTION_CLOCKWISE,
     D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateFactory,
-    ID2D1DCRenderTarget, ID2D1Factory, ID2D1PathGeometry, ID2D1SolidColorBrush, ID2D1StrokeStyle,
+    ID2D1Bitmap, ID2D1DCRenderTarget, ID2D1Factory, ID2D1PathGeometry, ID2D1SolidColorBrush,
+    ID2D1StrokeStyle,
 };
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
@@ -41,7 +47,15 @@ use windows::Win32::Graphics::Gdi::{
     COLOR_WINDOWTEXT, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject,
     GdiFlush, GetSysColor, HBITMAP, HDC, HGDIOBJ, SYS_COLOR_INDEX, SelectObject,
 };
-use windows::core::{BOOL, HSTRING, PCWSTR, Result, w};
+use windows::Win32::Graphics::Imaging::{
+    CLSID_WICImagingFactory, GUID_ContainerFormatPng, GUID_WICPixelFormat32bppPBGRA,
+    IWICBitmapSource, IWICImagingFactory, WICBitmapDitherTypeNone, WICBitmapInterpolationModeFant,
+    WICBitmapPaletteTypeCustom, WICDecodeMetadataCacheOnDemand,
+};
+use windows::Win32::System::Com::{
+    CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
+};
+use windows::core::{BOOL, HSTRING, Interface, PCWSTR, Result, w};
 
 use crate::icons::{ICONS, Shape};
 use crate::motion::{Lit, Pose};
@@ -66,6 +80,10 @@ macro_rules! point_of {
     }};
 }
 
+/// A picture is drawn this much larger than a built-in icon, whose strokes leave a margin.
+const PICTURE_GROW: f32 = 1.15;
+/// The side of a stored picture.
+const PICTURE_SIDE: u32 = 96;
 const NOTE_SIDE: f32 = 224.0;
 const NOTE_GAP: f32 = 12.0;
 const NOTE_FONT: f32 = 15.0;
@@ -208,6 +226,9 @@ fn about_centre(k: f32, degrees: f32) -> Matrix {
 }
 
 /// A memory bitmap with premultiplied alpha, and the render target that draws on it.
+/// The pictures of one surface by id and size in pixels, `None` for one that cannot be read.
+type Pictures = Rc<RefCell<Vec<(String, u32, Option<ID2D1Bitmap>)>>>;
+
 pub struct Surface {
     pub dc: HDC,
     bitmap: HBITMAP,
@@ -217,6 +238,8 @@ pub struct Surface {
     /// Its side in pixels.
     pub size: u32,
     target: ID2D1DCRenderTarget,
+    /// Loaded for what is shown on it, and freed with it.
+    pictures: Pictures,
     own: stored::Cache,
 }
 
@@ -303,6 +326,10 @@ pub struct Painter {
     /// otherwise make them all again. Kept while the wheel is open.
     paths: HashMap<&'static str, ID2D1PathGeometry>,
     labels: HashMap<(String, u32, bool), (IDWriteTextLayout, f32, f32)>,
+    /// Where the pictures of items are.
+    pub pictures_dir: Option<PathBuf>,
+    /// Made with the first picture and kept: a new one reads the list of codecs again.
+    wic: std::cell::OnceCell<IWICImagingFactory>,
     /// Where the person's own icons are.
     pub(crate) own_dir: Option<std::path::PathBuf>,
 }
@@ -338,11 +365,62 @@ fn plain(text: &str) -> String {
         .collect()
 }
 
+/// A PNG of the one size as pixels of `side`, ready for Direct2D. `png` is read while the result
+/// is used.
+fn picture_source(factory: &IWICImagingFactory, png: &[u8], side: u32) -> Result<IWICBitmapSource> {
+    // SAFETY: plain COM calls; `png` outlives the stream, as every caller keeps it.
+    unsafe {
+        let stream = factory.CreateStream()?;
+        stream.InitializeFromMemory(png)?;
+        // Named, so that no codec has to be looked for.
+        let decoder = factory.CreateDecoder(&GUID_ContainerFormatPng, std::ptr::null())?;
+        decoder.Initialize(&stream, WICDecodeMetadataCacheOnDemand)?;
+        let frame = decoder.GetFrame(0)?;
+        let (mut w, mut h) = (0, 0);
+        frame.GetSize(&mut w, &mut h)?;
+        if (w, h) != (PICTURE_SIDE, PICTURE_SIDE) {
+            return Err(windows::Win32::Foundation::E_INVALIDARG.into());
+        }
+        let scaler = factory.CreateBitmapScaler()?;
+        scaler.Initialize(&frame, side, side, WICBitmapInterpolationModeFant)?;
+        let converter = factory.CreateFormatConverter()?;
+        converter.Initialize(
+            &scaler,
+            &GUID_WICPixelFormat32bppPBGRA,
+            WICBitmapDitherTypeNone,
+            None,
+            0.0,
+            WICBitmapPaletteTypeCustom,
+        )?;
+        converter.cast()
+    }
+}
+
+fn imaging() -> Result<IWICImagingFactory> {
+    // SAFETY: plain COM calls.
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)
+    }
+}
+
+/// Whether every pixel of a picture can be read.
+pub fn is_picture(png: &[u8]) -> bool {
+    let mut pixels = vec![0; (PICTURE_SIDE * PICTURE_SIDE * 4) as usize];
+    let source = imaging().and_then(|factory| picture_source(&factory, png, PICTURE_SIDE));
+    source.is_ok_and(|source| {
+        // SAFETY: the buffer holds the whole picture.
+        unsafe { source.CopyPixels(std::ptr::null(), PICTURE_SIDE * 4, &mut pixels) }.is_ok()
+    })
+}
 #[path = "paint_icons.rs"]
 mod stored;
 
 struct Canvas<'a> {
     painter: &'a mut Painter,
+    pictures: Pictures,
+    /// Pixels of the surface in one wheel unit.
+    scale: f32,
     target: ID2D1DCRenderTarget,
     brush: ID2D1SolidColorBrush,
     /// Wheel units to pixels, with the opening growth.
@@ -354,6 +432,75 @@ struct Canvas<'a> {
 }
 
 impl Canvas<'_> {
+    /// The picture `id` in a square of `side` pixels.
+    fn bitmap(&self, id: &str, side: u32) -> Option<ID2D1Bitmap> {
+        let held = self.pictures.borrow();
+        if let Some(held) = held.iter().find(|(i, s, _)| i == id && *s == side) {
+            return held.2.clone();
+        }
+        drop(held);
+        let load = || {
+            let file = self
+                .painter
+                .pictures_dir
+                .as_ref()?
+                .join(format!("{id}.png"));
+            let png = std::fs::read(file).ok()?;
+            let wic = &self.painter.wic;
+            if wic.get().is_none() {
+                let _ = wic.set(imaging().ok()?);
+            }
+            let source = picture_source(wic.get()?, &png, side).ok()?;
+            // SAFETY: the source and `png` are alive; the bitmap takes a copy.
+            unsafe { self.target.CreateBitmapFromWicBitmap(&source, None) }.ok()
+        };
+        let bitmap = load();
+        if bitmap.is_none() {
+            tracing::warn!("icon picture missing");
+        }
+        self.pictures
+            .borrow_mut()
+            .push((id.to_owned(), side, bitmap.clone()));
+        bitmap
+    }
+
+    /// Draws the picture `id` as it is, centred on `(x, y)`. False when it cannot be read.
+    fn picture(
+        &self,
+        id: &str,
+        (x, y): (f32, f32),
+        side: f32,
+        opacity: f32,
+        local: Matrix,
+    ) -> bool {
+        let k = self.scale;
+        let pixels = (side * PICTURE_GROW * k).round().max(1.0);
+        let Some(bitmap) = self.bitmap(id, pixels as u32) else {
+            return false;
+        };
+        // On whole pixels, so that it stays sharp.
+        let snap = |v: f32| (v * k - pixels / 2.0).round() / k;
+        let (left, top) = (snap(x), snap(y));
+        let rect = D2D_RECT_F {
+            left,
+            top,
+            right: left + pixels / k,
+            bottom: top + pixels / k,
+        };
+        self.transform(local);
+        // SAFETY: drawing on our own target.
+        unsafe {
+            self.target.DrawBitmap(
+                &bitmap,
+                Some(&rect),
+                opacity,
+                D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
+                None,
+            )
+        };
+        true
+    }
+
     fn transform(&self, local: Matrix) {
         let [m11, m12, m21, m22, dx, dy] = chain(local, self.base);
         let mut m = D2D1_LAYER_PARAMETERS::default().maskTransform;
@@ -473,6 +620,13 @@ impl Canvas<'_> {
         opacity: f32,
         local: Matrix,
     ) -> Result<()> {
+        // A picture comes with the icon that stands in for it: "auto:0123456789abcdef|Globe".
+        let (name, stand_in) = name.split_once('|').unwrap_or((name, "AppWindow"));
+        let name = match picture_icon::id(name) {
+            Some(id) if self.picture(id, (x, y), side, opacity, local) => return Ok(()),
+            Some(_) => stand_in,
+            None => name,
+        };
         let find = |wanted: &str| ICONS.iter().find(|(name, _)| *name == wanted);
         let Some((_, shapes)) = find(name).or_else(|| find("Circle")) else {
             return Ok(());
@@ -990,6 +1144,8 @@ impl Painter {
                 formats: HashMap::new(),
                 paths: HashMap::new(),
                 labels: HashMap::new(),
+                pictures_dir: crate::auto_icons::dir(),
+                wic: Default::default(),
                 own_dir: crate::own_icons::folder(),
                 d2d,
                 write,
@@ -1030,6 +1186,8 @@ impl Painter {
         let still = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
         let mut canvas = Canvas {
             painter: self,
+            pictures: surface.pictures.clone(),
+            scale: 1.0,
             base: still,
             target,
             brush,
@@ -1098,6 +1256,7 @@ impl Painter {
                 bits: bits.cast_const().cast(),
                 size,
                 target,
+                pictures: Pictures::default(),
                 own: Default::default(),
             };
             let all = RECT {
@@ -1221,6 +1380,8 @@ impl Painter {
         let grow = 0.96 + 0.04 * frame.enter;
         let mut canvas = Canvas {
             painter: self,
+            pictures: surface.pictures.clone(),
+            scale: k,
             base: chain(about_centre(grow, 0.0), [k, 0.0, 0.0, k, 0.0, 0.0]),
             target,
             brush,
@@ -1381,6 +1542,8 @@ mod tests {
     use windows::Win32::System::Com::{
         CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
     };
+
+    use whirl_core::config::{Action, Body, Slot};
 
     use super::*;
     use crate::motion::{Motion, View};
@@ -1565,6 +1728,10 @@ mod tests {
                 }
             }
         }
+        write_png(path, width, height, &pixels);
+    }
+
+    fn write_png(path: &Path, width: u32, height: u32, pixels: &[u8]) {
         // SAFETY: the buffer holds `height` rows of `width` pixels.
         unsafe {
             let factory = imaging();
@@ -1587,9 +1754,7 @@ mod tests {
             frame.SetSize(width, height).expect("size");
             let mut format = GUID_WICPixelFormat32bppBGRA;
             frame.SetPixelFormat(&mut format).expect("format");
-            frame
-                .WritePixels(height, width * 4, &pixels)
-                .expect("write");
+            frame.WritePixels(height, width * 4, pixels).expect("write");
             frame.Commit().expect("end frame");
             encoder.Commit().expect("end");
         }
@@ -1700,6 +1865,88 @@ mod tests {
         let (median, worst) = (times[times.len() / 2], times[times.len() - 1]);
         println!("heavy page turn: median {median:?}, worst {worst:?}");
         assert!(median < std::time::Duration::from_millis(6), "{median:?}");
+    }
+
+    /// Real app icons on a wheel at 100 and 150 %, and what eight pictures add to opening it.
+    #[test]
+    fn real_app_icons_are_drawn_on_the_wheel() {
+        let Some(exe) = crate::auto_icons::tests::helper() else {
+            eprintln!("no helper built: this runs in CI");
+            return;
+        };
+        let dir = crate::converter::tests::Temp::new("icons-wheel");
+        let apps = [
+            ("Notepad", "notepad.exe"),
+            ("Calc", "calc.exe"),
+            ("Explorer", "explorer.exe"),
+            ("Terminal", "powershell.exe"),
+            ("Edge", "msedge.exe"),
+            ("Tasks", "taskmgr.exe"),
+            ("Paint", "mspaint.exe"),
+            ("Command", "cmd.exe"),
+        ];
+        let mut built_in = defaults();
+        let mut pictures = defaults();
+        for (i, (label, target)) in apps.into_iter().enumerate() {
+            // A Windows Server has no Paint: its place shows the stand-in of a missing file.
+            let icon = if target == "mspaint.exe" {
+                "auto:0000000000000000".to_owned()
+            } else {
+                crate::auto_icons::tests::app_icon(&exe, dir.path(), target)
+            };
+            let slot = |icon: String| {
+                Some(Slot {
+                    id: label.to_ascii_lowercase(),
+                    label: label.to_owned(),
+                    icon,
+                    body: Body::Action(Action::Open {
+                        target: target.to_owned(),
+                    }),
+                })
+            };
+            built_in.sets[0].slots[i] = slot("AppWindow".to_owned());
+            pictures.sets[0].slots[i] = slot(icon);
+        }
+        let model = |config| config_session(config, Context::Everyday, 1, Mode::Hotkey).model;
+        let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/pictures");
+        std::fs::create_dir_all(&out).expect("folder");
+        let mut painter = Painter::new().expect("painter");
+        painter.pictures_dir = Some(dir.path().to_owned());
+        for (percent, size) in [(100, 520u32), (150, 780)] {
+            let surface = painter
+                .preview(model(&pictures), 0, None, size, &Colours::slate())
+                .expect("draw");
+            let mut grey = surface.pixels().to_vec();
+            for pixel in grey.as_chunks_mut::<4>().0 {
+                let under = 255 - u16::from(pixel[3]);
+                for channel in &mut pixel[..3] {
+                    *channel = (u16::from(*channel) + under * 128 / 255).min(255) as u8;
+                }
+                pixel[3] = 255;
+            }
+            write_png(
+                &out.join(format!("app-icons-{percent}.png")),
+                size,
+                size,
+                &grey,
+            );
+        }
+        // Each drawing gets a surface of its own, so the pictures are loaded every time.
+        let mut time = |config| {
+            let started = std::time::Instant::now();
+            painter
+                .preview(model(config), 0, None, 780, &Colours::slate())
+                .expect("draw");
+            started.elapsed().as_secs_f64() * 1000.0
+        };
+        // In turn, so that a slow moment of the machine hits both.
+        let (mut plain, mut with): (Vec<f64>, Vec<f64>) =
+            (0..41).map(|_| (time(&built_in), time(&pictures))).unzip();
+        plain.sort_by(f64::total_cmp);
+        with.sort_by(f64::total_cmp);
+        let (plain, with) = (plain[20], with[20]);
+        println!("wheel with 8 pictures: {with:.2} ms, without: {plain:.2} ms");
+        assert!(with - plain <= 3.0, "{with:.2} against {plain:.2} ms");
     }
 
     /// The pictures in `assets` were taken of the web wheel. Text is smoothed differently by the

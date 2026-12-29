@@ -1,3 +1,4 @@
+use whirl_core::picture_icon::What;
 use whirl_core::defaults::defaults;
 
 use super::*;
@@ -138,21 +139,26 @@ fn an_app_asks_for_its_icon_and_keeps_one_that_was_picked() {
     let mut model = model();
     model.add(Tile::App, Spot::Slot(1));
     let id = model.face().map(|f| f.id.to_owned()).unwrap_or_default();
-    assert_eq!(
-        model.wanted.get(&id).map(String::as_str),
-        Some("notepad.exe")
-    );
-    model.arrived(&id, "notepad.exe", Ok("Smile".to_owned()));
+    let app = What::App("notepad.exe".to_owned());
+    let plain = Tile::App.icon().to_owned();
+    assert_eq!(model.wanted, [(app.clone(), plain.clone())]);
+    model.arrived(&app, &plain, Ok("Smile".to_owned()));
     assert_eq!(model.face().map(|f| f.icon), Some("Smile"));
     model.pick_icon("Moon");
     model.set_value(None, "calc.exe".to_owned(), false);
-    assert!(!model.wanted.contains_key(&id));
+    assert!(model.wanted.is_empty());
     model.automatic();
-    model.arrived(&id, "calc.exe", Err("No icon.".to_owned()));
+    let calc = What::App("calc.exe".to_owned());
+    model.arrived(&calc, &plain, Err("No icon.".to_owned()));
     assert_eq!(
         model.icon_errors.get(&id).map(String::as_str),
         Some("No icon.")
     );
+    // A late answer does not replace an icon picked meanwhile.
+    model.automatic();
+    model.pick_icon("Moon");
+    model.arrived(&calc, &plain, Ok("Smile".to_owned()));
+    assert_eq!(model.face().map(|f| f.icon), Some("Moon"));
 }
 
 #[test]

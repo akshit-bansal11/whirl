@@ -83,14 +83,21 @@ Right-click the tray icon and choose Settings. In the middle is your wheel, draw
 - Undo, or Ctrl+Z, takes back one change at a time. Changes save by themselves.
 - With the keyboard: the arrows move around the wheel, Enter opens a ring, Delete deletes, Ctrl+arrow moves a slot, Ctrl+D duplicates.
 
-The icon of an item can be one of the built-in ones, found by searching, or your own SVG file or copied SVG text.
+Apps and websites get their own icon by themselves (General has a switch for website icons, the one thing Whirl goes online for). Or pick a built-in icon by searching, or your own SVG, copied SVG text or picture file.
 
 On the left are your wheels, "+ New wheel" (for everyday use, or for one app), General (the shortcut, "Start with Windows" and reset) and Converter.
+
+## Icons
+
+An item that opens an app gets that app's own icon, and one that opens a website gets the site's favicon. You can choose any other icon instead. Once after the update, apps that still have the standard icon get their own; an icon you chose is never replaced.
+
+Whirl goes online only to fetch a website's icon, from that website, when you add or change the item, and, for website items you already have, when Settings opens. The icon must be on the site's own host or a subdomain of it (a redirect of the page to another public host makes that host the site), and no other service is asked. To switch it off, turn off "Get website icons from the site" (`"siteIcons": false` in `config.json`).
 
 ## Where your files are
 
 - Settings: `%APPDATA%\Whirl\config.json`. It can hold commands that run when you pick them, so treat it like a script and do not use one from someone you do not trust.
 - Log: `%APPDATA%\Whirl\logs\whirl.log`.
+- Icons of apps and websites: `%APPDATA%\Whirl\icons`. Ones no item uses are moved to the Recycle Bin.
 
 ## Uninstall
 

@@ -337,9 +337,10 @@ pub(super) fn forget(win: &Win, list: HWND, index: usize) {
     }
     edit_model(win, |model| {
         let used = model.editor.any(|c| crate::own_icons::used(c, &name));
+        let editing = model.config().clone();
         model.message = Some(match used {
             true => "An item uses this icon, or Undo can bring one back.".to_owned(),
-            false => match win.app.remove_icon(&name) {
+            false => match win.app.remove_icon(&name, &editing) {
                 Ok(()) => "The icon is removed.".to_owned(),
                 Err(e) => e,
             },

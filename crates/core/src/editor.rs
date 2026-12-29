@@ -8,6 +8,7 @@ use crate::config::{
     Action, AppWheel, Body, Child, Config, ConvertSource, SLOTS, SetDef, Slot, SystemCommand,
     TextOp,
 };
+use crate::icon_name::{self, IconName};
 use crate::library_names::LIBRARY;
 
 mod arrange;
@@ -129,28 +130,6 @@ fn find_wheel_mut<'a>(c: &'a mut Config, id: &str) -> Option<&'a mut SetDef> {
 
 pub fn slot<'a>(c: &'a Config, set: &str, index: usize) -> Option<&'a Slot> {
     find_wheel(c, set)?.slots.get(index)?.as_ref()
-}
-
-/// Gives the item with this id another icon, wherever it is, if it still does `action`.
-pub fn set_icon(c: &mut Config, id: &str, action: &Action, icon: &str) {
-    let sets = c.sets.iter_mut().chain([&mut c.text]);
-    for set in sets.chain(c.apps.iter_mut().map(|app| &mut app.set)) {
-        for slot in set.slots.iter_mut().flatten() {
-            match &mut slot.body {
-                Body::Action(own) if slot.id == id && own == action => {
-                    icon.clone_into(&mut slot.icon);
-                }
-                Body::Ring(children) => {
-                    for child in children {
-                        if child.id == id && child.action == *action {
-                            icon.clone_into(&mut child.icon);
-                        }
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
 }
 
 pub fn slot_mut<'a>(c: &'a mut Config, set: &str, index: usize) -> Option<&'a mut Slot> {
@@ -668,10 +647,14 @@ pub fn icon_choices() -> Vec<IconChoice> {
 
 /// An icon's stored name ("LayoutGrid") in plain words ("Layout grid"). Display only.
 pub fn icon_label(name: &str) -> String {
-    if name.starts_with("own:") {
+    let kind = icon_name::parse(name);
+    if let Some(IconName::Own(_)) = kind {
         return "Own icon".to_owned();
     }
-    if let Some(plain) = name.strip_prefix("lib:") {
+    if let Some(IconName::Picture(_)) = kind {
+        return "Picture".to_owned();
+    }
+    if let Some(IconName::Library(plain)) = kind {
         let words = plain.replace('-', " ");
         return match words.as_str() {
             "usb" => "USB".to_owned(),

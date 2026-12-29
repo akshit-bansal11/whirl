@@ -684,7 +684,7 @@ fn panel_items(model: &Model) -> Vec<Item> {
         Item::Heading(heading.to_owned()),
         styled(Cmd::Icons, "Change icon", Style::Icon, model.icons),
     ];
-    if model.wanted.contains_key(face.id) {
+    if model.getting() {
         out.push(Item::Hint(GETTING.to_owned()));
     } else if let Some(error) = model.icon_errors.get(face.id) {
         out.push(Item::Hint(error.clone()));

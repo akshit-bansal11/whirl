@@ -2,6 +2,8 @@
 
 use whirl_core::text::web_address;
 
+use whirl_core::picture_icon::{self, What};
+
 use super::*;
 
 /// What is selected, as the window shows it.
@@ -56,9 +58,9 @@ pub struct Model {
     /// Items whose icon the user picked: it is not replaced.
     pub picked: HashSet<String>,
     /// Items waiting for their icon, with what it is of.
-    pub wanted: HashMap<String, String>,
+    pub wanted: Vec<(What, String)>,
     /// Those asked for and not answered yet.
-    pub asked: HashSet<String>,
+    pub asked: Vec<(What, String)>,
     /// Why an item has no icon of its own.
     pub icon_errors: HashMap<String, String>,
 }
@@ -91,8 +93,8 @@ impl Model {
             errors: Vec::new(),
             message: None,
             picked: HashSet::new(),
-            wanted: HashMap::new(),
-            asked: HashSet::new(),
+            wanted: Vec::new(),
+            asked: Vec::new(),
             icon_errors: HashMap::new(),
         }
     }
@@ -295,60 +297,95 @@ impl Model {
         self.arrange(|c, wheel| editor::duplicate(c, wheel, at));
     }
 
-    /// Asks for the selected item's own icon later, if it is to have one.
+    /// What the selected item's picture would be taken from.
+    pub fn what(&self) -> Option<What> {
+        self.face().and_then(|f| f.action).and_then(What::of)
+    }
+
+    /// Whether the selected item's own icon is on its way.
+    pub fn getting(&self) -> bool {
+        let icon = self.face().map(|f| f.icon.to_owned());
+        let entry = self.what().zip(icon);
+        entry.is_some_and(|e| self.wanted.contains(&e))
+    }
+
+    /// Asks for an icon later, once.
+    fn ask(&mut self, entry: (What, String)) {
+        self.asked.retain(|e| *e != entry);
+        if !self.wanted.contains(&entry) {
+            self.wanted.push(entry);
+        }
+    }
+
+    /// Asks for the selected item's own icon, if it is to have one.
     fn want(&mut self, id: &str) {
         let Some(face) = self.face() else {
             return;
         };
-        let Some(Action::Open { target }) = face.action else {
+        let Some(action) = face.action else {
             return;
         };
-        let tile = Tile::of(&Action::Open {
-            target: target.clone(),
-        });
+        let Some(what) = What::of(action) else {
+            return;
+        };
         let automatic = face.icon.starts_with("auto:")
-            || face.icon == tile.icon()
-            || ["AppWindow", "Globe", "Folder"].contains(&face.icon);
+            || face.icon == Tile::of(action).icon()
+            || ["AppWindow", "Globe", "Folder", "Circle"].contains(&face.icon);
         if face.id == id && automatic && !self.picked.contains(id) {
-            let target = target.clone();
+            let entry = (what, face.icon.to_owned());
             self.icon_errors.remove(id);
-            self.asked.remove(id);
-            self.wanted.insert(id.to_owned(), target);
+            self.ask(entry);
         }
     }
 
-    /// "Automatic" asks again, whatever the icon is now.
+    /// "Automatic" asks again, whatever the icon is now. The kind's own icon comes back first,
+    /// as a step, so that Undo still finds the one that was picked.
     pub fn automatic(&mut self) {
-        let Some((id, Some(Action::Open { target }))) =
-            self.face().map(|f| (f.id.to_owned(), f.action.cloned()))
+        let Some((id, Some(action))) = self.face().map(|f| (f.id.to_owned(), f.action.cloned()))
         else {
             return;
         };
+        let Some(what) = What::of(&action) else {
+            return;
+        };
+        let plain = Tile::of(&action).icon();
+        let (wheel, at) = (self.wheel.clone(), self.sel);
+        self.editor.apply(None, |c| {
+            Self::face_mut(c, &wheel, at, |_, icon| plain.clone_into(icon));
+        });
         self.picked.remove(&id);
         self.icon_errors.remove(&id);
-        self.asked.remove(&id);
-        self.wanted.insert(id, target);
         self.icons = false;
+        self.ask((what, plain.to_owned()));
     }
 
-    /// An asked-for icon, or why there is none.
-    pub fn arrived(&mut self, id: &str, target: &str, answer: Result<String, String>) {
-        // An answer about an older target is not wanted any more.
-        if self.wanted.get(id).map(String::as_str) != Some(target) || self.picked.contains(id) {
+    /// Asks for the websites that have no icon yet, unless website icons are off.
+    pub fn want_websites(&mut self) {
+        if !self.config().site_icons {
             return;
         }
-        self.wanted.remove(id);
-        self.asked.remove(id);
+        for entry in picture_icon::websites_without_icon(self.config()) {
+            self.ask(entry);
+        }
+    }
+
+    /// An asked-for icon, or why there is none. An item whose icon or target changed meanwhile
+    /// is left alone.
+    pub fn arrived(&mut self, what: &What, old: &str, answer: Result<String, String>) {
+        let entry = (what.clone(), old.to_owned());
+        let here = self.what().as_ref() == Some(what);
+        self.wanted.retain(|e| *e != entry);
+        self.asked.retain(|e| *e != entry);
         match answer {
             Ok(icon) => {
-                let action = Action::Open {
-                    target: target.to_owned(),
-                };
-                self.editor
-                    .amend(|c| editor::set_icon(c, id, &action, &icon));
+                self.editor.amend(|c| {
+                    picture_icon::set_icon(c, what, old, &icon);
+                });
             }
             Err(error) => {
-                self.icon_errors.insert(id.to_owned(), error);
+                if here && let Some(id) = self.face().map(|f| f.id.to_owned()) {
+                    self.icon_errors.insert(id, error);
+                }
             }
         }
     }
@@ -382,7 +419,6 @@ impl Model {
         self.editor.apply(None, |c| {
             Self::face_mut(c, &wheel, at, |_, icon| name.clone_into(icon));
         });
-        self.wanted.remove(&id);
         self.icon_errors.remove(&id);
         self.picked.insert(id);
         self.icons = false;

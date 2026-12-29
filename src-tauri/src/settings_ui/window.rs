@@ -11,6 +11,7 @@ use std::sync::{Arc, OnceLock, mpsc};
 use whirl_core::config::Config;
 use whirl_core::convert::Setting;
 use whirl_core::editor::{self, Spot};
+use whirl_core::picture_icon::What;
 use whirl_core::store::CHANGED;
 use whirl_core::validate::validate;
 use whirl_core::wheel_state::State as Wheel;
@@ -138,7 +139,7 @@ const CLICKED: u32 = 0;
 enum Work {
     Apps(Vec<AppChoice>),
     Options(std::result::Result<Vec<Setting>, String>),
-    Icon(String, String, std::result::Result<String, String>),
+    Icon(What, String, std::result::Result<String, String>),
     /// An own icon was made for the item with this id.
     Imported(String, std::result::Result<String, String>),
 }

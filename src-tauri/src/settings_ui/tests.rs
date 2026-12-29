@@ -40,6 +40,7 @@ use super::window::{
     self, APP_BLUR, APP_CHORD, APP_DROP, APP_PANIC, APP_PRESS, APP_SHOW, APP_STEP,
 };
 use crate::settings::App;
+use whirl_core::picture_icon::What;
 
 /// The shortcut typed here. Joined, so that the secret scan does not take it for a key.
 const CHORD: &str = concat!("Ctrl+", "Shift+", "Esc");
@@ -115,8 +116,8 @@ impl App for Fake {
         vec!["notepad.exe".to_owned()]
     }
 
-    fn request_icon(&self, what: &str, done: Box<dyn FnOnce(Result<String, String>) + Send>) {
-        done(if what.contains("notepad") {
+    fn request_icon(&self, what: What, done: Box<dyn FnOnce(Result<String, String>) + Send>) {
+        done(if what.request().contains("notepad") {
             Ok("Smile".to_owned())
         } else {
             Err("This one has no icon.".to_owned())
@@ -1503,7 +1504,7 @@ fn the_window() {
     until("autostart", || app.autostart.load(Ordering::SeqCst));
 
     click(window, "Get website icons from the site");
-    until("no website icons", || !app.config().web_icons);
+    until("no website icons", || !app.config().site_icons);
     click(window, "Reset wheels...");
     until("the question", || button(window, "Cancel").is_some());
     click(window, "Reset");
