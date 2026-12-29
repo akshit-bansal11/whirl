@@ -26,10 +26,11 @@ const profile = mkdtempSync(tmpdir() + "/whirl-");
 const chrome = spawn(process.env.CHROME ?? "google-chrome", ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--hide-scrollbars", "about:blank"], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let port;
-for (let i = 0; i < 100 && !port; i++) {
+for (let i = 0; i < 300 && !port; i++) {
   await sleep(100);
   if (existsSync(profile + "/DevToolsActivePort")) port = readFileSync(profile + "/DevToolsActivePort", "utf8").split("\n")[0];
 }
+if (!port) throw new Error("Chrome did not start within 30 s");
 const tab = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find((t) => t.type === "page");
 const ws = new WebSocket(tab.webSocketDebuggerUrl);
 await new Promise((r) => (ws.onopen = r));
