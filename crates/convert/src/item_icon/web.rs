@@ -767,6 +767,33 @@ mod parse_tests {
     }
 
     #[test]
+    fn a_handle_the_callback_closed_is_left_alone() {
+        // SAFETY: a session handle of this test, closed once.
+        unsafe {
+            let session = WinHttpOpen(
+                w!("Whirl"),
+                WINHTTP_ACCESS_TYPE_NO_PROXY,
+                PCWSTR::null(),
+                PCWSTR::null(),
+                0,
+            );
+            assert!(!session.is_null());
+            let watch = Watch {
+                allow: is_public,
+                public_only: true,
+                public: None,
+                refused: true,
+            };
+            drop(Request {
+                handle: Handle(session),
+                watch: &watch,
+            });
+            // Still open: its owner did not close it a second time.
+            assert!(WinHttpCloseHandle(session).is_ok());
+        }
+    }
+
+    #[test]
     fn only_the_site_and_its_subdomains_are_related() {
         for (a, b) in [
             ("a.example", "a.example"),

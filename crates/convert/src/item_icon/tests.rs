@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use super::shell::{Disk, Found, Look, Pc, Shortcut, is_unc, resolve};
+use super::shell::{APPEXECLINK, Disk, Found, Look, Pc, Shortcut, alias_id, is_unc, resolve};
 use super::*;
 
 fn png(side: u32) -> Vec<u8> {
@@ -342,6 +342,8 @@ struct Fake {
     folders: Vec<&'static str>,
     /// A shortcut with its icon location and its target.
     shortcuts: Vec<(&'static str, &'static str, &'static str)>,
+    /// A reparse point that is no link, and its data.
+    reparses: Vec<(&'static str, Vec<u8>)>,
 }
 
 impl Fake {
@@ -361,9 +363,12 @@ impl Disk for Fake {
 
     fn look(&self, path: &std::path::Path) -> Option<Look> {
         let path = self.note(path);
+        let reparse = self.reparses.iter().any(|(at, _)| *at == path);
         Some(Look {
             attributes: if self.folders.contains(&path.as_str()) {
                 0x10
+            } else if reparse {
+                0x420
             } else {
                 0x80
             },
@@ -380,6 +385,12 @@ impl Disk for Fake {
     fn real(&self, path: &std::path::Path) -> Option<PathBuf> {
         self.note(path);
         Some(path.to_owned())
+    }
+
+    fn reparse(&self, path: &std::path::Path) -> Option<Vec<u8>> {
+        let path = self.note(path);
+        let found = self.reparses.iter().find(|(at, _)| *at == path)?;
+        Some(found.1.clone())
     }
 
     fn shortcut(&self, path: &std::path::Path) -> Option<Shortcut> {
@@ -583,4 +594,131 @@ fn an_icon_on_another_host_is_skipped() {
     });
     assert_eq!(fetch(&site.url("/")).unwrap().w, 48);
     assert_eq!(server.paths(), Vec::<String>::new());
+}
+
+/// The data of an alias as Windows keeps it.
+fn alias_data(tag: u32, version: u32, strings: &[&str]) -> Vec<u8> {
+    let mut body = version.to_le_bytes().to_vec();
+    for text in strings {
+        for unit in text.encode_utf16().chain([0]) {
+            body.extend_from_slice(&unit.to_le_bytes());
+        }
+    }
+    let mut data = tag.to_le_bytes().to_vec();
+    data.extend_from_slice(&(body.len() as u16).to_le_bytes());
+    data.extend_from_slice(&[0, 0]);
+    data.extend(body);
+    data
+}
+
+const ALIAS: &str = "Microsoft.Paint_8wekyb3d8bbwe!App";
+
+fn alias_of(id: &str) -> Vec<u8> {
+    let target = r"\\server\share\mspaint.exe";
+    alias_data(APPEXECLINK, 3, &["Microsoft.Paint_8wekyb3d8bbwe", id, target, "0"])
+}
+
+#[test]
+fn an_alias_gives_its_app_id_and_nothing_else_is_taken() {
+    let good = alias_of(ALIAS);
+    assert_eq!(alias_id(&good).as_deref(), Some(ALIAS));
+    // Cut off anywhere.
+    for end in 0..good.len() {
+        assert_eq!(alias_id(&good[..end]), None, "{end}");
+    }
+    // Cut off, with a length that says so: before the id has ended there is none.
+    let before_id = 4 + 2 * ("Microsoft.Paint_8wekyb3d8bbwe".len() + 1 + ALIAS.len());
+    for length in 0..before_id {
+        let mut cut = good[..8 + length].to_vec();
+        cut[4..6].copy_from_slice(&(length as u16).to_le_bytes());
+        assert_eq!(alias_id(&cut), None, "{length}");
+    }
+    assert_eq!(alias_id(&alias_data(0xA000_000C, 3, &["p", ALIAS])), None);
+    assert_eq!(alias_id(&alias_data(APPEXECLINK, 2, &["p", ALIAS])), None);
+    for bad in [
+        "NoBang",
+        "a!b!c",
+        "!App",
+        "Package!",
+        r"a\..\b!App",
+        r"\\server\share!a",
+        "a/b!c",
+        "a b!c",
+        "a:b!c",
+        &format!("{}!a", "x".repeat(200)),
+    ] {
+        assert_eq!(alias_id(&alias_of(bad)), None, "{bad}");
+    }
+}
+
+#[test]
+fn an_alias_is_shown_as_its_store_app_and_its_target_left_alone() {
+    let disk = Fake {
+        reparses: vec![
+            (r"C:\apps\mspaint.exe", alias_of(ALIAS)),
+            (r"C:\apps\bad.exe", alias_of("no-bang")),
+        ],
+        ..Default::default()
+    };
+    let store = Found::Store(format!("shell:AppsFolder\\{ALIAS}"));
+    assert_eq!(resolve(&disk, r"C:\apps\mspaint.exe").ok(), Some(store));
+    // Data that is not taken leaves an ordinary program.
+    assert!(matches!(resolve(&disk, r"C:\apps\bad.exe"), Ok(Found::Icon(..))));
+    for path in disk.seen.lock().unwrap().iter() {
+        assert!(path.starts_with(r"C:\"), "{path}");
+    }
+}
+
+/// Puts the data on a new file as its reparse point, as installing a Store app does.
+fn make_alias(at: &std::path::Path, data: &[u8]) {
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::os::windows::io::AsRawHandle;
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::System::IO::DeviceIoControl;
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .custom_flags(0x0020_0000)
+        .open(at)
+        .unwrap();
+    // SAFETY: an open handle and the data with its length. `FSCTL_SET_REPARSE_POINT`.
+    unsafe {
+        DeviceIoControl(
+            HANDLE(file.as_raw_handle()),
+            0x0009_00A4,
+            Some(data.as_ptr().cast()),
+            data.len() as u32,
+            None,
+            0,
+            None,
+            None,
+        )
+    }
+    .unwrap();
+}
+
+#[test]
+fn an_alias_on_the_disk_is_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("paint.exe");
+    make_alias(&file, &alias_of(ALIAS));
+    let store = Found::Store(format!("shell:AppsFolder\\{ALIAS}"));
+    assert_eq!(resolve(&Pc, file.to_str().unwrap()).ok(), Some(store));
+
+    // The aliases Windows itself made here, if it made any.
+    let apps = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap())
+        .join(r"Microsoft\WindowsApps");
+    let mut proven = 0;
+    for entry in std::fs::read_dir(apps).into_iter().flatten().flatten() {
+        if let Ok(Found::Store(name)) = resolve(&Pc, entry.path().to_str().unwrap()) {
+            let made = ask_app(&entry.path());
+            println!(
+                "real alias {:?}: {name}, icon {:?}",
+                entry.file_name(),
+                made.as_ref().map(Vec::len).map_err(|e| &e.0)
+            );
+            proven += usize::from(made.is_ok());
+        }
+    }
+    println!("real aliases that gave an icon: {proven}; 0 means unproven on a real one");
 }
