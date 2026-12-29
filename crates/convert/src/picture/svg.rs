@@ -1,10 +1,14 @@
 //! SVG drawn with `resvg`. Nothing outside the file is read: no linked files, no network.
 
 use std::collections::HashMap;
+use std::io::Cursor;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use resvg::{tiny_skia, usvg};
 
 use super::img::Img;
+use super::meta;
 use crate::Error;
 
 /// Characters that may be drawn, counting every copy that `use` makes.
@@ -37,6 +41,25 @@ fn unpack(file: &[u8], limit: usize) -> Result<Vec<u8>, Error> {
             broken()
         }
     })
+}
+
+/// The pixels of an embedded picture, as its header states them.
+fn stated_pixels(data: &[u8]) -> Option<u64> {
+    let (w, h) = if data.starts_with(b"\x89PNG") {
+        let reader = png::Decoder::new(Cursor::new(data)).read_info().ok()?;
+        (reader.info().width, reader.info().height)
+    } else if data.starts_with(b"GIF8") {
+        let gif = gif::DecodeOptions::new().read_info(data).ok()?;
+        (u32::from(gif.width()), u32::from(gif.height()))
+    } else if data.starts_with(b"RIFF") {
+        image_webp::WebPDecoder::new(Cursor::new(data))
+            .ok()?
+            .dimensions()
+    } else {
+        let jpeg = meta::jpeg(data)?;
+        (jpeg.w, jpeg.h)
+    };
+    Some(u64::from(w) * u64::from(h))
 }
 
 fn too_much_text() -> Error {
@@ -96,12 +119,15 @@ pub fn draw(file: &[u8], at_least: u32, max_pixels: u64, unpacked: u64) -> Resul
     } else {
         file.to_vec()
     };
+    // All embedded pictures together may hold as many pixels as a picture may.
+    let embedded = Arc::new(AtomicU64::new(0));
+    let counted = Arc::clone(&embedded);
     let mut options = usvg::Options {
         image_href_resolver: usvg::ImageHrefResolver {
             resolve_string: Box::new(|_, _| None),
             // An SVG inside an SVG would be read with settings of its own, past the limits here.
             // `usvg` also guesses from the content, so both the type and the content must fit.
-            resolve_data: Box::new(|mime, data, options| {
+            resolve_data: Box::new(move |mime, data, options| {
                 let kind = matches!(
                     mime,
                     "image/png" | "image/jpeg" | "image/jpg" | "image/gif" | "image/webp"
@@ -110,11 +136,15 @@ pub fn draw(file: &[u8], at_least: u32, max_pixels: u64, unpacked: u64) -> Resul
                     || data.starts_with(&[0xff, 0xd8])
                     || data.starts_with(b"GIF8")
                     || (data.starts_with(b"RIFF") && data.get(8..12) == Some(b"WEBP"));
-                if kind && content {
-                    usvg::ImageHrefResolver::default_data_resolver()(mime, data, options)
-                } else {
-                    None
+                if !(kind && content) {
+                    return None;
                 }
+                let pixels = stated_pixels(&data)?;
+                let before = counted.fetch_add(pixels, Ordering::Relaxed);
+                if before.saturating_add(pixels) > max_pixels {
+                    return None;
+                }
+                usvg::ImageHrefResolver::default_data_resolver()(mime, data, options)
             }),
         },
         ..Default::default()
@@ -140,6 +170,9 @@ pub fn draw(file: &[u8], at_least: u32, max_pixels: u64, unpacked: u64) -> Resul
         options.fontdb_mut().load_system_fonts();
     }
     let tree = usvg::Tree::from_xmltree(&document, &options).map_err(|_| broken())?;
+    if embedded.load(Ordering::Relaxed) > max_pixels {
+        return Err(Error::new("The picture is too large"));
+    }
     let size = tree.size();
     let scale = (at_least as f32 / size.width().max(size.height())).max(1.0);
     let (w, h) = (
@@ -217,6 +250,74 @@ mod tests {
         };
         assert!(!shown("text/plain", &packed));
         assert!(!shown("image/png", &packed));
+    }
+
+    /// Whether an embedded picture changes what is drawn.
+    fn embeds(mime: &str, data: &[u8]) -> Result<bool, Error> {
+        let data: String = data.iter().map(|b| format!("%{b:02X}")).collect();
+        let body =
+            format!(r#"<image href="data:{mime},{data}" x="20" y="20" width="4" height="4"/>"#);
+        Ok(picture(&body)? != picture("")?)
+    }
+
+    fn red_png(side: u32) -> Vec<u8> {
+        let mut file = Vec::new();
+        let mut encoder = png::Encoder::new(&mut file, side, side);
+        encoder.set_color(png::ColorType::Rgb);
+        let mut writer = encoder.write_header().unwrap();
+        let pixels = [255, 0, 0].repeat((side * side) as usize);
+        writer.write_image_data(&pixels).unwrap();
+        writer.finish().unwrap();
+        file
+    }
+
+    #[test]
+    fn embedded_pictures_are_drawn() {
+        assert!(embeds("image/png", &red_png(4)).unwrap(), "png");
+
+        let mut gif = Vec::new();
+        let mut encoder = gif::Encoder::new(&mut gif, 4, 4, &[255, 0, 0]).unwrap();
+        let frame = gif::Frame {
+            width: 4,
+            height: 4,
+            buffer: vec![0; 16].into(),
+            ..Default::default()
+        };
+        encoder.write_frame(&frame).unwrap();
+        drop(encoder);
+        assert!(embeds("image/gif", &gif).unwrap(), "gif");
+
+        let mut webp = Vec::new();
+        image_webp::WebPEncoder::new(&mut webp)
+            .encode(&[255, 0, 0].repeat(16), 4, 4, image_webp::ColorType::Rgb8)
+            .unwrap();
+        assert!(embeds("image/webp", &webp).unwrap(), "webp");
+
+        // A grey JPEG of 8 by 8 pixels, the smallest tables that decode.
+        let mut jpeg = vec![0xff, 0xd8, 0xff, 0xdb, 0, 67, 0];
+        jpeg.extend([1; 64]);
+        jpeg.extend([0xff, 0xc0, 0, 11, 8, 0, 8, 0, 8, 1, 1, 0x11, 0]);
+        // One code of one bit in each table: "no difference" and "end of block".
+        for class in [0x00, 0x10] {
+            jpeg.extend([0xff, 0xc4, 0, 20, class, 1]);
+            jpeg.extend([0; 15]);
+            jpeg.push(0);
+        }
+        jpeg.extend([0xff, 0xda, 0, 8, 1, 1, 0, 0, 63, 0, 0x3f, 0xff, 0xd9]);
+        for mime in ["image/jpeg", "image/jpg"] {
+            assert!(embeds(mime, &jpeg).unwrap(), "{mime}");
+        }
+    }
+
+    #[test]
+    fn embedded_pictures_stay_within_the_pixel_budget() {
+        // The page allows 100,000 pixels: one picture of 90,000 fits, two do not.
+        let one = red_png(300);
+        assert!(embeds("image/png", &one).unwrap());
+        let data: String = one.iter().map(|b| format!("%{b:02X}")).collect();
+        let image = format!(r#"<image href="data:image/png,{data}" width="4" height="4"/>"#);
+        let error = picture(&image.repeat(2)).expect_err("refused");
+        assert_eq!(error.0, "The picture is too large");
     }
 
     #[test]
