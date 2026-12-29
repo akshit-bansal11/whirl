@@ -316,3 +316,16 @@ fn an_icon_is_kept_unless_the_settings_can_be_read_and_do_not_use_it() {
     assert!(unused(dir.path(), &plain, name).is_ok());
     assert!(unused(dir.path(), &editing, name).is_err());
 }
+
+/// The fonts are read outside the drawing's time, and everything else inside it.
+#[test]
+fn a_heavy_drawing_with_letters_ends_at_the_drawing_limit() {
+    let path = r#"<path d="M1 1C2 9 9 2 12 12S20 3 22 22L3 20Z"/>"#.repeat(8_000);
+    let svg = format!(
+        r#"<svg viewBox="0 0 24 24"><text y="20" font-family="No Such Font">Wh</text>{path}</svg>"#
+    );
+    let (all, drawing) = (Duration::from_secs(60), Duration::from_millis(5));
+    let started = std::time::Instant::now();
+    assert!(converter::feed(&helper(), "icon", svg.into_bytes(), all, drawing).is_none());
+    assert!(started.elapsed() < all);
+}
