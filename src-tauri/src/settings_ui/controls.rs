@@ -461,7 +461,7 @@ impl Column {
                 };
                 if x > pad && x + w > pad + inner {
                     x = pad;
-                    y += row;
+                    y += std::mem::take(&mut row);
                 }
                 places.push((window, x, y, w, h));
                 if *style == Style::Nav {
@@ -469,7 +469,8 @@ impl Column {
                     row = 0;
                 } else {
                     x += w + px(6);
-                    row = h + px(6);
+                    // A row is as high as its highest button.
+                    row = row.max(h + px(6));
                 }
                 continue;
             }
