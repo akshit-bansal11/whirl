@@ -368,9 +368,9 @@ fn done(app: &AppState, outcome: Option<converter::Outcome>, sources: Vec<PathBu
         return;
     };
     app.host.set_converting(false);
-    let failed = outcome.as_ref().is_none_or(|o| {
-        !job.cancel.load(Ordering::SeqCst) && (o.failed > 0 || o.error.is_some())
-    });
+    let failed = outcome
+        .as_ref()
+        .is_none_or(|o| !job.cancel.load(Ordering::SeqCst) && (o.failed > 0 || o.error.is_some()));
     let (text, undo) = match outcome {
         None => (converter::MISSING.to_owned(), false),
         Some(outcome) => {
@@ -678,6 +678,7 @@ mod tests {
                 session: 1,
                 cancel: Arc::clone(&cancel),
                 bounds: None,
+                hushed: false,
             });
             let asked = Instant::now();
             wind_down(&state);
