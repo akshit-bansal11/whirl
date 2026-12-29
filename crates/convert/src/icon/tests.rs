@@ -500,7 +500,7 @@ fn fonts_are_read_only_for_letters_and_before_the_drawing_starts() {
         let steps = std::cell::RefCell::new(Vec::new());
         let _ = resolve_with(
             svg.as_bytes(),
-            |_| steps.borrow_mut().push("fonts"),
+            |_, _| steps.borrow_mut().push("fonts"),
             || steps.borrow_mut().push("drawing"),
         );
         steps.into_inner()
@@ -509,4 +509,28 @@ fn fonts_are_read_only_for_letters_and_before_the_drawing_starts() {
     assert_eq!(steps(letters), ["fonts", "drawing"]);
     let shape = r#"<svg viewBox="0 0 24 24"><path d="M1 1H9V9Z"/></svg>"#;
     assert_eq!(steps(shape), ["drawing"]);
+}
+
+#[test]
+fn every_font_is_read_only_for_another_name_or_letter() {
+    let faces = |family: &str, letters: &str| {
+        let svg = format!(
+            r#"<svg viewBox="0 0 24 24"><text y="20" font-family="{family}">{letters}</text></svg>"#
+        );
+        let mut faces = 0;
+        let _ = resolve_with(
+            svg.as_bytes(),
+            |options, document| {
+                load_fonts(options, document);
+                faces = options.fontdb.len();
+            },
+            || {},
+        );
+        faces
+    };
+    assert_eq!(faces("Arial", "Wh"), 16);
+    assert_eq!(faces("sans-serif", "Wh"), 16);
+    assert_eq!(faces("monospace", "Wh"), 16);
+    assert!(faces("Wingdings", "Wh") > 16);
+    assert!(faces("Arial", "\u{4e2d}") > 16);
 }
