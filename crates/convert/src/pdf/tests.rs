@@ -359,3 +359,173 @@ fn a_jpg_loses_its_private_blocks_on_the_way_into_a_pdf() {
         }
     }
 }
+
+/// Two pages with one shared resources dictionary; each draws its own picture, the first
+/// through a form.
+fn shared_resources() -> Document {
+    let (mut doc, ids) = two_pages();
+    let image = |mark: &str| {
+        lopdf::Stream::new(
+            dictionary! {
+                "Type" => "XObject", "Subtype" => "Image", "Width" => 1, "Height" => 1,
+                "ColorSpace" => "DeviceGray", "BitsPerComponent" => 8,
+            },
+            mark.as_bytes().to_vec(),
+        )
+    };
+    let first = doc.add_object(image("KEPTMARK"));
+    let second = doc.add_object(image("GONEMARK"));
+    let resources = doc.new_object_id();
+    // The form has the shared dictionary as its own.
+    let form = doc.add_object(lopdf::Stream::new(
+        dictionary! {
+            "Type" => "XObject", "Subtype" => "Form", "Resources" => resources,
+            "BBox" => vec![0.into(), 0.into(), 9.into(), 9.into()],
+        },
+        b"/One Do".to_vec(),
+    ));
+    doc.objects.insert(
+        resources,
+        dictionary! {
+            "XObject" => dictionary! { "Form" => form, "One" => first, "Two" => second },
+        }
+        .into(),
+    );
+    for (id, commands) in ids.iter().zip(["/Form Do", "/Two Do"]) {
+        let content = doc.add_object(lopdf::Stream::new(
+            lopdf::Dictionary::new(),
+            commands.as_bytes().to_vec(),
+        ));
+        let page = doc.get_dictionary_mut(*id).expect("page");
+        page.set("Resources", resources);
+        page.set("Contents", content);
+    }
+    doc
+}
+
+#[test]
+fn shared_resources_keep_only_what_the_kept_page_draws() {
+    let bench = Bench::new(&[("a.pdf", &saved(shared_resources()))]);
+    for (to, option) in [("pages", Some("first")), ("split", None)] {
+        let out = bench.run(to, option).expect(to);
+        let out = everything(&out[0]);
+        assert!(has(&out, "KEPTMARK"), "{to}");
+        assert!(!has(&out, "GONEMARK"), "{to}");
+    }
+}
+
+#[test]
+fn a_page_that_cannot_be_parsed_is_not_cut() {
+    let mut doc = shared_resources();
+    let first = doc.get_pages()[&1];
+    let junk = doc.add_object(lopdf::Stream::new(lopdf::Dictionary::new(), b"(".to_vec()));
+    doc.get_dictionary_mut(first)
+        .expect("page")
+        .set("Contents", junk);
+    let bench = Bench::new(&[("a.pdf", &saved(doc))]);
+    assert!(bench.run("pages", Some("first")).is_err());
+}
+
+#[test]
+fn attached_and_hidden_data_of_the_document_goes_with_removed_pages() {
+    let (mut doc, ids) = two_pages();
+    let data = |mark: &str| lopdf::Stream::new(lopdf::Dictionary::new(), mark.as_bytes().to_vec());
+    let attached = doc.add_object(data("AFMARK"));
+    let metadata = doc.add_object(data("METAMARK"));
+    let page = doc.get_dictionary_mut(ids[0]).expect("page");
+    page.set("AF", vec![attached.into()]);
+    page.set("Metadata", metadata);
+    let catalog = doc.catalog_mut().expect("catalog");
+    catalog.set("AF", vec![attached.into()]);
+    catalog.set("Metadata", metadata);
+    catalog.set("PieceInfo", dictionary! { "A" => metadata });
+    catalog.set("Collection", dictionary! { "D" => attached });
+    let bench = Bench::new(&[("a.pdf", &saved(doc))]);
+    let out = bench.run("pages", Some("first")).expect("first");
+    let out = everything(&out[0]);
+    assert!(!has(&out, "AFMARK") && !has(&out, "METAMARK"));
+}
+
+fn ascii85(data: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for chunk in data.chunks(4) {
+        let mut four = [0; 4];
+        four[..chunk.len()].copy_from_slice(chunk);
+        let mut value = u32::from_be_bytes(four);
+        let mut five = [0; 5];
+        for digit in five.iter_mut().rev() {
+            *digit = b'!' + (value % 85) as u8;
+            value /= 85;
+        }
+        out.extend(&five[..chunk.len() + 1]);
+    }
+    out.extend(b"~>");
+    out
+}
+
+/// Runs "Remove info" on a page holding this stream: (output bytes, whether a note was given).
+fn removed_info(filter: impl Fn(&mut Document) -> lopdf::Object, data: Vec<u8>) -> (Vec<u8>, bool) {
+    let (mut doc, ids) = two_pages();
+    let filter = filter(&mut doc);
+    let image = doc.add_object(lopdf::Stream::new(
+        dictionary! { "Type" => "XObject", "Subtype" => "Image", "Filter" => filter },
+        data,
+    ));
+    doc.get_dictionary_mut(ids[0]).expect("page").set(
+        "Resources",
+        dictionary! { "XObject" => dictionary! { "I" => image } },
+    );
+    let bench = Bench::new(&[("a.pdf", &saved(doc))]);
+    let lines = std::cell::RefCell::new(String::new());
+    crate::run(
+        "clean",
+        None,
+        &bench.inputs,
+        &bench.out,
+        &bench.values,
+        &|line| lines.borrow_mut().push_str(&line),
+    )
+    .expect("clean");
+    let out = std::fs::read_dir(&bench.out)
+        .expect("folder")
+        .flatten()
+        .next()
+        .expect("output");
+    let note = lines.borrow().contains("may still hold info");
+    (everything(&out.path()), note)
+}
+
+fn marked_jpg() -> Vec<u8> {
+    let mut jpg = jpg();
+    let tail = jpg.split_off(2);
+    jpg.extend(*b"\xff\xfe\0\x0dPICTUREMARK");
+    jpg.extend(tail);
+    jpg
+}
+
+#[test]
+fn remove_info_opens_an_ascii85_jpg() {
+    let chain = |_: &mut Document| {
+        lopdf::Object::Array(vec!["ASCII85Decode".into(), "DCTDecode".into()])
+    };
+    let (out, note) = removed_info(chain, ascii85(&marked_jpg()));
+    assert!(!note && !has(&out, "PICTUREMARK") && !has(&out, "~>"));
+}
+
+#[test]
+fn remove_info_follows_an_indirect_filter() {
+    let filter = |doc: &mut Document| {
+        doc.add_object(lopdf::Object::Name(b"DCTDecode".to_vec()))
+            .into()
+    };
+    let (out, note) = removed_info(filter, marked_jpg());
+    assert!(!note && !has(&out, "PICTUREMARK"));
+}
+
+#[test]
+fn remove_info_says_when_a_picture_keeps_its_info() {
+    let jpx = |_: &mut Document| lopdf::Object::from("JPXDecode");
+    assert!(removed_info(jpx, b"<x:xmpmeta/>".to_vec()).1);
+    let dct = |_: &mut Document| lopdf::Object::from("DCTDecode");
+    assert!(removed_info(dct, b"not a JPEG".to_vec()).1);
+}

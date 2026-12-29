@@ -100,11 +100,20 @@ pub fn draw(file: &[u8], at_least: u32, max_pixels: u64, unpacked: u64) -> Resul
         image_href_resolver: usvg::ImageHrefResolver {
             resolve_string: Box::new(|_, _| None),
             // An SVG inside an SVG would be read with settings of its own, past the limits here.
+            // `usvg` also guesses from the content, so both the type and the content must fit.
             resolve_data: Box::new(|mime, data, options| {
-                if mime == "image/svg+xml" {
-                    None
-                } else {
+                let kind = matches!(
+                    mime,
+                    "image/png" | "image/jpeg" | "image/jpg" | "image/gif" | "image/webp"
+                );
+                let content = data.starts_with(b"\x89PNG")
+                    || data.starts_with(&[0xff, 0xd8])
+                    || data.starts_with(b"GIF8")
+                    || (data.starts_with(b"RIFF") && data.get(8..12) == Some(b"WEBP"));
+                if kind && content {
                     usvg::ImageHrefResolver::default_data_resolver()(mime, data, options)
+                } else {
+                    None
                 }
             }),
         },
@@ -192,6 +201,31 @@ mod tests {
                 assert!(img != bare, "{word} in {font} was not drawn");
             }
         }
+    }
+
+    #[test]
+    fn embedded_svg_is_not_loaded_under_another_name() {
+        let inner = br##"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4" fill="#f00"/></svg>"##;
+        let mut packed = vec![0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0];
+        packed.extend(miniz_oxide::deflate::compress_to_vec(inner, 6));
+        packed.extend([0; 8]);
+        let shown = |mime: &str, data: &[u8]| {
+            let data: String = data.iter().map(|b| format!("%{b:02X}")).collect();
+            let body =
+                format!(r#"<image href="data:{mime},{data}" x="20" y="20" width="4" height="4"/>"#);
+            picture(&body).unwrap() != picture("").unwrap()
+        };
+        assert!(!shown("text/plain", &packed));
+        assert!(!shown("image/png", &packed));
+        let mut png = Vec::new();
+        let mut encoder = png::Encoder::new(&mut png, 1, 1);
+        encoder.set_color(png::ColorType::Rgb);
+        encoder
+            .write_header()
+            .unwrap()
+            .write_image_data(&[255, 0, 0])
+            .unwrap();
+        assert!(shown("image/png", &png));
     }
 
     #[test]
