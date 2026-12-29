@@ -346,6 +346,8 @@ impl Ctx<'_> {
             }
             command.arg(arg);
         }
+        #[cfg(test)]
+        eprintln!("MEDIA {command:?}");
         let mut child = command
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -367,9 +369,16 @@ impl Ctx<'_> {
                 let _ = child.kill();
                 break;
             }
-            tick(&line?);
+            let line = line?;
+            #[cfg(test)]
+            if line.starts_with("out_time_us=") {
+                eprintln!("MEDIA {line}");
+            }
+            tick(&line);
         }
         let status = child.wait()?;
+        #[cfg(test)]
+        eprintln!("MEDIA ended {status}");
         let errors = errors.join().unwrap_or_default();
         if self.cancelled() {
             Err(Error::new("Conversion cancelled"))
