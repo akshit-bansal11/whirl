@@ -60,10 +60,10 @@ mod draw;
 mod save;
 mod view;
 
-use commands::{command, run};
 pub use commands::{before_dialog, follow_focus};
 #[cfg(test)]
 use commands::{chord, recorder};
+use commands::{command, run};
 use drag::{cancel_drag, drag_move, dropped, import_file, imported, point_of, release, rest};
 pub use drag::{press_canvas, press_tile};
 use draw::{animate, colours, custom_draw, draw_wheel_again};
