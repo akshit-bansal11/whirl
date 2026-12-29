@@ -4,9 +4,9 @@
 use std::path::PathBuf;
 use std::sync::{Arc, MutexGuard};
 
-use whirl_core::picture_icon::What;
 use whirl_core::config::Config;
 use whirl_core::convert::Setting;
+use whirl_core::picture_icon::What;
 use whirl_core::store;
 use whirl_core::validate::validate;
 

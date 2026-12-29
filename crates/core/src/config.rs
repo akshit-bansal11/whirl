@@ -29,7 +29,6 @@ pub struct Config {
     pub convert: serde_json::Map<String, serde_json::Value>,
 }
 
-
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SetDef {

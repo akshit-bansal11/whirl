@@ -1,5 +1,5 @@
-use crate::picture_icon::{What, set_icon};
 use super::*;
+use crate::picture_icon::{What, set_icon};
 
 fn open(target: &str) -> Action {
     Action::Open {
