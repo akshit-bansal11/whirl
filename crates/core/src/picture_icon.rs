@@ -264,7 +264,11 @@ mod tests {
     fn the_shipped_menu_has_no_website() {
         let config = defaults();
         assert!(websites_without_icon(&config).is_empty());
-        assert!(items(&config).iter().all(|(_, a)| !matches!(What::of(a), Some(What::Site(_)))));
+        assert!(
+            items(&config)
+                .iter()
+                .all(|(_, a)| !matches!(What::of(a), Some(What::Site(_))))
+        );
     }
 
     #[test]
