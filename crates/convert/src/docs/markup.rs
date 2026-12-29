@@ -586,7 +586,10 @@ mod tests {
             "<p>kept</p><p>also <b",
         ] {
             let text = all(html(source));
-            assert!(text.contains("kept") && text.contains("also"), "{source}: {text}");
+            assert!(
+                text.contains("kept") && text.contains("also"),
+                "{source}: {text}"
+            );
         }
         assert!(all(html("a <b c")).contains("<b c"));
         assert_eq!(all(html("<p data-x=\"a>b\">t</p>")).trim(), "t");
@@ -595,12 +598,19 @@ mod tests {
     #[test]
     fn unclosed_marks_take_linear_time() {
         const SIZE: usize = 16 << 20;
-        let started = std::time::Instant::now();
-        md(&"[".repeat(SIZE)).expect("brackets");
-        md(&"[a](".repeat(SIZE / 4)).expect("no closing bracket");
-        html(&"&".repeat(SIZE)).expect("ampersands");
-        html(&"<a".repeat(SIZE / 2)).expect("open tags");
-        let took = started.elapsed();
-        assert!(took.as_secs() < 8, "four of 16 MB took {took:?}");
+        type Reader = fn(&str) -> Result<Vec<Block>, String>;
+        let cases: [(&str, Reader, String); 4] = [
+            ("brackets", md, "[".repeat(SIZE)),
+            ("no closing bracket", md, "[a](".repeat(SIZE / 4)),
+            ("ampersands", html, "&".repeat(SIZE)),
+            ("open tags", html, "<a".repeat(SIZE / 2)),
+        ];
+        for (name, read, source) in cases {
+            let started = std::time::Instant::now();
+            read(&source).expect(name);
+            let took = started.elapsed();
+            eprintln!("16 MB of {name}: {took:?}");
+            assert!(took.as_secs() < 2, "{name}: {took:?}");
+        }
     }
 }

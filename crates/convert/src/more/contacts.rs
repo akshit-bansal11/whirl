@@ -468,7 +468,9 @@ fn from_csv(source: &str) -> Result<String, Error> {
             // A quote mark that only kept a spreadsheet from running the cell is taken off.
             .filter_map(|(c, v)| {
                 let v = v.trim();
-                let kept = v.strip_prefix('\'').filter(|r| r.starts_with(['=', '+', '-', '@']));
+                let kept = v
+                    .strip_prefix('\'')
+                    .filter(|r| r.starts_with(['=', '+', '-', '@']));
                 Some(((*c)?, kept.unwrap_or(v)))
             })
             .filter(|(_, v)| !v.is_empty())
@@ -578,7 +580,10 @@ mod tests {
 
     #[test]
     fn folded_lines_take_linear_time() {
-        let source = format!("A=\n{}", " bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb=\n".repeat(1 << 19));
+        let source = format!(
+            "A=\n{}",
+            " bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb=\n".repeat(1 << 19)
+        );
         let started = std::time::Instant::now();
         assert_eq!(lines(&source).len(), 2);
         assert!(started.elapsed().as_secs() < 2, "{:?}", started.elapsed());

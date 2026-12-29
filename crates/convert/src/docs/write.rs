@@ -674,7 +674,11 @@ mod tests {
 
     #[test]
     fn no_tag_gets_into_markdown_through_a_link_or_a_picture() {
-        for url in ["https://a.b/<script>", "https://a.b/x y", "https://a.b/\n<i>"] {
+        for url in [
+            "https://a.b/<script>",
+            "https://a.b/x y",
+            "https://a.b/\n<i>",
+        ] {
             assert_eq!(safe_link(url), None, "{url:?}");
         }
         let picture = Block::Picture(Picture {

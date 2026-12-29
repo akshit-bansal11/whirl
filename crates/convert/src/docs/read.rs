@@ -870,8 +870,8 @@ pub fn rtf(bytes: &[u8]) -> Result<Vec<Block>, String> {
                         }
                     }
                     b"f" => top.page = number.and_then(|n| fonts.get(&n).copied()),
-                    b"colortbl" | b"stylesheet" | b"info" | b"header" | b"footer"
-                    | b"fldinst" | b"pntext" | b"listtable" => top.skip = true,
+                    b"colortbl" | b"stylesheet" | b"info" | b"header" | b"footer" | b"fldinst"
+                    | b"pntext" | b"listtable" => top.skip = true,
                     // `\*\shppict` wraps the picture Word wants shown.
                     b"shppict" => top.skip = false,
                     b"pict" => {
