@@ -10,8 +10,7 @@ use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::{AlphaBlend, BLENDFUNCTION, HDC};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, SetFocus};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GA_ROOT, GetAncestor, WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN,
-    WM_LBUTTONUP, WM_MOUSEMOVE, WM_PAINT,
+    BM_CLICK, GA_ROOT, WM_COMMAND, WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_PAINT, GetAncestor, GetDlgCtrlID, GetParent, SendMessageW,
 };
 
 use super::controls::{LB_GETCURSEL, own_procedure, post, send};
