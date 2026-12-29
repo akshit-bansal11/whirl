@@ -486,3 +486,10 @@ fn text_over_the_edge_keeps_every_letter() {
     let [left, _, right, _] = reach(&written);
     assert!((right - left - 20.0).abs() < 0.1, "{left} {right}");
 }
+
+#[test]
+fn braces_that_never_close_end_inside_no_character() {
+    for text in ["<svg a={é", "<svg a={", "<svg a='é", "<svg a={\"é"] {
+        assert!(resolve(text.as_bytes()).is_err(), "{text}");
+    }
+}

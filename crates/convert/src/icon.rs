@@ -310,7 +310,11 @@ fn start_tag(text: &str) -> (&str, Vec<(String, String)>, bool, usize) {
         } else if value.starts_with('{') {
             let length = braces(value);
             at += length;
-            let inner = value[1..length.saturating_sub(1).max(1)].trim();
+            // Braces that never close end wherever the text does, maybe inside a character.
+            let inner = value
+                .get(1..length.saturating_sub(1).max(1))
+                .unwrap_or_default()
+                .trim();
             let quoted = inner
                 .strip_prefix(['"', '\'', '`'])
                 .and_then(|i| i.strip_suffix(['"', '\'', '`']));
