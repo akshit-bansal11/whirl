@@ -143,6 +143,16 @@ pub fn present(dc: HDC, bounds: Bounds, alpha: u8) -> Result<()> {
     let Some(hwnd) = handle() else {
         return Ok(());
     };
+    // Each test draws on its own thread, while the handle is the whole program's: a window another
+    // test made, perhaps gone by now, counts as none.
+    #[cfg(test)]
+    // SAFETY: both only read; a handle that is no window gives 0.
+    if unsafe {
+        windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(raw(hwnd), None)
+            != windows::Win32::System::Threading::GetCurrentThreadId()
+    } {
+        return Ok(());
+    }
     let position = POINT {
         x: bounds.x,
         y: bounds.y,
