@@ -493,3 +493,20 @@ fn braces_that_never_close_end_inside_no_character() {
         assert!(resolve(text.as_bytes()).is_err(), "{text}");
     }
 }
+
+#[test]
+fn fonts_are_read_only_for_letters_and_before_the_drawing_starts() {
+    let steps = |svg: &str| {
+        let steps = std::cell::RefCell::new(Vec::new());
+        let _ = resolve_with(
+            svg.as_bytes(),
+            |_| steps.borrow_mut().push("fonts"),
+            || steps.borrow_mut().push("drawing"),
+        );
+        steps.into_inner()
+    };
+    let letters = r#"<svg viewBox="0 0 24 24"><text y="20">W</text></svg>"#;
+    assert_eq!(steps(letters), ["fonts", "drawing"]);
+    let shape = r#"<svg viewBox="0 0 24 24"><path d="M1 1H9V9Z"/></svg>"#;
+    assert_eq!(steps(shape), ["drawing"]);
+}

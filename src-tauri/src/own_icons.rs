@@ -22,7 +22,10 @@ const PREFIX: &str = "own:";
 const MAX_IN: usize = 1 << 20;
 const MAX_STORED: u64 = 64 << 10;
 const MAX_PATHS: usize = 400;
-const LIMIT: Duration = Duration::from_secs(5);
+/// The whole import, the reading of the PC's fonts included.
+const LIMIT: Duration = Duration::from_secs(20);
+/// The drawing itself, once the fonts are read.
+const DRAW_LIMIT: Duration = Duration::from_secs(5);
 const TOO_LARGE: &str = "This SVG is too large or complicated for an icon";
 const FAILED: &str = "The icon could not be added";
 
@@ -220,7 +223,7 @@ fn import_with(helper: &Path, dir: &Path, bytes: &[u8]) -> Result<String, String
     }
     let failed = || FAILED.to_string();
     // No answer in time is what a drawing without end looks like.
-    let (out, errors) = converter::feed(helper, "icon", bytes.to_vec(), LIMIT)
+    let (out, errors) = converter::feed(helper, "icon", bytes.to_vec(), LIMIT, DRAW_LIMIT)
         .ok_or_else(|| TOO_LARGE.to_string())?;
     let json = out.trim_ascii();
     if parse(json).is_none() {

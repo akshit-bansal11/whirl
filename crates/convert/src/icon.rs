@@ -719,6 +719,21 @@ fn data(path: tiny_skia::Path) -> String {
 
 /// The JSON of the icon that `input` holds.
 pub fn resolve(input: &[u8]) -> Result<String, Error> {
+    resolve_with(input, load_fonts, || {})
+}
+
+/// The fonts of the PC, which takes a while on a slow one.
+pub fn load_fonts(options: &mut usvg::Options) {
+    options.fontdb_mut().load_system_fonts();
+}
+
+/// `resolve`, with `fonts` run only for a drawing with letters and `ready` once nothing but the
+/// drawing is left to do.
+pub fn resolve_with(
+    input: &[u8],
+    fonts: impl FnOnce(&mut usvg::Options),
+    ready: impl FnOnce(),
+) -> Result<String, Error> {
     if input.len() > MAX_IN {
         return Err(too_large());
     }
@@ -756,8 +771,9 @@ pub fn resolve(input: &[u8]) -> Result<String, Error> {
     };
     if elements().any(|n| n.tag_name().name() == "text") {
         letters_within_limit(&document).map_err(|_| too_large())?;
-        options.fontdb_mut().load_system_fonts();
+        fonts(&mut options);
     }
+    ready();
     let images = elements().any(|n| matches!(n.tag_name().name(), "image" | "feImage"));
     let tree = usvg::Tree::from_xmltree(&document, &options).map_err(|e| match e {
         usvg::Error::ElementsLimitReached => too_large(),

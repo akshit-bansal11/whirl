@@ -256,13 +256,18 @@ fn answer(mut command: Command, limit: Duration) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
+/// What the converter writes to stderr when nothing but the drawing is left to do.
+const DRAWING: &str = r#"{"event":"drawing"}"#;
+
 /// Sends `input` to `program what`, started and limited like a conversion, and returns what it
-/// wrote to stdout and stderr. `None` if it did not start or did not end within `limit`.
+/// wrote to stdout and stderr. `None` if it did not start, did not end within `limit`, or did not
+/// end within `drawing` of saying that it has started to draw.
 pub(crate) fn feed(
     program: &Path,
     what: &str,
     input: Vec<u8>,
     limit: Duration,
+    drawing: Duration,
 ) -> Option<(Vec<u8>, Vec<u8>)> {
     let mut run = command(program);
     run.arg(what).stdout(Stdio::piped()).stderr(Stdio::piped());
@@ -287,13 +292,28 @@ pub(crate) fn feed(
             .take()
             .map(|p| Box::new(p) as Box<dyn Read + Send>),
     );
-    let errors = read(
-        child
-            .stderr
-            .take()
-            .map(|p| Box::new(p) as Box<dyn Read + Send>),
-    );
-    let end = Instant::now() + limit;
+    let (mark, marked) = mpsc::channel();
+    let (send, errors) = mpsc::channel();
+    if let Some(pipe) = child.stderr.take() {
+        thread::spawn(move || {
+            let mut said = Vec::new();
+            each_line(BufReader::new(pipe.take(1 << 20)), |line| {
+                if line.trim_end() == DRAWING {
+                    let _ = mark.send(Instant::now());
+                } else {
+                    said.extend_from_slice(line.as_bytes());
+                    said.push(b'\n');
+                }
+                true
+            });
+            let _ = send.send(said);
+        });
+    }
+    let mut end = Instant::now() + limit;
+    // An error here is a program that ended, or never said it: the whole limit stands.
+    if let Ok(at) = marked.recv_timeout(limit) {
+        end = end.min(at + drawing);
+    }
     let left = || end.saturating_duration_since(Instant::now());
     let got = out
         .recv_timeout(left())
@@ -1263,6 +1283,30 @@ pub(crate) mod tests {
         });
         assert_eq!(outcome.error.as_deref(), Some(CANCELLED));
         assert!(outcome.created.is_empty());
+    }
+
+    #[test]
+    fn the_drawing_is_timed_from_when_the_fonts_are_read() {
+        let dir = Temp::new("feed-times");
+        // A script in place of the converter; a ping waits one second less than its count.
+        let script = |name: &str, lines: &str| {
+            dir.file(name, format!("@echo off\r\n{lines}\r\n").as_bytes())
+        };
+        let wait = |seconds: u32| format!("ping -n {} 127.0.0.1 >nul", seconds + 1);
+        let said = r#"echo {"event":"drawing"}>&2"#;
+        let run = |program: &Path, limit: u64, drawing: u64| {
+            let (limit, drawing) = (Duration::from_secs(limit), Duration::from_secs(drawing));
+            feed(program, "icon", Vec::new(), limit, drawing)
+        };
+        // Fonts slower than the drawing may take.
+        let fonts = script("fonts.cmd", &format!("{}\r\n{said}\r\necho done", wait(4)));
+        let (out, errors) = run(&fonts, 20, 2).expect("in time");
+        assert_eq!(out.trim_ascii(), b"done");
+        assert!(errors.trim_ascii().is_empty());
+        let drawing = script("drawing.cmd", &format!("{said}\r\n{}", wait(8)));
+        assert!(run(&drawing, 20, 2).is_none());
+        let silent = script("silent.cmd", &wait(8));
+        assert!(run(&silent, 2, 20).is_none());
     }
 
     #[test]

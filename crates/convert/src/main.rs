@@ -46,7 +46,11 @@ fn command(args: &[OsString]) -> Result<(), Error> {
             std::io::stdin()
                 .take(whirl_convert::icon::MAX_IN as u64 + 1)
                 .read_to_end(&mut input)?;
-            out(whirl_convert::icon::resolve(&input)?)
+            use whirl_convert::icon::{load_fonts, resolve_with};
+            // whirl.exe times the drawing from this line on.
+            out(resolve_with(&input, load_fonts, || {
+                line(json!({"event": "drawing"}).to_string());
+            })?)
         }
         Some("run") => {
             let files: Vec<PathBuf> = files.iter().skip(1).map(PathBuf::from).collect();
