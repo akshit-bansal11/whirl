@@ -1,10 +1,10 @@
 //! What the settings window asks of Windows: file dialogs, folders, open programs, the clipboard
 //! and things dropped on it.
 
-use std::cell::Cell;
 use std::ffi::c_void;
 use std::io::Read;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use whirl_core::config::{Action, Slot};
 use whirl_core::text::web_address;
@@ -200,7 +200,7 @@ fn dropped_text(data: &IDataObject) -> Option<String> {
 pub struct Target {
     pub window: isize,
     pub message: u32,
-    pub ok: Cell<bool>,
+    pub ok: AtomicBool,
 }
 
 impl Target {
@@ -212,7 +212,7 @@ impl Target {
         unsafe {
             let allowed = (*effect).0;
             // A browser offers a link only to be linked.
-            *effect = if !self.ok.get() {
+            *effect = if !self.ok.load(Ordering::Relaxed) {
                 DROPEFFECT_NONE
             } else if allowed & DROPEFFECT_COPY.0 != 0 {
                 DROPEFFECT_COPY
@@ -246,7 +246,8 @@ impl IDropTarget_Impl for Target_Impl {
         _: &POINTL,
         effect: *mut DROPEFFECT,
     ) -> windows::core::Result<()> {
-        self.ok.set(!items_of(data.as_ref()).is_empty());
+        self.ok
+            .store(!items_of(data.as_ref()).is_empty(), Ordering::Relaxed);
         self.effect(effect);
         Ok(())
     }
@@ -276,7 +277,7 @@ impl IDropTarget_Impl for Target_Impl {
             items: items_of(data.as_ref()),
             at: POINT { x: at.x, y: at.y },
         };
-        self.ok.set(!dropped.items.is_empty());
+        self.ok.store(!dropped.items.is_empty(), Ordering::Relaxed);
         self.effect(effect);
         // SAFETY: the window reads `dropped` during the call, on this thread.
         unsafe {

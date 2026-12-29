@@ -310,7 +310,7 @@ fn escape(win: &Win) {
 }
 
 /// What a button does.
-fn run(win: &Win, cmd: Cmd) {
+pub(super) fn run(win: &Win, cmd: Cmd) {
     match cmd {
         Cmd::Retry => {
             load(win);

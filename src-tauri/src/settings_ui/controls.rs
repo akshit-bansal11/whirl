@@ -726,6 +726,8 @@ fn update(item: &Item, control: &Control) {
             set_rows(window, names, true);
             set_selected(window, *selected, true);
         }
-        Item::Grid { icons, selected } => super::grid::update(window, icons, *selected),
+        Item::Grid {
+            icons, selected, ..
+        } => super::grid::update(window, icons, *selected),
     }
 }

@@ -5,7 +5,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock, mpsc};
 
 use whirl_core::config::Config;
@@ -22,7 +22,7 @@ use windows::Win32::Graphics::Gdi::{
     SetBkMode, SetTextColor, TRANSPARENT,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::System::Ole::{OleInitialize, RegisterDragDrop, RevokeDragDrop};
+use windows::Win32::System::Ole::{IDropTarget, OleInitialize, RegisterDragDrop, RevokeDragDrop};
 use windows::Win32::UI::Controls::{
     CDDS_PREPAINT, CDIS_FOCUS, CDIS_HOT, NM_CUSTOMDRAW, NMCUSTOMDRAW, NMHDR,
 };
@@ -60,7 +60,7 @@ mod draw;
 mod save;
 mod view;
 
-use commands::command;
+use commands::{command, run};
 pub use commands::{before_dialog, follow_focus};
 #[cfg(test)]
 use commands::{chord, recorder};
@@ -382,12 +382,13 @@ pub fn create(app: Arc<dyn App>, forced_dpi: Option<u32>, shared: Arc<Shared>) -
     // SAFETY: the window is ours; OLE keeps the target until it is revoked.
     unsafe {
         let _ = OleInitialize(None);
-        let target = system::Target {
+        let target: IDropTarget = system::Target {
             window: window.0 as isize,
             message: APP_DROP,
-            ok: Cell::new(false),
-        };
-        if let Err(e) = RegisterDragDrop(window, &target.into()) {
+            ok: AtomicBool::new(false),
+        }
+        .into();
+        if let Err(e) = RegisterDragDrop(window, &target) {
             tracing::warn!("settings take no drops: {e}");
         }
     }
