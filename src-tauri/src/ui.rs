@@ -1047,8 +1047,19 @@ mod tests {
         app.run_queued();
         assert!(!fake::is_open(&app));
 
-        // One failure is mended by a new surface.
-        let _ = with(|ui| ui.surface = ui.painter.as_ref().and_then(|p| p.surface(520).ok()));
+        // One failure is mended by a new surface. The wheel is drawn anew for it: the close above
+        // empties it only if some other test has made the window by now.
+        let _app = open();
+        let _ = with(|ui| {
+            let painter = ui.painter.take().expect("painter");
+            ui.surface = Some(painter.surface(520).expect("surface"));
+            ui.painter = Some(painter);
+            ui.bounds = Some(Bounds {
+                x: 0,
+                y: 0,
+                size: 520,
+            });
+        });
         window::FAILS.set(1);
         let _ = with(Ui::draw);
         assert!(painted().is_some());
