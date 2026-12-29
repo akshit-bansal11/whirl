@@ -399,7 +399,7 @@ fn close_ring(mut state: State) -> (State, Intent) {
     stay(state)
 }
 
-// Escape or a hub press on a note: show the sets behind it, or close if there are none.
+// A hub press on a note: show the sets behind it, or close if there are none.
 fn dismiss(mut state: State) -> (State, Intent) {
     if state.model.as_ref().is_some_and(|m| !m.sets.is_empty()) {
         state.dismissed = true;
@@ -635,25 +635,15 @@ fn digit(mut state: State, index: usize) -> (State, Intent) {
 }
 
 fn press_key(mut state: State, key: Key, repeat: bool) -> (State, Intent) {
-    let escape = key == Key::Escape;
-    if state.holding.is_some() {
-        return if escape { cancel(state) } else { stay(state) };
-    }
-    // Closing the wheel does not cancel a conversion.
-    if state.progress.is_some() {
-        return if escape { close(state) } else { stay(state) };
-    }
-    if note_of(&state).is_some() {
-        return if escape { dismiss(state) } else { stay(state) };
-    }
-    // Escape gives a waiting drop up: there is nothing to go back to.
-    if state.dropped && escape {
-        return close(state);
+    // Otherwise a hold, a conversion and a note take no key but Escape.
+    if key != Key::Escape
+        && (state.holding.is_some() || state.progress.is_some() || note_of(&state).is_some())
+    {
+        return stay(state);
     }
     match key {
-        Key::Escape if !state.query.is_empty() => search(state, String::new()),
-        Key::Escape if state.ring.is_none() => close(state),
-        Key::Escape => close_ring(state),
+        // One press closes the wheel, whatever it shows. A conversion goes on.
+        Key::Escape => close(state),
         Key::Enter => {
             if repeat {
                 return stay(state);

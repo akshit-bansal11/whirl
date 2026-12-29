@@ -271,6 +271,32 @@ fn event(state: &State, args: &[Value], models: &[Value]) -> Event {
     }
 }
 
+/// Escape used to take one step back; now it closes. The recording is replayed with the events
+/// that still take that step.
+fn old_escape(mut state: State) -> (State, Intent) {
+    let press = |key| Event::Key { key, repeat: false };
+    if state.holding.is_some() {
+        return step(state, Event::Release);
+    }
+    if state.progress.is_none() {
+        if note_of(&state).is_some() {
+            return step(state, Event::Press(Hit::Hub));
+        }
+        if !state.dropped {
+            if !state.query.is_empty() {
+                while state.query.chars().count() > 1 {
+                    state = step(state, press(Key::Backspace)).0;
+                }
+                return step(state, press(Key::Backspace));
+            }
+            if state.ring.is_some() {
+                return step(state, press(Key::Down));
+            }
+        }
+    }
+    step(state, press(Key::Escape))
+}
+
 /// The same line `record.mjs` built from the TypeScript state.
 fn observe(state: &State, intent: &Intent) -> String {
     fn num<T: ToString>(v: Option<T>) -> String {
@@ -366,7 +392,12 @@ fn step_matches_the_recording() {
                 .as_array()
                 .and_then(|row| row.split_last())
                 .expect("a step");
-            let (next, intent) = step(state.clone(), event(&state, args, &models));
+            let (next, intent) = match event(&state, args, &models) {
+                Event::Key {
+                    key: Key::Escape, ..
+                } => old_escape(state.clone()),
+                event => step(state.clone(), event),
+            };
             state = next;
             let seen = observe(&state, &intent);
             if hash.as_u64() != Some(fnv(&seen)) {

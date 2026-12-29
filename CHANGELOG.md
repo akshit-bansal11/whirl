@@ -4,6 +4,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- One press of Escape closes the wheel from anywhere, also while files are dragged and after a drop. Down closes a ring.
+- Escape closes the settings window.
+- After Escape during a conversion, its result shows again only if something failed.
+- Rings and pages open faster.
+
 ## [0.1.0]
 
 ### Added

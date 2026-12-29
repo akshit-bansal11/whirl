@@ -3,6 +3,7 @@
 //! is never held while a call can send a message back to the window.
 
 use std::cell::RefCell;
+use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 use whirl_core::geometry::{Hit, SIZE};
@@ -27,6 +28,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::BOOL;
 
+use crate::escape::{self, Watch};
+use crate::motion::{Clock, Lit, Motion, View, ease_out};
 use crate::paint::{Colours, Frame, Painter, Surface};
 use crate::wheel::{self, AppState};
 use crate::{uia, window};
@@ -35,21 +38,18 @@ const WM_MOUSELEAVE: u32 = 0x02A3;
 const WM_TABLET_QUERYSYSTEMGESTURESTATUS: u32 = 0x02CC;
 const TABLET_DISABLE_PRESSANDHOLD: isize = 1;
 
-const ANIMATE: usize = 1;
-const DWELL: usize = 2;
-const HOLD: usize = 3;
-const IDLE: usize = 4;
-const NOTE: usize = 5;
-const WARM: usize = 6;
+const DWELL: usize = 1;
+const HOLD: usize = 2;
+const IDLE: usize = 3;
+const NOTE: usize = 4;
+const WARM: usize = 5;
 
-const FRAME_MS: u32 = 10;
-const ENTER_MS: f32 = 160.0;
+const ENTER_MS: f32 = 90.0;
 /// How opaque the fade starts: the first frame alone has to be seen, and to take a drop.
 const FIRST_OPACITY: f32 = 0.6;
-const SPIN_MS: f32 = 260.0;
-const DWELL_MS: u32 = 180;
+const DWELL_MS: u32 = 70;
 /// A drag resting on a page mark turns to it: the mouse button is busy.
-const TURN_MS: u32 = 1000;
+const TURN_MS: u32 = 250;
 const HOLD_MS: u32 = 1600;
 const NOTE_MS: u32 = 5000;
 const UNDO_NOTE_MS: u32 = 10_000;
@@ -69,8 +69,13 @@ struct Ui {
     session: Option<u32>,
     painted: Option<u32>,
     entered: Option<Instant>,
-    /// The way the last set turned in, and when.
-    spin: Option<(f32, Instant)>,
+    motion: Motion,
+    /// The way the last set turned in: 1 or -1.
+    way: f32,
+    /// Runs only while the wheel is on screen and the keyboard is elsewhere.
+    watch: Option<Watch>,
+    /// Runs only while something moves.
+    clock: Option<Clock>,
     /// The slot or page mark the pointer rests on.
     dwell: Option<Hit>,
     ring_sent: (Option<u32>, bool),
@@ -89,6 +94,14 @@ struct Ui {
     said: String,
     #[cfg(feature = "e2e")]
     line: String,
+    /// Test builds only: the input last taken, and the set and ring last drawn.
+    #[cfg(feature = "e2e")]
+    asked: Option<Instant>,
+    #[cfg(feature = "e2e")]
+    view: (usize, Option<usize>),
+    /// Test builds only: when each frame of the movement under way began, and how long it took.
+    #[cfg(feature = "e2e")]
+    frames: Vec<(Instant, f64)>,
 }
 
 /// What must happen once the state is no longer borrowed.
@@ -176,24 +189,6 @@ fn colours() -> Colours {
     } else {
         Colours::slate()
     }
-}
-
-/// `cubic-bezier(0.23, 1, 0.32, 1)` at time `x`.
-fn ease_out(x: f32) -> f32 {
-    let curve = |a: f32, b: f32, t: f32| {
-        let u = 1.0 - t;
-        3.0 * u * u * t * a + 3.0 * u * t * t * b + t * t * t
-    };
-    let (mut low, mut high) = (0.0, 1.0);
-    for _ in 0..20 {
-        let mid = (low + high) / 2.0;
-        if curve(0.23, 0.32, mid) < x {
-            low = mid;
-        } else {
-            high = mid;
-        }
-    }
-    curve(1.0, 1.0, low)
 }
 
 /// The window's opacity when the fade is `eased` of the way, from 0 to 1.
@@ -361,22 +356,39 @@ impl Ui {
             Some(at) if moving => since(at, ENTER_MS),
             _ => 1.0,
         };
-        let spin = self.spin.and_then(|(way, at)| {
-            let done = since(at, SPIN_MS);
-            (moving && done < 1.0).then(|| (way, ease_out(done)))
-        });
+        let note = note_of(&self.state);
+        let plain = self.state.query.is_empty()
+            && note.is_none()
+            && self.state.model.as_ref().is_some_and(|m| !m.waiting);
+        let view = View {
+            set: self.state.set,
+            ring: self.state.ring,
+            lit: self
+                .state
+                .kid
+                .map(Lit::Child)
+                .or(self.state.on.map(Lit::Slot)),
+        };
+        let (pose, shifting) = self.motion.frame(
+            Instant::now(),
+            (moving && plain).then_some(session),
+            view,
+            self.way,
+        );
         // It fills even without animation effects: it is information.
         let hold = self.held_since.map_or(0.0, |at| since(at, HOLD_MS as f32));
         let eased = if enter < 1.0 { ease_out(enter) } else { 1.0 };
         let frame = Frame {
             enter: eased,
-            spin,
+            pose,
             hold,
             undo_focused: self.undo_focused,
             focused: self.focused,
         };
         let alpha = opacity(eased);
         let colours = colours();
+        #[cfg(feature = "e2e")]
+        let begun = Instant::now();
         let paint = |painter: &mut Painter, surface: &Surface| {
             painter
                 .draw(surface, &self.state, frame, &colours)
@@ -394,7 +406,7 @@ impl Ui {
             // borrowed here.
             tracing::warn!("draw failed: {e}");
             self.surface = None;
-            stop(ANIMATE);
+            self.clock = None;
             if let Some(app) = app() {
                 app.post(|app| wheel::close(app, "draw"));
             }
@@ -403,10 +415,11 @@ impl Ui {
         if enter >= 1.0 {
             self.entered = None;
         }
-        if enter < 1.0 || spin.is_some() || (self.held_since.is_some() && hold < 1.0) {
-            timer(ANIMATE, FRAME_MS);
-        } else {
-            stop(ANIMATE);
+        let moves = enter < 1.0 || shifting || (self.held_since.is_some() && hold < 1.0);
+        if !moves {
+            self.clock = None;
+        } else if self.clock.is_none() && window::handle().is_some() {
+            self.clock = Some(Clock::start(window::frame));
         }
         if self.painted != Some(session) {
             self.painted = Some(session);
@@ -416,7 +429,63 @@ impl Ui {
             }
         }
         #[cfg(feature = "e2e")]
+        {
+            let changed = self.log_view();
+            self.meter(begun, changed, moves);
+        }
+        #[cfg(feature = "e2e")]
         self.log_state();
+    }
+
+    /// Test builds only: an input that may change the set or the ring arrived.
+    #[cfg(feature = "e2e")]
+    fn asked(&mut self) {
+        self.asked = Some(Instant::now());
+    }
+
+    /// Test builds only: how long the input took to show its ring or set.
+    #[cfg(feature = "e2e")]
+    fn log_view(&mut self) -> bool {
+        let view = (self.state.set, self.state.ring);
+        if view == self.view {
+            return false;
+        }
+        self.view = view;
+        if let Some(at) = self.asked.take() {
+            let ms = at.elapsed().as_secs_f64() * 1000.0;
+            tracing::info!("view set={} ring={:?} ms={ms:.1}", view.0, view.1);
+        }
+        true
+    }
+
+    /// Test builds only: counts the frames from a new ring or set until nothing moves.
+    #[cfg(feature = "e2e")]
+    fn meter(&mut self, begun: Instant, changed: bool, moves: bool) {
+        if changed {
+            self.frames.clear();
+        } else if self.frames.is_empty() {
+            return;
+        }
+        self.frames
+            .push((begun, begun.elapsed().as_secs_f64() * 1000.0));
+        if moves {
+            return;
+        }
+        let gap = self
+            .frames
+            .windows(2)
+            .map(|w| w[1].0.duration_since(w[0].0).as_secs_f64() * 1000.0)
+            .fold(0.0, f64::max);
+        let mut took: Vec<f64> = self.frames.drain(..).map(|f| f.1).collect();
+        took.sort_by(f64::total_cmp);
+        tracing::info!(
+            "frames set={} ring={:?} count={} median_ms={:.2} max_ms={:.2} gap_ms={gap:.1}",
+            self.state.set,
+            self.state.ring,
+            took.len(),
+            took[took.len() / 2],
+            took[took.len() - 1],
+        );
     }
 
     /// Test builds only: what is on screen and where, so that a test can read and click it.
@@ -490,14 +559,14 @@ impl Ui {
         self.state = next;
         let session = self.model_session();
         if new_model {
-            self.spin = None;
+            self.motion = Motion::default();
             // A new session fades and grows in. A change within one does not.
             if session != was || session != self.session {
                 self.entered = Some(Instant::now());
                 self.session = session;
             }
         } else if self.state.set != before && session.is_some() {
-            self.spin = Some((if back { -1.0 } else { 1.0 }, Instant::now()));
+            self.way = if back { -1.0 } else { 1.0 };
         }
         intent
     }
@@ -604,16 +673,48 @@ pub fn show(bounds: Bounds) -> bool {
 pub fn set_model(model: WheelModel) {
     let _ = with(Ui::stop_dwell);
     dispatch(Event::Model(model));
+    // Called once the keyboard was asked for, so a wheel that has it starts no thread.
+    watch_escape(window::handle() == Some(window::foreground()));
+}
+
+/// Watches for Escape while the wheel is on screen and `keyboard` is elsewhere.
+fn watch_escape(keyboard: bool) {
+    let app = app();
+    let _ = with(|ui| {
+        if keyboard || ui.bounds.is_none() {
+            ui.watch = None;
+        } else if ui.watch.is_none()
+            && let Some(app) = app
+        {
+            ui.watch = Some(Watch::start(escape::key, move |stopped| {
+                app.post(move |app| {
+                    if !stopped.load(Ordering::SeqCst) {
+                        tracing::info!("escape without the keyboard");
+                        escaped(app);
+                    }
+                });
+            }));
+        }
+    });
+}
+
+/// Escape closes the wheel. A conversion goes on, and its result stays away unless it failed.
+fn escaped(app: &AppState) {
+    wheel::converting::hush(app);
+    wheel::close(app, "esc");
 }
 
 /// Hides the window and frees what only an open wheel needs.
 pub fn close() {
     window::hide();
     let _ = with(|ui| {
-        for id in [ANIMATE, DWELL, HOLD, IDLE, NOTE] {
+        for id in [DWELL, HOLD, IDLE, NOTE] {
             stop(id);
         }
-        let painter = ui.painter.take();
+        let mut painter = ui.painter.take();
+        if let Some(painter) = painter.as_mut() {
+            painter.trim();
+        }
         *ui = Ui {
             painter,
             ..Ui::default()
@@ -645,10 +746,14 @@ pub fn pointer(x: f32, y: f32) {
             Hit::Slot(_) | Hit::Page(_) if ui.dwell == Some(under) => {}
             Hit::Slot(_) => {
                 ui.dwell = Some(under);
+                #[cfg(feature = "e2e")]
+                ui.asked();
                 timer(DWELL, DWELL_MS);
             }
             Hit::Page(_) => {
                 ui.dwell = Some(under);
+                #[cfg(feature = "e2e")]
+                ui.asked();
                 timer(DWELL, TURN_MS);
             }
             _ => ui.stop_dwell(),
@@ -670,16 +775,19 @@ pub fn dropped(x: f32, y: f32) {
         return;
     };
     let intent = dispatch(Event::Drop(under));
-    let waiting = with(|ui| {
+    let open = with(|ui| {
         ui.restart_idle();
-        ui.state.ring.and(ui.model_session())
+        ui.model_session().map(|id| (id, ui.state.ring.is_some()))
     })
     .flatten();
-    // Even if the ring was already open: after a drop the wheel takes focus on this call.
-    if intent == Intent::None
-        && let (Some(app), Some(session)) = (app(), waiting)
-    {
-        wheel::ring_opened(&app, session);
+    // The drag is over and the wheel stays: it takes the keyboard, so that Escape reaches it.
+    if let (Some(app), Some((session, ringed))) = (app(), open) {
+        // Even if the ring was already open: after a drop the wheel takes focus on this call.
+        if ringed && intent == Intent::None {
+            wheel::ring_opened(&app, session);
+        } else {
+            wheel::drop_kept(&app, session);
+        }
     }
 }
 
@@ -723,6 +831,11 @@ fn key(key: Key, repeat: bool) {
         }
         return;
     }
+    if key == Key::Escape
+        && let Some(app) = app()
+    {
+        wheel::converting::hush(&app);
+    }
     dispatch(Event::Key { key, repeat });
     let _ = with(|ui| ui.restart_idle());
 }
@@ -753,9 +866,6 @@ fn point(lparam: LPARAM) -> (f64, f64) {
 
 fn tick(id: usize) {
     match id {
-        ANIMATE => {
-            let _ = with(Ui::draw);
-        }
         DWELL => {
             stop(DWELL);
             match with(|ui| ui.dwell).flatten() {
@@ -801,6 +911,14 @@ pub fn message(hwnd: isize, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
     let window = HWND(hwnd as *mut _);
     let _ = with(Ui::settle);
     match msg {
+        window::WM_FRAME => {
+            let _ = with(|ui| {
+                if let Some(clock) = &ui.clock {
+                    clock.taken();
+                }
+                ui.draw();
+            });
+        }
         WM_APP => {
             if let Some(app) = app() {
                 app.run_queued();
@@ -847,6 +965,8 @@ pub fn message(hwnd: isize, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
                     return None;
                 }
                 ui.stop_dwell();
+                #[cfg(feature = "e2e")]
+                ui.asked();
                 Some(hit_at(&ui.state, at.0, at.1))
             })
             .flatten();
@@ -877,11 +997,14 @@ pub fn message(hwnd: isize, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
         WM_MOUSEWHEEL => {
             let delta = (wparam.0 >> 16) as u16 as i16;
             // Down is the next set.
+            #[cfg(feature = "e2e")]
+            let _ = with(Ui::asked);
             dispatch(Event::Spin(-f32::from(delta)));
         }
         WM_KEYDOWN => {
             if let Some(name) = named(wparam.0 as u16)
-                && !modified()
+                // Escape closes even while Ctrl or Shift is down.
+                && (name == Key::Escape || !modified())
             {
                 key(name, repeat);
             }
@@ -908,6 +1031,7 @@ pub fn message(hwnd: isize, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
             if !active && let Some(app) = app() {
                 wheel::blur(&app);
             }
+            watch_escape(active);
             return None;
         }
         WM_CLOSE => {
@@ -1025,6 +1149,36 @@ mod tests {
         // Any message but the fade's own timer.
         let _ = send(WM_MOUSEMOVE, 0, 0);
         assert_eq!(with(|ui| ui.entered.is_none()), Some(true));
+    }
+
+    #[test]
+    fn closing_stops_the_escape_watch() {
+        let _app = open();
+        let _ = with(|ui| {
+            ui.bounds = Some(Bounds {
+                x: 0,
+                y: 0,
+                size: 520,
+            });
+        });
+        watch_escape(false);
+        assert_eq!(with(|ui| ui.watch.is_some()), Some(true));
+        watch_escape(true);
+        assert_eq!(with(|ui| ui.watch.is_none()), Some(true));
+        watch_escape(false);
+        close();
+        assert_eq!(with(|ui| ui.watch.is_none()), Some(true));
+        // Nothing on screen, nothing watched.
+        watch_escape(false);
+        assert_eq!(with(|ui| ui.watch.is_none()), Some(true));
+    }
+
+    #[test]
+    fn closing_in_mid_movement_stops_the_clock() {
+        let _app = open();
+        let _ = with(|ui| ui.clock = Some(Clock::start(|| true)));
+        close();
+        assert_eq!(with(|ui| ui.clock.is_none()), Some(true));
     }
 
     #[test]

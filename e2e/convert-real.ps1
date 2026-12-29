@@ -262,12 +262,67 @@ try {
     New-Video (Join-Path $mp4 'clip.mp4') 2 '320x240'
     $wav = New-Case 'wav'
     New-Wav (Join-Path $wav 'tone.wav')
+    $mid = New-Case 'mid'
+    New-Video (Join-Path $mid 'mid.mp4') 60 '1280x720'
     $long = New-Case 'long'
     New-Video (Join-Path $long 'long.mp4') 600 '1280x720'
 
     $whirl = Start-Whirl
     Test-Conversion 'mp4-gif' $mp4 @(Join-Path $mp4 'clip.mp4') 'GIF' 'clip.gif' { param($m) Test-Start $m[0] 'GIF89a' } -pages
     Test-Conversion 'wav-mp3' $wav @(Join-Path $wav 'tone.wav') 'MP3' 'tone.mp3' { param($m) $m[0].Length -gt 4000 }
+
+    # Dropped straight on a format, the wheel has the keyboard: Escape closes it.
+    Write-Host '--- escape during progress'
+    $from = Start-Drag 'escape' @(Join-Path $mid 'mid.mp4')
+    $at = Find-Label 'MP4 smaller'
+    Move-Mouse $at[0] $at[1]
+    Start-Sleep -Milliseconds 400
+    Set-Button $false
+    Assert-Line 'escape' $whirlLog $from 'run kind=convert' 10000
+    Start-Sleep -Milliseconds 500
+    Send-Keys 'esc'
+    Assert-Line 'escape' $whirlLog $from 'close reason=esc'
+    Assert-Line 'escape' $whirlLog $from 'close reason=esc[\s\S]*convert done converted=1 failed=0' 120000
+    Start-Sleep -Seconds 1
+    Assert-Equal 'escape: no note comes back' $false ((Read-Log $whirlLog).Substring($from) -match 'note=Some')
+    Stop-Process -Id $script:source.Id
+
+    Write-Host '--- escape on the result note'
+    Start-Sleep -Seconds 2
+    $from = Start-Drag 'escape-note' @(Join-Path $wav 'tone.wav')
+    $at = Find-Label 'MP3'
+    Move-Mouse $at[0] $at[1]
+    Start-Sleep -Milliseconds 400
+    Set-Button $false
+    Assert-Line 'escape-note' $whirlLog $from 'convert done converted=1 failed=0' 60000
+    Start-Sleep -Milliseconds 700
+    # A click elsewhere leaves the note open and takes the keyboard away from it.
+    Move-Mouse 900 100
+    Set-Button $true
+    Set-Button $false
+    Start-Sleep -Milliseconds 500
+    Send-Keys 'esc'
+    Assert-Line 'escape-note' $whirlLog $from 'convert done[\s\S]*escape without the keyboard[\s\S]*close reason=esc'
+    Stop-Process -Id $script:source.Id
+
+    # Closed by the shortcut while converting: the note comes back by itself, without the
+    # keyboard, and Escape still closes it.
+    Write-Host '--- escape on a note that opened by itself'
+    Start-Sleep -Seconds 2
+    $from = Start-Drag 'escape-own' @(Join-Path $mid 'mid.mp4')
+    $at = Find-Label 'MP4 smaller'
+    Move-Mouse $at[0] $at[1]
+    Start-Sleep -Milliseconds 400
+    Set-Button $false
+    Assert-Line 'escape-own' $whirlLog $from 'run kind=convert' 10000
+    Start-Sleep -Milliseconds 500
+    Send-Keys 'alt+q'
+    Assert-Line 'escape-own' $whirlLog $from 'close reason=toggle'
+    Assert-Line 'escape-own' $whirlLog $from 'note=Some' 120000
+    Start-Sleep -Milliseconds 700
+    Send-Keys 'esc'
+    Assert-Line 'escape-own' $whirlLog $from 'note=Some[\s\S]*escape without the keyboard[\s\S]*close reason=esc'
+    Stop-Process -Id $script:source.Id
 
     Write-Host '--- cancel'
     $before = Get-Tree $long

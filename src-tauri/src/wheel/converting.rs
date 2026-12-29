@@ -26,6 +26,8 @@ pub struct Job {
     session: u32,
     cancel: Arc<AtomicBool>,
     bounds: Option<Bounds>,
+    /// Escape closed its wheel: the result does not come back by itself, unless it failed.
+    hushed: bool,
 }
 
 /// What the last conversion made, for undo.
@@ -296,6 +298,7 @@ pub fn start(app: &AppState, state: &AppState, id: u32, op: ConvertOp) -> Result
         session: id,
         cancel: Arc::clone(&cancel),
         bounds: window::place(),
+        hushed: false,
     });
     drop(job);
     state.dropped.store(0, Ordering::Relaxed);
@@ -316,6 +319,16 @@ pub fn start(app: &AppState, state: &AppState, id: u32, op: ConvertOp) -> Result
         app.post(move |app| done(app, outcome, files));
     });
     Ok(())
+}
+
+/// Escape is closing the wheel: when it shows the running conversion, the result stays away.
+pub fn hush(app: &AppState) {
+    let open = current(app);
+    if let Some(job) = lock(&app.job).as_mut()
+        && open == Some(job.session)
+    {
+        job.hushed = true;
+    }
 }
 
 /// Sends how far the conversion is to the wheel. From any thread.
@@ -355,6 +368,9 @@ fn done(app: &AppState, outcome: Option<converter::Outcome>, sources: Vec<PathBu
         return;
     };
     app.host.set_converting(false);
+    let failed = outcome
+        .as_ref()
+        .is_none_or(|o| !job.cancel.load(Ordering::SeqCst) && (o.failed > 0 || o.error.is_some()));
     let (text, undo) = match outcome {
         None => (converter::MISSING.to_owned(), false),
         Some(outcome) => {
@@ -386,6 +402,7 @@ fn done(app: &AppState, outcome: Option<converter::Outcome>, sources: Vec<PathBu
         Some(open) if open == job.session => show_in(state, open, text, undo),
         // Another wheel is open: the tray still offers undo.
         Some(_) => {}
+        None if job.hushed && !failed => {}
         None => reshow(state, job.bounds, text, undo),
     }
 }
@@ -459,6 +476,7 @@ pub(crate) fn arm_job(app: &AppState) {
         session: 0,
         cancel: Arc::default(),
         bounds: None,
+        hushed: false,
     });
 }
 
@@ -566,6 +584,42 @@ mod tests {
         );
     }
 
+    fn outcome(failed: usize) -> converter::Outcome {
+        converter::Outcome {
+            failed,
+            error: None,
+            note: None,
+            created: Vec::new(),
+            leftover: None,
+        }
+    }
+
+    #[test]
+    fn escape_leaves_the_conversion_running_and_only_a_failure_comes_back() {
+        for (failures, comes_back) in [(0, false), (1, true)] {
+            let app = crate::wheel::fake::app();
+            arm_job(&app);
+            if let Some(job) = lock(&app.job).as_mut() {
+                job.session = 1;
+                job.bounds = Some(Bounds {
+                    x: 0,
+                    y: 0,
+                    size: 520,
+                });
+            }
+            hush(&app);
+            crate::wheel::close(&app, "esc");
+            let running = lock(&app.job)
+                .as_ref()
+                .is_some_and(|job| job.hushed && !job.cancel.load(Ordering::SeqCst));
+            assert!(running, "the conversion was stopped");
+            done(&app, Some(outcome(failures)), Vec::new());
+            // Without a window nothing can be shown: the session is what a note would leave.
+            let back = lock(&app.session).is_some();
+            assert!(!back || comes_back, "the note came back");
+        }
+    }
+
     #[test]
     fn a_run_that_made_nothing_keeps_the_earlier_undo() {
         let file = std::env::temp_dir().join(format!("whirl-undo-{}", std::process::id()));
@@ -624,6 +678,7 @@ mod tests {
                 session: 1,
                 cancel: Arc::clone(&cancel),
                 bounds: None,
+                hushed: false,
             });
             let asked = Instant::now();
             wind_down(&state);
