@@ -70,7 +70,6 @@ const NOTE_SIDE: f32 = 224.0;
 const NOTE_GAP: f32 = 12.0;
 const NOTE_FONT: f32 = 15.0;
 const NOTE_LINE: f32 = NOTE_FONT * 1.45;
-/// Degrees a new set turns in from.
 
 /// The slate colours of `tokens.css`, or the system's in a contrast theme.
 #[derive(Clone, Copy)]
