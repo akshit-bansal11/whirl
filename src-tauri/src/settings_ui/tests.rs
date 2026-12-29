@@ -283,8 +283,19 @@ fn click(window: HWND, name: &str) {
 
 fn type_in(control: HWND, value: &str) {
     let value = HSTRING::from(value);
-    // An edit control tells its parent about this like about typing.
-    send(control, 0xc, 0, value.as_ptr() as isize);
+    // SAFETY: a plain query.
+    let style = unsafe {
+        use windows::Win32::UI::WindowsAndMessaging::{GWL_STYLE, GetWindowLongPtrW};
+        GetWindowLongPtrW(control, GWL_STYLE)
+    };
+    if style & 0x4 == 0 {
+        // An edit control tells its parent about this like about typing.
+        send(control, 0xc, 0, value.as_ptr() as isize);
+    } else {
+        // One of several lines does not, so all is selected and replaced.
+        send(control, 0xb1, 0, -1);
+        send(control, 0xc2, 1, value.as_ptr() as isize);
+    }
 }
 
 /// Picks a row of a combo box as a user would.
@@ -983,7 +994,8 @@ fn the_selection_follows_a_moved_item() {
     // A step dragged from the third place to the first stays selected.
     post(window, APP_STEP, 2, 0);
     until("the step", || button(window, "Remove step 1").is_some());
-    let _ = super::close();
+    // The new step is empty, so closing would ask.
+    discard();
 }
 
 #[test]
@@ -1135,8 +1147,9 @@ fn a_dropped_file_and_picked_icons() {
     until("the undo", || shape(&app.config()) == before);
 
     // A new app gets its own icon, in the same step.
-    wheel_key(window, 0x25, false);
-    wheel_key(window, 0x25, false);
+    for _ in 0..4 {
+        wheel_key(window, 0x25, false);
+    }
     add(window, &app, "App");
     let icon = |app: &Arc<Fake>| {
         app.config().sets[0].slots[0]
