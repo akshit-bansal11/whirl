@@ -478,7 +478,7 @@ mod video {
         let path = dir.path().join("v.mp3");
         let (ok, log) = ffmpeg(&[
             "-filter_complex",
-            "sine=d=15,volume=0.001[x];sine=f=3000:d=15[y];[x][y]concat=v=0:a=1[a]",
+            "sine=d=15,volume=0[x];sine=f=3000:d=15[y];[x][y]concat=v=0:a=1[a]",
             "-map",
             "[a]",
             "-c:a",
@@ -562,8 +562,148 @@ mod video {
     }
 }
 
+/// The loudness of the middle half of every second of a file, decoded to mono.
+fn levels(path: &Path, to: &Path) -> Vec<f64> {
+    let from = format!("file:{}", path.display());
+    let (ok, log) = ffmpeg(&[
+        "-i",
+        &from,
+        "-vn",
+        "-ac",
+        "1",
+        "-ar",
+        "48000",
+        "-c:a",
+        "pcm_s16le",
+        to.to_str().expect("path"),
+    ]);
+    assert!(ok, "{log}");
+    let bytes = std::fs::read(to).expect("wav");
+    let at = bytes.windows(4).position(|w| w == b"data").expect("data") + 8;
+    let samples: Vec<f64> = bytes[at..]
+        .chunks_exact(2)
+        .map(|b| f64::from(i16::from_le_bytes([b[0], b[1]])))
+        .collect();
+    // To the nearest second: an encoder may add a few hundredths.
+    let seconds = (samples.len() + 24_000) / 48_000;
+    assert!(
+        samples.len().abs_diff(seconds * 48_000) < 9_600,
+        "{} samples",
+        samples.len()
+    );
+    (0..seconds)
+        .map(|s| {
+            let part = &samples[s * 48_000 + 12_000..s * 48_000 + 36_000];
+            (part.iter().map(|v| v * v).sum::<f64>() / part.len() as f64).sqrt()
+        })
+        .collect()
+}
+
+/// Runs one case on a thread of its own: an encoder that never ends must fail the test, not
+/// stop it. Says what went wrong.
+fn within_a_minute(name: String, case: impl FnOnce() + Send + 'static) -> Option<String> {
+    let (done, wait) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        case();
+        let _ = done.send(());
+    });
+    match wait.recv_timeout(std::time::Duration::from_secs(60)) {
+        Ok(()) => None,
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Some(format!("{name}: never ends")),
+        Err(_) => Some(format!("{name}: failed")),
+    }
+}
+
 mod audio {
     use super::*;
+
+    /// True digital silence before, between and after tones, to every lossy and packed format.
+    #[test]
+    fn silence_beside_a_tone_converts_at_full_length_and_level() {
+        const TONE: &str = "sine=f=3000:r=48000:d=";
+        let mut bad = Vec::new();
+        for (place, parts) in [
+            ("start", [(15, 0), (5, 1), (0, 1)]),
+            ("middle", [(5, 1), (10, 0), (5, 1)]),
+            ("end", [(5, 1), (15, 0), (0, 0)]),
+        ] {
+            let parts: Vec<_> = parts.into_iter().filter(|p| p.0 > 0).collect();
+            let mut graph = String::new();
+            let mut pads = String::new();
+            for (n, (seconds, volume)) in parts.iter().enumerate() {
+                graph += &format!("{TONE}{seconds},volume={volume}[p{n}];");
+                pads += &format!("[p{n}]");
+            }
+            graph += &format!("{pads}concat=n={}:v=0:a=1[a]", parts.len());
+            let length: u32 = parts.iter().map(|p| p.0).sum();
+            for channels in ["1", "2"] {
+                let dir = std::sync::Arc::new(folder());
+                let wav = dir.path().join("s.wav");
+                let mkv = dir.path().join("s.mkv");
+                let (ok, log) = ffmpeg(&[
+                    "-filter_complex",
+                    &graph,
+                    "-map",
+                    "[a]",
+                    "-ac",
+                    channels,
+                    wav.to_str().expect("path"),
+                ]);
+                assert!(ok, "{log}");
+                let (ok, log) = ffmpeg(&[
+                    "-filter_complex",
+                    &format!("testsrc2=s=160x120:r=25:d={length}[v];{graph}"),
+                    "-map",
+                    "[v]",
+                    "-map",
+                    "[a]",
+                    "-ac",
+                    channels,
+                    "-c:v",
+                    "mpeg4",
+                    "-c:a",
+                    "pcm_s16le",
+                    mkv.to_str().expect("path"),
+                ]);
+                assert!(ok, "{log}");
+                for to in ["m4a", "aac", "m4r", "mp3", "ogg", "opus", "flac", "mp4", "ac3"] {
+                    let name = format!("{place}, {channels} channels, to {to}");
+                    let (dir, wav, mkv) = (dir.clone(), wav.clone(), mkv.clone());
+                    bad.extend(within_a_minute(name.clone(), move || {
+                        let source = if to == "mp4" { &mkv } else { &wav };
+                        let sample = std::fs::read(source).expect("sample");
+                        let file = source.file_name().and_then(|n| n.to_str()).expect("name");
+                        let bench = Bench::new(&[(file, &sample)]);
+                        // Whirl writes no AC-3 of its own; the encoder is in the build.
+                        let out = if to == "ac3" {
+                            let out = bench.out.join("s.ac3");
+                            let (ok, log) = ffmpeg(&[
+                                "-i",
+                                wav.to_str().expect("path"),
+                                "-c:a",
+                                "ac3",
+                                out.to_str().expect("path"),
+                            ]);
+                            assert!(ok, "{log}");
+                            out
+                        } else {
+                            one(&bench, to, None)
+                        };
+                        let want = levels(&wav, &dir.path().join(format!("{to}.want.wav")));
+                        let got = levels(&out, &dir.path().join(format!("{to}.got.wav")));
+                        assert_eq!(got.len(), want.len(), "{name}: seconds");
+                        for (second, (got, want)) in got.iter().zip(&want).enumerate() {
+                            assert!(
+                                (got - want).abs() <= want * 0.1 + 30.0,
+                                "{name}: second {second} is {got:.0}, not {want:.0}"
+                            );
+                        }
+                    }));
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
 
     const TARGETS: &[(&str, &str)] = &[
         ("mp3", "mp3"),
