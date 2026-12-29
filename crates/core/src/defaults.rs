@@ -13,6 +13,7 @@ pub fn defaults() -> Config {
         sets: vec![everyday(), more()],
         text: text(),
         apps: vec![vscode()],
+        web_icons: true,
     }
 }
 

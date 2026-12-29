@@ -13,9 +13,16 @@ pub struct Config {
     pub sets: Vec<SetDef>,   // everyday wheel, 1..=8
     pub text: SetDef,        // text-selection wheel
     pub apps: Vec<AppWheel>, // per-app wheels, 0..=32
+    /// Whether website icons are fetched from the site, the one thing Whirl goes online for.
+    #[serde(default = "yes", skip_serializing_if = "Clone::clone")]
+    pub web_icons: bool,
     /// The converter's options, as `whirl-convert` names them. Keys nothing reads are kept.
     #[serde(default, skip_serializing_if = "serde_json::Map::is_empty")]
     pub convert: serde_json::Map<String, serde_json::Value>,
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

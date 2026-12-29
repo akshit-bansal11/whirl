@@ -9,6 +9,8 @@ use whirl_core::convert::Setting;
 use whirl_core::store;
 use whirl_core::validate::validate;
 
+use crate::settings_ui::icon_source::{self, Icon};
+use crate::settings_ui::system;
 use crate::wheel::AppState;
 use crate::{converter, data_dir, settings_ui, shell_autostart, shell_hotkey};
 
@@ -26,6 +28,25 @@ pub trait App: Send + Sync {
     fn set_autostart(&self, on: bool) -> Result<(), String>;
     /// Slow: not for the window's thread.
     fn converter_options(&self) -> Result<Vec<Setting>, String>;
+
+    /// The programs with a window now, for a new wheel.
+    fn programs(&self) -> Vec<String> {
+        system::programs()
+    }
+    /// The icons the user added.
+    fn own_icons(&self) -> Vec<Icon> {
+        icon_source::own()
+    }
+    fn import_svg(&self, bytes: &[u8]) -> Result<String, String> {
+        icon_source::import_svg(bytes)
+    }
+    fn import_picture(&self, bytes: &[u8]) -> Result<String, String> {
+        icon_source::import_picture(bytes)
+    }
+    /// Returns at once; `done` gets the icon's name or a sentence, on any thread.
+    fn request_icon(&self, what: &str, done: Box<dyn FnOnce(Result<String, String>) + Send>) {
+        icon_source::request(what, done);
+    }
 }
 
 pub const TAKEN: &str = "Shortcut is taken by another app";

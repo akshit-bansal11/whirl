@@ -536,6 +536,10 @@ impl Canvas<'_> {
             }
             return Ok(());
         };
+        let hue = match (item.icon.as_str(), colours.contrast) {
+            ("+", None) => colours.sub,
+            _ => hue,
+        };
         let fill = match (drawn.selected, colours.contrast) {
             (true, Some((highlight, _))) => highlight,
             (true, None) => selected_fill(hue, colours.disc),
@@ -566,6 +570,11 @@ impl Canvas<'_> {
             }
             self.target
                 .DrawGeometry(&rim, self.colour(edge, opacity), width, None);
+        }
+        // An empty place of the settings' picture: a plus, and no words.
+        if item.icon == "+" {
+            let (x, y) = pt((drawn.r.0 + drawn.r.1) / 2.0, (drawn.a.0 + drawn.a.1) / 2.0);
+            return self.text("+", (x as f32, y as f32), 22.0, false, ink, opacity);
         }
         let place = place_of(drawn, item);
         self.icon(

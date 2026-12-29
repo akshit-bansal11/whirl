@@ -1,8 +1,14 @@
 //! The settings window: plain Win32 controls on a thread of its own. The thread, the window and
 //! everything it holds exist only while the window is open.
 
+mod canvas;
+mod controls;
 mod form;
+mod grid;
+pub mod icon_source;
 mod look;
+mod pages;
+pub mod system;
 #[cfg(test)]
 mod tests;
 mod window;

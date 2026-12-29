@@ -82,6 +82,18 @@ impl Editor {
         true
     }
 
+    /// Changes the config as part of the step that led to it, however long ago that was: a
+    /// result that arrives later, such as an icon. It is never a step of its own, and `change`
+    /// is also made to the earlier configs, so it must leave one without its item alone.
+    pub fn amend(&mut self, change: impl Fn(&mut Config)) -> bool {
+        let before = self.draft.clone();
+        change(&mut self.draft);
+        for past in &mut self.past {
+            change(past);
+        }
+        self.draft != before
+    }
+
     /// True when there was something to go back to.
     pub fn undo(&mut self) -> bool {
         let Some(draft) = self.past.pop() else {
@@ -111,6 +123,28 @@ fn find_wheel_mut<'a>(c: &'a mut Config, id: &str) -> Option<&'a mut SetDef> {
 
 pub fn slot<'a>(c: &'a Config, set: &str, index: usize) -> Option<&'a Slot> {
     find_wheel(c, set)?.slots.get(index)?.as_ref()
+}
+
+/// Gives the item with this id another icon, wherever it is, if it still does `action`.
+pub fn set_icon(c: &mut Config, id: &str, action: &Action, icon: &str) {
+    let sets = c.sets.iter_mut().chain([&mut c.text]);
+    for set in sets.chain(c.apps.iter_mut().map(|app| &mut app.set)) {
+        for slot in set.slots.iter_mut().flatten() {
+            match &mut slot.body {
+                Body::Action(own) if slot.id == id && own == action => {
+                    icon.clone_into(&mut slot.icon);
+                }
+                Body::Ring(children) => {
+                    for child in children {
+                        if child.id == id && child.action == *action {
+                            icon.clone_into(&mut child.icon);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
 }
 
 pub fn slot_mut<'a>(c: &'a mut Config, set: &str, index: usize) -> Option<&'a mut Slot> {

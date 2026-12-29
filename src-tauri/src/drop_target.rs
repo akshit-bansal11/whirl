@@ -89,7 +89,7 @@ fn answer(effect: *mut DROPEFFECT, body: impl FnOnce(bool) -> bool) {
 
 /// The file-system paths in the dragged data. The shell item array comes first because it has no
 /// 260 character limit; `CF_HDROP` covers sources the shell reads nothing from.
-fn read_paths(data: Option<&IDataObject>) -> Vec<PathBuf> {
+pub(crate) fn read_paths(data: Option<&IDataObject>) -> Vec<PathBuf> {
     let Some(data) = data else {
         return Vec::new();
     };
