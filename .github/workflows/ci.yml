@@ -1,0 +1,376 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # release.yml runs all of this as its quality gate.
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  # The caller's name keeps a release apart from CI, and a release is never cancelled.
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.workflow == 'CI' }}
+
+env:
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+
+jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      core: ${{ steps.f.outputs.core }}
+      shell: ${{ steps.f.outputs.shell }}
+      convert: ${{ steps.f.outputs.convert }}
+      site: ${{ steps.f.outputs.site }}
+      smoke: ${{ steps.f.outputs.smoke }}
+      build: ${{ steps.f.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - id: f
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          WORKFLOW: ${{ github.workflow }}
+        run: |
+          bash scripts/changes.sh "$BASE" >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+
+  secrets:
+    name: secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The whole history of what is checked out, the same every time. Not other branches.
+      - name: Secret scan
+        env:
+          VERSION: 8.24.3
+          SHA256: 9991e0b2903da4c8f6122b5c3186448b927a5da4deef1fe45271c3793f4ee29c
+        run: |
+          file="gitleaks_${VERSION}_linux_x64.tar.gz"
+          curl -sSfL --retry 5 --retry-all-errors --retry-delay 3 -o "$RUNNER_TEMP/$file" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v$VERSION/$file"
+          echo "$SHA256  $RUNNER_TEMP/$file" | sha256sum -c --strict
+          tar -xzf "$RUNNER_TEMP/$file" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --redact -v --log-opts="--full-history HEAD" .
+
+  core:
+    name: core
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+
+      - name: Format check
+        run: cargo fmt --all --check
+
+      - name: Clippy (whirl-core)
+        run: cargo clippy -p whirl-core --all-targets -- -D warnings
+
+      - name: Tests (whirl-core)
+        run: cargo test -p whirl-core
+
+  # Built once for every job of the run that needs it.
+  ffmpeg:
+    needs: changes
+    if: needs.changes.outputs.convert == 'true' || needs.changes.outputs.smoke == 'true' || needs.changes.outputs.build == 'true'
+    uses: ./.github/workflows/media.yml
+
+  # One job for each family of the converter, so a slow or red one holds no other back. Those that
+  # need no whirl-media.exe do not wait for its build.
+  convert:
+    name: convert (${{ matrix.family }})
+    needs: changes
+    if: needs.changes.outputs.convert == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { family: core, tests: 'run:: json:: icon::' }
+          - { family: pdf, tests: 'pdf::' }
+          - { family: subtitles, tests: 'media::tests::subtitles media::ffmpeg' }
+          - { family: docs, tests: 'docs:: --skip docs::pdf_out::' }
+          - { family: pdf-out, tests: 'docs::pdf_out::' }
+          - { family: 3d, tests: 'more::mesh::' }
+          - { family: maps, tests: 'more::geo::' }
+          - { family: contacts, tests: 'more::contacts::' }
+          - { family: cad, tests: 'more::dxf::' }
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          shared-key: convert
+
+      - name: Clippy
+        if: matrix.family == 'subtitles'
+        run: cargo clippy --locked -p whirl-convert --all-targets -- -D warnings
+
+      - name: Tests
+        env:
+          WHIRL_PDF_SHOTS: ${{ github.workspace }}/shots
+        run: cargo test --locked -p whirl-convert --lib -- --nocapture ${{ matrix.tests }}
+
+      # Pages of the written PDFs, drawn by Windows.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && matrix.family == 'pdf-out'
+        with:
+          name: pdf-pages
+          path: shots/
+
+  convert-media:
+    name: convert (${{ matrix.family }})
+    needs: [changes, ffmpeg]
+    if: needs.changes.outputs.convert == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { family: picture, tests: 'picture::' }
+          - { family: video, tests: 'media::tests::video' }
+          - { family: audio, tests: 'media::tests::audio' }
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          shared-key: convert
+
+      - name: Fetch whirl-media.exe
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: whirl-media
+          path: media-out
+
+      # The tests look for it beside their own program, wherever cargo puts that.
+      - name: Put it beside the test program
+        shell: bash
+        run: |
+          cargo test --locked -p whirl-convert --lib --no-run
+          find target/debug -name 'whirl_convert-*.exe' -printf '%h\n' | while read -r dir; do
+            cp media-out/whirl-media.exe "$dir/"
+          done
+
+      - name: Tests
+        run: cargo test --locked -p whirl-convert --lib -- --nocapture ${{ matrix.tests }}
+
+  audit:
+    name: audit
+    needs: changes
+    if: needs.changes.outputs.core == 'true' || needs.changes.outputs.shell == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+      - name: Install cargo-deny and cargo-audit
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-deny,cargo-audit
+
+      - name: cargo deny check
+        run: cargo deny check
+
+      - name: cargo audit
+        run: cargo audit
+
+  # The settings window test and everything else run side by side.
+  shell:
+    name: shell (${{ matrix.part }})
+    needs: changes
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: app
+            tests: --skip settings_ui
+          - part: settings
+            tests: settings_ui
+    if: needs.changes.outputs.shell == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+
+      # The core job is skipped when only the shell changes.
+      - name: Format check
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        if: matrix.part == 'app'
+        run: cargo clippy --all-targets -- -D warnings
+
+      # The tests of own icons run the real converter.
+      # Optimised: unoptimised, reading the fonts of the PC can take longer than an import may.
+      - name: Build the converter
+        if: matrix.part == 'app'
+        shell: bash
+        run: cargo build --locked -p whirl-convert --config 'profile.dev.package."*".opt-level=2'
+
+      - name: Tests
+        env:
+          WHIRL_SHOTS: ${{ github.workspace }}/shots
+        run: cargo test --workspace --exclude whirl-convert -- --nocapture ${{ matrix.tests }}
+
+      # Pictures of the drawn wheel, taken by its tests.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && matrix.part == 'app'
+        with:
+          name: wheel-pictures
+          path: target/pictures/
+
+      # Pictures of the settings window, taken by its test.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && matrix.part == 'settings'
+        with:
+          name: settings-shots
+          path: shots/
+
+  # The tray, shortcut, single instance and shutdown, driven for real in a program of their own.
+  shell-lite:
+    name: shell-lite
+    needs: changes
+    if: needs.changes.outputs.shell == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+
+      - name: Build
+        run: cargo build --locked --release -p whirl-shell-test
+
+      - name: Drive the shell
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File e2e/shell-drive.ps1 -Exe target/release/whirl-shell-test.exe
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: shell-lite
+          path: e2e/out/**
+
+  site:
+    needs: changes
+    if: needs.changes.outputs.site == 'true'
+    uses: ./.github/workflows/site.yml
+
+  # The built program driven for real. It takes whirl-media.exe from the job above when that ran.
+  smoke:
+    needs: [changes, ffmpeg]
+    if: ${{ !cancelled() && needs.changes.outputs.smoke == 'true' && needs.ffmpeg.result != 'failure' }}
+    uses: ./.github/workflows/smoke.yml
+    with:
+      media_built: true
+
+  # The installer, when what goes into it changes. A release has its own job for it.
+  installer:
+    needs: [changes, ffmpeg]
+    if: ${{ !cancelled() && github.workflow == 'CI' && needs.changes.outputs.build == 'true' && needs.ffmpeg.result == 'success' }}
+    uses: ./.github/workflows/build.yml
+    with:
+      ffmpeg: false
+
+  # The scripts release.yml relies on, tried with good and bad input.
+  release-scripts:
+    name: release scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - run: bash scripts/release-test.sh
+
+      - run: bash scripts/changes-test.sh
+
+  # A squash merge makes the title the commit. It is read live, so after a fix a re-run passes.
+  pr-title:
+    name: pull request title
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          title=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" -q .title)
+          bash scripts/release.sh title "$title"
+
+  ci-ok:
+    if: always()
+    needs: [changes, secrets, core, ffmpeg, convert, convert-media, audit, shell, shell-lite, site, smoke, installer, release-scripts, pr-title]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for r in $RESULTS; do
+            case "$r" in success|skipped) ;; *) echo "::error::A CI job ended $r."; exit 1;; esac
+          done

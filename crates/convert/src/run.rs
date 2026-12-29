@@ -1,0 +1,413 @@
+//! `menu`, `settings` and `run`: what the command line does.
+
+use std::cell::{Cell, RefCell};
+use std::io::BufRead;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+
+use serde::Serialize;
+use serde_json::{Map, Value, json};
+
+use crate::{Ctx, Error, FAMILIES, Family, Input, Job, Kind, LIMITS, Offer, Setting, Settings};
+
+const SLOTS: usize = 8;
+/// The most bytes of settings that are read.
+const SETTINGS_LIMIT: u64 = 1 << 20;
+
+/// The stored settings: one line of JSON, sent by whirl.exe once the converter is held by its
+/// job, so this also waits for that. Never the defaults instead: a choice such as "remove
+/// metadata" would be dropped without a word.
+pub fn settings_from(from: impl BufRead) -> Result<Map<String, Value>, Error> {
+    let failed = || Error::new("The converter settings could not be read");
+    let mut line = Vec::new();
+    from.take(SETTINGS_LIMIT + 1)
+        .read_until(b'\n', &mut line)
+        .map_err(|_| failed())?;
+    // Without its end the line was cut short, or is too long.
+    if line.pop() != Some(b'\n') {
+        return Err(failed());
+    }
+    serde_json::from_slice(&line).map_err(|_| failed())
+}
+
+/// Read by whirl.exe itself, when it moves the results to their place.
+const OUTPUT: &[Setting] = &[
+    Setting {
+        key: "output.folder",
+        group: "Output",
+        label: "Folder (empty: next to the original)",
+        input: Input::Text {
+            max: 200,
+            default: "",
+        },
+    },
+    Setting {
+        key: "output.pattern",
+        group: "Output",
+        label: "File name ({name} is the original)",
+        input: Input::Text {
+            max: 100,
+            default: "{name}",
+        },
+    },
+];
+
+#[derive(Serialize)]
+struct Page {
+    title: &'static str,
+    items: Vec<Offer>,
+}
+
+/// Every offer for these inputs, with the family that made it. The first family wins an id.
+fn offers(kinds: &[Kind], count: usize) -> Vec<(&'static Family, Offer)> {
+    let mut all: Vec<(&Family, Offer)> = Vec::new();
+    for family in FAMILIES {
+        for offer in (family.offers)(kinds, count) {
+            if !all.iter().any(|(_, o)| o.id == offer.id) {
+                all.push((family, offer));
+            }
+        }
+    }
+    all
+}
+
+/// The JSON of the wheel: the pages Formats, More and Tools, each only if it has items.
+pub fn menu(extensions: &[&str], count: usize) -> String {
+    let kinds: Vec<Kind> = extensions.iter().map(|e| Kind::new(e)).collect();
+    let (tools, formats): (Vec<Offer>, Vec<Offer>) = offers(&kinds, count)
+        .into_iter()
+        .map(|(_, mut offer)| {
+            offer.options.truncate(SLOTS);
+            offer
+        })
+        .partition(|o| o.tool);
+    let mut formats = formats.into_iter();
+    let pages = [
+        ("Formats", formats.by_ref().take(SLOTS).collect()),
+        ("More", formats.take(SLOTS).collect()),
+        ("Tools", tools.into_iter().take(SLOTS).collect()),
+    ];
+    let pages: Vec<Page> = pages
+        .into_iter()
+        .map(|(title, items): (_, Vec<Offer>)| Page { title, items })
+        .filter(|p| !p.items.is_empty())
+        .collect();
+    json!({ "pages": pages }).to_string()
+}
+
+fn all_settings() -> impl Iterator<Item = &'static Setting> {
+    OUTPUT
+        .iter()
+        .chain(FAMILIES.iter().flat_map(|f| f.settings.iter()))
+}
+
+/// The JSON of the Settings tab: every option some code really reads.
+pub fn settings_list() -> String {
+    let list: Vec<Value> = all_settings()
+        .map(|s| {
+            let mut one = match s.input {
+                Input::Choice { choices, default } => {
+                    json!({"type": "choice", "choices": choices, "default": default})
+                }
+                Input::Number { min, max, default } => {
+                    json!({"type": "number", "min": min, "max": max, "default": default})
+                }
+                Input::Toggle { default } => json!({"type": "toggle", "default": default}),
+                Input::Text { max, default } => {
+                    json!({"type": "text", "max": max, "default": default})
+                }
+            };
+            one["key"] = s.key.into();
+            one["group"] = s.group.into();
+            one["label"] = s.label.into();
+            one
+        })
+        .collect();
+    Value::Array(list).to_string()
+}
+
+/// Runs the offer `to` on the files. Every line given to `emit` is one JSON event:
+/// `progress` (source, fraction), then `file` (source, state `done` with its outputs, or
+/// `failed` with an error). One input's failure does not stop the others.
+pub fn run(
+    to: &str,
+    option: Option<&str>,
+    files: &[PathBuf],
+    out: &Path,
+    values: &Map<String, Value>,
+    emit: &dyn Fn(String),
+) -> Result<(), Error> {
+    let kinds: Vec<Kind> = files.iter().map(|f| Kind::of(f)).collect();
+    let (family, offer) = offers(&kinds, files.len())
+        .into_iter()
+        .find(|(_, o)| o.id == to)
+        .ok_or_else(|| Error::new("These files cannot be converted like that"))?;
+    let join = match option {
+        Some(id) => {
+            offer
+                .options
+                .iter()
+                .find(|c| c.id == id)
+                .ok_or_else(|| Error::new("That option is not known"))?
+                .join
+        }
+        None if offer.choose => return Err(Error::new("Choose one of the options")),
+        None => offer.join,
+    };
+    let jobs: Vec<&[PathBuf]> = if join {
+        vec![files]
+    } else {
+        files.chunks(1).collect()
+    };
+    let cancel = AtomicBool::new(false);
+    let mut failed = None;
+    for inputs in jobs {
+        let source = inputs[0].to_string_lossy();
+        let report = |fraction: f32| {
+            emit(json!({"event": "progress", "source": source, "fraction": fraction}).to_string());
+        };
+        let alive = || emit(json!({"event": "alive"}).to_string());
+        let beaten = Cell::new(None);
+        let notes = RefCell::new(Vec::<String>::new());
+        let note = |text: &str| {
+            let mut notes = notes.borrow_mut();
+            if !notes.iter().any(|n| n == text) {
+                notes.push(text.to_string());
+            }
+        };
+        let ctx = Ctx {
+            out,
+            limits: LIMITS,
+            cancel: &cancel,
+            report: &report,
+            alive: &alive,
+            beaten: &beaten,
+            note: &note,
+        };
+        let job = Job {
+            to,
+            option,
+            inputs,
+            settings: Settings {
+                values,
+                list: family.settings,
+            },
+        };
+        let result = (family.run)(&job, &ctx).and_then(|outputs| {
+            // Only what is really there and inside the output folder is called done.
+            let good = !outputs.is_empty()
+                && outputs
+                    .iter()
+                    .all(|o| o.parent() == Some(out) && o.symlink_metadata().is_ok());
+            good.then_some(outputs)
+                .ok_or_else(|| Error::new("Nothing could be saved"))
+        });
+        match result {
+            Ok(outputs) => {
+                let outputs: Vec<_> = outputs.iter().map(|o| o.to_string_lossy()).collect();
+                let mut done =
+                    json!({"event": "file", "source": source, "state": "done", "outputs": outputs});
+                let notes = notes.borrow().join(", ");
+                if !notes.is_empty() {
+                    done["note"] = notes.into();
+                }
+                emit(done.to_string());
+            }
+            Err(error) => {
+                emit(
+                    json!({"event": "file", "source": source, "state": "failed", "error": error.0})
+                        .to_string(),
+                );
+                failed = Some(error);
+            }
+        }
+    }
+    failed.map_or(Ok(()), Err)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_are_read_whole_or_not_at_all() {
+        let values = settings_from(&b"{\"a\":1}\nrest"[..]).expect("settings");
+        assert_eq!(values["a"], 1);
+        let long = format!("{{\"a\":\"{}\"}}\n", "x".repeat(1 << 20));
+        for bad in ["", "{}", "{\"a\":1", "[1]\n", "nonsense\n", &long] {
+            assert!(settings_from(bad.as_bytes()).is_err(), "{:.20}", bad);
+        }
+    }
+
+    #[test]
+    fn a_stuck_encoder_gives_no_sign_of_life() {
+        let mut seen = Default::default();
+        let mut advanced = |line| crate::contract::advanced(&mut seen, line);
+        assert!(advanced("out_time_us=15000091"));
+        for same in [
+            "out_time_us=15000091",
+            "out_time_us=N/A",
+            "progress=continue",
+        ] {
+            assert!(!advanced(same), "{same}");
+        }
+        assert!(advanced("frame=2"));
+        assert!(advanced("out_time_us=15000092"));
+    }
+
+    #[test]
+    fn a_long_step_gives_a_sign_of_life() {
+        let beats = Cell::new(0);
+        let alive = || beats.set(beats.get() + 1);
+        let ctx = Ctx {
+            out: Path::new("."),
+            limits: LIMITS,
+            cancel: &AtomicBool::new(false),
+            report: &|_| {},
+            alive: &alive,
+            beaten: &Cell::new(None),
+            note: &|_| {},
+        };
+        ctx.cancelled();
+        ctx.cancelled();
+        ctx.progress(0.5);
+        assert_eq!(beats.get(), 1, "once, then not again for a while");
+    }
+
+    #[test]
+    fn menu_names_pages_and_options() {
+        let menu: Value = serde_json::from_str(&menu(&["JSON"], 1)).expect("JSON");
+        let tools = menu["pages"]
+            .as_array()
+            .expect("pages")
+            .last()
+            .expect("page");
+        assert_eq!(tools["title"], "Tools");
+        assert_eq!(tools["items"][0]["id"], "format");
+    }
+
+    /// Whirl draws only the icons it has.
+    #[test]
+    fn every_icon_offered_is_one_whirl_has() {
+        let have = include_str!("../../../src-tauri/src/icons.rs");
+        let kinds = "jpg png gif webp bmp tiff ico heic avif jxl svg pdf mp4 mkv mov webm avi mp3 \
+                     m4a wav flac ogg srt ass vtt docx odt rtf eml md html txt epub fb2 mobi azw3 \
+                     cbz pptx odp xlsx xls ods csv tsv json jsonl yaml toml xml zip 7z rar tar \
+                     tar.gz tar.bz2 gz bz2 iso cab ttf otf woff woff2 stl obj geojson gpx vcf ics";
+        for ext in kinds.split_whitespace() {
+            for (_, offer) in offers(&[Kind::new(ext), Kind::new(ext)], 2) {
+                let entry = format!("\"{}\",", offer.icon);
+                assert!(have.contains(&entry), "{ext}: no icon {}", offer.icon);
+            }
+        }
+    }
+
+    #[test]
+    fn nothing_for_an_unknown_kind() {
+        assert_eq!(menu(&["nothing"], 1), r#"{"pages":[]}"#);
+    }
+
+    #[test]
+    fn every_setting_has_its_own_key() {
+        let mut keys: Vec<_> = all_settings().map(|s| s.key).collect();
+        let count = keys.len();
+        keys.sort_unstable();
+        keys.dedup();
+        assert_eq!(keys.len(), count);
+    }
+
+    /// Every extension some family reads, each the only spelling of its format.
+    const KNOWN: &str = "jpg png apng webp gif bmp dib tiff ico cur icns heic heif avif jxl jxr wdp \
+        dds svg svgz cr2 cr3 nef arw dng orf rw2 raf pef srw pdf mp4 m4v mov mkv webm avi wmv flv \
+        mpeg mpg ts m2ts mts 3gp ogv vob mxf mp3 m4a aac wav flac ogg opus wma aiff aif amr ape \
+        wv tta dsf ac3 dts m4r srt ass ssa vtt smi sami lrc ttml dfxp docx docm odt rtf eml md \
+        html txt epub fb2 pptx odp xlsx xlsm xls xlsb ods csv tsv json jsonl yaml toml xml zip 7z \
+        rar tar tar.gz tar.bz2 tar.xz tar.zst gz bz2 xz zst iso cab mobi azw3 azw cbz ttf otf woff \
+        woff2 stl obj ply glb gltf 3mf geojson kml kmz gpx dxf vcf ics";
+
+    fn pages(extensions: &[&str], count: usize) -> Vec<(String, Vec<String>)> {
+        let menu: Value = serde_json::from_str(&menu(extensions, count)).expect("JSON");
+        let text = |v: &Value| v.as_str().expect("text").to_owned();
+        let list = |v: &Value| v.as_array().expect("list").clone();
+        list(&menu["pages"])
+            .iter()
+            .map(|p| {
+                let items = list(&p["items"]);
+                for item in &items {
+                    assert!(item["options"].as_array().is_none_or(|o| o.len() <= SLOTS));
+                }
+                (
+                    text(&p["title"]),
+                    items.iter().map(|i| text(&i["label"])).collect(),
+                )
+            })
+            .collect()
+    }
+
+    fn page(extensions: &[&str], count: usize, title: &str) -> Vec<String> {
+        pages(extensions, count)
+            .into_iter()
+            .find(|p| p.0 == title)
+            .map_or_else(Vec::new, |p| p.1)
+    }
+
+    #[test]
+    fn every_known_kind_has_one_menu() {
+        for ext in KNOWN.split_whitespace() {
+            let claims: Vec<_> = FAMILIES
+                .iter()
+                .enumerate()
+                // Two families add one target of their own to a kind another family reads: pictures
+                // packed into a comic book, and a CSV made into contacts.
+                .filter(|(_, f)| {
+                    (f.offers)(&[Kind::new(ext)], 1)
+                        .iter()
+                        .any(|o| o.id != "cbz" && !(ext == "csv" && o.id == "vcf"))
+                })
+                .map(|(i, _)| i)
+                .collect();
+            assert!(claims.len() <= 1, "{ext} is claimed by families {claims:?}");
+            for count in [1, 2] {
+                let kinds = vec![ext; count];
+                let pages = pages(&kinds, count);
+                println!("{ext} x{count}: {pages:?}");
+                let mut labels: Vec<_> = pages.iter().flat_map(|p| p.1.clone()).collect();
+                let all = labels.len();
+                labels.sort();
+                labels.dedup();
+                assert_eq!(labels.len(), all, "{ext}: a label twice");
+                assert!(pages.len() <= 3 && pages.iter().all(|p| p.1.len() <= SLOTS));
+                let ids: Vec<_> = offers(&[Kind::new(ext)], count)
+                    .iter()
+                    .map(|(_, o)| o.id)
+                    .collect();
+                for (i, id) in ids.iter().enumerate() {
+                    assert!(!ids[..i].contains(id), "{ext}: {id} twice");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_most_useful_come_first() {
+        assert_eq!(page(&["jpg"], 1, "Formats")[..3], ["PNG", "WEBP", "PDF"]);
+        assert_eq!(
+            page(&["mp4"], 1, "Formats")[..3],
+            ["MP4 smaller", "GIF", "MP3"]
+        );
+        assert_eq!(page(&["mov"], 1, "Formats")[..3], ["MP4", "GIF", "MP3"]);
+        assert_eq!(page(&["pdf"], 1, "Formats")[..2], ["JPG", "DOCX"]);
+        assert_eq!(
+            page(&["pdf", "pdf"], 2, "Tools")[..2],
+            ["Merge", "Split pages"]
+        );
+    }
+
+    #[test]
+    fn a_mixed_drop_offers_only_what_takes_all() {
+        let mixed: Vec<&str> = KNOWN.split_whitespace().step_by(5).take(20).collect();
+        assert_eq!(mixed.len(), 20);
+        assert_eq!(page(&mixed, 20, "Tools"), ["ZIP", "7Z"]);
+        assert_eq!(pages(&mixed, 20).len(), 1);
+    }
+}

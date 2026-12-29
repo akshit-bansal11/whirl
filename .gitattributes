@@ -4,5 +4,9 @@
 *.ico binary
 *.icns binary
 *.woff2 binary
+*.ttf binary
+*.rar binary
+*.xls binary
+*.xlsb binary
 *.jpg binary
 *.mp4 binary

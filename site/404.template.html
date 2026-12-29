@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="{{build.lang}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {{build.csp}}
+  <title>{{notFound.title}}</title>
+  <meta name="description" content="{{notFound.metaDescription}}">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <style>{{build.css}}</style>
+</head>
+<body>
+  <main class="wrap not-found">
+    <p class="not-found-code">{{notFound.code}}</p>
+    <h1>{{notFound.heading}}</h1>
+    <p class="lead">{{notFound.message}}</p>
+    <p><a class="btn btn-primary" href="./">{{notFound.backHome}}</a></p>
+  </main>
+</body>
+</html>

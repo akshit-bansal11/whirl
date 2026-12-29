@@ -1,0 +1,30 @@
+[workspace]
+resolver = "3"
+members = ["crates/convert", "crates/core", "crates/shell-test", "src-tauri"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+tempfile = "3.27"
+windows = "0.101"
+win = { git = "https://github.com/akshit-bansal11/flick", tag = "v1.0.2" }
+index-apps = { git = "https://github.com/akshit-bansal11/flick", tag = "v1.0.2" }
+whirl-core = { path = "crates/core" }
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = true
+opt-level = "z"
+panic = "unwind"
+
+# The converter's tests time 16 MB inputs.
+[profile.dev.package.whirl-convert]
+opt-level = 2

@@ -1,0 +1,16 @@
+RUST CRATES
+{{#each licenses}}
+
+================================================================================
+{{{name}}} ({{id}})
+Used by:
+{{#each used_by}}
+  {{crate.name}} {{crate.version}} {{{crate.repository}}}
+{{/each}}
+
+{{#if source_path}}
+{{{text}}}
+{{else}}
+@@NO-LICENCE-FILE@@{{#each used_by}} {{crate.name}}@{{crate.version}}{{/each}}
+{{/if}}
+{{/each}}

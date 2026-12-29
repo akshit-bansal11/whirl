@@ -1,0 +1,556 @@
+<!doctype html>
+<html lang="{{build.lang}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {{build.csp}}
+  <title>{{meta.title}}</title>
+  <meta name="description" content="{{meta.description}}">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{{meta.ogTitle}}">
+  <meta property="og:description" content="{{meta.ogDescription}}">
+  <meta property="og:url" content="{{build.canonical}}">
+  <meta property="og:image" content="{{facts.base}}img/social.png">
+  <meta property="og:image:alt" content="{{meta.ogImageAlt}}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{{meta.ogTitle}}">
+  <meta name="twitter:description" content="{{meta.ogDescription}}">
+  <meta name="twitter:image" content="{{facts.base}}img/social.png">
+  <link rel="canonical" href="{{build.canonical}}">
+  {{build.hreflangs}}
+  <link rel="icon" href="{{build.prefix}}favicon.svg" type="image/svg+xml">
+  <style>{{build.css}}</style>
+  <script type="application/ld+json">{{build.jsonLd}}</script>
+</head>
+<body>
+  <a class="skip-link" href="#main">{{meta.skipToContent}}</a>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand-link" href="{{build.prefix}}">
+        <svg class="brand-mark" viewBox="0 0 512 512" width="26" height="26" aria-hidden="true">
+          <circle cx="256" cy="256" r="240" fill="#1d1d1f"/>
+          <circle cx="256" cy="256" r="196" fill="none" stroke-width="56" stroke-dasharray="138 1093.5" stroke="#f2b632" transform="rotate(0 256 256)"/>
+          <circle cx="256" cy="256" r="196" fill="none" stroke-width="56" stroke-dasharray="138 1093.5" stroke="#35c3cf" transform="rotate(45 256 256)"/>
+          <circle cx="256" cy="256" r="196" fill="none" stroke-width="56" stroke-dasharray="138 1093.5" stroke="#a98af5" transform="rotate(90 256 256)"/>
+          <circle cx="256" cy="256" r="196" fill="none" stroke-width="56" stroke-dasharray="138 1093.5" stroke="#7ac83c" transform="rotate(135 256 256)"/>
+          <circle cx="256" cy="256" r="196" fill="none" stroke-width="56" stroke-dasharray="138 1093.5" stroke="#2fbf9a" transform="rotate(180 256 256)"/>
+          <circle cx="256" cy="256" r="196" fill="none" stroke-width="56" stroke-dasharray="138 1093.5" stroke="#f0883c" transform="rotate(225 256 256)"/>
+          <circle cx="256" cy="256" r="196" fill="none" stroke-width="56" stroke-dasharray="138 1093.5" stroke="#f4655d" transform="rotate(270 256 256)"/>
+          <circle cx="256" cy="256" r="196" fill="none" stroke-width="56" stroke-dasharray="138 1093.5" stroke="#8b8df6" transform="rotate(315 256 256)"/>
+          <circle cx="256" cy="256" r="96" fill="#060607"/>
+        </svg>
+        <span>{{nav.brand}}</span>
+      </a>
+
+      <nav class="site-nav" aria-label="{{nav.ariaLabel}}">
+        <a class="nav-link" href="#convert">{{nav.convert}}</a>
+        <a class="nav-link" href="#formats">{{nav.formats}}</a>
+        <a class="nav-link" href="#customize">{{nav.customize}}</a>
+        <a class="nav-link" href="#light">{{nav.light}}</a>
+        <a class="nav-link" href="#private">{{nav.private}}</a>
+        <a class="nav-link" href="#install">{{nav.install}}</a>
+        <a class="nav-link" href="#questions">{{nav.questions}}</a>
+        {{build.langSwitcher}}
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero-section" aria-labelledby="hero-title">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <h1 id="hero-title">{{hero.h1}}</h1>
+          <p class="lead">{{hero.subtitle}}</p>
+
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="{{release.url}}">{{release.cta}}</a>
+            <a class="btn" href="{{facts.repo}}">{{hero.viewGithub}}</a>
+          </div>
+
+          <div class="release-meta">
+            {{release.metaHtml}}
+          </div>
+
+          <div class="hero-wheel-bar">
+            <button type="button" class="btn" id="hero-toggle" aria-expanded="true" aria-controls="hero-wheel">{{app.ui.closeWheelBtn}}</button>
+          </div>
+
+          <div class="status-line" id="hero-output" role="status" aria-live="polite">{{hero.actionDefault}}</div>
+        </div>
+
+        <div class="hero-demo">
+          <div class="wheel-stage" id="hero-stage" aria-label="{{hero.stageLabel}}">
+            <div class="stage-crosshair" aria-hidden="true"></div>
+            <div class="wheel-anchor" id="hero-anchor">
+              <div class="wheel-anim" id="hero-anim">
+                <svg class="wheel-svg" id="hero-wheel" viewBox="0 0 520 520" role="application" aria-label="{{hero.wheelAriaLabel}}" tabindex="0"></svg>
+              </div>
+            </div>
+          </div>
+          <p class="controls-hint">{{hero.controlsHint}}</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="convert" aria-labelledby="convert-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="convert-title">{{drag.heading}}</h2>
+          <p class="lead">{{drag.lead}}</p>
+          <p class="subtext">{{drag.privacyNote}}</p>
+        </div>
+
+        <div class="convert-layout">
+          <div>
+            <div class="chip-rack" role="group" aria-label="{{drag.chipsLabel}}">
+              <button type="button" class="file-chip" data-preset="photo" aria-pressed="false">
+                <span class="chip-main">
+                  <span class="chip-bar chip-bar-0" aria-hidden="true"></span>
+                  <span class="chip-name">{{drag.chipPhoto}}</span>
+                </span>
+                <span class="chip-meta">{{drag.chipPhotoMeta}}</span>
+              </button>
+              <button type="button" class="file-chip" data-preset="pdf" aria-pressed="false">
+                <span class="chip-main">
+                  <span class="chip-bar chip-bar-6" aria-hidden="true"></span>
+                  <span class="chip-name">{{drag.chipPdf}}</span>
+                </span>
+                <span class="chip-meta">{{drag.chipPdfMeta}}</span>
+              </button>
+              <button type="button" class="file-chip" data-preset="video" aria-pressed="false">
+                <span class="chip-main">
+                  <span class="chip-bar chip-bar-1" aria-hidden="true"></span>
+                  <span class="chip-name">{{drag.chipVideo}}</span>
+                </span>
+                <span class="chip-meta">{{drag.chipVideoMeta}}</span>
+              </button>
+              <button type="button" class="file-chip" data-preset="three" aria-pressed="false">
+                <span class="chip-main">
+                  <span class="chip-bar chip-bar-3" aria-hidden="true"></span>
+                  <span class="chip-name">{{drag.chipThree}}</span>
+                </span>
+                <span class="chip-meta">{{drag.chipThreeMeta}}</span>
+              </button>
+            </div>
+            <p class="controls-hint">{{drag.dragHint}}</p>
+          </div>
+
+          <div>
+            <div class="wheel-stage" id="convert-stage" aria-label="{{drag.stageLabel}}">
+              <div class="stage-crosshair" aria-hidden="true"></div>
+              <div class="wheel-anchor" id="convert-anchor">
+                <div class="wheel-anim" id="convert-anim">
+                  <svg class="wheel-svg" id="convert-wheel" viewBox="0 0 520 520" role="application" aria-label="{{drag.wheelAriaLabel}}" tabindex="0"></svg>
+                </div>
+              </div>
+            </div>
+
+            <div class="convert-controls">
+              <div class="page-pills" id="convert-pages" role="group" aria-label="{{drag.pagesLabel}}"></div>
+              <button type="button" class="btn" id="convert-reset">{{drag.clearBtn}}</button>
+            </div>
+
+            <div class="status-line" id="convert-result" role="status" aria-live="polite">{{drag.initialResult}}</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="formats" aria-labelledby="formats-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="formats-title">{{converts.heading}}</h2>
+          <p class="lead">{{converts.lead}}</p>
+        </div>
+
+        <div class="filter-bar">
+          <label class="filter-label" for="format-filter">{{converts.filterLabel}}</label>
+          <input class="filter-input" type="search" id="format-filter" placeholder="{{converts.filterPlaceholder}}">
+          <p class="subtext" id="format-count" aria-live="polite"></p>
+        </div>
+
+        <div class="format-head" aria-hidden="true">
+          <span>{{converts.colKind}}</span>
+          <span>{{converts.colInputs}}</span>
+          <span>{{converts.colOutputs}}</span>
+        </div>
+        <ul class="format-list" id="format-list">
+          <li class="format-row format-row-0">
+            <div class="format-kind">{{converts.groups.pictures.name}}</div>
+            <div>
+              <span class="format-cell-label">{{converts.colInputs}}</span>
+              <span class="format-inputs">{{converts.groups.pictures.inputs}}</span>
+            </div>
+            <div>
+              <span class="format-cell-label">{{converts.colOutputs}}</span>
+              <span class="format-outputs">{{converts.groups.pictures.outputs}}</span>
+            </div>
+          </li>
+          <li class="format-row format-row-6">
+            <div class="format-kind">{{converts.groups.pdf.name}}</div>
+            <div>
+              <span class="format-cell-label">{{converts.colInputs}}</span>
+              <span class="format-inputs">{{converts.groups.pdf.inputs}}</span>
+            </div>
+            <div>
+              <span class="format-cell-label">{{converts.colOutputs}}</span>
+              <span class="format-outputs">{{converts.groups.pdf.outputs}}</span>
+            </div>
+          </li>
+          <li class="format-row format-row-1">
+            <div class="format-kind">{{converts.groups.video.name}}</div>
+            <div>
+              <span class="format-cell-label">{{converts.colInputs}}</span>
+              <span class="format-inputs">{{converts.groups.video.inputs}}</span>
+            </div>
+            <div>
+              <span class="format-cell-label">{{converts.colOutputs}}</span>
+              <span class="format-outputs">{{converts.groups.video.outputs}}</span>
+            </div>
+          </li>
+          <li class="format-row format-row-2">
+            <div class="format-kind">{{converts.groups.audio.name}}</div>
+            <div>
+              <span class="format-cell-label">{{converts.colInputs}}</span>
+              <span class="format-inputs">{{converts.groups.audio.inputs}}</span>
+            </div>
+            <div>
+              <span class="format-cell-label">{{converts.colOutputs}}</span>
+              <span class="format-outputs">{{converts.groups.audio.outputs}}</span>
+            </div>
+          </li>
+          <li class="format-row format-row-4">
+            <div class="format-kind">{{converts.groups.subtitles.name}}</div>
+            <div>
+              <span class="format-cell-label">{{converts.colInputs}}</span>
+              <span class="format-inputs">{{converts.groups.subtitles.inputs}}</span>
+            </div>
+            <div>
+              <span class="format-cell-label">{{converts.colOutputs}}</span>
+              <span class="format-outputs">{{converts.groups.subtitles.outputs}}</span>
+            </div>
+          </li>
+          <li class="format-row format-row-5">
+            <div class="format-kind">{{converts.groups.docs.name}}</div>
+            <div>
+              <span class="format-cell-label">{{converts.colInputs}}</span>
+              <span class="format-inputs">{{converts.groups.docs.inputs}}</span>
+            </div>
+            <div>
+              <span class="format-cell-label">{{converts.colOutputs}}</span>
+              <span class="format-outputs">{{converts.groups.docs.outputs}}</span>
+            </div>
+          </li>
+          <li class="format-row format-row-3">
+            <div class="format-kind">{{converts.groups.sheets.name}}</div>
+            <div>
+              <span class="format-cell-label">{{converts.colInputs}}</span>
+              <span class="format-inputs">{{converts.groups.sheets.inputs}}</span>
+            </div>
+            <div>
+              <span class="format-cell-label">{{converts.colOutputs}}</span>
+              <span class="format-outputs">{{converts.groups.sheets.outputs}}</span>
+            </div>
+          </li>
+          <li class="format-row format-row-7">
+            <div class="format-kind">{{converts.groups.archives.name}}</div>
+            <div>
+              <span class="format-cell-label">{{converts.colInputs}}</span>
+              <span class="format-inputs">{{converts.groups.archives.inputs}}</span>
+            </div>
+            <div>
+              <span class="format-cell-label">{{converts.colOutputs}}</span>
+              <span class="format-outputs">{{converts.groups.archives.outputs}}</span>
+            </div>
+          </li>
+          <li class="format-row format-row-0">
+            <div class="format-kind">{{converts.groups.ebooks.name}}</div>
+            <div>
+              <span class="format-cell-label">{{converts.colInputs}}</span>
+              <span class="format-inputs">{{converts.groups.ebooks.inputs}}</span>
+            </div>
+            <div>
+              <span class="format-cell-label">{{converts.colOutputs}}</span>
+              <span class="format-outputs">{{converts.groups.ebooks.outputs}}</span>
+            </div>
+          </li>
+          <li class="format-row format-row-1">
+            <div class="format-kind">{{converts.groups.more.name}}</div>
+            <div>
+              <span class="format-cell-label">{{converts.colInputs}}</span>
+              <span class="format-inputs">{{converts.groups.more.inputs}}</span>
+            </div>
+            <div>
+              <span class="format-cell-label">{{converts.colOutputs}}</span>
+              <span class="format-outputs">{{converts.groups.more.outputs}}</span>
+            </div>
+          </li>
+        </ul>
+
+        <p class="subtext is-hidden" id="format-empty"></p>
+        <p class="limits-note">{{converts.limits}}</p>
+      </div>
+    </section>
+
+    <section class="section" id="customize" aria-labelledby="customize-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="customize-title">{{customize.heading}}</h2>
+          <p class="lead">{{customize.lead}}</p>
+        </div>
+
+        <div class="customize-layout">
+          <ul class="feature-list">
+            <li class="feature-item">
+              <h3>{{customize.point1Title}}</h3>
+              <p>{{customize.point1Body}}</p>
+            </li>
+            <li class="feature-item">
+              <h3>{{customize.point2Title}}</h3>
+              <p>{{customize.point2Body}}</p>
+            </li>
+            <li class="feature-item">
+              <h3>{{customize.point3Title}}</h3>
+              <p>{{customize.point3Body}}</p>
+            </li>
+            <li class="feature-item">
+              <h3>{{customize.point4Title}}</h3>
+              <p>{{customize.point4Body}}</p>
+            </li>
+          </ul>
+
+          <figure class="settings-figure">
+            <div class="settings-frame">
+              <!--SETTINGS_PREVIEW_START-->
+              <svg class="settings-svg" viewBox="0 0 960 600" width="960" height="600" role="img" aria-label="{{customize.previewAlt}}">
+                <rect x="0" y="0" width="960" height="600" fill="#060607"/>
+                <rect x="1" y="1" width="958" height="598" rx="8" fill="#060607" stroke="#2c2c30" stroke-width="2"/>
+                <rect x="1" y="1" width="958" height="52" fill="#060607"/>
+                <line x1="0" y1="53" x2="960" y2="53" stroke="#2c2c30" stroke-width="1"/>
+                <text x="20" y="34" fill="#f4f4f5" font-size="18" font-weight="600">{{settingsDraw.title}}</text>
+                <rect x="204" y="11" width="92" height="32" rx="4" fill="#1d1d1f"/>
+                <text x="250" y="32" text-anchor="middle" fill="#f4f4f5" font-size="14">{{settingsDraw.tabWheels}}</text>
+                <text x="342" y="32" text-anchor="middle" fill="#a5a5ab" font-size="14">{{settingsDraw.tabGeneral}}</text>
+                <text x="434" y="32" text-anchor="middle" fill="#a5a5ab" font-size="14">{{settingsDraw.tabConverter}}</text>
+                <text x="844" y="32" text-anchor="end" fill="#a5a5ab" font-size="13">{{settingsDraw.statusSaved}}</text>
+                <rect x="864" y="12" width="76" height="30" rx="4" fill="#1d1d1f" stroke="#2c2c30" stroke-width="1"/>
+                <text x="902" y="32" text-anchor="middle" fill="#f4f4f5" font-size="13">{{settingsDraw.undoBtn}}</text>
+
+                <!-- Left panel: list of wheels and slots -->
+                <rect x="16" y="70" width="244" height="514" rx="8" fill="#1d1d1f" stroke="#2c2c30" stroke-width="1"/>
+                <text x="32" y="96" fill="#a5a5ab" font-size="12" font-weight="600">{{settingsDraw.wheelsHeading}}</text>
+                <rect x="28" y="106" width="220" height="30" rx="4" fill="#2b2b2f"/>
+                <rect x="28" y="106" width="4" height="30" fill="#f2b632"/>
+                <text x="42" y="126" fill="#f4f4f5" font-size="13">{{settingsDraw.wheelEverything}}</text>
+                <text x="42" y="156" fill="#a5a5ab" font-size="13">{{settingsDraw.wheelMore}}</text>
+                <text x="42" y="182" fill="#a5a5ab" font-size="13">{{settingsDraw.wheelText}}</text>
+                <text x="42" y="208" fill="#a5a5ab" font-size="13">{{settingsDraw.wheelVscode}}</text>
+                <line x1="28" y1="226" x2="248" y2="226" stroke="#2c2c30" stroke-width="1"/>
+                <text x="32" y="250" fill="#a5a5ab" font-size="12" font-weight="600">{{settingsDraw.slotsHeading}}</text>
+                <rect x="28" y="262" width="220" height="32" rx="4" fill="#4f432b"/>
+                <rect x="28" y="262" width="4" height="32" fill="#f2b632"/>
+                <text x="42" y="283" fill="#f4f4f5" font-size="13">{{settingsDraw.slot1}}</text>
+                <rect x="28" y="300" width="4" height="28" fill="#35c3cf"/>
+                <text x="42" y="319" fill="#f4f4f5" font-size="13">{{settingsDraw.slot2}}</text>
+                <rect x="28" y="334" width="4" height="28" fill="#a98af5"/>
+                <text x="42" y="353" fill="#f4f4f5" font-size="13">{{settingsDraw.slot3}}</text>
+                <rect x="28" y="368" width="4" height="28" fill="#7ac83c"/>
+                <text x="42" y="387" fill="#f4f4f5" font-size="13">{{settingsDraw.slot4}}</text>
+                <rect x="28" y="402" width="4" height="28" fill="#2fbf9a"/>
+                <text x="42" y="421" fill="#f4f4f5" font-size="13">{{settingsDraw.slot5}}</text>
+                <rect x="28" y="436" width="4" height="28" fill="#f0883c"/>
+                <text x="42" y="455" fill="#f4f4f5" font-size="13">{{settingsDraw.slot6}}</text>
+                <rect x="28" y="470" width="4" height="28" fill="#f4655d"/>
+                <text x="42" y="489" fill="#f4f4f5" font-size="13">{{settingsDraw.slot7}}</text>
+                <rect x="28" y="504" width="4" height="28" fill="#8b8df6"/>
+                <text x="42" y="523" fill="#f4f4f5" font-size="13">{{settingsDraw.slot8}}</text>
+
+                <!-- Middle panel: the wheel as editor -->
+                <rect x="276" y="70" width="388" height="514" rx="8" fill="#1d1d1f" stroke="#2c2c30" stroke-width="1"/>
+                <circle cx="470" cy="327" r="158" fill="#1d1d1f" stroke="#3a3a3e" stroke-width="1"/>
+                <path d="M 412 182 A 158 158 0 0 1 528 182 L 494 268 A 63 63 0 0 0 446 268 Z" fill="#6b5626"/>
+                <path d="M 412 182 A 158 158 0 0 1 528 182" fill="none" stroke="#f2b632" stroke-width="5"/>
+                <path d="M 532 184 A 158 158 0 0 1 614 266" fill="none" stroke="#35c3cf" stroke-width="2"/>
+                <path d="M 616 270 A 158 158 0 0 1 616 384" fill="none" stroke="#a98af5" stroke-width="2"/>
+                <path d="M 614 388 A 158 158 0 0 1 532 470" fill="none" stroke="#7ac83c" stroke-width="2"/>
+                <path d="M 528 472 A 158 158 0 0 1 412 472" fill="none" stroke="#2fbf9a" stroke-width="2"/>
+                <path d="M 408 470 A 158 158 0 0 1 326 388" fill="none" stroke="#f0883c" stroke-width="2"/>
+                <path d="M 324 384 A 158 158 0 0 1 324 270" fill="none" stroke="#f4655d" stroke-width="2"/>
+                <path d="M 326 266 A 158 158 0 0 1 408 184" fill="none" stroke="#8b8df6" stroke-width="2"/>
+                <circle cx="470" cy="327" r="118" fill="none" stroke="#2a2a2d" stroke-width="1"/>
+                <circle cx="470" cy="327" r="90" fill="none" stroke="#2a2a2d" stroke-width="1"/>
+                <circle cx="470" cy="327" r="60" fill="#060607" stroke="#3a3a3e" stroke-width="1"/>
+                <text x="470" y="230" text-anchor="middle" fill="#f4f4f5" font-size="12" class="mono">{{settingsDraw.hubItem}}</text>
+                <text x="470" y="313" text-anchor="middle" fill="#a5a5ab" font-size="12">{{settingsDraw.hubTitle}}</text>
+                <text x="470" y="333" text-anchor="middle" fill="#f4f4f5" font-size="16" font-weight="600">{{settingsDraw.hubItem}}</text>
+                <text x="470" y="352" text-anchor="middle" fill="#a5a5ab" font-size="11">{{settingsDraw.hubSub}}</text>
+
+                <!-- Right panel: name, icon, action fields -->
+                <rect x="680" y="70" width="264" height="514" rx="8" fill="#1d1d1f" stroke="#2c2c30" stroke-width="1"/>
+                <text x="698" y="100" fill="#f4f4f5" font-size="16" font-weight="600">{{settingsDraw.editorHeading}}</text>
+
+                <text x="698" y="136" fill="#a5a5ab" font-size="13">{{settingsDraw.fieldNameLabel}}</text>
+                <rect x="698" y="146" width="228" height="34" rx="4" fill="#060607" stroke="#3a3a3e" stroke-width="1"/>
+                <text x="710" y="168" fill="#f4f4f5" font-size="14">{{settingsDraw.fieldNameValue}}</text>
+
+                <text x="698" y="212" fill="#a5a5ab" font-size="13">{{settingsDraw.fieldIconLabel}}</text>
+                <rect x="698" y="222" width="228" height="34" rx="4" fill="#060607" stroke="#3a3a3e" stroke-width="1"/>
+                <text x="710" y="244" fill="#f4f4f5" font-size="14">{{settingsDraw.fieldIconValue}}</text>
+
+                <text x="698" y="288" fill="#a5a5ab" font-size="13">{{settingsDraw.fieldActionLabel}}</text>
+                <rect x="698" y="298" width="228" height="34" rx="4" fill="#060607" stroke="#3a3a3e" stroke-width="1"/>
+                <text x="710" y="320" fill="#f4f4f5" font-size="14">{{settingsDraw.fieldActionValue}}</text>
+
+                <text x="698" y="364" fill="#a5a5ab" font-size="13">{{settingsDraw.fieldTargetLabel}}</text>
+                <rect x="698" y="374" width="228" height="34" rx="4" fill="#060607" stroke="#3a3a3e" stroke-width="1"/>
+                <text x="710" y="396" fill="#f4f4f5" font-size="14" class="mono">{{settingsDraw.fieldTargetValue}}</text>
+              </svg>
+              <!--SETTINGS_PREVIEW_END-->
+            </div>
+            <figcaption class="settings-caption">{{customize.caption}}</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="light" aria-labelledby="light-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="light-title">{{light.heading}}</h2>
+          <p class="lead">{{light.lead}}</p>
+        </div>
+
+        <dl class="metrics-strip">
+          <div class="metric-cell">
+            <dt class="metric-name">{{light.installerLabel}}</dt>
+            <dd class="metric-val">{{facts.metrics.installer.value}}</dd>
+          </div>
+          <div class="metric-cell">
+            <dt class="metric-name">{{light.installedLabel}}</dt>
+            <dd class="metric-val">{{facts.metrics.installed.value}}</dd>
+          </div>
+          <div class="metric-cell">
+            <dt class="metric-name">{{light.memoryLabel}}</dt>
+            <dd class="metric-val">{{facts.metrics.memory.value}}</dd>
+          </div>
+          <div class="metric-cell">
+            <dt class="metric-name">{{light.openTimeLabel}}</dt>
+            <dd class="metric-val">{{facts.metrics.openTime.value}}</dd>
+          </div>
+        </dl>
+
+        <p class="subtext">{{light.measuredPrefix}} <code class="mono">{{facts.metrics.commit}}</code>{{light.measuredSuffix}}</p>
+      </div>
+    </section>
+
+    <section class="section" id="private" aria-labelledby="private-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="private-title">{{private.heading}}</h2>
+          <p class="lead">{{private.lead}}</p>
+        </div>
+
+        <ul class="privacy-list">
+          <li class="privacy-item">
+            <h3>{{private.item1Title}}</h3>
+            <p>{{private.item1Body}}</p>
+          </li>
+          <li class="privacy-item">
+            <h3>{{private.item2Title}}</h3>
+            <p>{{private.item2Body}}</p>
+          </li>
+          <li class="privacy-item">
+            <h3>{{private.item3Title}}</h3>
+            <p>{{private.item3Body}}</p>
+          </li>
+          <li class="privacy-item">
+            <h3>{{private.item4Title}}</h3>
+            <p>{{private.item4Body}}</p>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="section" id="install" aria-labelledby="install-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="install-title">{{install.heading}}</h2>
+          <p class="lead">{{install.lead}}</p>
+        </div>
+
+        <ol class="install-steps">
+          <li class="install-step">
+            <h3>{{install.step1Title}}</h3>
+            <p>{{install.step1Body}}</p>
+          </li>
+          <li class="install-step">
+            <h3>{{install.step2Title}}</h3>
+            <p>{{install.step2Body}}</p>
+            <pre class="code-block"><code>{{install.step2CodePrefix}}{{release.installerName}}{{install.step2CodeSuffix}}</code></pre>
+          </li>
+          <li class="install-step">
+            <h3>{{install.step3Title}}</h3>
+            <p>{{install.step3Body}}</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="section" id="questions" aria-labelledby="questions-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="questions-title">{{faq.heading}}</h2>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-item">
+            <summary class="faq-summary">{{faq.q1q}}</summary>
+            <p class="faq-answer">{{faq.q1a}}</p>
+          </details>
+          <details class="faq-item">
+            <summary class="faq-summary">{{faq.q2q}}</summary>
+            <p class="faq-answer">{{faq.q2a}}</p>
+          </details>
+          <details class="faq-item">
+            <summary class="faq-summary">{{faq.q3q}}</summary>
+            <p class="faq-answer">{{faq.q3a}}</p>
+          </details>
+          <details class="faq-item">
+            <summary class="faq-summary">{{faq.q4q}}</summary>
+            <p class="faq-answer">{{faq.q4a}}</p>
+          </details>
+          <details class="faq-item">
+            <summary class="faq-summary">{{faq.q5q}}</summary>
+            <p class="faq-answer">{{faq.q5a}}</p>
+          </details>
+          <details class="faq-item">
+            <summary class="faq-summary">{{faq.q6q}}</summary>
+            <p class="faq-answer">{{faq.q6a}}</p>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <nav class="footer-links" aria-label="{{footer.ariaLabel}}">
+        <a class="footer-link" href="{{facts.licenseUrl}}">{{footer.mit}}</a>
+        <a class="footer-link" href="{{facts.repo}}">{{footer.github}}</a>
+        <a class="footer-link" href="{{facts.securityUrl}}">{{footer.security}}</a>
+        <a class="footer-link" href="{{facts.changelogUrl}}">{{footer.changelog}}</a>
+      </nav>
+      <div class="footer-notes">
+        <p>{{footer.credits}}</p>
+        <p>{{footer.affiliation}}</p>
+      </div>
+    </div>
+  </footer>
+
+  <div class="drag-ghost is-hidden" id="drag-ghost" aria-hidden="true"></div>
+  <script type="application/json" id="whirl-i18n">{{build.i18nJson}}</script>
+  <script type="application/json" id="whirl-data">{{build.dataJson}}</script>
+  <script src="{{build.prefix}}app.js" defer></script>
+</body>
+</html>
