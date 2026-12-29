@@ -209,7 +209,7 @@
           for (let i = 0; i < n; i++) drawSec(fan, kids[i], st.ring + i + 1, i === st.kid, RIN, OUT, arc.start + (i - 0.5) * arc.width, arc.start + (i + 0.5) * arc.width - sv, 5, true);
         }
       }
-      if (st.ring === null) spinG.appendChild(el("circle", { cx: C, cy: C, r: OUT - 1, fill: "none", stroke: GRV, "stroke-dasharray": "2 8" }));
+      if (st.ring === null) spinG.appendChild(el("circle", { cx: C, cy: C, r: OUT - 1, fill: "none", stroke: RIM, "stroke-dasharray": "2 8" }));
       const hubG = el("g", { class: "wheel-hub" });
       hArc = el("path", { d: "", fill: "none", stroke: COL.text, "stroke-width": 5, "stroke-linecap": "round" });
       const [tT, mT, lT] = hubLines(st);

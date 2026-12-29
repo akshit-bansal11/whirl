@@ -162,6 +162,7 @@ try {
     }).map((e) => e.textContent.trim().slice(0, 20))`);
     check(small.length === 0, `${width}px has no text under 13 px ${small.join(" | ")}`);
     await shot(`${width}-first`);
+    await shot(`${width}-full`, true);
     await into("#hero-stage");
     await shot(`${width}-wheel`);
     await js("document.getElementById('hero-wheel').focus()");
@@ -171,7 +172,6 @@ try {
     await key("Escape", "Escape", 27);
     await shot(`${width}-closed`);
     for (const part of ["formats", "customize", "install"]) { await into("#" + part); await shot(`${width}-${part}`); }
-    await shot(`${width}-full`, true);
     await js(`document.querySelector('[data-preset="pdf"]').click()`);
     await into("#convert-stage");
     await shot(`${width}-converter`);

@@ -373,8 +373,7 @@ p {
 }
 
 h1,
-h2,
-.lead {
+h2 {
   text-wrap: balance;
 }
 
@@ -884,6 +883,17 @@ p {
   }
 }
 
+/* A closed wheel leaves its hub as a mark, so the stage does not look broken. */
+.wheel-stage:has(.is-closed)::after {
+  content: "";
+  position: absolute;
+  width: 96px;
+  aspect-ratio: 1;
+  border: 2px dashed var(--sub);
+  border-radius: 50%;
+  opacity: 0.5;
+}
+
 /* Grid and flex children may shrink, so long code never widens the page. */
 *,
 *::before,
@@ -912,6 +922,10 @@ p {
   .status-line {
     height: 6.4em;
   }
+
+  #hero-output {
+    height: 4.8em;
+  }
 }
 
 /* Below 900 px the settings drawing shows only its wheel. A real picture is shown whole. */
@@ -919,6 +933,7 @@ p {
   .settings-frame:has(.settings-svg) {
     aspect-ratio: 1;
     max-width: 520px;
+    margin-inline: auto;
   }
 
   .settings-svg {
