@@ -1538,11 +1538,13 @@ fn pictures(app: &Arc<Fake>) {
             sleep(Duration::from_millis(300));
             park();
             click_wheel(window, slot_at(window, 2));
+            wheel_key(window, 0x25, false);
+            wheel_key(window, 0x25, false);
+            // An app item, so that the grid has its "Automatic" section.
+            add(window, app, "App");
             click(window, "Change icon");
             shot("icons");
             click(window, "Change icon");
-            wheel_key(window, 0x25, false);
-            wheel_key(window, 0x25, false);
             add(window, app, "Shortcut");
             shot("keys");
             click(window, "+ New wheel");
