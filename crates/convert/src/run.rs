@@ -1,5 +1,6 @@
 //! `menu`, `settings` and `run`: what the command line does.
 
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
@@ -146,11 +147,19 @@ pub fn run(
         let report = |fraction: f32| {
             emit(json!({"event": "progress", "source": source, "fraction": fraction}).to_string());
         };
+        let notes = RefCell::new(Vec::<String>::new());
+        let note = |text: &str| {
+            let mut notes = notes.borrow_mut();
+            if !notes.iter().any(|n| n == text) {
+                notes.push(text.to_string());
+            }
+        };
         let ctx = Ctx {
             out,
             limits: LIMITS,
             cancel: &cancel,
             report: &report,
+            note: &note,
         };
         let job = Job {
             to,
@@ -173,10 +182,13 @@ pub fn run(
         match result {
             Ok(outputs) => {
                 let outputs: Vec<_> = outputs.iter().map(|o| o.to_string_lossy()).collect();
-                emit(
-                    json!({"event": "file", "source": source, "state": "done", "outputs": outputs})
-                        .to_string(),
-                );
+                let mut done =
+                    json!({"event": "file", "source": source, "state": "done", "outputs": outputs});
+                let notes = notes.borrow().join(", ");
+                if !notes.is_empty() {
+                    done["note"] = notes.into();
+                }
+                emit(done.to_string());
             }
             Err(error) => {
                 emit(

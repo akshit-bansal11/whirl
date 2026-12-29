@@ -259,12 +259,18 @@ pub struct Ctx<'a> {
     pub limits: Limits,
     pub(crate) cancel: &'a AtomicBool,
     pub(crate) report: &'a dyn Fn(f32),
+    pub(crate) note: &'a dyn Fn(&str),
 }
 
 impl Ctx<'_> {
     /// How far this job is, from 0 to 1.
     pub fn progress(&self, fraction: f32) {
         (self.report)(fraction.clamp(0.0, 1.0));
+    }
+
+    /// Something the person should know about a result that is done, in a few plain words.
+    pub fn note(&self, text: &str) {
+        (self.note)(text);
     }
 
     pub fn cancelled(&self) -> bool {

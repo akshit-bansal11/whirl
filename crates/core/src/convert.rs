@@ -97,6 +97,9 @@ pub enum Line {
         outputs: Vec<String>,
         #[serde(default)]
         error: Option<String>,
+        /// What to know about a result that is done.
+        #[serde(default)]
+        note: Option<String>,
     },
     /// The whole run ended early.
     Error { message: String },
@@ -281,6 +284,7 @@ mod tests {
                 state: "done".to_string(),
                 outputs: vec!["b".to_string()],
                 error: None,
+                note: None,
             })
         );
         let line = r#"{"event":"progress","source":"a","fraction":0.5}"#;
