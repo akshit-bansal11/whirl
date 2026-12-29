@@ -256,15 +256,20 @@ fn answer(mut command: Command, limit: Duration) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-/// The memory reading one icon may take.
+/// The memory reading an app's or a site's icon may take.
 const ICON_MEMORY: u64 = 512 << 20;
 /// The helper gives up on an app's or a site's icon by itself after 8 seconds.
 const ICON_LIMIT: Duration = Duration::from_secs(15);
 
 /// What `item-icon` prints for `input`: a PNG, or a sentence that says why not.
 pub(crate) fn item_icon(exe: &Path, input: Vec<u8>) -> Result<Vec<u8>, String> {
-    let (out, _) = feed(exe, "item-icon", input, ICON_LIMIT).ok_or(BROKEN)?;
+    let (out, _) = feed(exe, "item-icon", input, ICON_LIMIT, ICON_MEMORY).ok_or(BROKEN)?;
     Ok(out)
+}
+
+/// The memory the converter may take, for what has no limit of its own.
+pub(crate) fn usual_memory() -> u64 {
+    memory_limit(physical_memory())
 }
 
 /// Sends `input` to `program what`, one of the icon commands, inside a job, and returns what it
@@ -274,10 +279,11 @@ pub(crate) fn feed(
     what: &str,
     input: Vec<u8>,
     limit: Duration,
+    memory: u64,
 ) -> Option<(Vec<u8>, Vec<u8>)> {
     let mut run = command(program);
     run.arg(what).stdout(Stdio::piped()).stderr(Stdio::piped());
-    let (mut child, job) = start(run, input, |child| Job::holding(child, ICON_MEMORY))?;
+    let (mut child, job) = start(run, input, |child| Job::holding(child, memory))?;
     let read = |pipe: Option<Box<dyn Read + Send>>| {
         let (send, got) = mpsc::channel();
         if let Some(pipe) = pipe {
