@@ -342,6 +342,18 @@ jobs:
 
       - run: bash scripts/changes-test.sh
 
+  # The translated READMEs still match the English one; the script tries itself first.
+  readme-translations:
+    name: readme translations
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - run: node scripts/readme-i18n.mjs
+
   # A squash merge makes the title the commit. It is read live, so after a fix a re-run passes.
   pr-title:
     name: pull request title
@@ -362,7 +374,7 @@ jobs:
 
   ci-ok:
     if: always()
-    needs: [changes, secrets, core, ffmpeg, convert, convert-media, audit, shell, shell-lite, site, smoke, installer, release-scripts, pr-title]
+    needs: [changes, secrets, core, ffmpeg, convert, convert-media, audit, shell, shell-lite, site, smoke, installer, release-scripts, readme-translations, pr-title]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
