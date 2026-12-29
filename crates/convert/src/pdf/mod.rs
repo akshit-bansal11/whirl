@@ -393,7 +393,7 @@ pub fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
             for (i, &id) in ids.iter().enumerate() {
                 check_cancel(ctx)?;
                 let mut one = doc.clone();
-                edit::arrange(&mut one, &[id])?;
+                edit::arrange(&mut one, &[id], unpack_budget(ctx))?;
                 outputs.push(save(ctx, source, "pdf", &edit::save(one)?)?);
                 ctx.progress((i + 1) as f32 / ids.len() as f32);
             }
@@ -411,7 +411,7 @@ pub fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
                 .into_iter()
                 .filter_map(|n| ids.get(n as usize - 1).copied())
                 .collect();
-            edit::arrange(&mut doc, &chosen)?;
+            edit::arrange(&mut doc, &chosen, unpack_budget(ctx))?;
         }
         "rotate" => edit::rotate(
             &mut doc,
@@ -441,7 +441,11 @@ pub fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
             edit::compress(&mut doc, &mut |jpeg| shrink(jpeg, long_edge, quality, max));
         }
         "grey" => edit::greyscale(&mut doc, &mut unpack_budget(ctx))?,
-        "clean" => edit::clean(&mut doc),
+        "clean" => {
+            if !edit::clean(&mut doc) {
+                ctx.note("Some pictures may still hold info");
+            }
+        }
         _ => return Err(Error::new("These files cannot be converted like that")),
     }
     let bytes = edit::save(doc)?;

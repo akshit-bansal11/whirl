@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use lopdf::content::Content;
 use lopdf::{Dictionary, Document, LoadOptions, Object, ObjectId, Stream, dictionary};
 
 use crate::{Error, Limits};
@@ -76,8 +77,223 @@ fn pin(doc: &mut Document, pages: &[ObjectId]) {
     }
 }
 
+/// Resources named by drawing commands: (category, name).
+type Used = Vec<(&'static [u8], Vec<u8>)>;
+
+fn unreadable<E>(_: E) -> Error {
+    Error::new("A page of this PDF cannot be read, so other pages cannot be taken out safely")
+}
+
+/// Adds what the drawing commands ask for. Colour spaces hold no page content and all stay.
+fn names(content: &[u8], used: &mut Used) -> Result<(), Error> {
+    for operation in Content::decode_strict(content)
+        .map_err(unreadable)?
+        .operations
+    {
+        let (category, at): (&'static [u8], usize) = match operation.operator.as_str() {
+            "Do" => (b"XObject", 0),
+            "gs" => (b"ExtGState", 0),
+            "sh" => (b"Shading", 0),
+            "Tf" => (b"Font", 0),
+            "scn" | "SCN" => (b"Pattern", operation.operands.len().saturating_sub(1)),
+            "BDC" | "DP" => (b"Properties", 1),
+            _ => continue,
+        };
+        if let Some(Ok(name)) = operation.operands.get(at).map(Object::as_name) {
+            used.push((category, name.to_vec()));
+        }
+    }
+    Ok(())
+}
+
+/// Cuts the resources of kept pages, and of all they draw, down to what is asked for, so that
+/// what only removed pages show does not stay in the file.
+struct Pruner<'a> {
+    doc: &'a mut Document,
+    budget: usize,
+    done: HashSet<ObjectId>,
+}
+
+impl Pruner<'_> {
+    fn page(&mut self, id: ObjectId) -> Result<(), Error> {
+        let mut used = Used::new();
+        names(&content(self.doc, id, &mut self.budget)?, &mut used)?;
+        let page = self.doc.get_dictionary(id).map_err(broken)?;
+        for annotation in array(self.doc, page.get(b"Annots").ok()) {
+            let annotation = dictionary_of(self.doc, Some(&annotation));
+            let shown = dictionary_of(self.doc, annotation.get(b"AP").ok());
+            for (_, look) in shown.iter() {
+                match self.doc.dereference(look) {
+                    Ok((Some(id), Object::Stream(_))) => self.form(id, &mut used, 0)?,
+                    Ok((_, Object::Dictionary(states))) => {
+                        let states: Vec<ObjectId> = states
+                            .iter()
+                            .filter_map(|(_, s)| s.as_reference().ok())
+                            .collect();
+                        for state in states {
+                            self.form(state, &mut used, 0)?;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let all = dictionary_of(self.doc, inherited(self.doc, id, b"Resources").as_ref());
+        let own = self.trim(&all, used, 0)?;
+        self.doc
+            .get_dictionary_mut(id)
+            .map_err(broken)?
+            .set("Resources", own);
+        Ok(())
+    }
+
+    /// A new dictionary with the used entries of `all`; `all` itself may be shared and stays.
+    fn trim(&mut self, all: &Dictionary, mut used: Used, depth: u32) -> Result<Dictionary, Error> {
+        let mut own = Dictionary::new();
+        for key in [b"ProcSet".as_slice(), b"ColorSpace"] {
+            if let Ok(value) = all.get(key) {
+                own.set(key, value.clone());
+            }
+        }
+        let mut kept: HashMap<&[u8], Dictionary> = HashMap::new();
+        let mut next = 0;
+        // What is drawn without resources of its own adds to `used` while this runs.
+        while let Some((category, name)) = used.get(next).cloned() {
+            next += 1;
+            if kept.get(category).is_some_and(|d| d.has(&name)) {
+                continue;
+            }
+            let entries = dictionary_of(self.doc, all.get(category).ok());
+            let Ok(mut entry) = entries.get(&name).cloned() else {
+                continue;
+            };
+            match category {
+                b"XObject" | b"Pattern" => self.drawn(&entry, &mut used, depth)?,
+                b"ExtGState" => self.soft_mask(&entry, &mut used, depth)?,
+                b"Font" => self.type3(&mut entry, &mut used, depth)?,
+                _ => {}
+            }
+            kept.entry(category).or_default().set(name, entry);
+        }
+        for (category, entries) in kept {
+            if category != b"ColorSpace" {
+                own.set(category, entries);
+            }
+        }
+        Ok(own)
+    }
+
+    /// A form or a tiling pattern. Pictures and shading patterns draw no commands.
+    fn drawn(&mut self, entry: &Object, used: &mut Used, depth: u32) -> Result<(), Error> {
+        match self.doc.dereference(entry) {
+            Ok((Some(id), Object::Stream(s)))
+                if s.dict.has(b"PatternType")
+                    || s.dict.get(b"Subtype").and_then(Object::as_name).ok() == Some(b"Form") =>
+            {
+                self.form(id, used, depth)
+            }
+            Ok((_, Object::Dictionary(d))) => match d.get(b"ExtGState").cloned() {
+                Ok(state) => self.soft_mask(&state, used, depth),
+                Err(_) => Ok(()),
+            },
+            _ => Ok(()),
+        }
+    }
+
+    fn soft_mask(&mut self, state: &Object, used: &mut Used, depth: u32) -> Result<(), Error> {
+        let state = dictionary_of(self.doc, Some(state));
+        let mask = dictionary_of(self.doc, state.get(b"SMask").ok());
+        match mask.get(b"G").and_then(Object::as_reference) {
+            Ok(group) => self.form(group, used, depth),
+            Err(_) => Ok(()),
+        }
+    }
+
+    fn unpacked(&mut self, stream: ObjectId) -> Result<Vec<u8>, Error> {
+        let content = self
+            .doc
+            .get_object(stream)
+            .and_then(Object::as_stream)
+            .and_then(|s| s.decompressed_content_with_limit(self.budget))
+            .map_err(unreadable)?;
+        self.budget = self.budget.saturating_sub(content.len());
+        Ok(content)
+    }
+
+    /// Commands kept in a stream. With resources of its own they are trimmed, the same way for
+    /// every page that draws it; without, its names are looked up where it is drawn.
+    fn form(&mut self, id: ObjectId, used: &mut Used, depth: u32) -> Result<(), Error> {
+        if depth > 16 {
+            return Err(unreadable(()));
+        }
+        let Ok(stream) = self.doc.get_object(id).and_then(Object::as_stream) else {
+            return Ok(());
+        };
+        let Ok(resources) = stream.dict.get(b"Resources").cloned() else {
+            return names(&self.unpacked(id)?, used);
+        };
+        if !self.done.insert(id) {
+            return Ok(());
+        }
+        let mut inner = Used::new();
+        names(&self.unpacked(id)?, &mut inner)?;
+        let all = dictionary_of(self.doc, Some(&resources));
+        let own = self.trim(&all, inner, depth + 1)?;
+        if let Ok(stream) = self.doc.get_object_mut(id).and_then(Object::as_stream_mut) {
+            stream.dict.set("Resources", own);
+        }
+        Ok(())
+    }
+
+    /// The letters of a Type3 font are drawn by commands too.
+    fn type3(&mut self, entry: &mut Object, used: &mut Used, depth: u32) -> Result<(), Error> {
+        let mut font = dictionary_of(self.doc, Some(entry));
+        if font.get(b"Subtype").and_then(Object::as_name).ok() != Some(b"Type3") {
+            return Ok(());
+        }
+        if depth > 16 {
+            return Err(unreadable(()));
+        }
+        let mut inner = Used::new();
+        for (_, letter) in dictionary_of(self.doc, font.get(b"CharProcs").ok()).iter() {
+            let id = letter.as_reference().map_err(unreadable)?;
+            names(&self.unpacked(id)?, &mut inner)?;
+        }
+        let Ok(resources) = font.get(b"Resources").cloned() else {
+            used.append(&mut inner);
+            return Ok(());
+        };
+        let all = dictionary_of(self.doc, Some(&resources));
+        font.set("Resources", self.trim(&all, inner, depth + 1)?);
+        match entry.as_reference() {
+            Ok(id) => {
+                self.doc.objects.insert(id, font.into());
+            }
+            Err(_) => *entry = font.into(),
+        }
+        Ok(())
+    }
+}
+
 /// Makes the document hold exactly these pages in this order. A page may be named twice.
-pub fn arrange(doc: &mut Document, pages: &[ObjectId]) -> Result<(), Error> {
+/// When pages go, up to `unpacked` bytes of commands are read to find what the others use.
+pub fn arrange(doc: &mut Document, pages: &[ObjectId], unpacked: usize) -> Result<(), Error> {
+    if page_ids(doc).iter().any(|id| !pages.contains(id)) {
+        pin(doc, pages);
+        let mut pruner = Pruner {
+            doc: &mut *doc,
+            budget: unpacked,
+            done: HashSet::new(),
+        };
+        for &id in pages.iter().collect::<HashSet<_>>() {
+            pruner.page(id)?;
+        }
+    }
+    lay(doc, pages)
+}
+
+/// Puts these pages, and no others, into a new page tree.
+fn lay(doc: &mut Document, pages: &[ObjectId]) -> Result<(), Error> {
     let kept: HashSet<ObjectId> = pages.iter().copied().collect();
     let gone: HashSet<ObjectId> = page_ids(doc)
         .into_iter()
@@ -92,6 +308,9 @@ pub fn arrange(doc: &mut Document, pages: &[ObjectId]) -> Result<(), Error> {
         page.set("Parent", root);
         page.remove(b"B");
         page.remove(b"StructParents");
+        for key in [b"AF".as_slice(), b"Metadata", b"PieceInfo"] {
+            page.remove(key);
+        }
         let id = if used.insert(id) {
             doc.objects.insert(id, page.into());
             id
@@ -117,6 +336,10 @@ pub fn arrange(doc: &mut Document, pages: &[ObjectId]) -> Result<(), Error> {
         b"StructTreeRoot",
         b"MarkInfo",
         b"Threads",
+        b"AF",
+        b"Metadata",
+        b"PieceInfo",
+        b"Collection",
     ] {
         catalog.remove(key);
     }
@@ -209,6 +432,12 @@ fn prune_form(doc: &mut Document, pages: &[ObjectId]) -> Result<(), Error> {
     } else {
         form.remove(b"CO");
         form.remove(b"XFA");
+        // The default resources are for typing; pictures there may be those of removed pages.
+        let mut defaults = dictionary_of(doc, form.get(b"DR").ok());
+        for key in [b"XObject".as_slice(), b"Pattern", b"Shading"] {
+            defaults.remove(key);
+        }
+        form.set("DR", defaults);
         form.set("Fields", fields);
         catalog.set("AcroForm", form);
     }
@@ -227,7 +456,7 @@ pub fn merge(mut documents: Vec<Document>) -> Result<Document, Error> {
         all.objects.extend(next.objects);
         pages.extend(more);
     }
-    arrange(&mut all, &pages)?;
+    lay(&mut all, &pages)?;
     Ok(all)
 }
 
@@ -298,38 +527,75 @@ fn scrub_dictionary(d: &mut Dictionary, names: &Names, depth: u32) {
     }
 }
 
-/// Takes the information out of the JPEG pictures of the PDF.
-fn clean_pictures(doc: &mut Document) {
-    for object in doc.objects.values_mut() {
-        let Object::Stream(stream) = object else {
-            continue;
-        };
-        let Ok(filters) = stream.filters() else {
-            continue;
-        };
-        let file = match filters[..] {
-            [f] if f == b"DCTDecode" => stream.content.clone(),
-            [a, f] if a == b"FlateDecode" && f == b"DCTDecode" => {
-                match miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(
-                    &stream.content,
-                    64 << 20,
-                ) {
-                    Ok(file) => file,
-                    Err(_) => continue,
-                }
-            }
-            _ => continue,
-        };
-        if let Some(clean) = crate::picture::meta::strip_jpeg(&file) {
-            stream.dict.remove(b"DecodeParms");
-            stream.dict.set("Filter", "DCTDecode");
-            stream.set_content(clean);
-        }
+/// The names of the filters of a stream, also when given by reference. `None` if unreadable.
+fn filters(doc: &Document, dict: &Dictionary) -> Option<Vec<Vec<u8>>> {
+    let Ok(filter) = dict.get(b"Filter") else {
+        return Some(Vec::new());
+    };
+    match doc.dereference(filter).ok()?.1 {
+        Object::Name(name) => Some(vec![name.clone()]),
+        Object::Array(a) => a
+            .iter()
+            .map(|o| Some(doc.dereference(o).ok()?.1.as_name().ok()?.to_vec()))
+            .collect(),
+        _ => None,
     }
 }
 
+/// The JPEG file in a stream, with the filters around it taken off.
+fn unwrapped(content: &[u8], around: &[Vec<u8>]) -> Option<Vec<u8>> {
+    if around.is_empty() {
+        return Some(content.to_vec());
+    }
+    let names: Vec<Object> = around.iter().map(|n| Object::Name(n.clone())).collect();
+    Stream::new(dictionary! { "Filter" => names }, content.to_vec())
+        .decompressed_content_with_limit(64 << 20)
+        .ok()
+}
+
+/// Takes the information out of the JPEG pictures. False if some picture could not be cleaned.
+fn clean_pictures(doc: &mut Document) -> bool {
+    let streams: Vec<_> = doc
+        .objects
+        .iter()
+        .filter_map(|(&id, o)| Some((id, filters(doc, &o.as_stream().ok()?.dict))))
+        .collect();
+    let mut all = true;
+    for (id, chain) in streams {
+        let Some(chain) = chain else {
+            all = false;
+            continue;
+        };
+        // JPEG 2000 holds information of its own, which is not taken apart here.
+        if chain.iter().any(|f| f == b"JPXDecode") {
+            all = false;
+        }
+        if !chain.iter().any(|f| f == b"DCTDecode") {
+            continue;
+        }
+        let Ok(stream) = doc.get_object_mut(id).and_then(Object::as_stream_mut) else {
+            continue;
+        };
+        let clean = match chain.split_last() {
+            Some((last, around)) if last == b"DCTDecode" => unwrapped(&stream.content, around)
+                .and_then(|file| crate::picture::meta::strip_jpeg(&file)),
+            _ => None,
+        };
+        match clean {
+            Some(clean) => {
+                stream.dict.remove(b"DecodeParms");
+                stream.dict.set("Filter", "DCTDecode");
+                stream.set_content(clean);
+            }
+            None => all = false,
+        }
+    }
+    all
+}
+
 /// Removes document information, XMP, scripts, launch actions and attached files.
-pub fn clean(doc: &mut Document) {
+/// False if some picture may still hold information.
+pub fn clean(doc: &mut Document) -> bool {
     doc.trailer.remove(b"Info");
     let names: Names = doc
         .objects
@@ -339,8 +605,9 @@ pub fn clean(doc: &mut Document) {
     for object in doc.objects.values_mut() {
         scrub(object, &names, 0);
     }
-    clean_pictures(doc);
+    let all = clean_pictures(doc);
     doc.prune_objects();
+    all
 }
 
 /// The content of a page, unpacked within what is left of the job's budget.
@@ -574,7 +841,7 @@ pub fn n_up(doc: &mut Document, each: usize, budget: &mut usize) -> Result<(), E
             "Contents" => content,
         }));
     }
-    arrange(doc, &sheets)
+    lay(doc, &sheets)
 }
 
 /// A new, smaller JPEG for an image of the PDF: (width, height, file).
