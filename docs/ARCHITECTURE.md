@@ -13,6 +13,7 @@ Whirl is written in Rust and draws with Windows itself. There is no web engine.
 | `media-build` | The script that builds `whirl-media.exe`, a trimmed FFmpeg |
 | `installer` | The NSIS script for a per-user install |
 | `site` | The website |
+| `assets/brand` | The mark and wordmark; the letters are drawn by hand, not set in a font |
 
 ## Processes
 

@@ -32,6 +32,25 @@ jobs:
         run: node site/build.mjs
       - run: node site/check.mjs
       - run: node site/browser.mjs
+      # The brand marks at 360 px, each on the background it is made for, to be looked at.
+      - name: Picture of the brand marks
+        run: |
+          page="$RUNNER_TEMP/marks.html"
+          column() {
+            printf '<div style="background:%s;width:360px;padding:20px">' "$2"
+            for kind in mark wordmark; do
+              test -s "assets/brand/whirl/whirl-$kind-$1.svg"
+              printf '<img width="360" style="display:block" src="file://%s/assets/brand/whirl/whirl-%s-%s.svg">' "$PWD" "$kind" "$1"
+            done
+            printf '</div>'
+          }
+          { printf '<body style="margin:0;display:flex">'; column light '#ffffff'; column dark '#0d1117'; } > "$page"
+          google-chrome --headless --allow-file-access-from-files --hide-scrollbars --window-size=800,530 \
+            --screenshot="$RUNNER_TEMP/brand-marks.png" "file://$page"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: brand-marks
+          path: ${{ runner.temp }}/brand-marks.png
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
