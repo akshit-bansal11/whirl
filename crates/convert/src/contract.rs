@@ -257,6 +257,20 @@ pub struct Job<'a> {
 /// for ten minutes.
 const BEAT: Duration = Duration::from_secs(30);
 
+/// Whether this line of `-progress` says that the output got further. `seen` holds the last
+/// frame count, time and size.
+pub(crate) fn advanced(seen: &mut [String; 3], line: &str) -> bool {
+    let keys = ["frame=", "out_time_us=", "total_size="];
+    let Some(at) = keys.iter().position(|key| line.starts_with(key)) else {
+        return false;
+    };
+    if line.ends_with("=N/A") || seen[at] == line {
+        return false;
+    }
+    seen[at] = line.to_owned();
+    true
+}
+
 /// What a job may use.
 pub struct Ctx<'a> {
     /// The only folder a job writes in.
@@ -346,8 +360,6 @@ impl Ctx<'_> {
             }
             command.arg(arg);
         }
-        #[cfg(test)]
-        eprintln!("MEDIA {command:?}");
         let mut child = command
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -364,21 +376,21 @@ impl Ctx<'_> {
         });
         let stdout = child.stdout.take().ok_or_else(missing)?;
         let started = Instant::now();
+        let mut seen = Default::default();
         for line in BufReader::new(stdout).lines() {
-            if self.cancelled() || started.elapsed() > self.limits.time {
+            // Not `cancelled()`: an encoder that is stuck goes on printing, and only work that
+            // advances may count as a sign of life.
+            if self.cancel.load(Ordering::Relaxed) || started.elapsed() > self.limits.time {
                 let _ = child.kill();
                 break;
             }
             let line = line?;
-            #[cfg(test)]
-            if line.starts_with("out_time_us=") {
-                eprintln!("MEDIA {line}");
+            if advanced(&mut seen, &line) {
+                self.beat();
+                tick(&line);
             }
-            tick(&line);
         }
         let status = child.wait()?;
-        #[cfg(test)]
-        eprintln!("MEDIA ended {status}");
         let errors = errors.join().unwrap_or_default();
         if self.cancelled() {
             Err(Error::new("Conversion cancelled"))

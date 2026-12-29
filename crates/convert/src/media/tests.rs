@@ -471,18 +471,14 @@ mod video {
     #[test]
     fn a_sound_file_is_not_called_incomplete_by_mistake() {
         let dir = folder();
-        println!("AT flac sample");
         let flac = make(dir.path(), "a.flac", 30.0, "", &["-c:a", "flac"]);
-        println!("AT whole flac");
         assert!(!incomplete("a.flac", &flac, "mp3"));
-        println!("AT cut flac");
         assert!(incomplete("a.flac", &flac[..flac.len() / 2], "mp3"));
-        println!("AT mp3 sample");
         // Without its header an MP3 of changing bit rate only lets its length be guessed.
         let path = dir.path().join("v.mp3");
         let (ok, log) = ffmpeg(&[
             "-filter_complex",
-            "sine=d=15,volume=0[x];sine=f=3000:d=15[y];[x][y]concat=v=0:a=1[a]",
+            "sine=d=15,volume=0.001[x];sine=f=3000:d=15[y];[x][y]concat=v=0:a=1[a]",
             "-map",
             "[a]",
             "-c:a",
@@ -495,9 +491,7 @@ mod video {
         ]);
         assert!(ok, "{log}");
         let mp3 = std::fs::read(path).expect("sample");
-        println!("AT wav and aac");
         for to in ["wav", "aac"] {
-            println!("AT mp3 to {to}");
             assert!(!incomplete("v.mp3", &mp3, to), "{to}");
         }
     }
