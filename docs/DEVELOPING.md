@@ -13,9 +13,12 @@
 ```sh
 cargo fmt --all --check
 cargo clippy --locked --all-targets -- -D warnings
+cargo build --locked -p whirl-convert --config 'profile.dev.package."*".opt-level=2'
 cargo test --locked
 bash scripts/release-test.sh
 ```
+
+The tests of own icons run the converter, so it is built first, with optimised dependencies.
 
 Picture, video and audio tests need `whirl-media.exe` beside the test program; CI puts it there. CI also runs `cargo deny check`, `cargo audit` and a secret scan.
 
