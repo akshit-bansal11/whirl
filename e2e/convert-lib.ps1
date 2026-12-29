@@ -40,6 +40,12 @@ function Start-Whirl {
   $from = (Read-Log $whirlLog).Length
   $process = Start-Process (Resolve-Path 'target/release/whirl.exe') -PassThru
   if (-not (Wait-Line $whirlLog $from 'drop target installed windows=[1-9]' 30000)) { throw 'whirl installed no drop target' }
+  # Once in a fresh profile Whirl takes the shipped apps' icons, with the converter, 10 s after
+  # it starts. That has to be over before converter processes are counted.
+  $mark = Join-Path $env:APPDATA 'Whirl\icons\upgraded'
+  $until = (Get-Date).AddSeconds(60)
+  while (-not (Test-Path -LiteralPath $mark) -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 200 }
+  if (-not (Test-Path -LiteralPath $mark)) { throw 'whirl never took the app icons' }
   $process
 }
 

@@ -78,9 +78,7 @@ fn fetch(
     if matches!(what, What::Site(_)) && !site_icons {
         return Err(OFF.to_owned());
     }
-    let mut input = what.request().to_string().into_bytes();
-    input.push(b'\n');
-    make(exe, dir, input).map(|id| format!("auto:{id}"))
+    make(exe, dir, what.request().into_bytes()).map(|id| format!("auto:{id}"))
 }
 
 fn make(exe: Option<&Path>, dir: Option<&Path>, input: Vec<u8>) -> Result<String, String> {
@@ -135,21 +133,18 @@ fn keep(dir: &Path, png: &[u8]) -> Result<String, String> {
 
 /// The files of this module's own naming that nothing uses.
 fn unused(dir: &Path, used: &[&str]) -> Vec<PathBuf> {
-    fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
-        .filter(|entry| {
-            let name = entry.file_name();
-            name.to_str()
-                .and_then(|name| name.strip_suffix(".png"))
-                .is_some_and(|id| {
-                    picture_icon::id(&format!("pic:{id}")).is_some() && !used.contains(&id)
-                })
-        })
-        .map(|entry| entry.path())
-        .collect()
+    let mut unused = Vec::new();
+    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = entry.file_name();
+        let Some(id) = name.to_str().and_then(|name| name.strip_suffix(".png")) else {
+            continue;
+        };
+        let hex = id.len() == 16 && id.bytes().all(|b| b"0123456789abcdef".contains(&b));
+        if hex && !used.contains(&id) && entry.file_type().is_ok_and(|kind| kind.is_file()) {
+            unused.push(entry.path());
+        }
+    }
+    unused
 }
 
 /// Recycles unused icons, at most once a day. Never with a config that could not be read: its

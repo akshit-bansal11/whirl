@@ -1,8 +1,6 @@
 //! Items that show a picture instead of a built-in icon: an app's own icon, a website's, or a
 //! file the user picked. The item's `icon` field holds `auto:` or `pic:` and 16 hex digits.
 
-use serde_json::{Value, json};
-
 use crate::config::{Action, Body, Config, SetDef};
 use crate::defaults::defaults;
 
@@ -43,12 +41,15 @@ impl What {
         }
     }
 
-    /// What `whirl-convert item-icon` reads.
-    pub fn request(&self) -> Value {
-        match self {
-            What::App(target) => json!({ "app": target }),
-            What::Site(address) => json!({ "site": address }),
-        }
+    /// The line `whirl-convert item-icon` reads.
+    pub fn request(&self) -> String {
+        let (key, value) = match self {
+            What::App(target) => ("app", target),
+            What::Site(address) => ("site", address),
+        };
+        // A string always becomes JSON.
+        let value = serde_json::to_string(value).unwrap_or_default();
+        format!("{{\"{key}\":{value}}}\n")
     }
 }
 
@@ -64,44 +65,55 @@ pub(crate) fn shown(icon: &str, action: Option<&Action>) -> String {
     }
 }
 
-fn sets(config: &Config) -> impl Iterator<Item = &SetDef> {
-    config
-        .sets
-        .iter()
-        .chain([&config.text])
-        .chain(config.apps.iter().map(|app| &app.set))
+fn sets(config: &Config) -> Vec<&SetDef> {
+    let mut sets: Vec<&SetDef> = config.sets.iter().collect();
+    sets.push(&config.text);
+    for app in &config.apps {
+        sets.push(&app.set);
+    }
+    sets
 }
 
 /// Every item that runs an action, with its icon.
-fn items(config: &Config) -> impl Iterator<Item = (&str, &Action)> {
-    sets(config)
-        .flat_map(|set| set.slots.iter().flatten())
-        .flat_map(|slot| match &slot.body {
-            Body::Action(action) => vec![(slot.icon.as_str(), action)],
-            Body::Ring(children) => children
-                .iter()
-                .map(|c| (c.icon.as_str(), &c.action))
-                .collect(),
-            Body::OpenWindows => Vec::new(),
-        })
+fn items(config: &Config) -> Vec<(&str, &Action)> {
+    let mut items = Vec::new();
+    for set in sets(config) {
+        for slot in set.slots.iter().flatten() {
+            match &slot.body {
+                Body::Action(action) => items.push((slot.icon.as_str(), action)),
+                Body::Ring(children) => {
+                    for child in children {
+                        items.push((child.icon.as_str(), &child.action));
+                    }
+                }
+                Body::OpenWindows => {}
+            }
+        }
+    }
+    items
 }
 
 /// The ids of all pictures the config uses, on items and on rings.
 pub fn used(config: &Config) -> Vec<&str> {
-    let slots = sets(config)
-        .flat_map(|set| set.slots.iter().flatten())
-        .map(|slot| slot.icon.as_str());
-    items(config)
-        .map(|(icon, _)| icon)
-        .chain(slots)
-        .filter_map(id)
-        .collect()
+    let mut used = Vec::new();
+    for (icon, _) in items(config) {
+        used.extend(id(icon));
+    }
+    // A ring is not an item that runs, and has an icon too.
+    for set in sets(config) {
+        for slot in set.slots.iter().flatten() {
+            if matches!(slot.body, Body::Ring(_)) {
+                used.extend(id(&slot.icon));
+            }
+        }
+    }
+    used
 }
 
 /// Apps that still have exactly the icon Whirl shipped for that item, each with that icon.
 pub fn shipped_apps(config: &Config) -> Vec<(What, String)> {
     let shipped = defaults();
-    let shipped: Vec<_> = items(&shipped).collect();
+    let shipped = items(&shipped);
     let mut found = Vec::new();
     for (icon, action) in items(config) {
         let program = match What::of(action) {
@@ -149,21 +161,22 @@ pub fn set_icon(config: &mut Config, what: &What, old: &str, new: &str) -> bool 
             changed = true;
         }
     };
-    let slots = config
-        .sets
-        .iter_mut()
-        .chain([&mut config.text])
-        .chain(config.apps.iter_mut().map(|app| &mut app.set))
-        .flat_map(|set| set.slots.iter_mut().flatten());
-    for slot in slots {
-        match &mut slot.body {
-            Body::Action(action) => swap(&mut slot.icon, action),
-            Body::Ring(children) => {
-                for child in children {
-                    swap(&mut child.icon, &child.action);
+    let mut sets: Vec<&mut SetDef> = config.sets.iter_mut().collect();
+    sets.push(&mut config.text);
+    for app in &mut config.apps {
+        sets.push(&mut app.set);
+    }
+    for set in sets {
+        for slot in set.slots.iter_mut().flatten() {
+            match &mut slot.body {
+                Body::Action(action) => swap(&mut slot.icon, action),
+                Body::Ring(children) => {
+                    for child in children {
+                        swap(&mut child.icon, &child.action);
+                    }
                 }
+                Body::OpenWindows => {}
             }
-            Body::OpenWindows => {}
         }
     }
     changed
@@ -229,7 +242,7 @@ mod tests {
                 "taskmgr.exe",
                 "explorer.exe"
             ]
-            .map(|app| json!({ "app": app }))
+            .map(|app| format!("{{\"app\":\"{app}\"}}\n"))
         );
         // The user picked another icon for Notepad.
         let Body::Ring(children) = &mut config.sets[0].slots[0].as_mut().unwrap().body else {
@@ -251,7 +264,7 @@ mod tests {
     fn the_shipped_menu_has_no_website() {
         let config = defaults();
         assert!(websites_without_icon(&config).is_empty());
-        assert!(items(&config).all(|(_, a)| !matches!(What::of(a), Some(What::Site(_)))));
+        assert!(items(&config).iter().all(|(_, a)| !matches!(What::of(a), Some(What::Site(_)))));
     }
 
     #[test]
