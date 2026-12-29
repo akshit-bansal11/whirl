@@ -523,9 +523,29 @@ fn names(inputs: &[PathBuf]) -> Vec<(PathBuf, String)> {
         .collect()
 }
 
+/// What a step ran into, unless it was cancelled: that cuts the reading short, which can look like
+/// any other failure.
+fn unless_cancelled<T>(ctx: &Ctx, done: Result<T, Error>) -> Result<T, Error> {
+    if ctx.cancelled() {
+        Err(cancelled())
+    } else {
+        done
+    }
+}
+
 /// `level` is `store`, `normal` or `best`.
 /// Returns how many files it put in.
 pub fn create(
+    ctx: &Ctx,
+    inputs: &[PathBuf],
+    to: &str,
+    level: &str,
+    target: &Path,
+) -> Result<usize, Error> {
+    unless_cancelled(ctx, write_archive(ctx, inputs, to, level, target))
+}
+
+fn write_archive(
     ctx: &Ctx,
     inputs: &[PathBuf],
     to: &str,
@@ -614,9 +634,6 @@ pub fn create(
             }
         }
     }
-    if ctx.cancelled() {
-        return Err(cancelled());
-    }
     Ok(list.len())
 }
 
@@ -634,6 +651,10 @@ fn count_entries(ctx: &Ctx, from: impl Read) -> Result<usize, Error> {
 
 /// Opens a written archive again and reads it through.
 pub fn verify(ctx: &Ctx, target: &Path, to: &str, files: usize) -> Result<(), Error> {
+    unless_cancelled(ctx, read_back(ctx, target, to, files))
+}
+
+fn read_back(ctx: &Ctx, target: &Path, to: &str, files: usize) -> Result<(), Error> {
     let failed = || Error::new("The archive could not be written");
     let found = match to {
         "zip" | "cbz" => {
@@ -671,9 +692,6 @@ pub fn verify(ctx: &Ctx, target: &Path, to: &str, files: usize) -> Result<(), Er
             count_entries(ctx, from)?
         }
     };
-    if ctx.cancelled() {
-        return Err(cancelled());
-    }
     if found == files {
         Ok(())
     } else {

@@ -230,14 +230,8 @@ fn packed_into(
 ) -> Result<(), Error> {
     archive::create(ctx, inputs, to, level, target)
         .and_then(|count| archive::verify(ctx, target, to, count))
-        .map_err(|error| {
+        .inspect_err(|_| {
             let _ = std::fs::remove_file(target);
-            // A cancel cuts the reading short, which can look like any other failure.
-            if ctx.cancelled() {
-                Error::new("Conversion cancelled")
-            } else {
-                error
-            }
         })
 }
 
