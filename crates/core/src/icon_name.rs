@@ -23,9 +23,8 @@ pub fn parse(icon: &str) -> Option<IconName<'_>> {
                 .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
     };
     match icon.split_once(':') {
-        None => ((1..=40).contains(&icon.len())
-            && icon.bytes().all(|b| b.is_ascii_alphanumeric()))
-        .then_some(IconName::BuiltIn(icon)),
+        None => ((1..=40).contains(&icon.len()) && icon.bytes().all(|b| b.is_ascii_alphanumeric()))
+            .then_some(IconName::BuiltIn(icon)),
         Some(("lib", name)) => LIBRARY
             .iter()
             .any(|(known, _)| *known == name)
