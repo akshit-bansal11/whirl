@@ -274,6 +274,8 @@ fn send(address: &Address, watch: &mut Watch, cap: usize) -> Result<Reply, Error
         );
         let context = std::ptr::from_mut(watch) as usize;
         let sent = WinHttpSendRequest(request.0, None, None, 0, 0, context);
+        #[cfg(test)]
+        println!("DIAG send {}:{}{} only={} refused={} sent={:?}", address.host, address.port, address.path, watch.public_only, watch.refused, sent.as_ref().map_err(|e| e.code()));
         // The callback may have closed it.
         if watch.refused {
             request.0 = std::ptr::null_mut();
