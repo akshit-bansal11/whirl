@@ -3,9 +3,11 @@
 //! through a proxy it cannot be.
 
 use std::ffi::c_void;
-use std::net::{IpAddr, Ipv4Addr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
+use windows::Win32::NetworkManagement::IpHelper::{GetBestRoute2, MIB_IPFORWARD_ROW2};
 use windows::Win32::Networking::WinHttp::*;
+use windows::Win32::Networking::WinSock::{AF_INET, SOCKADDR_INET};
 use windows::Win32::UI::Shell::UrlCombineW;
 use windows::core::{HSTRING, PCWSTR, PWSTR, w};
 
@@ -60,6 +62,61 @@ pub(super) fn is_public(ip: IpAddr) -> bool {
             }
         }
     }
+}
+
+/// Whether an address is this PC's own or on a network it is directly on, whatever its number:
+/// no router is between.
+pub(super) fn on_link(ip: IpAddr) -> bool {
+    let to = SOCKADDR_INET::from(SocketAddr::new(ip.to_canonical(), 0));
+    let mut route = MIB_IPFORWARD_ROW2::default();
+    let mut source = SOCKADDR_INET::default();
+    // SAFETY: the address asked about and two structures to be filled.
+    let found = unsafe { GetBestRoute2(None, 0, None, &to, 0, &mut route, &mut source) };
+    // No answer counts as near.
+    if found.0 != 0 {
+        return true;
+    }
+    // SAFETY: the family says which member of the union is filled.
+    let direct = unsafe {
+        if route.NextHop.si_family == AF_INET {
+            route.NextHop.Ipv4.sin_addr.S_un.S_addr == 0
+        } else {
+            route.NextHop.Ipv6.sin6_addr.u.Byte == [0; 16]
+        }
+    };
+    // A tunnel's default route, /0 or two halves, has no next hop either and is not a local net.
+    direct && route.DestinationPrefix.PrefixLength > 1
+}
+
+/// A public address that is not right beside this PC.
+pub(super) fn is_outside(ip: IpAddr) -> bool {
+    is_public(ip) && !on_link(ip)
+}
+
+/// Whether two hosts are one site: the same, `www` or not, or one with labels in front of the
+/// other.
+fn related(a: &str, b: &str) -> bool {
+    let bare = |host: &str| {
+        host.strip_prefix("www.")
+            .unwrap_or(host)
+            .trim_end_matches('.')
+            .to_owned()
+    };
+    let (a, b) = (bare(a), bare(b));
+    let (short, long) = if a.len() < b.len() { (a, b) } else { (b, a) };
+    short == long
+        || (short.contains('.')
+            && short.parse::<IpAddr>().is_err()
+            && long.ends_with(&format!(".{short}")))
+}
+
+/// Whether the icon at `url` may be asked for, given the address the page really came from.
+fn may_fetch(page: &str, url: &str) -> bool {
+    let (Some(page), Some(url)) = (parts(page), parts(url)) else {
+        return false;
+    };
+    // No step down from a secure page.
+    related(&page.host, &url.host) && (url.secure || !page.secure)
 }
 
 #[derive(Debug)]
@@ -231,6 +288,21 @@ impl Drop for Handle {
     }
 }
 
+/// The request handle. The callback closes it when it refuses, and then nothing else does.
+struct Request {
+    handle: Handle,
+    watch: *const Watch,
+}
+
+impl Drop for Request {
+    fn drop(&mut self) {
+        // SAFETY: the watch outlives the request, and the callback runs on this thread only.
+        if unsafe { (*self.watch).refused } {
+            self.handle.0 = std::ptr::null_mut();
+        }
+    }
+}
+
 enum Reply {
     Body(Vec<u8>),
     Redirect(String),
@@ -257,7 +329,7 @@ fn send(address: &Address, watch: &mut Watch, cap: usize) -> Result<Reply, Error
             address.port,
             0,
         ))?;
-        let mut request = Handle::new(WinHttpOpenRequest(
+        let handle = Handle::new(WinHttpOpenRequest(
             server.0,
             w!("GET"),
             &HSTRING::from(address.path.as_str()),
@@ -270,6 +342,8 @@ fn send(address: &Address, watch: &mut Watch, cap: usize) -> Result<Reply, Error
                 WINHTTP_OPEN_REQUEST_FLAGS(0)
             },
         ))?;
+        let watch = std::ptr::from_mut(watch);
+        let request = Request { handle, watch };
         for (option, value) in [
             (
                 WINHTTP_OPTION_DISABLE_FEATURE,
@@ -283,11 +357,11 @@ fn send(address: &Address, watch: &mut Watch, cap: usize) -> Result<Reply, Error
                 WINHTTP_AUTOLOGON_SECURITY_LEVEL_HIGH,
             ),
         ] {
-            WinHttpSetOption(Some(request.0), option, Some(&value.to_ne_bytes()))
+            WinHttpSetOption(Some(request.handle.0), option, Some(&value.to_ne_bytes()))
                 .map_err(failed)?;
         }
         WinHttpSetStatusCallback(
-            request.0,
+            request.handle.0,
             Some(connected),
             WINHTTP_CALLBACK_STATUS_CONNECTING_TO_SERVER
                 | WINHTTP_CALLBACK_STATUS_CONNECTED_TO_SERVER
@@ -295,23 +369,21 @@ fn send(address: &Address, watch: &mut Watch, cap: usize) -> Result<Reply, Error
                 | WINHTTP_CALLBACK_STATUS_REQUEST_SENT,
             0,
         );
-        let context = std::ptr::from_mut(watch) as usize;
-        let sent = WinHttpSendRequest(request.0, None, None, 0, 0, context);
-        // The callback may have closed it.
-        if watch.refused {
-            request.0 = std::ptr::null_mut();
+        let sent = WinHttpSendRequest(request.handle.0, None, None, 0, 0, watch as usize);
+        // The callback may have closed it. No answer counts when the address was never seen.
+        if (*watch).refused || ((*watch).public_only && (*watch).public != Some(true)) {
             return Err(Error::new(REFUSED));
         }
-        // No answer counts when the address was never seen.
-        if watch.public_only && watch.public != Some(true) {
+        let received =
+            sent.and_then(|()| WinHttpReceiveResponse(request.handle.0, std::ptr::null_mut()));
+        if (*watch).refused {
             return Err(Error::new(REFUSED));
         }
-        sent.and_then(|()| WinHttpReceiveResponse(request.0, std::ptr::null_mut()))
-            .map_err(failed)?;
+        received.map_err(failed)?;
         let mut status = 0u32;
         let mut size = 4u32;
         WinHttpQueryHeaders(
-            request.0,
+            request.handle.0,
             WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
             PCWSTR::null(),
             Some((&raw mut status).cast()),
@@ -323,7 +395,7 @@ fn send(address: &Address, watch: &mut Watch, cap: usize) -> Result<Reply, Error
             let mut to = [0u16; 2100];
             let mut size = size_of_val(&to) as u32;
             WinHttpQueryHeaders(
-                request.0,
+                request.handle.0,
                 WINHTTP_QUERY_LOCATION,
                 PCWSTR::null(),
                 Some(to.as_mut_ptr().cast()),
@@ -343,7 +415,7 @@ fn send(address: &Address, watch: &mut Watch, cap: usize) -> Result<Reply, Error
         while body.len() <= cap {
             let mut got = 0;
             WinHttpReadData(
-                request.0,
+                request.handle.0,
                 buffer.as_mut_ptr().cast(),
                 buffer.len() as u32,
                 &mut got,
@@ -364,6 +436,8 @@ struct Site {
     typed: String,
     /// Unknown until the typed host has been connected to.
     local: Option<bool>,
+    /// Once the page is there: the host it came from. Its icon comes from that site only.
+    only: Option<String>,
 }
 
 impl Site {
@@ -375,6 +449,13 @@ impl Site {
             // A local site may use only its own host.
             if self.local == Some(true) && address.host != self.typed {
                 return Err(Error::new(REFUSED));
+            }
+            if self
+                .only
+                .as_deref()
+                .is_some_and(|only| !related(only, &address.host))
+            {
+                return Err(Error::new(NO_ICON));
             }
             let mut watch = Watch {
                 allow: self.allow,
@@ -576,6 +657,7 @@ pub(super) fn icon(address: &str, allow: fn(IpAddr) -> bool) -> Result<Img, Erro
             allow,
             typed: first.host,
             local: None,
+            only: None,
         };
         let (page, html) = match site.get(&url, PAGE) {
             Ok(got) => got,
@@ -593,17 +675,15 @@ pub(super) fn icon(address: &str, allow: fn(IpAddr) -> bool) -> Result<Img, Erro
         let base = base
             .and_then(|b| join(&page, &b))
             .unwrap_or_else(|| page.clone());
+        site.only = parts(&page).map(|page| page.host);
         let tries = found
             .iter()
             .filter_map(|link| join(&base, &link.href))
+            .filter(|url| may_fetch(&page, url))
             .take(TRIES)
             .chain(join(&page, "/favicon.ico"));
         for url in tries {
             let url = url.split('#').next().unwrap_or_default();
-            // No step down from a secure page.
-            if first.secure && !parts(url).is_some_and(|a| a.secure) {
-                continue;
-            }
             match site.get(url, ICON) {
                 Ok((_, body)) if body.len() > ICON => error = Error::new("The icon is too large"),
                 Ok((_, body)) => match decode(&body) {
@@ -684,6 +764,50 @@ mod parse_tests {
         ] {
             assert!(!is_public(local.parse().unwrap()), "{local}");
         }
+    }
+
+    #[test]
+    fn only_the_site_and_its_subdomains_are_related() {
+        for (a, b) in [
+            ("a.example", "a.example"),
+            ("a.example", "cdn.a.example"),
+            ("static.a.example", "a.example"),
+            ("www.a.example", "cdn.a.example"),
+            ("a.example", "www.a.example"),
+        ] {
+            assert!(related(a, b), "{a} {b}");
+        }
+        for (a, b) in [
+            ("a.example", "b.example"),
+            ("a.example", "xa.example"),
+            ("a.example", "a.example.evil.test"),
+            ("cdn.a.example", "img.a.example"),
+            ("example", "a.example"),
+            ("127.0.0.1", "localhost"),
+        ] {
+            assert!(!related(a, b), "{a} {b}");
+        }
+    }
+
+    #[test]
+    fn no_step_down_from_the_page_really_loaded() {
+        let secure = "https://a.example/";
+        assert!(!may_fetch(secure, "http://a.example/i.png"));
+        assert!(may_fetch(secure, "https://a.example/i.png"));
+        assert!(may_fetch("http://a.example/", "http://a.example/i.png"));
+    }
+
+    #[test]
+    fn the_pcs_own_and_on_link_addresses_are_not_public() {
+        assert!(on_link("127.0.0.1".parse().unwrap()));
+        // The address this PC would use. Connecting a UDP socket sends nothing.
+        let socket = std::net::UdpSocket::bind("0.0.0.0:0").unwrap();
+        socket.connect("198.51.100.1:53").unwrap();
+        let own = socket.local_addr().unwrap().ip();
+        assert!(on_link(own), "{own}");
+        assert!(!is_outside(own));
+        // Reached through the router.
+        assert!(!on_link("8.8.8.8".parse().unwrap()));
     }
 
     #[test]

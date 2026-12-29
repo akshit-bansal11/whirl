@@ -70,7 +70,7 @@ pub fn run(mut input: impl BufRead) -> Result<Vec<u8>, Error> {
 fn make(ask: Ask, picture: &[u8]) -> Result<Vec<u8>, Error> {
     let img = match ask {
         Ask::App(target) => shell::icon(&target)?,
-        Ask::Site(address) => web::icon(&address, web::is_public)?,
+        Ask::Site(address) => web::icon(&address, web::is_outside)?,
         Ask::Picture => picked(picture)?,
     };
     png_of(&fit(&img))

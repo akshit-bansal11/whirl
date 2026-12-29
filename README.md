@@ -78,9 +78,9 @@ Right-click the tray icon and choose Settings. There you can edit the wheels, ch
 
 ## Icons
 
-An item that opens an app gets that app's own icon, and one that opens a website gets the site's favicon. You can choose any other icon instead. Once after an update, items that still have the icon Whirl shipped for an app get the app's icon; an icon you chose is never replaced.
+An item that opens an app gets that app's own icon, and one that opens a website gets the site's favicon. You can choose any other icon instead. Once after the update, apps that still have the standard icon get their own; an icon you chose is never replaced.
 
-Whirl goes online only to fetch a website's icon, from that website, when you add or change the item. It asks no other service. To switch it off, turn off "Get website icons from the site" (`"siteIcons": false` in `config.json`).
+Whirl goes online only to fetch a website's icon, from that website, when you add or change the item, and, for website items you already have, when Settings opens. The icon must be on the site's own host or a subdomain of it (a redirect of the page to another public host makes that host the site), and no other service is asked. To switch it off, turn off "Get website icons from the site" (`"siteIcons": false` in `config.json`).
 
 ## Where your files are
 

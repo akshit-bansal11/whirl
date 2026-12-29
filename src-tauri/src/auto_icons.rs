@@ -22,6 +22,7 @@ const UPGRADE_AFTER: Duration = Duration::from_secs(10);
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 const OFF: &str = "Website icons are switched off";
 const BROKEN: &str = "The icon could not be made";
+const UNREAD: &str = "Your config.json could not be read, so no website is asked";
 
 /// One helper at a time.
 static QUEUE: Mutex<()> = Mutex::new(());
@@ -44,12 +45,18 @@ pub(crate) fn request(
             let _one = QUEUE.lock().unwrap_or_else(PoisonError::into_inner);
             // The switch is read when the request is made to the helper, not when it was queued.
             let allowed = app.config().site_icons;
-            fetch(
-                converter::find().as_deref(),
-                dir().as_deref(),
-                &what,
-                allowed,
-            )
+            // A config that cannot be read says nothing about the switch.
+            let unread = matches!(what, What::Site(_)) && !data_dir().is_some_and(|d| readable(&d));
+            if unread {
+                Err(UNREAD.to_owned())
+            } else {
+                fetch(
+                    converter::find().as_deref(),
+                    dir().as_deref(),
+                    &what,
+                    allowed,
+                )
+            }
         };
         app.post(move |app| done(app, name));
     });
@@ -147,9 +154,28 @@ fn unused(dir: &Path, used: &[&str]) -> Vec<PathBuf> {
     unused
 }
 
-/// Recycles unused icons, at most once a day. Never with a config that could not be read: its
-/// pictures would all look unused.
-fn sweep(data: &Path) {
+/// Whether the saved config is there and is read without a problem.
+fn readable(data: &Path) -> bool {
+    let loaded = store::load(data);
+    loaded.problem.is_none() && loaded.bytes.flatten().is_some()
+}
+
+/// The config whose unused icons may be recycled. None when this start made it, when it cannot be
+/// read, or when an unreadable one was set aside: their pictures would all look unused.
+fn sweepable(data: &Path, created: bool) -> Option<Config> {
+    let set_aside = fs::read_dir(data)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .any(|e| e.file_name().to_string_lossy().starts_with("config.broken-"));
+    if created || set_aside || !readable(data) {
+        return None;
+    }
+    Some(store::load(data).config)
+}
+
+/// Recycles unused icons, at most once a day.
+fn sweep(data: &Path, created: bool) {
     let mark = data.join("icons").join("swept");
     let recent = fs::metadata(&mark)
         .and_then(|m| m.modified())
@@ -158,14 +184,17 @@ fn sweep(data: &Path) {
                 .duration_since(at)
                 .is_ok_and(|age| age < DAY)
         });
-    let loaded = store::load(data);
-    if recent || loaded.problem.is_some() || loaded.bytes.is_none() {
+    // No icon is made meanwhile, and the settings window may hold names that are not saved yet.
+    let _one = QUEUE.lock().unwrap_or_else(PoisonError::into_inner);
+    if recent || settings_ui::is_open() {
         return;
     }
-    let files = unused(&data.join("icons"), &picture_icon::used(&loaded.config));
-    for file in &files {
+    let Some(config) = sweepable(data, created) else {
+        return;
+    };
+    for file in unused(&data.join("icons"), &picture_icon::used(&config)) {
         // One that stays is tried again another day.
-        let _ = converter::recycle(file);
+        let _ = converter::recycle(&file);
     }
     // Without the folder there is nothing to note.
     let _ = fs::write(&mark, []);
@@ -195,12 +224,30 @@ fn apply(current: &mut Config, data: &Path, found: &[(What, String, String)]) ->
     true
 }
 
+/// Notes that the upgrade is done, so it never runs again.
+fn upgraded(data: &Path) {
+    let folder = data.join("icons");
+    let _ = fs::create_dir_all(&folder).and_then(|()| fs::write(folder.join("upgraded"), []));
+}
+
+/// The apps to upgrade. With none, that is noted at once.
+fn wanted(config: &Config, data: &Path) -> Vec<(What, String)> {
+    if data.join("icons").join("upgraded").exists() {
+        return Vec::new();
+    }
+    let wanted = picture_icon::shipped_apps(config);
+    if wanted.is_empty() {
+        upgraded(data);
+    }
+    wanted
+}
+
 /// Once ever: the shipped items that open an app get that app's icon. On this PC only.
 fn upgrade(app: &AppState, data: &Path) {
-    if data.join("icons").join("upgraded").exists() || converter::find().is_none() {
+    if converter::find().is_none() {
         return;
     }
-    let wanted = picture_icon::shipped_apps(&app.config());
+    let wanted = wanted(&app.config(), data);
     // How many are still to come, and those that came. The last one saves.
     let all = Arc::new(Mutex::new((wanted.len(), Vec::new())));
     for (what, old) in wanted {
@@ -215,21 +262,19 @@ fn upgrade(app: &AppState, data: &Path) {
             if all.0 > 0 || settings_ui::is_open() || !apply(&mut app.config(), &data, &all.1) {
                 return;
             }
-            let folder = data.join("icons");
-            let _ =
-                fs::create_dir_all(&folder).and_then(|()| fs::write(folder.join("upgraded"), []));
+            upgraded(&data);
         });
     }
 }
 
-/// Called once, when Whirl has started.
-pub(crate) fn start(app: &AppState) {
+/// Called once, when Whirl has started. `created`: this start made the config.
+pub(crate) fn start(app: &AppState, created: bool) {
     let Some(data) = data_dir() else {
         return;
     };
     let app = app.clone();
     thread::spawn(move || {
-        sweep(&data);
+        sweep(&data, created);
         thread::sleep(UPGRADE_AFTER);
         upgrade(&app, &data);
     });
@@ -323,6 +368,36 @@ pub(crate) mod tests {
             unused(dir.path(), &used),
             [dir.path().join("fedcba9876543210.png")]
         );
+    }
+
+    #[test]
+    fn the_clean_up_leaves_a_created_or_broken_config_alone() {
+        let dir = Temp::new("icons-sweepable");
+        store::save(dir.path(), &defaults()).unwrap();
+        assert!(sweepable(dir.path(), false).is_some());
+        assert!(sweepable(dir.path(), true).is_none());
+        dir.file("config.broken-1.json", b"{");
+        assert!(sweepable(dir.path(), false).is_none());
+    }
+
+    #[test]
+    fn no_website_is_asked_while_the_config_is_unreadable() {
+        let dir = Temp::new("icons-unread");
+        store::save(dir.path(), &defaults()).unwrap();
+        assert!(readable(dir.path()));
+        dir.file("config.json", b"{");
+        assert!(!readable(dir.path()));
+    }
+
+    #[test]
+    fn an_upgrade_with_nothing_to_do_is_noted() {
+        let dir = Temp::new("icons-nothing");
+        let mut config = defaults();
+        config.sets.clear();
+        config.apps.clear();
+        config.text.slots.clear();
+        assert!(wanted(&config, dir.path()).is_empty());
+        assert!(dir.path().join("icons").join("upgraded").is_file());
     }
 
     #[test]

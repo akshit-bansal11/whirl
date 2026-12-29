@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use super::shell::{Found, is_unc, resolve};
+use super::shell::{Disk, Found, Look, Pc, Shortcut, is_unc, resolve};
 use super::*;
 
 fn png(side: u32) -> Vec<u8> {
@@ -261,9 +261,16 @@ fn a_picked_picture_keeps_its_shape_and_other_files_are_refused() {
 }
 
 fn file_of(target: &str) -> PathBuf {
-    match resolve(target) {
-        Ok(Found::File(path)) => path,
+    match resolve(&Pc, target) {
+        Ok(Found::Icon(path, _)) => path,
         other => panic!("{target}: {:?}", other.map_err(|e| e.0)),
+    }
+}
+
+fn folder() -> Found {
+    Found::Kind {
+        folder: true,
+        ext: String::new(),
     }
 }
 
@@ -285,21 +292,23 @@ fn every_form_of_app_target_is_resolved() {
     // App Paths.
     assert!(file_of("msedge.exe").ends_with("msedge.exe"));
     assert!(file_of("explorer.exe").is_file());
-    assert!(file_of(system.to_str().unwrap()).is_dir());
-    for named in ["shell:Downloads", "shell:AppsFolder\\Some.App!App"] {
-        assert_eq!(resolve(named).ok(), Some(Found::Named(named.into())));
-    }
+    assert_eq!(resolve(&Pc, system.to_str().unwrap()).ok(), Some(folder()));
+    assert_eq!(resolve(&Pc, "shell:Downloads").ok(), Some(folder()));
+    let app = "shell:AppsFolder\\Some.App!App";
+    assert_eq!(resolve(&Pc, app).ok(), Some(Found::Store(app.into())));
     assert!(
-        matches!(resolve("ms-settings:display"), Ok(Found::Named(n)) if n.contains("immersivecontrolpanel"))
+        matches!(resolve(&Pc, "ms-settings:display"), Ok(Found::Store(n)) if n.contains("immersivecontrolpanel"))
     );
     for gone in [
         "no-such-program-7f3a.exe",
         "C:\\no\\such.exe",
         "mailto:a@example.com",
         "sub\\a.exe",
+        "shell:AppsFolder\\Not.A.Store.App",
+        "shell:AppsFolder\\\\\\server\\share!a",
         "",
     ] {
-        assert!(resolve(gone).is_err(), "{gone}");
+        assert!(resolve(&Pc, gone).is_err(), "{gone}");
     }
 }
 
@@ -309,25 +318,251 @@ fn a_network_path_is_refused_untouched() {
         r"\\server\share\a.exe",
         "//server/share/a.exe",
         r"\\?\UNC\server\share\a.exe",
+        r"\??\UNC\server\share\a.exe",
+        r"\\.\pipe\a",
         r#""\\server\share""#,
-        r"shell:AppsFolder\\\server\share",
     ] {
-        let started = std::time::Instant::now();
+        let disk = Fake::default();
         assert_eq!(
-            resolve(target).err().map(|e| e.0).as_deref(),
+            resolve(&disk, target).err().map(|e| e.0).as_deref(),
             Some("Files on the network are not looked at"),
             "{target}"
         );
-        assert!(started.elapsed() < Duration::from_secs(1));
+        assert!(disk.seen.lock().unwrap().is_empty(), "{target}");
     }
     assert!(!is_unc(r"\\?\C:\a.exe"));
 }
 
+/// A disk made up for the test, which notes every path it is asked about.
+#[derive(Default)]
+struct Fake {
+    seen: Mutex<Vec<String>>,
+    /// A junction or link, and where it points.
+    links: Vec<(&'static str, &'static str)>,
+    folders: Vec<&'static str>,
+    /// A shortcut with its icon location and its target.
+    shortcuts: Vec<(&'static str, &'static str, &'static str)>,
+}
+
+impl Fake {
+    fn note(&self, path: &std::path::Path) -> String {
+        let path = path.to_string_lossy().into_owned();
+        self.seen.lock().unwrap().push(path.clone());
+        path
+    }
+}
+
+impl Disk for Fake {
+    fn drive(&self, root: &str) -> u32 {
+        self.seen.lock().unwrap().push(root.to_owned());
+        // `Z:` is a mapped network drive.
+        if root.starts_with('Z') { 4 } else { 3 }
+    }
+
+    fn look(&self, path: &std::path::Path) -> Option<Look> {
+        let path = self.note(path);
+        Some(Look {
+            attributes: if self.folders.contains(&path.as_str()) {
+                0x10
+            } else {
+                0x80
+            },
+            link: self.links.iter().any(|(at, _)| *at == path),
+        })
+    }
+
+    fn link(&self, path: &std::path::Path) -> Option<PathBuf> {
+        let path = self.note(path);
+        let found = self.links.iter().find(|(at, _)| *at == path)?;
+        Some(found.1.into())
+    }
+
+    fn real(&self, path: &std::path::Path) -> Option<PathBuf> {
+        self.note(path);
+        Some(path.to_owned())
+    }
+
+    fn shortcut(&self, path: &std::path::Path) -> Option<Shortcut> {
+        let path = self.note(path);
+        let found = self.shortcuts.iter().find(|(at, ..)| *at == path)?;
+        Some(Shortcut {
+            icon: found.1.into(),
+            index: 0,
+            target: found.2.into(),
+        })
+    }
+}
+
+#[test]
+fn nothing_on_a_server_is_ever_opened() {
+    const SERVER: &str = r"\\server\share\a.exe";
+    let disk = || Fake {
+        links: vec![
+            (r"C:\junction", r"\\server\share"),
+            (r"C:\link.exe", r"\??\UNC\server\share\a.exe"),
+            (r"C:\mapped", r"Z:\a"),
+        ],
+        folders: vec![r"C:\dir"],
+        shortcuts: vec![
+            (r"C:\target.lnk", "", SERVER),
+            (r"C:\icon.lnk", SERVER, r"C:\a.exe"),
+            (r"C:\a.lnk", "", r"C:\b.lnk"),
+            (r"C:\b.lnk", "", r"C:\c.lnk"),
+            (r"C:\c.lnk", "", r"C:\d.lnk"),
+            (r"C:\d.lnk", "", r"C:\a.exe"),
+            (r"C:\empty.lnk", "", ""),
+        ],
+        ..Default::default()
+    };
+    for target in [
+        r"C:\target.lnk",
+        r"C:\icon.lnk",
+        r"C:\a.lnk",
+        r"C:\empty.lnk",
+        r"C:\junction\a.exe",
+        r"C:\link.exe",
+        r"C:\mapped\a.exe",
+        r"Z:\a.exe",
+        // A folder with a `desktop.ini`, a `.url` with an `IconFile`, a moved known folder.
+        r"C:\dir",
+        r"C:\site.url",
+        r"C:\s.settingcontent-ms",
+        "shell:Personal",
+    ] {
+        let disk = disk();
+        let found = resolve(&disk, target);
+        match target {
+            r"C:\dir" | "shell:Personal" => assert_eq!(found.ok(), Some(folder()), "{target}"),
+            r"C:\site.url" | r"C:\s.settingcontent-ms" => {
+                assert!(matches!(found, Ok(Found::Kind { folder: false, .. })), "{target}")
+            }
+            _ => assert!(found.is_err(), "{target}"),
+        }
+        let seen = disk.seen.lock().unwrap();
+        for path in seen.iter() {
+            // Nothing but the drive letter of a mapped drive is ever asked about it.
+            assert!(path.starts_with(r"C:\") || path == r"Z:\", "{target}: {path}");
+            assert!(!path.ends_with("desktop.ini"), "{path}");
+        }
+    }
+    // The icon location of a shortcut comes first, and the target is then left alone.
+    let disk = disk();
+    assert!(resolve(&disk, r"C:\icon.lnk").is_err());
+    assert!(!disk.seen.lock().unwrap().iter().any(|p| p == r"C:\a.exe"));
+}
+
+/// The lines of `netstat` that name `address`.
+fn connections(address: &str) -> usize {
+    let out = std::process::Command::new("netstat")
+        .arg("-an")
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter(|line| line.contains(address))
+        .count()
+}
+
+/// Writes a shortcut as Explorer would.
+fn shortcut(at: &std::path::Path, target: &str, icon: &str) {
+    use windows::Win32::System::Com::{
+        CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
+        IPersistFile,
+    };
+    use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
+    use windows::core::{HSTRING, Interface};
+    // SAFETY: COM calls on an object that lives through this block.
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let link: IShellLinkW =
+            CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).unwrap();
+        link.SetPath(&HSTRING::from(target)).unwrap();
+        link.SetIconLocation(&HSTRING::from(icon), 0).unwrap();
+        link.cast::<IPersistFile>()
+            .unwrap()
+            .Save(&HSTRING::from(at), true)
+            .unwrap();
+    }
+}
+
+fn ask_app(target: &std::path::Path) -> Result<Vec<u8>, Error> {
+    let ask = serde_json::json!({ "app": target.to_str().unwrap() });
+    run(Cursor::new(format!("{ask}\n")))
+}
+
+#[test]
+fn a_server_on_loopback_sees_no_connection() {
+    // Windows itself listens on 445 of every loopback address.
+    let _ = std::fs::metadata(r"\\127.77.1.8\share\a");
+    assert!(connections("127.77.1.8:445") > 0, "netstat shows no SMB");
+
+    let dir = tempfile::tempdir().unwrap();
+    let at = |name: &str| dir.path().join(name);
+    let notepad = "C:\\Windows\\System32\\notepad.exe";
+    let server = r"\\127.77.1.9\share\a.ico";
+    shortcut(&at("icon.lnk"), notepad, server);
+    shortcut(&at("target.lnk"), server, "");
+    std::fs::write(
+        at("site.url"),
+        format!("[InternetShortcut]\r\nURL=http://a.example\r\nIconFile={server}\r\n"),
+    )
+    .unwrap();
+    std::fs::create_dir(at("folder")).unwrap();
+    std::fs::write(
+        at("folder").join("desktop.ini"),
+        format!("[.ShellClassInfo]\r\nIconResource={server},0\r\n"),
+    )
+    .unwrap();
+    let mut marked = std::fs::metadata(at("folder")).unwrap().permissions();
+    // What makes the shell read `desktop.ini`.
+    marked.set_readonly(true);
+    std::fs::set_permissions(at("folder"), marked).unwrap();
+    std::os::windows::fs::symlink_dir(r"\\127.77.1.9\share", at("linked")).unwrap();
+    let before = connections("127.77.1.9:445");
+
+    for refused in ["icon.lnk", "target.lnk"] {
+        assert!(ask_app(&at(refused)).is_err(), "{refused}");
+    }
+    assert!(ask_app(&at("linked").join("a.exe")).is_err());
+    for plain in ["site.url", "folder"] {
+        assert!(ask_app(&at(plain)).is_ok(), "{plain}");
+    }
+    assert_eq!(connections("127.77.1.9:445"), before);
+}
+
 #[test]
 fn a_real_app_gives_its_icon() {
-    for target in ["notepad.exe", "explorer.exe", "msedge.exe"] {
-        let out = run(Cursor::new(format!("{{\"app\":\"{target}\"}}\n"))).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let link = dir.path().join("a.lnk");
+    shortcut(&link, "C:\\Windows\\System32\\notepad.exe", "");
+    let text = dir.path().join("a.txt");
+    std::fs::write(&text, b"x").unwrap();
+    for target in [
+        "notepad.exe",
+        "explorer.exe",
+        "msedge.exe",
+        "shell:Downloads",
+        link.to_str().unwrap(),
+        text.to_str().unwrap(),
+    ] {
+        let out = ask_app(std::path::Path::new(target)).expect(target);
         assert_eq!(size_of_png(&out), (96, 96), "{target}");
         assert!(out.len() <= 64 << 10);
     }
+}
+
+#[test]
+fn an_icon_on_another_host_is_skipped() {
+    let server = Server::new([127, 0, 0, 1], |path| match path {
+        "/favicon.ico" => ok(&png(48)),
+        _ => ok(b""),
+    });
+    let other = format!("<link rel=icon href=\"http://localhost:{}/i.png\">", server.port);
+    let site = Server::new([127, 0, 0, 1], move |path| match path {
+        "/" => ok(other.as_bytes()),
+        "/favicon.ico" => ok(&png(48)),
+        _ => not_found(),
+    });
+    assert_eq!(fetch(&site.url("/")).unwrap().w, 48);
+    assert_eq!(server.paths(), Vec::<String>::new());
 }
