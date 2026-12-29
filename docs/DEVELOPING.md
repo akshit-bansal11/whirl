@@ -16,6 +16,7 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo build --locked -p whirl-convert --config 'profile.dev.package."*".opt-level=2'
 cargo test --locked
 bash scripts/release-test.sh
+bash scripts/changes-test.sh
 ```
 
 The tests of own icons run the converter, so it is built first, with optimised dependencies.
@@ -30,7 +31,7 @@ cargo run -p whirl
 
 ## Pull requests
 
-CI runs on every pull request, and `ci-ok` must pass. It runs the jobs for the parts you touched. Add the label `package` to also build the installer.
+CI runs on every pull request, and `ci-ok` must pass. It runs the jobs for the parts you touched. Add the label `package` to also build the installer; a change to what goes into it builds it without the label.
 
 ## Cutting a release
 
@@ -47,8 +48,8 @@ For the maintainer.
    git push origin vX.Y.Z
    ```
 
-4. Open the Release run under <https://github.com/akshit-bansal11/whirl/actions/workflows/release.yml>. It checks the tag and the changelog, runs the gate, builds the installer and attests the files.
-5. When the `publish` job waits, choose **Review deployments**, tick `release` and approve. It checks `SHA256SUMS` and the attestations, creates the release and starts the website's deploy.
+4. Open the Release run under <https://github.com/akshit-bansal11/whirl/actions/workflows/release.yml>. It checks the tag and the changelog, runs the gate and builds the installer.
+5. When the `publish` job waits, choose **Review deployments**, tick `release` and approve. It attests the files, checks `SHA256SUMS` and the attestations, creates the release and starts the website's deploy.
 6. Download the installer from the release and check it: `gh attestation verify Whirl-X.Y.Z-x64-setup.exe --repo akshit-bansal11/whirl`.
 
 To try a build first, run the Release workflow by hand from `main`. It makes a draft release named `test-<run number>`, with no tag and no attestation, which only people with push access see.

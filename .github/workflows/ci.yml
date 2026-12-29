@@ -29,6 +29,7 @@ jobs:
       shell: ${{ steps.f.outputs.shell }}
       convert: ${{ steps.f.outputs.convert }}
       site: ${{ steps.f.outputs.site }}
+      smoke: ${{ steps.f.outputs.smoke }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,14 +39,9 @@ jobs:
       - id: f
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          WORKFLOW: ${{ github.workflow }}
         run: |
-          if ! files=$(git diff --name-only "$BASE" HEAD 2>/dev/null); then files=$(git ls-files); fi
-          has() { grep -qE "$1" <<<"$files" && echo true || echo false; }
-          { echo "core=$(has '^(crates/|Cargo\.|deny\.toml|rust-toolchain|\.github/workflows/ci\.yml)')"
-            echo "shell=$(has '^(src-tauri/|crates/|installer/|e2e/(shell-drive|tap|drag)|\.cargo/|Cargo\.|rust-toolchain|\.github/workflows/ci\.yml)')"
-            echo "convert=$(has '^(crates/convert/|media-build/|src-tauri/src/icons\.rs|Cargo\.|rust-toolchain|\.github/workflows/(ci|media)\.yml)')"
-            echo "site=$(has '^(site/|assets/brand/|\.github/workflows/(ci|site|site-deploy)\.yml)')"
-          } >> "$GITHUB_OUTPUT"
+          bash scripts/changes.sh "$BASE" >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
   secrets:
@@ -305,6 +301,14 @@ jobs:
     if: needs.changes.outputs.site == 'true'
     uses: ./.github/workflows/site.yml
 
+  # The built program driven for real. It takes whirl-media.exe from the job above when that ran.
+  smoke:
+    needs: [changes, ffmpeg]
+    if: ${{ !cancelled() && needs.changes.outputs.smoke == 'true' && needs.ffmpeg.result != 'failure' }}
+    uses: ./.github/workflows/smoke.yml
+    with:
+      media_built: ${{ needs.changes.outputs.convert == 'true' }}
+
   # The scripts release.yml relies on, tried with good and bad input.
   release-scripts:
     name: release scripts
@@ -316,6 +320,8 @@ jobs:
           persist-credentials: false
 
       - run: bash scripts/release-test.sh
+
+      - run: bash scripts/changes-test.sh
 
   # A squash merge makes the title the commit. It is read live, so after a fix a re-run passes.
   pr-title:
@@ -337,7 +343,7 @@ jobs:
 
   ci-ok:
     if: always()
-    needs: [changes, secrets, core, ffmpeg, convert, convert-media, audit, shell, shell-lite, site, release-scripts, pr-title]
+    needs: [changes, secrets, core, ffmpeg, convert, convert-media, audit, shell, shell-lite, site, smoke, release-scripts, pr-title]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

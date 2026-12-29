@@ -70,9 +70,9 @@ Whirl has no updater and no telemetry. Search opens the browser with the selecte
 | Workflow | Does |
 | --- | --- |
 | `ci.yml` | The quality gate. Its `ci-ok` job is the one required check |
-| `smoke.yml` | Drives a release build of `whirl.exe` |
+| `smoke.yml` | Drives a release build of `whirl.exe`. Part of `ci.yml`, so of `ci-ok` and the release gate |
 | `media.yml` | Builds and checks `whirl-media.exe` |
 | `build.yml` | Builds the installer, names the files, writes `SHA256SUMS`, installs them |
-| `package.yml` | `build.yml` for a pull request labelled `package` |
+| `package.yml` | `build.yml` for a pull request labelled `package` or changing what goes into the installer |
 | `release.yml` | Releases, see [DEVELOPING.md](DEVELOPING.md#cutting-a-release) |
 | `site.yml`, `site-deploy.yml` | Check and publish the website |
