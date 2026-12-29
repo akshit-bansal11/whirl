@@ -48,7 +48,7 @@ use windows::Win32::Graphics::Gdi::{
     GdiFlush, GetSysColor, HBITMAP, HDC, HGDIOBJ, SYS_COLOR_INDEX, SelectObject,
 };
 use windows::Win32::Graphics::Imaging::{
-    CLSID_WICImagingFactory, GUID_WICPixelFormat32bppPBGRA, IWICBitmapSource, IWICImagingFactory,
+    CLSID_WICImagingFactory, GUID_ContainerFormatPng, GUID_WICPixelFormat32bppPBGRA, IWICBitmapSource, IWICImagingFactory,
     WICBitmapDitherTypeNone, WICBitmapInterpolationModeFant, WICBitmapPaletteTypeCustom,
     WICDecodeMetadataCacheOnDemand,
 };
@@ -325,6 +325,8 @@ pub struct Painter {
     formats: HashMap<(bool, u32, bool), IDWriteTextFormat>,
     /// Where the pictures of items are.
     pub pictures_dir: Option<PathBuf>,
+    /// Made with the first picture and kept: a new one reads the list of codecs again.
+    wic: std::cell::OnceCell<IWICImagingFactory>,
     /// Where the person's own icons are.
     pub(crate) own_dir: Option<std::path::PathBuf>,
 }
@@ -362,19 +364,18 @@ fn plain(text: &str) -> String {
 
 /// A PNG of the one size as pixels of `side`, ready for Direct2D. `png` is read while the result
 /// is used.
-fn picture_source(png: &[u8], side: u32) -> Result<IWICBitmapSource> {
+fn picture_source(
+    factory: &IWICImagingFactory,
+    png: &[u8],
+    side: u32,
+) -> Result<IWICBitmapSource> {
     // SAFETY: plain COM calls; `png` outlives the stream, as every caller keeps it.
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-        let factory: IWICImagingFactory =
-            CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
         let stream = factory.CreateStream()?;
         stream.InitializeFromMemory(png)?;
-        let decoder = factory.CreateDecoderFromStream(
-            &stream,
-            std::ptr::null(),
-            WICDecodeMetadataCacheOnDemand,
-        )?;
+        // Named, so that no codec has to be looked for.
+        let decoder = factory.CreateDecoder(&GUID_ContainerFormatPng, std::ptr::null())?;
+        decoder.Initialize(&stream, WICDecodeMetadataCacheOnDemand)?;
         let frame = decoder.GetFrame(0)?;
         let (mut w, mut h) = (0, 0);
         frame.GetSize(&mut w, &mut h)?;
@@ -396,10 +397,19 @@ fn picture_source(png: &[u8], side: u32) -> Result<IWICBitmapSource> {
     }
 }
 
+fn imaging() -> Result<IWICImagingFactory> {
+    // SAFETY: plain COM calls.
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)
+    }
+}
+
 /// Whether every pixel of a picture can be read.
 pub fn is_picture(png: &[u8]) -> bool {
     let mut pixels = vec![0; (PICTURE_SIDE * PICTURE_SIDE * 4) as usize];
-    picture_source(png, PICTURE_SIDE).is_ok_and(|source| {
+    let source = imaging().and_then(|factory| picture_source(&factory, png, PICTURE_SIDE));
+    source.is_ok_and(|source| {
         // SAFETY: the buffer holds the whole picture.
         unsafe { source.CopyPixels(std::ptr::null(), PICTURE_SIDE * 4, &mut pixels) }.is_ok()
     })
@@ -437,7 +447,11 @@ impl Canvas<'_> {
                 .as_ref()?
                 .join(format!("{id}.png"));
             let png = std::fs::read(file).ok()?;
-            let source = picture_source(&png, side).ok()?;
+            let wic = &self.painter.wic;
+            if wic.get().is_none() {
+                let _ = wic.set(imaging().ok()?);
+            }
+            let source = picture_source(wic.get()?, &png, side).ok()?;
             // SAFETY: the source and `png` are alive; the bitmap takes a copy.
             unsafe { self.target.CreateBitmapFromWicBitmap(&source, None) }.ok()
         };
@@ -954,6 +968,7 @@ impl Painter {
                 ui_font: family(&write, w!("Segoe UI Variable Text"), w!("Segoe UI")),
                 formats: HashMap::new(),
                 pictures_dir: crate::auto_icons::dir(),
+                wic: Default::default(),
                 own_dir: crate::own_icons::folder(),
                 d2d,
                 write,
