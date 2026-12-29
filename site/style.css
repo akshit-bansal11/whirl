@@ -936,3 +936,33 @@ p {
     animation: none !important;
   }
 }
+
+/* Grid and flex children may shrink, so long code never widens the page. */
+*,
+*::before,
+*::after {
+  min-width: 0;
+}
+
+.wheel-svg:focus-visible {
+  outline: none;
+}
+
+.wheel-stage:has(.wheel-svg:focus-visible) {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+@media (max-width: 599px) {
+  .nav-link[href^="#"] {
+    display: none;
+  }
+
+  .wheel-stage {
+    padding: 2px;
+  }
+
+  .stage-crosshair {
+    display: none;
+  }
+}

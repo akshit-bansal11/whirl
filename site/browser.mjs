@@ -130,6 +130,8 @@ try {
     const over = await js("document.documentElement.scrollWidth - document.documentElement.clientWidth");
     check(over <= 0, `${width}px has no sideways scroll (${over})`);
     await shot(`${width}-first`);
+    await into("#hero-stage");
+    await shot(`${width}-wheel`);
     await shot(`${width}-full`, true);
     await js(`document.querySelector('[data-preset="pdf"]').click()`);
     await into("#convert-stage");

@@ -181,6 +181,8 @@
 
     function render() {
       svg.replaceChildren();
+      const v = st.ring === null && innerWidth < 600 ? 80 : 0;
+      sa(svg, "viewBox", `${v} ${v} ${SZ - 2 * v} ${SZ - 2 * v}`);
       svg.dataset.open = String(st.open);
       anchor.classList.toggle("is-closed", !st.open);
       sa(svg, "aria-hidden", !st.open); svg.tabIndex = st.open ? 0 : -1;
@@ -297,7 +299,7 @@
       }
       stopDwell();
     }
-    function svgCoords(cx, cy) { const r = rect(svg); return r.width && r.height ? [((cx - r.left) * SZ) / r.width, ((cy - r.top) * SZ) / r.height] : [-1, -1]; }
+    function svgCoords(cx, cy) { const r = rect(svg), v = svg.viewBox.baseVal; return r.width && r.height ? [v.x + ((cx - r.left) * v.width) / r.width, v.y + ((cy - r.top) * v.height) / r.height] : [-1, -1]; }
 
     on(svg, "pointermove", (e) => { if (st.open) handleHover(hitAt(st, ...svgCoords(e.clientX, e.clientY)), false); });
     on(svg, "pointerleave", () => {
@@ -451,4 +453,5 @@
   }
   on(fIn, "input", applyFilter);
   applyFilter();
+  loadPreset("photo", false);
 })();
