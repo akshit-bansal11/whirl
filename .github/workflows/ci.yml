@@ -4,13 +4,16 @@ on:
   push:
     branches: [main]
   pull_request:
+  # release.yml runs all of this as its quality gate.
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # The caller's name keeps a release apart from CI, and a release is never cancelled.
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.workflow == 'CI' }}
 
 env:
   CARGO_PROFILE_DEV_DEBUG: "0"
@@ -25,6 +28,7 @@ jobs:
       core: ${{ steps.f.outputs.core }}
       shell: ${{ steps.f.outputs.shell }}
       convert: ${{ steps.f.outputs.convert }}
+      site: ${{ steps.f.outputs.site }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,6 +44,7 @@ jobs:
           { echo "core=$(has '^(crates/|Cargo\.|deny\.toml|rust-toolchain|\.github/workflows/ci\.yml)')"
             echo "shell=$(has '^(src-tauri/|crates/|installer/|e2e/(shell-drive|tap|drag)|\.cargo/|Cargo\.|rust-toolchain|\.github/workflows/ci\.yml)')"
             echo "convert=$(has '^(crates/convert/|media-build/|src-tauri/src/icons\.rs|Cargo\.|rust-toolchain|\.github/workflows/(ci|media)\.yml)')"
+            echo "site=$(has '^(site/|\.github/workflows/(ci|site|site-deploy)\.yml)')"
           } >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
@@ -295,9 +300,44 @@ jobs:
           name: shell-lite
           path: e2e/out/**
 
+  site:
+    needs: changes
+    if: needs.changes.outputs.site == 'true'
+    uses: ./.github/workflows/site.yml
+
+  # The scripts release.yml relies on, tried with good and bad input.
+  release-scripts:
+    name: release scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - run: bash scripts/release-test.sh
+
+  # A squash merge makes the title the commit. It is read live, so after a fix a re-run passes.
+  pr-title:
+    name: pull request title
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          title=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" -q .title)
+          bash scripts/release.sh title "$title"
+
   ci-ok:
     if: always()
-    needs: [changes, secrets, core, ffmpeg, convert, convert-media, audit, shell, shell-lite]
+    needs: [changes, secrets, core, ffmpeg, convert, convert-media, audit, shell, shell-lite, site, release-scripts, pr-title]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

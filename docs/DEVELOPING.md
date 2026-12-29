@@ -1,0 +1,55 @@
+# Developing Whirl
+
+## Tools
+
+- Windows 10 or 11, 64-bit.
+- Rust, stable, with `rustfmt` and `clippy`. `rust-toolchain.toml` selects them.
+- Node 24 for `e2e/smoke.mjs` and for the website in `site/`.
+- The installer needs NSIS; `installer/get-nsis.ps1` fetches it.
+- `whirl-media.exe` is cross-compiled on Linux by `media-build/build.sh`. You can take the `whirl-media` artifact of a CI run instead of building it.
+
+## Checks
+
+```sh
+cargo fmt --all --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+bash scripts/release-test.sh
+```
+
+Picture, video and audio tests need `whirl-media.exe` beside the test program; CI puts it there. CI also runs `cargo deny check`, `cargo audit` and a secret scan.
+
+## Run it
+
+```sh
+cargo run -p whirl
+```
+
+## Pull requests
+
+CI runs on every pull request, and `ci-ok` must pass. It runs the jobs for the parts you touched. Add the label `package` to also build the installer.
+
+## Cutting a release
+
+For the maintainer.
+
+1. Open a pull request titled `chore(release): X.Y.Z` that sets `version` in `Cargo.toml`, updates `Cargo.lock`, turns the Unreleased notes into `## [X.Y.Z] - YYYY-MM-DD` and updates the links at the bottom of `CHANGELOG.md`.
+2. Merge it into `main` once it is green.
+3. Tag that commit and push the tag:
+
+   ```sh
+   git switch main
+   git pull
+   git tag vX.Y.Z
+   git push origin vX.Y.Z
+   ```
+
+4. Open the Release run under <https://github.com/akshit-bansal11/whirl/actions/workflows/release.yml>. It checks the tag and the changelog, runs the gate, builds the installer and attests the files.
+5. When the `publish` job waits, choose **Review deployments**, tick `release` and approve. It checks `SHA256SUMS` and the attestations, creates the release and starts the website's deploy.
+6. Download the installer from the release and check it: `gh attestation verify Whirl-X.Y.Z-x64-setup.exe --repo akshit-bansal11/whirl`.
+
+To try a build first, run the Release workflow by hand from `main`. It makes a draft release named `test-<run number>`, with no tag and no attestation, which only people with push access see.
+
+## winget
+
+There is no `packaging/winget` yet: its manifests need the SHA-256 of a published installer, so it comes after the first release.

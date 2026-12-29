@@ -90,7 +90,7 @@ version 2.1 or later, built without GPL or nonfree parts. It links LAME (LGPL), 
 libvpx, libwebp
 and dav1d (BSD), zlib, and the mingw-w64 runtime. H.264, HEVC and AV1 are encoded by Windows.
 
-Each Whirl release carries these sources as whirl-media-sources.zip. They come from:
+Each Whirl release carries these sources as Whirl-<version>-media-sources.zip. They come from:
 $sources
 
 The build scripts, which let you rebuild and replace the program, are in the media-build folder of
