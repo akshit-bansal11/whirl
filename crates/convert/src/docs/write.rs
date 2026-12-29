@@ -5,6 +5,22 @@ use super::{base64, pack, xml};
 
 const XML: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>";
 
+/// Writers fill every row of a table up to the widest one, so that product is bounded.
+pub fn fits(blocks: &[Block]) -> Result<(), String> {
+    const MAX_CELLS: usize = 4_000_000;
+    let big = blocks.iter().any(|block| {
+        let Block::Table(rows) = block else {
+            return false;
+        };
+        let width = rows.iter().map(Vec::len).max().unwrap_or(0);
+        rows.len().saturating_mul(width) > MAX_CELLS
+    });
+    if big {
+        return Err("a table is too large".into());
+    }
+    Ok(())
+}
+
 pub fn txt(blocks: &[Block]) -> String {
     let mut out = String::new();
     for block in blocks {
@@ -24,6 +40,18 @@ pub fn txt(blocks: &[Block]) -> String {
             Block::Picture(_) => {}
             Block::PageBreak => out.push('\u{c}'),
         }
+    }
+    out
+}
+
+/// The text of a picture: no bracket, no new line, and no mark left to read as one.
+fn md_alt(alt: &str) -> String {
+    let mut out = String::new();
+    for c in alt.chars().filter(|c| !matches!(c, '[' | ']')) {
+        if "\\`*_<>|#".contains(c) {
+            out.push('\\');
+        }
+        out.push(if c.is_control() { ' ' } else { c });
     }
     out
 }
@@ -95,7 +123,7 @@ pub fn md(blocks: &[Block]) -> String {
             Block::Picture(p) => {
                 if let Some(kind) = p.kind() {
                     let data = base64::encode(&p.bytes);
-                    let alt = p.alt.replace(['[', ']'], "");
+                    let alt = md_alt(&p.alt);
                     out.push_str(&format!("![{alt}](data:image/{kind};base64,{data})\n\n"));
                 }
             }
@@ -628,4 +656,36 @@ pub fn rtf(blocks: &[Block]) -> String {
     }
     out.push_str("}\n");
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::docs::doc::{plain, safe_link};
+
+    #[test]
+    fn a_table_too_wide_for_its_rows_is_refused() {
+        let mut rows = vec![vec![plain("a")]; 2001];
+        rows[0] = vec![Vec::new(); 2000];
+        assert!(fits(&[Block::Table(rows.clone())]).is_err());
+        rows.truncate(2000);
+        assert!(fits(&[Block::Table(rows)]).is_ok());
+    }
+
+    #[test]
+    fn no_tag_gets_into_markdown_through_a_link_or_a_picture() {
+        for url in [
+            "https://a.b/<script>",
+            "https://a.b/x y",
+            "https://a.b/\n<i>",
+        ] {
+            assert_eq!(safe_link(url), None, "{url:?}");
+        }
+        let picture = Block::Picture(Picture {
+            bytes: b"GIF89a".to_vec(),
+            alt: "a\n\n<script>".into(),
+        });
+        let out = md(&[picture]);
+        assert!(out.starts_with("![a  \\<script\\>]("), "{out}");
+    }
 }

@@ -421,7 +421,7 @@ mod video {
             report: &report,
             alive: &|| {},
             beaten: &Default::default(),
-            incomplete: &Default::default(),
+            note: &|_| {},
         };
         let values = Map::<String, Value>::new();
         let job = Job {
@@ -448,7 +448,7 @@ mod video {
         .unwrap_or_else(|e| panic!("{to} of {name}: {}", e.0));
         let lines = lines.into_inner();
         assert!(std::fs::read_dir(&bench.out).expect("out").count() > 0);
-        lines.iter().any(|l| l.contains(r#""incomplete":true"#))
+        lines.iter().any(|l| l.contains("looks incomplete"))
     }
 
     #[test]

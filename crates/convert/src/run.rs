@@ -1,6 +1,6 @@
 //! `menu`, `settings` and `run`: what the command line does.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
@@ -167,7 +167,14 @@ pub fn run(
             emit(json!({"event": "progress", "source": source, "fraction": fraction}).to_string());
         };
         let alive = || emit(json!({"event": "alive"}).to_string());
-        let (beaten, incomplete) = (Cell::new(None), Cell::new(false));
+        let beaten = Cell::new(None);
+        let notes = RefCell::new(Vec::<String>::new());
+        let note = |text: &str| {
+            let mut notes = notes.borrow_mut();
+            if !notes.iter().any(|n| n == text) {
+                notes.push(text.to_string());
+            }
+        };
         let ctx = Ctx {
             out,
             limits: LIMITS,
@@ -175,7 +182,7 @@ pub fn run(
             report: &report,
             alive: &alive,
             beaten: &beaten,
-            incomplete: &incomplete,
+            note: &note,
         };
         let job = Job {
             to,
@@ -198,10 +205,11 @@ pub fn run(
         match result {
             Ok(outputs) => {
                 let outputs: Vec<_> = outputs.iter().map(|o| o.to_string_lossy()).collect();
-                let mut done = json!({"event": "file", "source": source, "state": "done"});
-                done["outputs"] = json!(outputs);
-                if incomplete.get() {
-                    done["incomplete"] = true.into();
+                let mut done =
+                    json!({"event": "file", "source": source, "state": "done", "outputs": outputs});
+                let notes = notes.borrow().join(", ");
+                if !notes.is_empty() {
+                    done["note"] = notes.into();
                 }
                 emit(done.to_string());
             }
@@ -242,7 +250,7 @@ mod tests {
             report: &|_| {},
             alive: &alive,
             beaten: &Cell::new(None),
-            incomplete: &Cell::new(false),
+            note: &|_| {},
         };
         ctx.cancelled();
         ctx.cancelled();

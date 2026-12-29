@@ -175,11 +175,14 @@ fn archives(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
     let kind = Kind::of(source);
     let repack = kind.is_any(archive::ARCHIVES) && job.inputs.len() == 1;
     let level = if job.to == "cbz" { "store" } else { level };
+    // What Windows knows about where the archive came from goes to what comes out of it.
+    let mark = archive::read_mark(source);
     if job.to != "extract" && !repack {
         let target = ctx.output(source, job.to);
-        archive::create(job.inputs, job.to, level, &target).inspect_err(|_| {
-            let _ = std::fs::remove_file(&target);
-        })?;
+        packed_into(job.inputs, job.to, level, &target)?;
+        if job.to != "cbz" {
+            archive::mark(&target, mark.as_deref());
+        }
         return Ok(vec![target]);
     }
     let name = source.file_stem().unwrap_or_default().to_string_lossy();
@@ -192,17 +195,22 @@ fn archives(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
         root = folder.with_file_name(format!("{name} ({n})"));
     }
     std::fs::create_dir(&root)?;
-    let done = archive::extract(ctx, source, kind.ext(), &root).and_then(|()| {
+    let done = archive::extract(ctx, source, kind.ext(), &root).and_then(|links| {
+        match links {
+            0 => {}
+            1 => ctx.note("1 link left out"),
+            _ => ctx.note(&format!("{links} links left out")),
+        }
         if job.to == "extract" {
+            archive::mark(&root, mark.as_deref());
             return Ok(root.clone());
         }
         let parts: Vec<PathBuf> = std::fs::read_dir(&root)?
             .map(|e| e.map(|e| e.path()))
             .collect::<Result<_, _>>()?;
         let target = ctx.output(source, job.to);
-        archive::create(&parts, job.to, level, &target).inspect_err(|_| {
-            let _ = std::fs::remove_file(&target);
-        })?;
+        packed_into(&parts, job.to, level, &target)?;
+        archive::mark(&target, mark.as_deref());
         Ok(target)
     });
     // The unpacked folder is ours: it stays only as the result of a good extraction.
@@ -210,6 +218,15 @@ fn archives(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
         std::fs::remove_dir_all(&root)?;
     }
     Ok(vec![done?])
+}
+
+/// Writes an archive and opens it again; a bad one does not stay.
+fn packed_into(inputs: &[PathBuf], to: &str, level: &str, target: &Path) -> Result<(), Error> {
+    archive::create(inputs, to, level, target)
+        .and_then(|count| archive::verify(target, to, count))
+        .inspect_err(|_| {
+            let _ = std::fs::remove_file(target);
+        })
 }
 
 fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
@@ -238,13 +255,9 @@ fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
     if let Some(pdf) = pdf_out::offers(inputs) {
         offers.insert(0, pdf);
     }
-    if inputs
-        .iter()
-        .all(|k| k.is_any(&["json", "yaml", "toml", "xml"]))
-    {
-        offers.push(Offer::tool("format", "Format", "FileText"));
-    }
+    // Only JSON can be laid out again without changing what it says.
     if inputs.iter().all(|k| k.ext() == "json") {
+        offers.push(Offer::tool("format", "Format", "FileText"));
         offers.push(Offer::tool("minify", "Minify", "Minimize2"));
     }
     offers.extend(together(count));
@@ -268,6 +281,9 @@ fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
     for source in job.inputs {
         let bytes = ctx.read(source)?;
         let kind = Kind::of(source);
+        if kind.is_any(BOOKS) && sheet::has_formulas(&bytes).map_err(Error)? {
+            ctx.note("Values only");
+        }
         outputs.extend(if font::is_font(&kind) {
             vec![font::convert(job, ctx, source, &bytes)?]
         } else if job.to == "pdf" {
@@ -294,13 +310,14 @@ fn save(ctx: &Ctx, source: &Path, ext: &str, bytes: &[u8]) -> Result<PathBuf, Er
 fn convert(job: &Job, ctx: &Ctx, source: &Path, bytes: Vec<u8>) -> Result<Vec<PathBuf>, Error> {
     let from = Kind::of(source);
     let from = from.ext();
-    let to = if job.to == "format" { from } else { job.to };
+    let to = job.to;
     if from == "json" && (job.to == "format" || job.to == "minify") {
         let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
         // Refuses nesting deeper than 128, so the layout cannot grow without bound.
         serde_json::from_slice::<serde::de::IgnoredAny>(bytes)
             .map_err(|_| Error::new("This is not valid JSON"))?;
-        let out = layout::lay_out(bytes, job.to == "format");
+        let limit = usize::try_from(ctx.limits.input).unwrap_or(usize::MAX);
+        let out = layout::lay_out(bytes, job.to == "format", limit).map_err(Error::new)?;
         return Ok(vec![save(ctx, source, "json", &out)?]);
     }
     let minify = job.option == Some("minify");
@@ -310,6 +327,8 @@ fn convert(job: &Job, ctx: &Ctx, source: &Path, bytes: Vec<u8>) -> Result<Vec<Pa
     if !tabular && !is_book {
         let value = data::read(&bytes, from).map_err(Error)?;
         let out = data::write(&value, to, minify).map_err(Error)?;
+        // Done only if it opens again.
+        data::read(out.as_bytes(), to).map_err(Error)?;
         return Ok(vec![save(ctx, source, to, out.as_bytes())?]);
     }
 
@@ -348,7 +367,9 @@ fn convert(job: &Job, ctx: &Ctx, source: &Path, bytes: Vec<u8>) -> Result<Vec<Pa
             let mut outputs = Vec::new();
             for one in sheets.iter().take(count) {
                 let text = sheet::to_csv(one, sep);
-                let out = text::encode(&text, job.settings.text("csv.encoding")).map_err(Error)?;
+                let encoding = job.settings.text("csv.encoding");
+                let out = text::encode(&text, encoding).map_err(Error)?;
+                sheet::read_csv(&out, Some(sep), "").map_err(Error)?;
                 let named = if count > 1 {
                     let stem = source.file_stem().unwrap_or_default().to_string_lossy();
                     let sheet: String = one
@@ -381,6 +402,7 @@ fn convert(job: &Job, ctx: &Ctx, source: &Path, bytes: Vec<u8>) -> Result<Vec<Pa
                 ),
             };
             let out = data::write(&value, to, minify).map_err(Error)?;
+            data::read(out.as_bytes(), to).map_err(Error)?;
             Ok(vec![save(ctx, source, to, out.as_bytes())?])
         }
     }
@@ -426,6 +448,29 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn only_json_is_offered_format() {
+        let ids = |ext| {
+            offers(&[Kind::new(ext)], 1)
+                .into_iter()
+                .map(|o| o.id)
+                .collect::<Vec<_>>()
+        };
+        assert!(ids("json").contains(&"format"));
+        for ext in ["xml", "yaml", "toml"] {
+            assert!(!ids(ext).contains(&"format"), "{ext}");
+        }
+    }
+
+    #[test]
+    fn a_result_that_does_not_open_again_is_not_announced() {
+        // Deeper than the YAML reader takes, though the JSON reader does.
+        let deep = [b"[".repeat(110), b"]".repeat(110)].concat();
+        let bench = Bench::new(&[("a.json", &deep)]);
+        assert!(bench.run("yaml", None).is_err());
+        assert_eq!(std::fs::read_dir(&bench.out).unwrap().count(), 0);
     }
 
     #[test]

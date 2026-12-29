@@ -107,47 +107,80 @@ pub fn jpeg(file: &[u8]) -> Option<Jpeg> {
     (out.w > 0 && out.h > 0).then_some(out)
 }
 
-/// The same picture without EXIF, XMP, IPTC and comments. The colour profile stays, and so does
-/// the rotation, as an EXIF block that holds nothing else.
+/// What of a segment stays, if anything: JFIF without its thumbnail, the colour profile, how
+/// Adobe stored the colours, and what is needed to decode.
+fn kept(marker: u8, segment: &[u8]) -> Option<Vec<u8>> {
+    let body = segment.get(4..).unwrap_or_default();
+    match marker {
+        0xe0 => {
+            let head = body.strip_prefix(b"JFIF\0")?.get(..7)?;
+            let mut out = b"\xff\xe0\0\x10JFIF\0".to_vec();
+            out.extend_from_slice(head);
+            out.extend([0, 0]);
+            Some(out)
+        }
+        0xee => body.starts_with(b"Adobe").then(|| segment.to_vec()),
+        0xe2 => body.starts_with(b"ICC_PROFILE\0").then(|| segment.to_vec()),
+        0xe1..=0xef | 0xfe => None,
+        _ => Some(segment.to_vec()),
+    }
+}
+
+/// The same picture without EXIF, XMP, IPTC, comments, thumbnails and whatever follows its end,
+/// such as the video of a motion photo. The colour profile stays, and so does the rotation, as an
+/// EXIF block that holds nothing else.
 pub fn strip_jpeg(file: &[u8]) -> Option<Vec<u8>> {
     let orientation = jpeg(file)?.orientation;
-    let (segments, rest) = segments(file)?;
+    let (header, mut rest) = segments(file)?;
     let mut out = vec![0xff, 0xd8];
     if orientation != 1 {
         out.extend(*b"\xff\xe1\0\x22Exif\0\0MM\0\x2a\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0");
         out.extend([orientation, 0, 0, 0, 0, 0, 0]);
     }
-    for (marker, seg) in segments {
-        // APP0 is JFIF, APP2 the colour profile, APP14 says how Adobe stored the colours.
-        let keep = match marker {
-            0xe0 | 0xee => true,
-            0xe2 => seg
-                .get(4..)
-                .is_some_and(|b| b.starts_with(b"ICC_PROFILE\0")),
-            0xe1..=0xef | 0xfe => false,
-            _ => true,
-        };
-        if keep {
-            out.extend_from_slice(seg);
+    for (marker, segment) in header {
+        out.extend(kept(marker, segment).unwrap_or_default());
+    }
+    // `rest` begins at a marker. Scans and the tables between them follow up to the end marker.
+    while let [0xff, marker, ..] = *rest {
+        if marker == 0xd9 {
+            break;
+        }
+        if marker == 0xff {
+            rest = &rest[1..];
+            continue;
+        }
+        let len = 2 + usize::from(u16::from_be_bytes([*rest.get(2)?, *rest.get(3)?])).max(2);
+        let segment = rest.get(..len)?;
+        out.extend(kept(marker, segment).unwrap_or_default());
+        rest = &rest[len..];
+        if marker == 0xda {
+            // Coded data: up to a marker that is neither a stuffed zero nor a restart.
+            let end = rest
+                .windows(2)
+                .position(|w| w[0] == 0xff && !matches!(w[1], 0 | 0xd0..=0xd7 | 0xff))
+                .unwrap_or(rest.len());
+            out.extend_from_slice(&rest[..end]);
+            rest = &rest[end..];
         }
     }
-    out.extend_from_slice(rest);
+    out.extend([0xff, 0xd9]);
     Some(out)
 }
 
-/// The same PNG (or APNG) without text, EXIF and time chunks.
+/// The same PNG (or APNG) with only the chunks that are needed to draw it.
 pub fn strip_png(file: &[u8]) -> Option<Vec<u8>> {
     const SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
+    const KEEP: &[&[u8; 4]] = &[
+        b"IHDR", b"PLTE", b"IDAT", b"IEND", b"tRNS", b"gAMA", b"cHRM", b"sRGB", b"iCCP", b"cICP",
+        b"sBIT", b"bKGD", b"pHYs", b"acTL", b"fcTL", b"fdAT",
+    ];
     let mut rest = file.strip_prefix(SIGNATURE)?;
     let mut out = SIGNATURE.to_vec();
     while !rest.is_empty() {
         let len = u32::from_be_bytes(rest.get(..4)?.try_into().ok()?) as usize;
         let chunk = rest.get(..len.checked_add(12)?)?;
         let kind = &chunk[4..8];
-        if ![b"tEXt", b"zTXt", b"iTXt", b"eXIf", b"tIME"]
-            .iter()
-            .any(|k| kind == *k)
-        {
+        if KEEP.iter().any(|k| kind == *k) {
             out.extend_from_slice(chunk);
         }
         rest = &rest[chunk.len()..];
@@ -156,6 +189,38 @@ pub fn strip_png(file: &[u8]) -> Option<Vec<u8>> {
         }
     }
     None
+}
+
+/// The same WEBP with only the chunks that are needed to draw it.
+pub fn strip_webp(file: &[u8]) -> Option<Vec<u8>> {
+    const KEEP: &[&[u8; 4]] = &[
+        b"VP8 ", b"VP8L", b"VP8X", b"ALPH", b"ANIM", b"ANMF", b"ICCP",
+    ];
+    if !file.starts_with(b"RIFF") || file.get(8..12)? != b"WEBP" {
+        return None;
+    }
+    let end = 8 + u32::from_le_bytes(file.get(4..8)?.try_into().ok()?) as usize;
+    let mut rest = file.get(12..end.min(file.len()))?;
+    let mut out = b"RIFF\0\0\0\0WEBP".to_vec();
+    while rest.len() >= 8 {
+        let len = u32::from_le_bytes(rest[4..8].try_into().ok()?) as usize;
+        let whole = len.checked_add(8 + (len & 1))?.min(rest.len());
+        if len.checked_add(8)? > rest.len() {
+            return None;
+        }
+        if KEEP.iter().any(|k| rest[..4] == k[..]) {
+            let at = out.len();
+            out.extend_from_slice(&rest[..whole]);
+            if &rest[..4] == b"VP8X" {
+                // The flags that say there is EXIF and XMP.
+                *out.get_mut(at + 8)? &= !0x0c;
+            }
+        }
+        rest = &rest[whole..];
+    }
+    let size = u32::try_from(out.len() - 8).ok()?;
+    out[4..8].copy_from_slice(&size.to_le_bytes());
+    Some(out)
 }
 
 #[cfg(test)]
@@ -176,7 +241,7 @@ mod tests {
         f.extend(seg(0xe1, exif));
         f.extend(seg(0xfe, b"secret"));
         f.extend(seg(0xc0, &[8, 0, 2, 0, 3, 3]));
-        f.extend(*b"\xff\xdapixels\xff\xd9");
+        f.extend(*b"\xff\xda\0\x02pixels\xff\xd9");
         let j = jpeg(&f).unwrap();
         assert_eq!((j.w, j.h, j.components, j.orientation), (3, 2, 3, 6));
         let s = strip_jpeg(&f).unwrap();
@@ -187,6 +252,55 @@ mod tests {
             let _ = jpeg(&f[..cut]);
             assert!(strip_jpeg(&f[..cut]).is_none());
         }
+    }
+
+    #[test]
+    fn nothing_survives_between_scans_or_after_the_end() {
+        let mut f = vec![0xff, 0xd8];
+        f.extend(seg(
+            0xe0,
+            b"JFIF\0\x01\x02\0\0\x01\0\x01\x01\x01SECRET-thumb",
+        ));
+        f.extend(seg(0xe0, b"JFXX\0SECRET"));
+        f.extend(seg(0xc2, &[8, 0, 2, 0, 3, 3]));
+        f.extend(seg(0xda, &[1, 2, 3]));
+        f.extend(*b"ab\xff\0cd\xff\xd0ef");
+        f.extend(seg(0xfe, b"SECRET"));
+        f.extend(seg(0xda, &[1, 2, 3]));
+        f.extend(*b"gh\xff\xd9");
+        f.extend(*b"\xff\xd8SECRET second picture and a video");
+        let s = strip_jpeg(&f).unwrap();
+        assert!(!s.windows(6).any(|w| w == b"SECRET"));
+        assert!(s.windows(10).any(|w| w == b"ab\xff\0cd\xff\xd0ef"));
+        assert!(s.ends_with(b"gh\xff\xd9"));
+    }
+
+    #[test]
+    fn webp_keeps_only_what_is_drawn() {
+        let chunk = |k: &[u8], d: &[u8]| {
+            let mut c = k.to_vec();
+            c.extend((d.len() as u32).to_le_bytes());
+            c.extend_from_slice(d);
+            c.extend(vec![0; d.len() % 2]);
+            c
+        };
+        let body = [
+            chunk(b"VP8X", &[0x0c, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+            chunk(b"VP8 ", b"pix"),
+            chunk(b"EXIF", b"SECRET"),
+            chunk(b"XMP ", b"SECRET"),
+            chunk(b"junk", b"SECRET"),
+        ]
+        .concat();
+        let mut f = b"RIFF".to_vec();
+        f.extend((body.len() as u32 + 4).to_le_bytes());
+        f.extend(*b"WEBP");
+        f.extend(body);
+        f.extend(*b"SECRET after the end");
+        let s = strip_webp(&f).unwrap();
+        assert!(!s.windows(6).any(|w| w == b"SECRET"));
+        assert_eq!(s[20], 0);
+        assert!(s.windows(3).any(|w| w == b"pix"));
     }
 
     #[test]
@@ -202,6 +316,7 @@ mod tests {
         f.extend(chunk(b"IHDR", &[1; 13]));
         let clean_start = f.clone();
         f.extend(chunk(b"tEXt", b"secret"));
+        f.extend(chunk(b"prVt", b"secret"));
         f.extend(chunk(b"IEND", b""));
         let s = strip_png(&f).unwrap();
         assert_eq!(s, [clean_start, chunk(b"IEND", b"")].concat());

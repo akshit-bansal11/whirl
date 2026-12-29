@@ -9,6 +9,10 @@ use super::{base64, markup, text, xml};
 
 const DAMAGED: &str = "the file is damaged";
 
+/// The most that all copies of pictures put into one document may take.
+const PICTURE_BYTES: usize = 256 << 20;
+const TOO_MANY_PICTURES: &str = "the document holds too many pictures";
+
 fn find<'a>(e: &'a Elem, local: &str) -> Option<&'a Elem> {
     e.elems().find_map(|c| {
         if c.local() == local {
@@ -574,7 +578,7 @@ pub fn epub(bytes: Vec<u8>) -> Result<Vec<Block>, String> {
         };
         let path = join(folder(&opf_path), href);
         let source = text::decode(&pack.read(&path)?);
-        let mut chapter = markup::html(&inline_pictures(&source, &mut pack, folder(&path)));
+        let mut chapter = markup::html(&inline_pictures(&source, &mut pack, folder(&path)))?;
         if i > 0 && !chapter.is_empty() && !blocks.is_empty() {
             blocks.push(Block::PageBreak);
         }
@@ -609,6 +613,11 @@ fn inline_pictures(source: &str, pack: &mut Pack, base: &str) -> String {
 }
 
 pub fn fb2(bytes: &[u8]) -> Result<Vec<Block>, String> {
+    fb2_within(bytes, PICTURE_BYTES)
+}
+
+/// `room` is the most bytes all copies of the book's pictures may take.
+fn fb2_within(bytes: &[u8], room: usize) -> Result<Vec<Block>, String> {
     let root = xml::parse(&text::decode_declared(bytes))?;
     let pictures: HashMap<&str, Vec<u8>> = root
         .elems()
@@ -616,13 +625,22 @@ pub fn fb2(bytes: &[u8]) -> Result<Vec<Block>, String> {
         .filter_map(|e| Some((e.attr("id")?, base64::decode(e.text().as_bytes()))))
         .collect();
     let mut b = Builder::default();
+    let mut left = Some(room);
     for body in root.elems().filter(|e| e.local() == "body") {
-        fiction(body, 0, &Span::default(), &pictures, &mut b);
+        fiction(body, 0, &Span::default(), &pictures, &mut left, &mut b);
     }
+    left.ok_or(TOO_MANY_PICTURES)?;
     Ok(b.blocks)
 }
 
-fn fiction(e: &Elem, depth: u8, style: &Span, pictures: &HashMap<&str, Vec<u8>>, b: &mut Builder) {
+fn fiction(
+    e: &Elem,
+    depth: u8,
+    style: &Span,
+    pictures: &HashMap<&str, Vec<u8>>,
+    left: &mut Option<usize>,
+    b: &mut Builder,
+) {
     for node in &e.children {
         let child = match node {
             Node::Text(t) => {
@@ -637,7 +655,7 @@ fn fiction(e: &Elem, depth: u8, style: &Span, pictures: &HashMap<&str, Vec<u8>>,
         let mut style = style.clone();
         match child.local() {
             "title" | "subtitle" => {
-                fiction(child, depth, &style, pictures, b);
+                fiction(child, depth, &style, pictures, left, b);
                 let level = depth.clamp(1, 6);
                 let lines = b.blocks.last_mut().filter(|x| matches!(x, Block::Para(_)));
                 if let Some(last) = lines {
@@ -649,13 +667,17 @@ fn fiction(e: &Elem, depth: u8, style: &Span, pictures: &HashMap<&str, Vec<u8>>,
                 }
             }
             "p" | "v" => {
-                fiction(child, depth, &style, pictures, b);
+                fiction(child, depth, &style, pictures, left, b);
                 b.para();
             }
-            "section" => fiction(child, depth.saturating_add(1), &style, pictures, b),
+            "section" => fiction(child, depth.saturating_add(1), &style, pictures, left, b),
             "image" => {
                 let id = child.attr("href").map(|h| h.trim_start_matches('#'));
                 if let Some(bytes) = id.and_then(|i| pictures.get(i)) {
+                    *left = left.and_then(|n| n.checked_sub(bytes.len()));
+                    if left.is_none() {
+                        return;
+                    }
                     b.blocks.push(Block::Picture(Picture {
                         bytes: bytes.clone(),
                         alt: String::new(),
@@ -664,17 +686,17 @@ fn fiction(e: &Elem, depth: u8, style: &Span, pictures: &HashMap<&str, Vec<u8>>,
             }
             "emphasis" => {
                 style.italic = true;
-                fiction(child, depth, &style, pictures, b);
+                fiction(child, depth, &style, pictures, left, b);
             }
             "strong" => {
                 style.bold = true;
-                fiction(child, depth, &style, pictures, b);
+                fiction(child, depth, &style, pictures, left, b);
             }
             "a" => {
                 style.link = child.attr("href").and_then(safe_link);
-                fiction(child, depth, &style, pictures, b);
+                fiction(child, depth, &style, pictures, left, b);
             }
-            _ => fiction(child, depth, &style, pictures, b),
+            _ => fiction(child, depth, &style, pictures, left, b),
         }
     }
 }
@@ -686,6 +708,31 @@ struct Rtf {
     /// Inside a group whose text is not part of the document.
     skip: bool,
     uc: usize,
+    /// Inside the table of fonts.
+    fonts: bool,
+    /// The code page of the font in use.
+    page: Option<&'static encoding_rs::Encoding>,
+}
+
+/// The code page a `\fcharset` number stands for; none for the document's own.
+fn charset_page(charset: i32) -> Option<&'static encoding_rs::Encoding> {
+    text::codepage(match charset {
+        0 => 1252,
+        128 => 932,
+        129 => 949,
+        134 => 936,
+        136 => 950,
+        161 => 1253,
+        162 => 1254,
+        163 => 1258,
+        177 => 1255,
+        178 => 1256,
+        186 => 1257,
+        204 => 1251,
+        222 => 874,
+        238 => 1250,
+        _ => return None,
+    })
 }
 
 pub fn rtf(bytes: &[u8]) -> Result<Vec<Block>, String> {
@@ -703,6 +750,9 @@ pub fn rtf(bytes: &[u8]) -> Result<Vec<Block>, String> {
     let mut row: Vec<Vec<Span>> = Vec::new();
     let (mut in_table, mut heading, mut item) = (false, None::<u8>, false);
     let (mut at, mut fallback) = (0, 0usize);
+    let mut document_page = text::system_page();
+    let mut fonts = HashMap::new();
+    let (mut font, mut default_font) = (0, 0);
     let mut picture: Option<(usize, Vec<u8>)> = None;
     while at < bytes.len() {
         let c = bytes[at];
@@ -720,8 +770,10 @@ pub fn rtf(bytes: &[u8]) -> Result<Vec<Block>, String> {
             && bytes
                 .get(at + 1)
                 .is_some_and(|d| d.is_ascii_digit() || *d == b'-');
-        if !hex_escape && !pending.is_empty() {
-            b.push(&text::decode_as(&pending, "ansi"), &style);
+        // Plain bytes wait too: the second byte of a two byte letter may be one.
+        if !hex_escape && !pending.is_empty() && matches!(c, b'{' | b'}' | b'\\') {
+            let page = state.page.unwrap_or(document_page);
+            b.push(&page.decode(&pending).0, &style);
             pending.clear();
         }
         if !unicode_escape && !units.is_empty() && fallback == 0 {
@@ -805,8 +857,21 @@ pub fn rtf(bytes: &[u8]) -> Result<Vec<Block>, String> {
                 }
                 let top = stack.last_mut().ok_or(DAMAGED)?;
                 match word {
-                    b"fonttbl" | b"colortbl" | b"stylesheet" | b"info" | b"header" | b"footer"
-                    | b"fldinst" | b"pntext" | b"listtable" => top.skip = true,
+                    b"ansicpg" => {
+                        let named = number.and_then(|n| text::codepage(n.try_into().ok()?));
+                        document_page = named.unwrap_or(document_page);
+                    }
+                    b"deff" => default_font = number.unwrap_or(0),
+                    b"fonttbl" => (top.skip, top.fonts) = (true, true),
+                    b"f" if top.fonts => font = number.unwrap_or(0),
+                    b"fcharset" if top.fonts => {
+                        if let Some(page) = number.and_then(charset_page) {
+                            fonts.insert(font, page);
+                        }
+                    }
+                    b"f" => top.page = number.and_then(|n| fonts.get(&n).copied()),
+                    b"colortbl" | b"stylesheet" | b"info" | b"header" | b"footer" | b"fldinst"
+                    | b"pntext" | b"listtable" => top.skip = true,
                     // `\*\shppict` wraps the picture Word wants shown.
                     b"shppict" => top.skip = false,
                     b"pict" => {
@@ -816,7 +881,10 @@ pub fn rtf(bytes: &[u8]) -> Result<Vec<Block>, String> {
                     b"b" => top.bold = number != Some(0),
                     b"i" => top.italic = number != Some(0),
                     b"uc" => top.uc = number.map_or(1, |n| n.clamp(0, 16) as usize),
-                    b"plain" => (top.bold, top.italic) = (false, false),
+                    b"plain" => {
+                        (top.bold, top.italic) = (false, false);
+                        top.page = fonts.get(&default_font).copied();
+                    }
                     b"bin" => at = at.saturating_add(number.unwrap_or(0).max(0) as usize),
                     _ if top.skip => {}
                     b"u" => {
@@ -883,6 +951,10 @@ pub fn rtf(bytes: &[u8]) -> Result<Vec<Block>, String> {
                 }
             }
         }
+    }
+    if !pending.is_empty() {
+        let page = stack.last().and_then(|s| s.page).unwrap_or(document_page);
+        b.push(&page.decode(&pending).0, &Span::default());
     }
     b.para();
     if !rows.is_empty() {
@@ -1055,6 +1127,28 @@ impl Mail {
     }
 }
 
+/// Puts each picture where the body names it, at most `room` bytes of copies in all.
+fn inline_cids(
+    html: &mut String,
+    pictures: &HashMap<String, Vec<u8>>,
+    mut room: usize,
+) -> Result<(), String> {
+    for (id, data) in pictures {
+        let name = format!("cid:{id}");
+        let count = html.matches(&name).count();
+        if count == 0 {
+            continue;
+        }
+        let length = data.len().div_ceil(3) * 4;
+        room = room
+            .checked_sub(count.saturating_mul(length))
+            .ok_or(TOO_MANY_PICTURES)?;
+        let inline = format!("data:image/*;base64,{}", base64::encode(data));
+        *html = html.replace(&name, &inline);
+    }
+    Ok(())
+}
+
 /// The headers a person reads, then the HTML body, or the plain one. Attachments are left out.
 pub fn eml(bytes: &[u8]) -> Result<Vec<Block>, String> {
     let (headers, _) = part(bytes);
@@ -1085,14 +1179,46 @@ pub fn eml(bytes: &[u8]) -> Result<Vec<Block>, String> {
     mail.walk(bytes, 0);
     let body = match (mail.html, mail.plain) {
         (Some(mut html), _) => {
-            for (id, data) in &mail.pictures {
-                let inline = format!("data:image/*;base64,{}", base64::encode(data));
-                html = html.replace(&format!("cid:{id}"), &inline);
-            }
-            markup::html(&html)
+            inline_cids(&mut html, &mail.pictures, PICTURE_BYTES)?;
+            markup::html(&html)?
         }
-        (None, plain) => markup::txt(&plain.unwrap_or_default()),
+        (None, plain) => markup::txt(&plain.unwrap_or_default())?,
     };
     blocks.extend(body);
     Ok(blocks)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::docs::write;
+
+    #[test]
+    fn every_copy_of_a_picture_counts() {
+        let book = format!(
+            "<FictionBook><body><section>{}</section></body><binary id=\"p\">{}</binary></FictionBook>",
+            "<image href=\"#p\"/>".repeat(10),
+            base64::encode(&[7; 300])
+        );
+        assert!(fb2_within(book.as_bytes(), 3000).is_ok());
+        assert!(fb2_within(book.as_bytes(), 2999).is_err());
+        let pictures = HashMap::from([("p".to_string(), vec![7; 300])]);
+        let mut html = "cid:p ".repeat(10);
+        assert!(inline_cids(&mut html.clone(), &pictures, 3999).is_err());
+        assert!(inline_cids(&mut html, &pictures, 4000).is_ok());
+    }
+
+    #[test]
+    fn rtf_reads_the_code_pages_it_names() {
+        for (source, wanted) in [
+            (&b"{\\rtf1\\ansi\\ansicpg1251 \\'cf\\'f0}"[..], "Пр"),
+            (
+                &b"{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 A;}{\\f1\\fcharset161 B;}{\\f2\\fcharset128 C;}}\\'e9 \\f1 \\'e1 \\f2 \\'82\\'a0\\plain  \\'e9}"[..],
+                "é α あ é",
+            ),
+        ] {
+            let text = write::txt(&rtf(source).expect("rtf"));
+            assert_eq!(text.trim(), wanted);
+        }
+    }
 }

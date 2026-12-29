@@ -89,9 +89,9 @@ pub enum Line {
         outputs: Vec<String>,
         #[serde(default)]
         error: Option<String>,
-        /// The result is clearly shorter than the source says it is.
+        /// What to know about a result that is done.
         #[serde(default)]
-        incomplete: bool,
+        note: Option<String>,
     },
     /// The whole run ended early.
     Error { message: String },
@@ -266,7 +266,7 @@ mod tests {
                 state: "done".to_string(),
                 outputs: vec!["b".to_string()],
                 error: None,
-                incomplete: false,
+                note: None,
             })
         );
         let line = r#"{"event":"progress","source":"a","fraction":0.5}"#;

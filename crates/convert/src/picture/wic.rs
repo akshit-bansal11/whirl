@@ -89,8 +89,8 @@ fn orientation(frame: &IWICBitmapFrameDecode) -> u16 {
 pub fn decode(file: &[u8], largest: bool, max_pixels: u64) -> Result<(Img, Vec<u8>), Error> {
     let factory = factory()?;
     let decoder = decoder(&factory, file)?;
-    // SAFETY: COM calls with buffers that are as large as the sizes passed.
-    unsafe {
+    // SAFETY: COM calls on objects that live through this function.
+    let frame = unsafe {
         let count = decoder.GetFrameCount().map_err(failed)?;
         let mut frame = decoder.GetFrame(0).map_err(failed)?;
         if largest {
@@ -101,14 +101,47 @@ pub fn decode(file: &[u8], largest: bool, max_pixels: u64) -> Result<(Img, Vec<u
                 }
             }
         }
-        let (w, h) = size(&frame)?;
+        frame
+    };
+    read_frame(&factory, &frame, max_pixels)
+}
+
+/// Every page of a file that has several, such as a scanned TIFF.
+pub fn pages(file: &[u8], max_pixels: u64) -> Result<Vec<(Img, Vec<u8>)>, Error> {
+    let factory = factory()?;
+    let decoder = decoder(&factory, file)?;
+    // SAFETY: COM calls on an object that lives through this function.
+    let count = unsafe { decoder.GetFrameCount() }.map_err(failed)?;
+    let mut total = 0;
+    let mut all = Vec::new();
+    for i in 0..count {
+        // SAFETY: as above, and `i` is below the count.
+        let frame = unsafe { decoder.GetFrame(i) }.map_err(failed)?;
+        let page = read_frame(&factory, &frame, max_pixels)?;
+        total += u64::from(page.0.w) * u64::from(page.0.h);
+        if i >= 1000 || total > 2 * max_pixels {
+            return Err(Error::new("The file has too many pages"));
+        }
+        all.push(page);
+    }
+    Ok(all)
+}
+
+fn read_frame(
+    factory: &IWICImagingFactory,
+    frame: &IWICBitmapFrameDecode,
+    max_pixels: u64,
+) -> Result<(Img, Vec<u8>), Error> {
+    // SAFETY: COM calls with buffers that are as large as the sizes passed.
+    unsafe {
+        let (w, h) = size(frame)?;
         if w == 0 || h == 0 || u64::from(w) * u64::from(h) > max_pixels {
             return Err(Error::new("The picture is too large"));
         }
         let converter = factory.CreateFormatConverter().map_err(failed)?;
         converter
             .Initialize(
-                &frame,
+                frame,
                 &GUID_WICPixelFormat32bppRGBA,
                 WICBitmapDitherTypeNone,
                 None,
@@ -120,7 +153,7 @@ pub fn decode(file: &[u8], largest: bool, max_pixels: u64) -> Result<(Img, Vec<u
         converter
             .CopyPixels(std::ptr::null(), w * 4, &mut img.px)
             .map_err(failed)?;
-        img = match orientation(&frame) {
+        img = match orientation(frame) {
             2 => img.flip_horizontal(),
             3 => img.rotate(2),
             4 => img.flip_vertical(),
@@ -131,7 +164,7 @@ pub fn decode(file: &[u8], largest: bool, max_pixels: u64) -> Result<(Img, Vec<u
             _ => img,
         };
         // A CMYK or grey profile does not describe the RGB pixels made here.
-        let icc = profile(&factory, &frame)
+        let icc = profile(factory, frame)
             .filter(|p| p.get(16..20) == Some(b"RGB ".as_slice()))
             .unwrap_or_default();
         Ok((img, icc))

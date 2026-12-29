@@ -6,19 +6,30 @@ use super::doc::{Block, Builder, Picture, Span, safe_link};
 
 const MAX_BLOCKS: usize = 200_000;
 
-pub fn txt(source: &str) -> Vec<Block> {
+/// A result that is cut short must not pass for the whole.
+fn whole(blocks: Vec<Block>) -> Result<Vec<Block>, String> {
+    if blocks.len() > MAX_BLOCKS {
+        return Err("the text has too many lines or blocks".into());
+    }
+    Ok(blocks)
+}
+
+pub fn txt(source: &str) -> Result<Vec<Block>, String> {
     let mut b = Builder::default();
     let text = source.replace("\r\n", "\n");
     for (i, page) in text.split('\u{c}').enumerate() {
         if i > 0 {
             b.blocks.push(Block::PageBreak);
         }
-        for line in page.lines().take(MAX_BLOCKS) {
+        for line in page.lines() {
+            if b.blocks.len() > MAX_BLOCKS {
+                return whole(b.blocks);
+            }
             b.push(line, &Span::default());
             b.para();
         }
     }
-    b.blocks
+    whole(b.blocks)
 }
 
 fn data_picture(src: &str, alt: &str) -> Option<Picture> {
@@ -41,10 +52,31 @@ fn md_link(rest: &str) -> Option<(&str, &str, usize)> {
     Some((label, &rest[label_end + 2..url_end], url_end + 1))
 }
 
-fn md_inline(text: &str, style: &Span, b: &mut Builder, depth: u32) {
+/// The text without the backslashes that escape its marks.
+fn unbackslash(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match chars.peek() {
+            Some(next) if c == '\\' && next.is_ascii_punctuation() => out.extend(chars.next()),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+fn md_inline<'a>(text: &'a str, style: &Span, b: &mut Builder, depth: u32) {
     let mut style = style.clone();
     let mut plain = String::new();
     let mut at = 0;
+    // After one search for `](` and `)` has failed, every later one would too.
+    let mut no_link = false;
+    let mut link_at = |rest: &'a str| {
+        let found = (!no_link).then(|| md_link(rest)).flatten();
+        // Only a search that found nothing at all counts: `rest` may lack its `[`.
+        no_link |= found.is_none();
+        found
+    };
     while let Some(c) = text[at..].chars().next() {
         let rest = &text[at..];
         if c == '\\'
@@ -62,22 +94,23 @@ fn md_inline(text: &str, style: &Span, b: &mut Builder, depth: u32) {
             continue;
         }
         if rest.starts_with("![")
-            && let Some((alt, url, used)) = md_link(&rest[1..])
+            && let Some((alt, url, used)) = link_at(&rest[1..])
         {
             b.push(&std::mem::take(&mut plain), &style);
-            match data_picture(url, alt) {
+            let alt = unbackslash(alt);
+            match data_picture(url, &alt) {
                 Some(picture) => {
                     b.para();
                     b.blocks.push(Block::Picture(picture));
                 }
-                None => b.push(alt, &style),
+                None => b.push(&alt, &style),
             }
             at += used + 1;
             continue;
         }
         if c == '['
             && depth < 4
-            && let Some((label, url, used)) = md_link(rest)
+            && let Some((label, url, used)) = link_at(rest)
         {
             b.push(&std::mem::take(&mut plain), &style);
             let mut inner = style.clone();
@@ -142,7 +175,7 @@ fn md_cells(line: &str) -> Vec<String> {
     cells
 }
 
-pub fn md(source: &str) -> Vec<Block> {
+pub fn md(source: &str) -> Result<Vec<Block>, String> {
     let mut b = Builder::default();
     let mut para = String::new();
     let mut lines = source.lines().peekable();
@@ -152,7 +185,7 @@ pub fn md(source: &str) -> Vec<Block> {
     };
     while let Some(line) = lines.next() {
         if b.blocks.len() > MAX_BLOCKS {
-            break;
+            return whole(b.blocks);
         }
         let trimmed = line.trim();
         let hashes = trimmed.len() - trimmed.trim_start_matches('#').len();
@@ -210,7 +243,7 @@ pub fn md(source: &str) -> Vec<Block> {
         }
     }
     flush(&mut para, &mut b);
-    b.blocks
+    whole(b.blocks)
 }
 
 fn entity(name: &str) -> Option<char> {
@@ -248,8 +281,11 @@ fn unescape(text: &str) -> String {
     while let Some(at) = rest.find('&') {
         out.push_str(&rest[..at]);
         rest = &rest[at..];
+        // A name is short, so only the next few bytes are looked at.
         let found = rest
-            .find(';')
+            .bytes()
+            .take(12)
+            .position(|b| b == b';')
             .filter(|&e| e <= 10)
             .and_then(|e| Some((entity(&rest[1..e])?, e)));
         let (c, used) = found.map_or(('&', 1), |(c, e)| (c, e + 1));
@@ -286,19 +322,23 @@ fn attr(tag: &str, wanted: &str) -> Option<String> {
     None
 }
 
-/// Where the tag that starts `rest` ends, minding quoted `>`.
+/// Where the tag that starts `rest` ends. A `>` inside a quoted value does not end it. A quote
+/// that is stray, seen by a `<` before it closes, is not minded: the first `>` ends the tag.
 fn tag_end(rest: &str) -> Option<usize> {
     let mut quote = None;
-    for (i, c) in rest.char_indices() {
+    let mut value_next = false;
+    for (i, c) in rest.char_indices().skip(1) {
         match quote {
             Some(q) if c == q => quote = None,
+            Some(_) if c == '<' => break,
             Some(_) => {}
-            None if c == '"' || c == '\'' => quote = Some(c),
+            None if value_next && (c == '"' || c == '\'') => quote = Some(c),
             None if c == '>' => return Some(i),
             None => {}
         }
+        value_next = c == '=' || (value_next && c.is_ascii_whitespace());
     }
-    None
+    rest.find('>')
 }
 
 #[derive(Default)]
@@ -473,15 +513,18 @@ impl Html {
     }
 }
 
-pub fn html(source: &str) -> Vec<Block> {
+pub fn html(source: &str) -> Result<Vec<Block>, String> {
     let mut html = Html::default();
     let mut rest = source;
-    while !rest.is_empty() && html.b.blocks.len() < MAX_BLOCKS {
+    // No tag can end after the last `>`; looked for once.
+    let last = source.rfind('>').unwrap_or(0);
+    while !rest.is_empty() && html.b.blocks.len() <= MAX_BLOCKS {
         if let Some(after) = rest.strip_prefix("<!--") {
             rest = after.split_once("-->").map_or("", |x| x.1);
             continue;
         }
         let opens = rest.starts_with('<')
+            && source.len() - rest.len() < last
             && rest[1..].starts_with(|c: char| c.is_ascii_alphabetic() || "/!?".contains(c));
         if !opens {
             let first = rest.chars().next().map_or(1, char::len_utf8);
@@ -515,5 +558,59 @@ pub fn html(source: &str) -> Vec<Block> {
     while !html.tables.is_empty() {
         html.tag("table", true, "table");
     }
-    html.b.blocks
+    whole(html.b.blocks)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::docs::write;
+
+    fn all(blocks: Result<Vec<Block>, String>) -> String {
+        write::txt(&blocks.expect("read"))
+    }
+
+    #[test]
+    fn more_blocks_than_the_limit_are_an_error_not_a_cut() {
+        assert!(txt(&"a\n".repeat(MAX_BLOCKS + 1)).is_err());
+        assert!(md(&"a\n\n".repeat(MAX_BLOCKS + 2)).is_err());
+        assert!(html(&"<p>a</p>".repeat(MAX_BLOCKS + 2)).is_err());
+        assert!(txt(&"a\n".repeat(MAX_BLOCKS)).is_ok());
+    }
+
+    #[test]
+    fn a_stray_quote_or_an_open_tag_swallows_no_text() {
+        for source in [
+            "<p title=\"x>kept</p><p class=\"y\">also</p>",
+            "<p class=x\">kept</p><p>also</p>",
+            "<p>kept</p><p>also <b",
+        ] {
+            let text = all(html(source));
+            assert!(
+                text.contains("kept") && text.contains("also"),
+                "{source}: {text}"
+            );
+        }
+        assert!(all(html("a <b c")).contains("<b c"));
+        assert_eq!(all(html("<p data-x=\"a>b\">t</p>")).trim(), "t");
+    }
+
+    #[test]
+    fn unclosed_marks_take_linear_time() {
+        const SIZE: usize = 16 << 20;
+        type Reader = fn(&str) -> Result<Vec<Block>, String>;
+        let cases: [(&str, Reader, String); 4] = [
+            ("brackets", md, "[".repeat(SIZE)),
+            ("no closing bracket", md, "[a](".repeat(SIZE / 4)),
+            ("ampersands", html, "&".repeat(SIZE)),
+            ("open tags", html, "<a".repeat(SIZE / 2)),
+        ];
+        for (name, read, source) in cases {
+            let started = std::time::Instant::now();
+            read(&source).expect(name);
+            let took = started.elapsed();
+            eprintln!("16 MB of {name}: {took:?}");
+            assert!(took.as_secs() < 2, "{name}: {took:?}");
+        }
+    }
 }

@@ -65,12 +65,12 @@ pub struct Outcome {
     pub failed: usize,
     /// Why, in the converter's words.
     pub error: Option<String>,
+    /// What the converter said about its results.
+    pub note: Option<String>,
     /// Every new file or folder, for undo.
     pub created: Vec<Created>,
     /// Names every staging folder that still holds something.
     pub leftover: Option<String>,
-    /// A result is clearly shorter than its source says it is.
-    pub incomplete: bool,
 }
 
 /// The converter beside this program, and nowhere else: a file of its name found elsewhere could
@@ -277,9 +277,9 @@ struct Run {
     done: usize,
     outputs: Vec<String>,
     error: Option<String>,
+    note: Option<String>,
     /// The program ran to its end and reported no problem.
     success: bool,
-    incomplete: bool,
 }
 
 impl Run {
@@ -353,13 +353,13 @@ fn convert(
                 state,
                 outputs,
                 error,
-                incomplete,
+                note,
                 ..
             }) => {
                 if state == "done" {
+                    run.note = run.note.take().or(note);
                     run.done += 1;
                     run.outputs.extend(outputs);
-                    run.incomplete |= incomplete;
                 } else if run.error.is_none() {
                     run.error = error;
                 }
@@ -880,11 +880,11 @@ pub fn run_conversion(
         let run = convert(exe, &args, &settings, count, &watch, cancelled, &mut |f| {
             on_fraction(before + share * f);
         });
-        outcome.incomplete |= run.incomplete;
         done += group.len();
         let stopped = cancelled.load(Ordering::SeqCst);
         let failed = jobs(&group).saturating_sub(run.done);
         outcome.failed += failed;
+        outcome.note = outcome.note.take().or_else(|| run.note.clone());
         if failed > 0 {
             let error = if stopped {
                 Some(CANCELLED.to_string())
@@ -1290,18 +1290,6 @@ pub(crate) mod tests {
         let run = watched(&exe, 60, 60, 400 << 20);
         let error = run.error.expect("error");
         assert!(error.contains("more memory"), "{error}");
-    }
-
-    #[test]
-    fn an_incomplete_source_is_passed_on() {
-        let dir = Temp::new("short");
-        let line = done_line("a.jpg").replace(
-            "\"state\":\"done\",",
-            "\"state\":\"done\",\"incomplete\":true,",
-        );
-        let exe = fake(&dir, &line);
-        let outcome = run(&dir, &exe, &AtomicBool::new(false));
-        assert!(outcome.incomplete);
     }
 
     /// Run by the next test in a process of its own, which it kills.

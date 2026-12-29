@@ -97,7 +97,7 @@ fn table(entries: &[Entry], columns: &[&str]) -> Result<Vec<u8>, Error> {
                 .map(|c| {
                     e.iter()
                         .find(|(k, _)| k == c)
-                        .map_or_else(String::new, |(_, v)| v.clone())
+                        .map_or_else(String::new, |(_, v)| super::inert(v))
                 })
                 .collect(),
         );
@@ -131,21 +131,35 @@ struct Line {
 fn lines(source: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut soft = false;
+    // Whether the colon of the line being joined has come, and what stood before it.
+    let (mut named, mut printable) = (false, false);
     for line in source.split('\n') {
         let line = line.strip_suffix('\r').unwrap_or(line);
-        match out.last_mut() {
+        let piece = match out.last_mut() {
             Some(last) if soft => {
                 last.pop();
                 last.push_str(line);
+                line
             }
-            Some(last) if line.starts_with([' ', '\t']) => last.push_str(&line[1..]),
-            _ => out.push(line.to_string()),
+            Some(last) if line.starts_with([' ', '\t']) => {
+                last.push_str(&line[1..]);
+                &line[1..]
+            }
+            _ => {
+                out.push(line.to_string());
+                (named, printable) = (false, false);
+                line
+            }
+        };
+        let Some(last) = out.last() else { continue };
+        // Looked at once for each line, when its colon arrives.
+        if !named && piece.contains(':') {
+            named = true;
+            printable = last
+                .split_once(':')
+                .is_some_and(|(p, _)| p.to_ascii_uppercase().contains("QUOTED-PRINTABLE"));
         }
-        soft = out.last().is_some_and(|l| {
-            l.ends_with('=')
-                && l.split_once(':')
-                    .is_some_and(|(p, _)| p.to_ascii_uppercase().contains("QUOTED-PRINTABLE"))
-        });
+        soft = printable && last.ends_with('=');
     }
     out
 }
@@ -451,7 +465,14 @@ fn from_csv(source: &str) -> Result<String, Error> {
         let cells: Vec<(&str, &str)> = columns
             .iter()
             .zip(row)
-            .filter_map(|(c, v)| Some(((*c)?, v.trim())))
+            // A quote mark that only kept a spreadsheet from running the cell is taken off.
+            .filter_map(|(c, v)| {
+                let v = v.trim();
+                let kept = v
+                    .strip_prefix('\'')
+                    .filter(|r| r.starts_with(['=', '+', '-', '@']));
+                Some(((*c)?, kept.unwrap_or(v)))
+            })
             .filter(|(_, v)| !v.is_empty())
             .collect();
         if cells.is_empty() {
@@ -555,5 +576,25 @@ mod tests {
             let bench = Bench::new(&[(name, b"x,y\n1,2\n")]);
             assert!(bench.run(to, None).is_err(), "{name}");
         }
+    }
+
+    #[test]
+    fn folded_lines_take_linear_time() {
+        let source = format!(
+            "A=\n{}",
+            " bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb=\n".repeat(1 << 19)
+        );
+        let started = std::time::Instant::now();
+        assert_eq!(lines(&source).len(), 2);
+        assert!(started.elapsed().as_secs() < 2, "{:?}", started.elapsed());
+    }
+
+    #[test]
+    fn no_value_reaches_a_table_as_a_formula() {
+        let card = b"BEGIN:VCARD\nFN:=1+1\nTEL:+49 30 1\nNOTE:-5\nEND:VCARD\n";
+        let (entries, columns) = read(card, "vcf").expect("card");
+        let csv = String::from_utf8(table(&entries, columns).expect("table")).expect("text");
+        assert!(csv.contains("'=1+1") && csv.contains("'+49 30 1"), "{csv}");
+        assert!(csv.contains(",-5"), "{csv}");
     }
 }

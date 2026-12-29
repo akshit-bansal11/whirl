@@ -3,8 +3,9 @@
 //! written by this code, never by the other program.
 
 use std::collections::HashSet;
+use std::ffi::OsString;
 use std::fs::{self, File};
-use std::io::{self, Read, Write};
+use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -13,7 +14,7 @@ use flate2::Compression;
 use flate2::read::MultiGzDecoder;
 use flate2::write::GzEncoder;
 use lzma_rust2::{XzOptions, XzReader, XzWriter};
-use ruzstd::decoding::StreamingDecoder;
+use ruzstd::decoding::{BlockDecodingStrategy, FrameDecoder};
 use ruzstd::encoding::{CompressionLevel, compress_to_vec};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
@@ -21,6 +22,12 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 use crate::{Ctx, Error};
 
 const MAX_ENTRIES: usize = 100_000;
+const MAX_PARTS: usize = 64;
+/// A long name or a set of PAX records; real ones take a few hundred bytes.
+const MAX_LONG: u64 = 1 << 20;
+/// What an XZ block may ask for: the largest preset needs 65 MB.
+const XZ_MEMORY_KB: u32 = 256 << 10;
+const MARK: &str = ":Zone.Identifier";
 
 pub const ARCHIVES: &[&str] = &[
     "zip", "7z", "rar", "tar", "tar.gz", "tgz", "tar.bz2", "tar.xz", "tar.zst", "gz", "xz", "zst",
@@ -35,9 +42,14 @@ pub fn safe_name(name: &str) -> Result<PathBuf, Error> {
         return Err(refused());
     }
     let mut path = PathBuf::new();
+    let mut parts = 0;
     for part in name.split('/') {
         if part.is_empty() || part == "." {
             continue;
+        }
+        parts += 1;
+        if parts > MAX_PARTS {
+            return Err(refused());
         }
         let base = part
             .split('.')
@@ -45,9 +57,10 @@ pub fn safe_name(name: &str) -> Result<PathBuf, Error> {
             .unwrap_or("")
             .trim_end()
             .to_ascii_uppercase();
-        let numbered = base.len() == 4
+        // Windows takes the superscript digits for digits here.
+        let numbered = base.chars().count() == 4
             && (base.starts_with("COM") || base.starts_with("LPT"))
-            && base.ends_with(|c: char| c.is_ascii_digit());
+            && base.ends_with(|c: char| c.is_ascii_digit() || "\u{b9}\u{b2}\u{b3}".contains(c));
         let device = numbered
             || matches!(
                 base.as_str(),
@@ -70,6 +83,8 @@ struct Sink<'a> {
     ctx: &'a Ctx<'a>,
     left: u64,
     entries: usize,
+    /// Links that were not made.
+    links: usize,
 }
 
 impl Sink<'_> {
@@ -83,6 +98,7 @@ impl Sink<'_> {
         }
         let path = safe_name(name)?;
         if path.as_os_str().is_empty() {
+            self.entries -= 1;
             return Ok(());
         }
         let path = self.root.join(path);
@@ -103,16 +119,42 @@ impl Sink<'_> {
         Ok(())
     }
 
+    /// Entries are taken raw, so a long name is measured before it is read into memory.
     fn tar(&mut self, from: impl Read) -> Result<(), Error> {
         let mut archive = tar::Archive::new(from);
-        for entry in archive.entries()? {
+        let mut long: Option<String> = None;
+        for entry in archive.entries()?.raw(true) {
             let mut entry = entry?;
             let kind = entry.header().entry_type();
-            let name = String::from_utf8_lossy(&entry.path_bytes()).into_owned();
+            if kind.is_gnu_longname()
+                || kind.is_gnu_longlink()
+                || kind.is_pax_local_extensions()
+                || kind.is_pax_global_extensions()
+            {
+                if entry.size() > MAX_LONG {
+                    return Err(Error::new("The archive holds a name that is too long"));
+                }
+                let mut data = Vec::new();
+                entry.read_to_end(&mut data)?;
+                if kind.is_gnu_longname() {
+                    let name = data.split(|b| *b == 0).next().unwrap_or_default();
+                    long = Some(String::from_utf8_lossy(name).into_owned());
+                } else if kind.is_pax_local_extensions()
+                    && let Some(name) = pax_path(&data)?
+                {
+                    long = Some(name);
+                }
+                continue;
+            }
+            let name = long
+                .take()
+                .unwrap_or_else(|| String::from_utf8_lossy(&entry.path_bytes()).into_owned());
             if kind.is_dir() || kind.is_file() || kind.is_contiguous() {
                 self.put(&name, kind.is_dir(), &mut entry)?;
-            } else if !kind.is_pax_global_extensions() {
-                return Err(Error::new("The archive holds a link, so nothing was taken"));
+            } else if kind.is_symlink() || kind.is_hard_link() {
+                self.links += 1;
+            } else {
+                return Err(Error::new("The archive holds something that is not a file"));
             }
         }
         Ok(())
@@ -126,7 +168,8 @@ impl Sink<'_> {
                 .by_index(i)
                 .map_err(|_| Error::new("The archive is damaged or has a password"))?;
             if part.unix_mode().is_some_and(|m| m & 0o170_000 == 0o120_000) {
-                return Err(Error::new("The archive holds a link, so nothing was taken"));
+                self.links += 1;
+                continue;
             }
             let name = part
                 .name()
@@ -135,6 +178,64 @@ impl Sink<'_> {
             self.put(&name, folder, &mut part)?;
         }
         Ok(())
+    }
+}
+
+/// The `path` of PAX records, each "length key=value\n".
+fn pax_path(mut data: &[u8]) -> Result<Option<String>, Error> {
+    let bad = || Error::new("The archive is damaged");
+    let mut path = None;
+    while !data.is_empty() {
+        let space = data.iter().position(|b| *b == b' ').ok_or_else(bad)?;
+        let length: usize = std::str::from_utf8(&data[..space])
+            .ok()
+            .and_then(|n| n.parse().ok())
+            .filter(|n| *n > space + 1 && *n <= data.len())
+            .ok_or_else(bad)?;
+        let record = &data[space + 1..length - 1];
+        data = &data[length..];
+        let equals = record.iter().position(|b| *b == b'=').ok_or_else(bad)?;
+        match &record[..equals] {
+            b"path" => path = Some(String::from_utf8_lossy(&record[equals + 1..]).into_owned()),
+            // Only used past 8 GB, or for files with holes.
+            key if key == b"size" || key.starts_with(b"GNU.sparse") => {
+                return Err(Error::new("The archive unpacks to too much"));
+            }
+            _ => {}
+        }
+    }
+    Ok(path)
+}
+
+fn with_stream(path: &Path) -> OsString {
+    let mut name = path.as_os_str().to_owned();
+    name.push(MARK);
+    name
+}
+
+/// The note Windows keeps on a file that came from elsewhere.
+pub fn read_mark(source: &Path) -> Option<Vec<u8>> {
+    let mut bytes = Vec::new();
+    File::open(with_stream(source))
+        .ok()?
+        .take(64 << 10)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    Some(bytes)
+}
+
+/// Puts the note on a file, or on every file of a folder of our own.
+pub fn mark(path: &Path, note: Option<&[u8]>) {
+    let Some(note) = note else {
+        return;
+    };
+    if path.is_dir() {
+        for entry in fs::read_dir(path).into_iter().flatten().flatten() {
+            mark(&entry.path(), Some(note));
+        }
+    } else {
+        // A drive without such streams keeps the file without it.
+        let _ = fs::write(with_stream(path), note);
     }
 }
 
@@ -165,65 +266,185 @@ fn tar_exe() -> Result<Command, Error> {
     Ok(command)
 }
 
-/// Only the first frame: tools write one.
-fn zstd(source: &Path) -> Result<impl Read, Error> {
-    StreamingDecoder::new(File::open(source)?).map_err(|_| Error::new("The archive is damaged"))
+/// Every zstd frame to the end of the file, each with its checksum compared.
+struct Zstd {
+    from: BufReader<File>,
+    frame: FrameDecoder,
+    inside: bool,
 }
 
-/// Unpacks `source` into `root`, which exists and is empty.
-pub fn extract(ctx: &Ctx, source: &Path, kind: &str, root: &Path) -> Result<(), Error> {
+impl Zstd {
+    fn open(source: &Path) -> Result<Zstd, Error> {
+        Ok(Zstd {
+            from: BufReader::new(File::open(source)?),
+            // Refuses a window above 128 MB.
+            frame: FrameDecoder::new(),
+            inside: false,
+        })
+    }
+}
+
+impl Read for Zstd {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        let damaged = || io::Error::other("damaged zstd data");
+        loop {
+            if !self.inside {
+                if self.from.fill_buf()?.is_empty() {
+                    return Ok(0);
+                }
+                let mut magic = [0; 4];
+                self.from.read_exact(&mut magic)?;
+                // A frame for other programs: its length follows.
+                if u32::from_le_bytes(magic) & 0xffff_fff0 == 0x184d_2a50 {
+                    let mut length = [0; 4];
+                    self.from.read_exact(&mut length)?;
+                    let length = u64::from(u32::from_le_bytes(length));
+                    io::copy(&mut (&mut self.from).take(length), &mut io::sink())?;
+                    continue;
+                }
+                self.frame
+                    .init((&magic[..]).chain(&mut self.from))
+                    .map_err(|_| damaged())?;
+                self.inside = true;
+            }
+            while self.frame.can_collect() == 0 && !self.frame.is_finished() {
+                self.frame
+                    .decode_blocks(&mut self.from, BlockDecodingStrategy::UptoBlocks(1))
+                    .map_err(|_| damaged())?;
+            }
+            let read = self.frame.read(out)?;
+            if read > 0 || out.is_empty() {
+                return Ok(read);
+            }
+            let stored = self.frame.get_checksum_from_data();
+            if stored.is_some() && stored != self.frame.get_calculated_checksum() {
+                return Err(damaged());
+            }
+            self.inside = false;
+        }
+    }
+}
+
+/// A compressed stream, read to its very end so that every checksum is met.
+fn unzipped(source: &Path, kind: &str) -> Result<Box<dyn Read>, Error> {
+    Ok(match kind {
+        "gz" | "tar.gz" | "tgz" => Box::new(MultiGzDecoder::new(File::open(source)?)),
+        "bz2" | "tar.bz2" => Box::new(MultiBzDecoder::new(File::open(source)?)),
+        "xz" | "tar.xz" => Box::new(XzReader::new_mem_limit(
+            File::open(source)?,
+            true,
+            XZ_MEMORY_KB,
+        )),
+        _ => Box::new(Zstd::open(source)?),
+    })
+}
+
+/// Unpacks `source` into `root`, which exists and is empty. Returns how many links were left out.
+pub fn extract(ctx: &Ctx, source: &Path, kind: &str, root: &Path) -> Result<usize, Error> {
     let mut sink = Sink {
         root,
         ctx,
         left: ctx.limits.unpacked,
         entries: 0,
+        links: 0,
     };
     match kind {
         "zip" | "cbz" => sink.zip(source),
         "tar" => sink.tar(File::open(source)?),
-        "tar.gz" | "tgz" => sink.tar(MultiGzDecoder::new(File::open(source)?)),
-        "tar.bz2" => sink.tar(MultiBzDecoder::new(File::open(source)?)),
-        // ponytail: the decoder allocates the dictionary the file asks for, up to the format's 4 GB.
-        "tar.xz" => sink.tar(XzReader::new(File::open(source)?, true)),
-        "tar.zst" => sink.tar(zstd(source)?),
+        "tar.gz" | "tgz" | "tar.bz2" | "tar.xz" | "tar.zst" => {
+            let mut from = unzipped(source, kind)?;
+            sink.tar(&mut from)?;
+            // TAR stops at its own end mark, before the checksum of what carries it.
+            let limit = ctx.limits.unpacked;
+            io::copy(&mut from.take(limit), &mut io::sink())?;
+            Ok(())
+        }
         "gz" | "bz2" | "xz" | "zst" => {
             let name = source.file_stem().unwrap_or_default().to_string_lossy();
-            let file = File::open(source)?;
-            let mut from: Box<dyn Read> = match kind {
-                "gz" => Box::new(MultiGzDecoder::new(file)),
-                "bz2" => Box::new(MultiBzDecoder::new(file)),
-                "xz" => Box::new(XzReader::new(file, true)),
-                _ => Box::new(zstd(source)?),
-            };
-            sink.put(&name, false, &mut from)
+            sink.put(&name, false, &mut unzipped(source, kind)?)
         }
-        _ => {
-            let mut child = tar_exe()?
-                .args([
-                    "--format=pax",
-                    "--options=pax:hdrcharset=UTF-8",
-                    "-cf",
-                    "-",
-                    "@-",
-                ])
-                .stdin(File::open(source)?)
-                .stdout(Stdio::piped())
-                .spawn()?;
-            let out = child
-                .stdout
-                .take()
-                .ok_or_else(|| Error::new("The archive could not be read"))?;
-            let read = sink.tar(out);
-            if read.is_err() {
-                let _ = child.kill();
-            }
-            let status = child.wait()?;
-            read?;
-            if status.success() {
-                Ok(())
-            } else {
-                Err(Error::new("The archive is damaged or has a password"))
-            }
+        _ => sink.through_tar(source, kind),
+    }?;
+    if sink.entries == 0 {
+        return Err(Error::new("There is nothing to take out of the archive"));
+    }
+    Ok(sink.links)
+}
+
+/// An ISO 9660 image starts with 32 KiB that belong to whoever made it.
+const ISO_SYSTEM_AREA: usize = 32 << 10;
+
+/// `tar.exe` picks the format from the content, and one of those it knows (`mtree`) is a list of
+/// files on this computer or a server to read. So it only gets a file that starts as the named
+/// format does; the start of an ISO image says nothing, so it is blanked on the way.
+fn signed(source: &Path, kind: &str) -> Result<File, Error> {
+    let mut file = File::open(source)?;
+    let mut head = Vec::new();
+    (&mut file)
+        .take(ISO_SYSTEM_AREA as u64 + 6)
+        .read_to_end(&mut head)?;
+    let good = match kind {
+        "rar" => head.starts_with(b"Rar!\x1a\x07\0") || head.starts_with(b"Rar!\x1a\x07\x01\0"),
+        "7z" => head.starts_with(b"7z\xbc\xaf\x27\x1c"),
+        "cab" => head.starts_with(b"MSCF\0\0\0\0"),
+        "iso" => head.get(ISO_SYSTEM_AREA + 1..) == Some(b"CD001"),
+        _ => false,
+    };
+    if !good {
+        return Err(Error::new(
+            "The file is damaged or is not what its name says",
+        ));
+    }
+    file.seek(SeekFrom::Start(0))?;
+    Ok(file)
+}
+
+impl Sink<'_> {
+    fn through_tar(&mut self, source: &Path, kind: &str) -> Result<(), Error> {
+        let mut file = signed(source, kind)?;
+        let mut command = tar_exe()?;
+        command
+            .args([
+                "--format=pax",
+                "--options=pax:hdrcharset=UTF-8",
+                "-cf",
+                "-",
+                "@-",
+            ])
+            .stdout(Stdio::piped());
+        let iso = kind == "iso";
+        if iso {
+            file.seek(SeekFrom::Start(ISO_SYSTEM_AREA as u64))?;
+            command.stdin(Stdio::piped());
+        } else {
+            command.stdin(file.try_clone()?);
+        }
+        let mut child = command.spawn()?;
+        let feed = child.stdin.take().map(|mut to| {
+            std::thread::spawn(move || {
+                // A reader that stops early has said why through its exit code.
+                let _ = to
+                    .write_all(&[0; ISO_SYSTEM_AREA])
+                    .and_then(|()| io::copy(&mut file, &mut to));
+            })
+        });
+        let out = child
+            .stdout
+            .take()
+            .ok_or_else(|| Error::new("The archive could not be read"))?;
+        let read = self.tar(out);
+        if read.is_err() {
+            let _ = child.kill();
+        }
+        let status = child.wait()?;
+        if let Some(feed) = feed {
+            let _ = feed.join();
+        }
+        read?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(Error::new("The archive is damaged or has a password"))
         }
     }
 }
@@ -281,7 +502,8 @@ fn names(inputs: &[PathBuf]) -> Vec<(PathBuf, String)> {
 }
 
 /// `level` is `store`, `normal` or `best`.
-pub fn create(inputs: &[PathBuf], to: &str, level: &str, target: &Path) -> Result<(), Error> {
+/// Returns how many files it put in.
+pub fn create(inputs: &[PathBuf], to: &str, level: &str, target: &Path) -> Result<usize, Error> {
     let failed = || Error::new("The archive could not be written");
     let mut list = Vec::new();
     for (path, name) in names(inputs) {
@@ -363,7 +585,65 @@ pub fn create(inputs: &[PathBuf], to: &str, level: &str, target: &Path) -> Resul
             }
         }
     }
-    Ok(())
+    Ok(list.len())
+}
+
+/// The files of a TAR stream, read to the end of what carries it.
+fn count_entries(from: impl Read) -> Result<usize, Error> {
+    let mut archive = tar::Archive::new(from);
+    let mut found = 0;
+    for entry in archive.entries()? {
+        io::copy(&mut entry?, &mut io::sink())?;
+        found += 1;
+    }
+    io::copy(&mut archive.into_inner(), &mut io::sink())?;
+    Ok(found)
+}
+
+/// Opens a written archive again and reads it through.
+pub fn verify(target: &Path, to: &str, files: usize) -> Result<(), Error> {
+    let failed = || Error::new("The archive could not be written");
+    let found = match to {
+        "zip" | "cbz" => {
+            let mut zip = ZipArchive::new(File::open(target)?).map_err(|_| failed())?;
+            for i in 0..zip.len() {
+                let mut part = zip.by_index(i).map_err(|_| failed())?;
+                io::copy(&mut part, &mut io::sink())?;
+            }
+            zip.len()
+        }
+        // `tar -tf` passes a cut 7z, so it is unpacked to a stream and counted.
+        "7z" => {
+            let mut child = tar_exe()?
+                .args(["--format=pax", "-cf", "-", "@-"])
+                .stdin(signed(target, "7z")?)
+                .stdout(Stdio::piped())
+                .spawn()?;
+            let out = child.stdout.take().ok_or_else(failed)?;
+            let found = count_entries(out);
+            if found.is_err() {
+                let _ = child.kill();
+            }
+            if child.wait()?.success() {
+                found?
+            } else {
+                return Err(failed());
+            }
+        }
+        _ => {
+            let from: Box<dyn Read> = if to == "tar" {
+                Box::new(File::open(target)?)
+            } else {
+                unzipped(target, to)?
+            };
+            count_entries(from)?
+        }
+    };
+    if found == files {
+        Ok(())
+    } else {
+        Err(failed())
+    }
 }
 
 #[cfg(test)]
@@ -409,6 +689,211 @@ mod tests {
                 let out = again.run(other, None).expect(other);
                 unpack(&again, &out[0]);
             }
+        }
+    }
+
+    /// An `mtree` list names files for `tar.exe` to read. The first half shows what the runner's
+    /// `tar.exe` does with one; the second that none of it reaches an output.
+    #[cfg(windows)]
+    #[test]
+    fn a_list_in_disguise_reads_no_file() {
+        const SECRET: &str = "planted-secret-7f3a";
+        let dir = tempfile::tempdir().unwrap();
+        let secret = dir.path().join("secret.txt");
+        fs::write(&secret, SECRET).unwrap();
+        let local = secret.to_string_lossy().replace('\\', "/");
+        let (drive, rest) = local.split_once(":/").unwrap();
+        let unc = format!("//localhost/{drive}$/{rest}");
+        let holds = |bytes: &[u8]| bytes.windows(SECRET.len()).any(|w| w == SECRET.as_bytes());
+
+        for path in [&local, &unc] {
+            let list = format!("#mtree\n./taken.txt type=file content={path}\n");
+            let in_iso = |text: &str| {
+                let mut iso = text.as_bytes().to_vec();
+                iso.resize(ISO_SYSTEM_AREA + 1, b'\n');
+                iso.extend_from_slice(b"CD001");
+                iso
+            };
+            let iso = in_iso(&list);
+            // Other bytes ahead of the list.
+            let late = format!("leading junk\n\n{list}");
+            // With a true signature in front of the list, too.
+            let after = |signature: &[u8]| [signature, b"\n", list.as_bytes()].concat();
+            let samples = [
+                ("a.rar", list.clone().into_bytes()),
+                ("a.7z", list.clone().into_bytes()),
+                ("a.cab", list.clone().into_bytes()),
+                ("a.iso", list.clone().into_bytes()),
+                ("b.iso", iso),
+                ("d.rar", late.clone().into_bytes()),
+                ("d.7z", late.clone().into_bytes()),
+                ("d.cab", late.clone().into_bytes()),
+                ("d.iso", late.clone().into_bytes()),
+                ("e.iso", in_iso(&late)),
+                ("b.rar", after(b"Rar!\x1a\x07\0")),
+                ("c.rar", after(b"Rar!\x1a\x07\x01\0")),
+                ("b.7z", after(b"7z\xbc\xaf\x27\x1c")),
+                ("b.cab", after(b"MSCF\0\0\0\0")),
+            ];
+            for (name, bytes) in &samples {
+                let file = dir.path().join(name);
+                fs::write(&file, bytes).unwrap();
+                let raw = tar_exe()
+                    .unwrap()
+                    .args(["--format=pax", "-cf", "-", "@-"])
+                    .stdin(File::open(&file).unwrap())
+                    .output()
+                    .unwrap();
+                println!(
+                    "tar.exe unguarded, {name}, unc={}: exit {:?}, secret read: {}",
+                    path == &unc,
+                    raw.status.code(),
+                    holds(&raw.stdout)
+                );
+                for to in ["extract", "zip", "tar"] {
+                    if name.ends_with(to) {
+                        continue;
+                    }
+                    let bench = Bench::new(&[(name, bytes)]);
+                    assert!(bench.run(to, None).is_err(), "{name} {to} {path}");
+                    assert_eq!(fs::read_dir(&bench.out).unwrap().count(), 0, "{name} {to}");
+                }
+            }
+        }
+    }
+
+    fn extracted(name: &str, bytes: &[u8]) -> (Bench, Result<Vec<PathBuf>, Error>) {
+        let bench = Bench::new(&[(name, bytes)]);
+        let out = bench.run("extract", None);
+        (bench, out)
+    }
+
+    fn tarred(kind: tar::EntryType, name: &str, to: Option<&mut tar::Builder<Vec<u8>>>) -> Vec<u8> {
+        let mut own = tar::Builder::new(Vec::new());
+        let tar = to.unwrap_or(&mut own);
+        let mut header = tar::Header::new_ustar();
+        header.set_entry_type(kind);
+        header.set_size(0);
+        header.set_mode(0o644);
+        if kind.is_symlink() {
+            header.set_link_name("elsewhere").unwrap();
+        }
+        tar.append_data(&mut header, name, io::empty()).unwrap();
+        own.into_inner().unwrap()
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_note_of_where_it_came_from_goes_along() {
+        const NOTE: &[u8] = b"[ZoneTransfer]\r\nZoneId=3\r\n";
+        let zip = super::super::pack::pack(&[("in/a.txt", b"x")]).unwrap();
+        for to in ["extract", "tar"] {
+            let bench = Bench::new(&[("a.zip", &zip)]);
+            fs::write(with_stream(&bench.inputs[0]), NOTE).unwrap();
+            let out = bench.run(to, None).unwrap();
+            let file = if to == "extract" {
+                out[0].join("in").join("a.txt")
+            } else {
+                out[0].clone()
+            };
+            assert_eq!(read_mark(&file).as_deref(), Some(NOTE), "{to}");
+        }
+    }
+
+    #[test]
+    fn every_member_is_read_and_checked() {
+        // Two zstd frames after one another are one file.
+        let mut two = compress_to_vec(&b"one "[..], CompressionLevel::Fastest);
+        two.extend(compress_to_vec(&b"two"[..], CompressionLevel::Fastest));
+        let (_bench, out) = extracted("n.zst", &two);
+        assert_eq!(fs::read(out.unwrap()[0].join("n")).unwrap(), b"one two");
+        // A wrong checksum behind the end mark of the TAR inside.
+        let inner = tarred(tar::EntryType::Regular, "a", None);
+        let mut gz = GzEncoder::new(Vec::new(), Compression::default());
+        gz.write_all(&inner).unwrap();
+        let mut packed = gz.finish().unwrap();
+        let at = packed.len() - 8;
+        packed[at] ^= 1;
+        assert!(extracted("x.tar.gz", &packed).1.is_err());
+    }
+
+    #[test]
+    fn a_huge_xz_dictionary_is_refused() {
+        let mut xz = XzWriter::new(Vec::new(), XzOptions::with_preset(0)).unwrap();
+        xz.write_all(b"x").unwrap();
+        let mut packed = xz.finish().unwrap();
+        // The block header: size, flags, filter, length of its setting, the dictionary, a CRC.
+        let end = 12 + (usize::from(packed[12]) + 1) * 4;
+        assert_eq!(packed[14], 0x21);
+        packed[16] = 40;
+        let mut crc = flate2::Crc::new();
+        crc.update(&packed[12..end - 4]);
+        packed[end - 4..end].copy_from_slice(&crc.sum().to_le_bytes());
+        assert!(extracted("n.xz", &packed).1.is_err());
+    }
+
+    #[test]
+    fn long_name_records_are_measured_first() {
+        let mut tar = tar::Builder::new(Vec::new());
+        tar.append_pax_extensions([("comment", vec![b'x'; 2 << 20].as_slice())])
+            .unwrap();
+        tarred(tar::EntryType::Regular, "a", Some(&mut tar));
+        assert!(extracted("a.tar", &tar.into_inner().unwrap()).1.is_err());
+        // A long name of a usual size still works.
+        let name = "n".repeat(150);
+        let mut tar = tar::Builder::new(Vec::new());
+        tar.append_pax_extensions([("path", name.as_bytes())])
+            .unwrap();
+        tarred(tar::EntryType::Regular, "short", Some(&mut tar));
+        let (_bench, out) = extracted("b.tar", &tar.into_inner().unwrap());
+        assert!(out.unwrap()[0].join(&name).is_file());
+    }
+
+    #[test]
+    fn links_are_counted_and_an_empty_result_is_an_error() {
+        let mut tar = tar::Builder::new(Vec::new());
+        tarred(tar::EntryType::Regular, "a", Some(&mut tar));
+        tarred(tar::EntryType::Symlink, "b", Some(&mut tar));
+        let bytes = tar.into_inner().unwrap();
+        let bench = Bench::new(&[("a.tar", &bytes)]);
+        let events = std::cell::RefCell::new(String::new());
+        crate::run(
+            "extract",
+            None,
+            &bench.inputs,
+            &bench.out,
+            &bench.values,
+            &|line| events.borrow_mut().push_str(&line),
+        )
+        .unwrap();
+        assert!(events.borrow().contains("1 link left out"));
+        let only = tarred(tar::EntryType::Symlink, "b", None);
+        let (bench, out) = extracted("b.tar", &only);
+        assert!(out.is_err());
+        assert_eq!(fs::read_dir(&bench.out).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn deep_and_superscript_device_names_are_refused() {
+        assert!(safe_name(&"a/".repeat(64)).is_ok());
+        assert!(safe_name(&"a/".repeat(65)).is_err());
+        for name in ["COM\u{b9}", "lpt\u{b3}.txt"] {
+            assert!(safe_name(name).is_err(), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_cut_archive_does_not_pass_the_second_look() {
+        let bench = Bench::new(&[("a.txt", b"some text to pack")]);
+        for to in ["zip", "tar.gz", "tar.xz", "tar.zst", "7z"] {
+            let target = bench.out.join(format!("x.{to}"));
+            let count = create(&bench.inputs, to, "normal", &target).unwrap();
+            verify(&target, to, count).unwrap();
+            let whole = fs::read(&target).unwrap();
+            // tar.exe fills the end of what it writes with zeros; the cut is into what stands before.
+            let used = whole.iter().rposition(|b| *b != 0).unwrap() + 1;
+            fs::write(&target, &whole[..used / 2]).unwrap();
+            assert!(verify(&target, to, count).is_err(), "{to}");
         }
     }
 

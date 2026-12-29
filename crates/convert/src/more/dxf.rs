@@ -14,6 +14,8 @@ const MAX_INPUT: u64 = 64 << 20;
 const MAX_POINTS: usize = 2_000_000;
 /// Entities drawn, counting each time a block is placed.
 const MAX_DRAWN: usize = 200_000;
+/// A block with text is written again for every place it is put.
+const MAX_SVG: usize = 32 << 20;
 const MAX_NESTING: usize = 16;
 const BLACK: u32 = 0;
 
@@ -390,6 +392,9 @@ impl<'a> Pen<'a, '_> {
             );
         }
         self.out.push_str("</text>");
+        if self.out.len() > MAX_SVG {
+            return Err(too_big());
+        }
         Ok(())
     }
 
@@ -678,5 +683,14 @@ mod tests {
         }
         assert!(svg(b"AutoCAD Binary DXF\r\n\x1a\0").is_err());
         assert!(svg(b"hello\nworld\n").is_err());
+    }
+
+    #[test]
+    fn text_in_a_block_placed_many_times_is_bounded() {
+        let body = format!(
+            "0 SECTION\n2 BLOCKS\n0 BLOCK\n2 b\n0 TEXT\n40 1\n1 {}\n0 ENDBLK\n0 ENDSEC\n0 SECTION\n2 ENTITIES\n0 INSERT\n2 b\n70 400\n44 1\n0 ENDSEC\n0 EOF",
+            "x".repeat(100_000)
+        );
+        assert!(svg(&dxf(&body)).is_err());
     }
 }

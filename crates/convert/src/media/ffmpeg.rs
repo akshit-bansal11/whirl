@@ -221,7 +221,7 @@ pub(super) fn write(
 /// A length that is not known, 0, says nothing.
 pub(super) fn compare(ctx: &Ctx, claim: f64, got: f64) {
     if claim > 0.0 && got > 0.0 && claim - got > (claim * 0.02).max(2.0) {
-        ctx.incomplete.set(true);
+        ctx.note("The source looks incomplete");
     }
 }
 

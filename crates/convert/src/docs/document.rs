@@ -54,13 +54,14 @@ pub fn load(bytes: Vec<u8>, kind: &str) -> Result<Vec<Block>, String> {
         "mobi" | "azw3" | "azw" => mobi::read(&bytes, LIMITS.unpacked),
         "rtf" => read::rtf(&bytes),
         "eml" => read::eml(&bytes),
-        "md" => Ok(markup::md(&text::decode(&bytes))),
-        "html" => Ok(markup::html(&text::decode(&bytes))),
-        _ => Ok(markup::txt(&text::decode(&bytes))),
+        "md" => markup::md(&text::decode(&bytes)),
+        "html" => markup::html(&text::decode(&bytes)),
+        _ => markup::txt(&text::decode(&bytes)),
     }
 }
 
 fn store(blocks: &[Block], to: &str, title: &str) -> Result<Vec<u8>, String> {
+    write::fits(blocks)?;
     Ok(match to {
         "docx" => write::docx(blocks)?,
         "odt" => write::odt(blocks)?,
@@ -128,7 +129,7 @@ mod tests {
     #[test]
     fn every_document_format_keeps_the_text_both_ways() {
         let md = sample();
-        let wanted = markup::md(&md);
+        let wanted = markup::md(&md).expect("markdown");
         assert!(matches!(&wanted[0], Block::Heading(1, s) if words(s) == "Title Ω"));
         for kind in WRITTEN {
             let bytes = store(&wanted, kind, "t").unwrap();
@@ -188,7 +189,7 @@ mod tests {
     fn hostile_documents_load_nothing_from_outside() {
         let html =
             "<img src=\"file:///c:/x.png\"><a href=\"file:///c:/x\">l</a><script>no()</script>";
-        let out = write::html(&markup::html(html));
+        let out = write::html(&markup::html(html).expect("html"));
         assert!(!out.contains("file:") && !out.contains("no()"), "{out}");
         for name in ["a.docx", "a.odt", "a.pptx", "a.epub", "a.rtf", "a.eml"] {
             let bench = Bench::new(&[(name, b"PK\x03\x04junk")]);
