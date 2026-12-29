@@ -511,7 +511,14 @@ mod video {
             .with_file_name("whirl-media.exe");
         // Read no faster than it plays, so that the run takes long enough to report often.
         let out = Command::new(exe)
-            .args(["-hide_banner", "-nostdin", "-progress", "pipe:1", "-re", "-i"])
+            .args([
+                "-hide_banner",
+                "-nostdin",
+                "-progress",
+                "pipe:1",
+                "-re",
+                "-i",
+            ])
             .arg(&source)
             .args(&all)
             .output()

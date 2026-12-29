@@ -4,7 +4,7 @@ use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use super::ffmpeg::{Info, args, compare, input, probe, push, write, write_checked};
+use super::ffmpeg::{Info, args, compare, file, input, probe, push, write, write_checked};
 use crate::{Ctx, Error, Job};
 
 /// The most pictures "take out pictures" writes.
