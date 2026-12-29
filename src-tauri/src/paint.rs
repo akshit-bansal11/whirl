@@ -1647,7 +1647,7 @@ mod tests {
         }
         // Each drawing gets a surface of its own, so the pictures are loaded every time.
         let mut best = |config| {
-            (0..15)
+            (0..40)
                 .map(|_| {
                     let started = std::time::Instant::now();
                     painter

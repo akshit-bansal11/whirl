@@ -28,3 +28,12 @@ panic = "unwind"
 # The converter's tests time 16 MB inputs.
 [profile.dev.package.whirl-convert]
 opt-level = 2
+
+# The test of own icons imports an SVG with letters within the product's 5 seconds, and reading
+# every font of the PC unoptimised takes most of them.
+[profile.dev.package.fontdb]
+opt-level = 2
+[profile.dev.package.skrifa]
+opt-level = 2
+[profile.dev.package.read-fonts]
+opt-level = 2
