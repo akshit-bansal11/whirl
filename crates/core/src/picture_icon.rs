@@ -1,0 +1,270 @@
+//! Items that show a picture instead of a built-in icon: an app's own icon, a website's, or a
+//! file the user picked. The item's `icon` field holds `auto:` or `pic:` and 16 hex digits.
+
+use serde_json::{Value, json};
+
+use crate::config::{Action, Body, Config, SetDef};
+use crate::defaults::defaults;
+
+/// The switch in the general settings, stored as `siteIcons`.
+pub const SITE_ICONS_LABEL: &str = "Get website icons from the site";
+
+/// The 16 hex digits of a picture name. Only such a name is ever opened as a file.
+pub fn id(icon: &str) -> Option<&str> {
+    let id = icon
+        .strip_prefix("auto:")
+        .or_else(|| icon.strip_prefix("pic:"))?;
+    let hex = |b: u8| b.is_ascii_digit() || (b'a'..=b'f').contains(&b);
+    (id.len() == 16 && id.bytes().all(hex)).then_some(id)
+}
+
+/// What an item's picture is taken from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum What {
+    /// The target of an Open action or the exe of a Switch action.
+    App(String),
+    Site(String),
+}
+
+impl What {
+    pub fn of(action: &Action) -> Option<What> {
+        match action {
+            Action::Open { target } => {
+                let start = target.trim().to_ascii_lowercase();
+                let web = ["http://", "https://", "www."];
+                Some(if web.iter().any(|w| start.starts_with(w)) {
+                    What::Site(target.clone())
+                } else {
+                    What::App(target.clone())
+                })
+            }
+            Action::Switch { exe } => Some(What::App(exe.clone())),
+            _ => None,
+        }
+    }
+
+    /// What `whirl-convert item-icon` reads.
+    pub fn request(&self) -> Value {
+        match self {
+            What::App(target) => json!({ "app": target }),
+            What::Site(address) => json!({ "site": address }),
+        }
+    }
+}
+
+/// The icon the wheel is told to draw. A picture carries the built-in icon that stands in when its
+/// file is missing or damaged.
+pub(crate) fn shown(icon: &str, action: Option<&Action>) -> String {
+    if id(icon).is_none() {
+        return icon.to_owned();
+    }
+    match action.and_then(What::of) {
+        Some(What::Site(_)) => format!("{icon}|Globe"),
+        _ => format!("{icon}|AppWindow"),
+    }
+}
+
+fn sets(config: &Config) -> impl Iterator<Item = &SetDef> {
+    config
+        .sets
+        .iter()
+        .chain([&config.text])
+        .chain(config.apps.iter().map(|app| &app.set))
+}
+
+/// Every item that runs an action, with its icon.
+fn items(config: &Config) -> impl Iterator<Item = (&str, &Action)> {
+    sets(config)
+        .flat_map(|set| set.slots.iter().flatten())
+        .flat_map(|slot| match &slot.body {
+            Body::Action(action) => vec![(slot.icon.as_str(), action)],
+            Body::Ring(children) => children
+                .iter()
+                .map(|c| (c.icon.as_str(), &c.action))
+                .collect(),
+            Body::OpenWindows => Vec::new(),
+        })
+}
+
+/// The ids of all pictures the config uses, on items and on rings.
+pub fn used(config: &Config) -> Vec<&str> {
+    let slots = sets(config)
+        .flat_map(|set| set.slots.iter().flatten())
+        .map(|slot| slot.icon.as_str());
+    items(config)
+        .map(|(icon, _)| icon)
+        .chain(slots)
+        .filter_map(id)
+        .collect()
+}
+
+/// Apps that still have exactly the icon Whirl shipped for that item, each with that icon.
+pub fn shipped_apps(config: &Config) -> Vec<(What, String)> {
+    let shipped = defaults();
+    let shipped: Vec<_> = items(&shipped).collect();
+    let mut found = Vec::new();
+    for (icon, action) in items(config) {
+        let program = match What::of(action) {
+            Some(What::App(target)) => {
+                matches!(action, Action::Switch { .. })
+                    || target.to_ascii_lowercase().ends_with(".exe")
+            }
+            _ => false,
+        };
+        if program
+            && shipped.contains(&(icon, action))
+            && let Some(what) = What::of(action)
+        {
+            let entry = (what, icon.to_owned());
+            if !found.contains(&entry) {
+                found.push(entry);
+            }
+        }
+    }
+    found
+}
+
+/// Website items that have no icon of their own yet. The settings window asks for these when it
+/// is opened.
+pub fn websites_without_icon(config: &Config) -> Vec<(What, String)> {
+    let mut found = Vec::new();
+    for (icon, action) in items(config) {
+        if matches!(icon, "Circle" | "Globe")
+            && let Some(what @ What::Site(_)) = What::of(action)
+            && !found.contains(&(what.clone(), icon.to_owned()))
+        {
+            found.push((what, icon.to_owned()));
+        }
+    }
+    found
+}
+
+/// Gives `new` to every item that still targets `what` and still has the icon `old`, so a result
+/// for a target or an icon that changed meanwhile is dropped. True when something changed.
+pub fn set_icon(config: &mut Config, what: &What, old: &str, new: &str) -> bool {
+    let mut changed = false;
+    let mut swap = |icon: &mut String, action: &Action| {
+        if icon == old && What::of(action).as_ref() == Some(what) {
+            new.clone_into(icon);
+            changed = true;
+        }
+    };
+    let slots = config
+        .sets
+        .iter_mut()
+        .chain([&mut config.text])
+        .chain(config.apps.iter_mut().map(|app| &mut app.set))
+        .flat_map(|set| set.slots.iter_mut().flatten());
+    for slot in slots {
+        match &mut slot.body {
+            Body::Action(action) => swap(&mut slot.icon, action),
+            Body::Ring(children) => {
+                for child in children {
+                    swap(&mut child.icon, &child.action);
+                }
+            }
+            Body::OpenWindows => {}
+        }
+    }
+    changed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::validate::validate;
+
+    const NAME: &str = "auto:0123456789abcdef";
+
+    #[test]
+    fn only_exact_picture_names_are_accepted() {
+        assert_eq!(id(NAME), Some("0123456789abcdef"));
+        assert_eq!(id("pic:0123456789abcdef"), Some("0123456789abcdef"));
+        for bad in [
+            "auto:0123456789abcde",
+            "auto:0123456789abcdef0",
+            "auto:0123456789ABCDEF",
+            "auto:../../../windows",
+            "own:0123456789abcdef",
+            "auto:",
+        ] {
+            assert_eq!(id(bad), None, "{bad}");
+            let mut config = defaults();
+            config.sets[0].slots[0].as_mut().unwrap().icon = bad.to_owned();
+            assert!(validate(&config).is_err(), "{bad}");
+        }
+        let mut config = defaults();
+        config.sets[0].slots[0].as_mut().unwrap().icon = NAME.to_owned();
+        assert_eq!(validate(&config), Ok(()));
+        assert_eq!(used(&config), ["0123456789abcdef"]);
+    }
+
+    #[test]
+    fn a_website_is_told_from_an_app() {
+        let open = |target: &str| {
+            What::of(&Action::Open {
+                target: target.into(),
+            })
+        };
+        for site in ["https://a.example", "HTTP://a.example", "www.a.example"] {
+            assert_eq!(open(site), Some(What::Site(site.into())));
+        }
+        for app in ["notepad.exe", "shell:Downloads", "ms-settings:"] {
+            assert_eq!(open(app), Some(What::App(app.into())));
+        }
+        assert_eq!(What::of(&Action::Snip), None);
+    }
+
+    #[test]
+    fn the_upgrade_takes_shipped_apps_and_leaves_chosen_icons() {
+        let mut config = defaults();
+        let apps: Vec<_> = shipped_apps(&config);
+        let names: Vec<_> = apps.iter().map(|(w, _)| w.request()).collect();
+        assert_eq!(
+            names,
+            ["notepad.exe", "calc.exe", "powershell.exe", "taskmgr.exe", "explorer.exe"]
+                .map(|app| json!({ "app": app }))
+        );
+        // The user picked another icon for Notepad.
+        let Body::Ring(children) = &mut config.sets[0].slots[0].as_mut().unwrap().body else {
+            panic!("a ring")
+        };
+        children[0].icon = "Star".into();
+        assert_eq!(shipped_apps(&config).len(), 4);
+        let notepad = What::App("notepad.exe".into());
+        assert!(!set_icon(&mut config, &notepad, "StickyNote", NAME));
+        let calc = What::App("calc.exe".into());
+        assert!(set_icon(&mut config, &calc, "Calculator", NAME));
+        assert_eq!(shipped_apps(&config).len(), 3);
+        // A result for a target nothing has any more is dropped.
+        let gone = What::App("gone.exe".into());
+        assert!(!set_icon(&mut config, &gone, "Circle", NAME));
+    }
+
+    #[test]
+    fn the_shipped_menu_has_no_website() {
+        let config = defaults();
+        assert!(websites_without_icon(&config).is_empty());
+        assert!(items(&config).all(|(_, a)| !matches!(What::of(a), Some(What::Site(_)))));
+    }
+
+    #[test]
+    fn a_picture_carries_its_stand_in() {
+        let site = Action::Open {
+            target: "https://a.example".into(),
+        };
+        assert_eq!(shown(NAME, Some(&site)), format!("{NAME}|Globe"));
+        assert_eq!(shown(NAME, None), format!("{NAME}|AppWindow"));
+        assert_eq!(shown("Globe", Some(&site)), "Globe");
+    }
+
+    #[test]
+    fn the_website_switch_is_on_and_only_written_when_off() {
+        let mut config = defaults();
+        assert!(config.site_icons);
+        assert!(!serde_json::to_string(&config).unwrap().contains("siteIcons"));
+        config.site_icons = false;
+        let written = serde_json::to_string(&config).unwrap();
+        assert_eq!(serde_json::from_str::<Config>(&written).unwrap(), config);
+    }
+}

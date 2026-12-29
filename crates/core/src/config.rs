@@ -5,6 +5,14 @@ use serde::{Deserialize, Serialize};
 pub const CONFIG_VERSION: u32 = 1;
 pub const SLOTS: usize = 8;
 
+fn on() -> bool {
+    true
+}
+
+fn is_on(on: &bool) -> bool {
+    *on
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Config {
@@ -13,6 +21,9 @@ pub struct Config {
     pub sets: Vec<SetDef>,   // everyday wheel, 1..=8
     pub text: SetDef,        // text-selection wheel
     pub apps: Vec<AppWheel>, // per-app wheels, 0..=32
+    /// Whether a website item gets its icon from that website. Off means no network at all.
+    #[serde(default = "on", skip_serializing_if = "is_on")]
+    pub site_icons: bool,
     /// The converter's options, as `whirl-convert` names them. Keys nothing reads are kept.
     #[serde(default, skip_serializing_if = "serde_json::Map::is_empty")]
     pub convert: serde_json::Map<String, serde_json::Value>,

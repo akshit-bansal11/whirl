@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::config::{Action, Body, Config, SLOTS, SetDef, Slot, SystemCommand};
 use crate::convert::{ConvertOp, Menu};
+use crate::picture_icon;
 
 /// How long a hold must have lasted. The wheel fills its ring in 1600 ms.
 const HOLD_CONFIRM_MS: u64 = 1550;
@@ -361,7 +362,10 @@ fn view_set(set: &SetDef, actions: &mut HashMap<ItemRef, SessionAction>) -> View
 fn view_slot(slot: &Slot, at: ItemRef, actions: &mut HashMap<ItemRef, SessionAction>) -> ViewItem {
     let mut item = ViewItem {
         label: slot.label.clone(),
-        icon: slot.icon.clone(),
+        icon: picture_icon::shown(&slot.icon, match &slot.body {
+            Body::Action(action) => Some(action),
+            _ => None,
+        }),
         hold: false,
         lazy: false,
         children: None,
@@ -379,7 +383,7 @@ fn view_slot(slot: &Slot, at: ItemRef, actions: &mut HashMap<ItemRef, SessionAct
                 };
                 ViewItem {
                     label: child.label.clone(),
-                    icon: child.icon.clone(),
+                    icon: picture_icon::shown(&child.icon, Some(&child.action)),
                     hold: register(&child.action, at, actions),
                     lazy: false,
                     children: None,

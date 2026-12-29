@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 use crate::config::{Action, Body, CONFIG_VERSION, Child, Config, SLOTS, SetDef, Slot};
 use crate::keys;
+use crate::picture_icon;
 
 const MODIFIERS: [&str; 6] = ["ctrl", "control", "alt", "shift", "super", "win"];
 
@@ -148,7 +149,8 @@ fn check_id<'a>(e: &mut Vec<String>, path: &str, id: &'a str, seen: &mut HashSet
 
 fn check_face(e: &mut Vec<String>, path: &str, label: &str, icon: &str) {
     check_length(e, &format!("{path}.label"), label, 10);
-    if !(1..=40).contains(&icon.len()) || !icon.bytes().all(|b| b.is_ascii_alphanumeric()) {
+    let name = (1..=40).contains(&icon.len()) && icon.bytes().all(|b| b.is_ascii_alphanumeric());
+    if !name && picture_icon::id(icon).is_none() {
         e.push(format!("{path}.icon: must be 1 to 40 letters or digits"));
     }
 }
