@@ -1,6 +1,7 @@
 //! Real conversions with `whirl-media.exe` beside the test program. Samples are made with
 //! FFmpeg's own test sources; `Bench` checks that no input changed.
 
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
@@ -510,28 +511,27 @@ mod video {
             .expect("test program")
             .with_file_name("whirl-media.exe");
         // Read no faster than it plays, so that the run takes long enough to report often.
-        let out = Command::new(exe)
-            .args([
-                "-hide_banner",
-                "-nostdin",
-                "-progress",
-                "pipe:1",
-                "-re",
-                "-i",
-            ])
+        let mut run = Command::new(exe)
+            .args(["-hide_banner", "-nostdin", "-loglevel", "error"])
+            .args(["-progress", "pipe:1", "-re", "-i"])
             .arg(&source)
             .args(&all)
-            .output()
+            .stdout(std::process::Stdio::piped())
+            .spawn()
             .expect("whirl-media");
-        let log = String::from_utf8_lossy(&out.stderr);
-        assert!(out.status.success(), "{log}");
+        // When each rise of the count arrived.
         let mut seen = Default::default();
-        let rises = String::from_utf8_lossy(&out.stdout)
-            .lines()
-            .filter(|l| l.starts_with("frame=") && l.trim() != "frame=0")
-            .filter(|l| crate::contract::advanced(&mut seen, l))
-            .count();
-        assert!(rises >= 3, "{rises}: {log}");
+        let mut rises = Vec::new();
+        for line in BufReader::new(run.stdout.take().expect("pipe")).lines() {
+            let line = line.expect("line");
+            if line.starts_with("frame=") && crate::contract::advanced(&mut seen, &line) {
+                rises.push(std::time::Instant::now());
+            }
+        }
+        assert!(run.wait().expect("end").success());
+        // Not all at the end: the third came while most of the four seconds were still to read.
+        assert!(rises.len() > 3, "{}", rises.len());
+        assert!(rises[2].elapsed().as_secs_f64() > 2.0, "{:?}", rises[2].elapsed());
         assert!(palette.metadata().is_ok_and(|m| m.len() > 0));
     }
 

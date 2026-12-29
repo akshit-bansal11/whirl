@@ -412,13 +412,16 @@ fn fit(ctx: &Ctx, source: &Path, info: &Info, limit: u64, out: &Path) -> Result<
     Err(too_long())
 }
 
-/// The first run of a GIF: the colours of all pictures, as a picture at `palette`. The pictures
-/// also go to an output that keeps nothing and comes first, so that `frame=` in the progress
-/// counts them as they are read.
+/// The first run of a GIF: the colours of all pictures, as a picture at `palette`. FFmpeg reports
+/// no progress until every output has begun, and the palette begins at the end. So the pictures
+/// also go to an output that keeps nothing, which writes `frame=` and the number of each picture
+/// to the progress pipe as it gets it.
 pub(super) fn palette_pass(all: &mut Vec<OsString>, from: &str, palette: &OsStr) {
     let graph = format!("{from},split[a][b];[b]palettegen[p]");
     push(all, ["-filter_complex", &graph]);
-    push(all, ["-map", "[a]", "-f", "null", "-", "-map", "[p]"]);
+    push(all, ["-map", "[a]", "-stats_enc_pre:v", "pipe:1"]);
+    push(all, ["-stats_enc_pre_fmt:v", "frame={n}"]);
+    push(all, ["-f", "null", "-", "-map", "[p]"]);
     push(all, ["-frames:v", "1", "-update", "1"]);
     all.push(palette.to_owned());
 }
