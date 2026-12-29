@@ -615,7 +615,11 @@ const ALIAS: &str = "Microsoft.Paint_8wekyb3d8bbwe!App";
 
 fn alias_of(id: &str) -> Vec<u8> {
     let target = r"\\server\share\mspaint.exe";
-    alias_data(APPEXECLINK, 3, &["Microsoft.Paint_8wekyb3d8bbwe", id, target, "0"])
+    alias_data(
+        APPEXECLINK,
+        3,
+        &["Microsoft.Paint_8wekyb3d8bbwe", id, target, "0"],
+    )
 }
 
 #[test]
@@ -663,7 +667,10 @@ fn an_alias_is_shown_as_its_store_app_and_its_target_left_alone() {
     let store = Found::Store(format!("shell:AppsFolder\\{ALIAS}"));
     assert_eq!(resolve(&disk, r"C:\apps\mspaint.exe").ok(), Some(store));
     // Data that is not taken leaves an ordinary program.
-    assert!(matches!(resolve(&disk, r"C:\apps\bad.exe"), Ok(Found::Icon(..))));
+    assert!(matches!(
+        resolve(&disk, r"C:\apps\bad.exe"),
+        Ok(Found::Icon(..))
+    ));
     for path in disk.seen.lock().unwrap().iter() {
         assert!(path.starts_with(r"C:\"), "{path}");
     }
@@ -706,8 +713,8 @@ fn an_alias_on_the_disk_is_read() {
     assert_eq!(resolve(&Pc, file.to_str().unwrap()).ok(), Some(store));
 
     // The aliases Windows itself made here, if it made any.
-    let apps = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap())
-        .join(r"Microsoft\WindowsApps");
+    let apps =
+        PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join(r"Microsoft\WindowsApps");
     let mut proven = 0;
     for entry in std::fs::read_dir(apps).into_iter().flatten().flatten() {
         if let Ok(Found::Store(name)) = resolve(&Pc, entry.path().to_str().unwrap()) {
