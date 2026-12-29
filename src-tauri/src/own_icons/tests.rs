@@ -279,7 +279,13 @@ fn an_icon_is_kept_unless_the_settings_can_be_read_and_do_not_use_it() {
     let name = "own:0123456789abcdef";
     let plain = whirl_core::defaults::defaults();
     let mut editing = plain.clone();
-    let slot = editing.text.slots.iter_mut().flatten().next().expect("slot");
+    let slot = editing
+        .text
+        .slots
+        .iter_mut()
+        .flatten()
+        .next()
+        .expect("slot");
     slot.icon = name.to_owned();
     // No file: refused, and none is written.
     assert!(unused(dir.path(), &plain, name).is_err());

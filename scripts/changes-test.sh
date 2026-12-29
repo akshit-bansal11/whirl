@@ -19,7 +19,9 @@ done
 
 # <what> <output line> <workflow name> <base>
 expect() {
-  if WORKFLOW=$3 bash "$sh" "$4" | grep -qx "$2"; then
+  local out
+  out=$(WORKFLOW=$3 bash "$sh" "$4")
+  if grep -qx "$2" <<<"$out"; then
     echo "ok: $1"
   else
     echo "::error::$1: no $2"
