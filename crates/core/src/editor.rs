@@ -9,6 +9,9 @@ use crate::config::{
     TextOp,
 };
 
+mod arrange;
+pub use arrange::{Refused, Spot, duplicate, fresh, insert, label_at, move_item, remove, ring};
+
 pub const MAX_SETS: usize = 8;
 pub const MAX_APPS: usize = 32;
 pub const MAX_CHILDREN: usize = 8;
