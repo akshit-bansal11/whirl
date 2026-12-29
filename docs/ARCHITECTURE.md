@@ -31,7 +31,7 @@ whirl.exe  --starts-->  whirl-convert.exe  --starts-->  whirl-media.exe
 
 - The job's memory: half of the PC's memory, at least 2 GB and at most 4 GB.
 - A running conversion that reports nothing for 10 minutes is ended. There is no limit on the total time. Time the PC slept does not count.
-- Asking the converter for its menu or options: 10 seconds. Turning an SVG into an own icon: 5 seconds, at most 1 MB in and 400 paths.
+- Asking the converter for its menu or options: 10 seconds. Turning an SVG into an own icon: 5 seconds for the drawing and 20 in all, the reading of the fonts included; at most 1 MB in and 400 paths.
 - One drop: at most 200 files.
 - One input file: 512 MB; unpacked: 2 GB; pictures: 120 million pixels; documents: 2,000 pages; nesting: 64 (`LIMITS` in `crates/convert/src/contract.rs`). Families add their own lower limits.
 
@@ -73,6 +73,6 @@ Whirl has no updater and no telemetry. Search opens the browser with the selecte
 | `smoke.yml` | Drives a release build of `whirl.exe`. Part of `ci.yml`, so of `ci-ok` and the release gate |
 | `media.yml` | Builds and checks `whirl-media.exe` |
 | `build.yml` | Builds the installer, names the files, writes `SHA256SUMS`, installs them |
-| `package.yml` | `build.yml` for a pull request labelled `package` or changing what goes into the installer |
+| `package.yml` | `build.yml` for a pull request labelled `package`, unless `ci.yml` builds it already |
 | `release.yml` | Releases, see [DEVELOPING.md](DEVELOPING.md#cutting-a-release) |
 | `site.yml`, `site-deploy.yml` | Check and publish the website |

@@ -1,7 +1,8 @@
 name: Package
 
-# A pull request builds the installer as an artifact when it has the "package" label or changes what
-# goes into the installer. Releases are made by release.yml alone, which runs the same build.yml.
+# A pull request with the "package" label builds the installer as an artifact. One that changes what
+# goes into the installer has it built by ci.yml instead, so it is not built twice. Releases are made
+# by release.yml alone, which runs the same build.yml.
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
@@ -34,5 +35,5 @@ jobs:
 
   build:
     needs: changes
-    if: contains(github.event.pull_request.labels.*.name, 'package') || needs.changes.outputs.build == 'true'
+    if: contains(github.event.pull_request.labels.*.name, 'package') && needs.changes.outputs.build != 'true'
     uses: ./.github/workflows/build.yml

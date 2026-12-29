@@ -30,6 +30,7 @@ jobs:
       convert: ${{ steps.f.outputs.convert }}
       site: ${{ steps.f.outputs.site }}
       smoke: ${{ steps.f.outputs.smoke }}
+      build: ${{ steps.f.outputs.build }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -54,9 +55,18 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+      # The whole history of what is checked out, the same every time. Not other branches.
+      - name: Secret scan
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: 8.24.3
+          SHA256: 9991e0b2903da4c8f6122b5c3186448b927a5da4deef1fe45271c3793f4ee29c
+        run: |
+          file="gitleaks_${VERSION}_linux_x64.tar.gz"
+          curl -sSfL --retry 5 --retry-all-errors --retry-delay 3 -o "$RUNNER_TEMP/$file" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v$VERSION/$file"
+          echo "$SHA256  $RUNNER_TEMP/$file" | sha256sum -c --strict
+          tar -xzf "$RUNNER_TEMP/$file" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --redact -v --log-opts="--full-history HEAD" .
 
   core:
     name: core
@@ -84,9 +94,10 @@ jobs:
       - name: Tests (whirl-core)
         run: cargo test -p whirl-core
 
+  # Built once for every job of the run that needs it.
   ffmpeg:
     needs: changes
-    if: needs.changes.outputs.convert == 'true'
+    if: needs.changes.outputs.convert == 'true' || needs.changes.outputs.smoke == 'true' || needs.changes.outputs.build == 'true'
     uses: ./.github/workflows/media.yml
 
   # One job for each family of the converter, so a slow or red one holds no other back. Those that
@@ -307,7 +318,15 @@ jobs:
     if: ${{ !cancelled() && needs.changes.outputs.smoke == 'true' && needs.ffmpeg.result != 'failure' }}
     uses: ./.github/workflows/smoke.yml
     with:
-      media_built: ${{ needs.changes.outputs.convert == 'true' }}
+      media_built: true
+
+  # The installer, when what goes into it changes. A release has its own job for it.
+  installer:
+    needs: [changes, ffmpeg]
+    if: ${{ !cancelled() && github.workflow == 'CI' && needs.changes.outputs.build == 'true' && needs.ffmpeg.result == 'success' }}
+    uses: ./.github/workflows/build.yml
+    with:
+      ffmpeg: false
 
   # The scripts release.yml relies on, tried with good and bad input.
   release-scripts:
@@ -343,7 +362,7 @@ jobs:
 
   ci-ok:
     if: always()
-    needs: [changes, secrets, core, ffmpeg, convert, convert-media, audit, shell, shell-lite, site, smoke, release-scripts, pr-title]
+    needs: [changes, secrets, core, ffmpeg, convert, convert-media, audit, shell, shell-lite, site, smoke, installer, release-scripts, pr-title]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

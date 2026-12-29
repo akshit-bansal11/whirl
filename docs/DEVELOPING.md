@@ -31,7 +31,7 @@ cargo run -p whirl
 
 ## Pull requests
 
-CI runs on every pull request, and `ci-ok` must pass. It runs the jobs for the parts you touched. Add the label `package` to also build the installer; a change to what goes into it builds it without the label.
+CI runs on every pull request, and `ci-ok` must pass. It runs the jobs for the parts you touched. Add the label `package` to also build the installer; a change to what goes into it builds it in CI, under `ci-ok`, without the label.
 
 ## Cutting a release
 
