@@ -538,7 +538,11 @@ fn text(family: &str, letters: &str) -> String {
 fn the_first_fonts_are_enough_for_their_names_and_letters() {
     for family in ["Arial", "sans-serif", "monospace", "'Segoe UI', serif"] {
         let latin_greek_cyrillic = "Wh \u{3a9} \u{416}";
-        assert_eq!(faces(&text(family, latin_greek_cyrillic), "Arial"), (16, true), "{family}");
+        assert_eq!(
+            faces(&text(family, latin_greek_cyrillic), "Arial"),
+            (16, true),
+            "{family}"
+        );
     }
 }
 
@@ -548,7 +552,10 @@ fn another_name_is_found_among_all_the_fonts() {
     for (body, family) in [
         (text("Verdana", "W"), "Verdana"),
         (styled.to_owned(), "Verdana"),
-        (r#"<text y="20" style="font-family:Wingdings">W</text>"#.to_owned(), "Wingdings"),
+        (
+            r#"<text y="20" style="font-family:Wingdings">W</text>"#.to_owned(),
+            "Wingdings",
+        ),
     ] {
         let (count, found) = faces(&body, family);
         assert!(count > 16 && found, "{body}: {count}");

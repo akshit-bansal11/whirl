@@ -850,7 +850,14 @@ impl Wanted {
         for name in list.split(',') {
             let name = name.split('!').next().unwrap_or_default();
             let name = name.trim().trim_matches(['"', '\'']).trim();
-            let generic = ["serif", "sans-serif", "monospace", "inherit", "initial", "unset"];
+            let generic = [
+                "serif",
+                "sans-serif",
+                "monospace",
+                "inherit",
+                "initial",
+                "unset",
+            ];
             if !name.is_empty() && !generic.iter().any(|g| name.eq_ignore_ascii_case(g)) {
                 self.names.insert(name.to_owned());
             }
