@@ -23,29 +23,45 @@ pub fn detect(text: &str) -> char {
     best.0
 }
 
+/// Digits with at most one point and an exponent: no `inf`, no `nan`, no sum.
+fn plain_number(text: &str) -> bool {
+    text.bytes()
+        .all(|b| b.is_ascii_digit() || b"+-.eE".contains(&b))
+        && text.parse::<f64>().is_ok()
+}
+
+fn separator(c: char) -> bool {
+    matches!(c, ';' | ',' | '\t' | '|' | '\r' | '\n')
+}
+
 /// Text that a spreadsheet would run as a formula when it opens a CSV gets a quote mark: at the
-/// start of a cell, and after anything another program may take for the end of one. A plain
-/// number is left as it is.
+/// start of a cell, and after anything another program may take for the end of one, also past
+/// spaces and double quotes. `=` and `@` always; `+` and `-` unless all up to the next such mark
+/// is a plain number.
 pub fn inert(value: &str) -> String {
-    let start = value.starts_with(['=', '+', '-', '@', '\t', '\r']) && value.parse::<f64>().is_err();
     let mut out = String::with_capacity(value.len() + 1);
-    if start {
+    if value.starts_with(['=', '+', '-', '@', '\t', '\r']) && !plain_number(value) {
         out.push('\'');
     }
     let mut after = false;
-    let mut chars = value.chars().peekable();
-    while let Some(c) = chars.next() {
-        let formula = match c {
-            '=' | '@' => true,
-            // `;-5` is a number, `;-cmd` is not.
-            '+' | '-' => !chars.peek().is_some_and(|n| n.is_ascii_digit() || *n == '.'),
-            _ => false,
-        };
-        if after && formula {
-            out.push('\'');
+    for (at, c) in value.char_indices() {
+        if separator(c) {
+            after = true;
+        } else if after && c != '"' && !c.is_whitespace() {
+            after = false;
+            let formula = match c {
+                '=' | '@' => true,
+                '+' | '-' => {
+                    let part = value[at..].split(separator).next().unwrap_or_default();
+                    !plain_number(part.trim_matches(|c: char| c == '"' || c.is_whitespace()))
+                }
+                _ => false,
+            };
+            if formula {
+                out.push('\'');
+            }
         }
         out.push(c);
-        after = matches!(c, ';' | ',' | '\t' | '|' | '\n' | '\r');
     }
     out
 }
@@ -137,10 +153,16 @@ mod tests {
             ("x|-a", "x|'-a"),
             ("x\n=a", "x\n'=a"),
             ("x\r\n=a", "x\r\n'=a"),
+            ("a;-1+cmd|' /C calc'!A0", "a;'-1+cmd|' /C calc'!A0"),
+            ("a;+1+HYPERLINK(\"x\")", "a;'+1+HYPERLINK(\"x\")"),
+            ("a;\"=1+1", "a;\"'=1+1"),
+            ("a; =1+1", "a; '=1+1"),
+            ("a|@x", "a|'@x"),
+            ("a;-inf", "a;'-inf"),
         ] {
             assert_eq!(inert(given), made);
         }
-        for same in ["a; b, -5", "1;-5", "-5", "x;+.5", "a=b", ""] {
+        for same in ["a; b, -5", "1;-5", "1;-5,5", "-5", "x;+.5", "1;-2e3", "a=b", ""] {
             assert_eq!(inert(same), same);
         }
     }
