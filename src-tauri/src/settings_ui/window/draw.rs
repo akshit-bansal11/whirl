@@ -10,7 +10,7 @@ pub(super) fn draw_wheel_again(win: &Win, state: &State) {
     let art = &mut *art;
     let Some(model) = state.model.as_ref().filter(|m| m.page == Page::Wheels) else {
         art.wheel = None;
-        art.before = None;
+        art.since = None;
         return;
     };
     let drag = win.drag.get().filter(|d| d.moving);
@@ -31,31 +31,80 @@ pub(super) fn draw_wheel_again(win: &Win, state: &State) {
     let Some(painter) = painter(&mut art.painter) else {
         return;
     };
+    // Items that move slide from where they are now, so a new move can interrupt one.
+    let moved = art.wheel.as_ref().and_then(|(drawn, s)| {
+        (s.size == side && (drawn.model != picture.model || drawn.ring != picture.ring)).then(|| {
+            let now = slide::scaled(&art.slide, 1.0 - progress(art.since));
+            let shift = slide::between(drawn, &now, &picture);
+            (shift, picture.ring.is_some() && drawn.ring != picture.ring)
+        })
+    });
+    let kept = art.wheel.take().map(|(_, surface)| surface);
+    let surface = match kept.filter(|s| s.size == side) {
+        Some(surface) => surface,
+        None => {
+            let Some(painter) = painter(&mut art.painter) else {
+                return;
+            };
+            match painter.surface(side) {
+                Ok(surface) => surface,
+                Err(e) => return tracing::warn!("no picture of the wheel: {e}"),
+            }
+        }
+    };
+    art.wheel = Some((picture, surface));
+    match moved {
+        Some((shift, opening)) if drag.is_none() && animations() => {
+            (art.slide, art.opening) = (shift, opening);
+            art.since = Some(std::time::Instant::now());
+            start_timer(win, ANIMATION_TIMER, 15);
+        }
+        // A selection is shown at once.
+        Some(_) => art.since = None,
+        None => {}
+    }
+    render(win, art);
+}
+
+/// How far the slide is, eased. 1 when nothing moves.
+fn progress(since: Option<std::time::Instant>) -> f32 {
+    since.map_or(1.0, |at| {
+        let done = at.elapsed().as_secs_f32() * 1000.0 / ANIMATION_MS;
+        if done >= 1.0 {
+            1.0
+        } else {
+            crate::motion::ease_out(done)
+        }
+    })
+}
+
+/// Draws the wheel as it is at this moment.
+fn render(win: &Win, art: &mut Art) {
+    let done = progress(art.since);
+    let Some((picture, surface)) = &art.wheel else {
+        return;
+    };
+    let Some(painter) = art.painter.as_mut() else {
+        return;
+    };
     let colours = if win.look.contrast {
         Colours::system()
     } else {
         Colours::slate()
     };
-    let surface = match painter.surface(side).and_then(|surface| {
-        painter.draw(&surface, &picture, Frame::default(), &colours)?;
-        Ok(surface)
-    }) {
-        Ok(surface) => surface,
-        Err(e) => {
-            tracing::warn!("no picture of the wheel: {e}");
-            return;
-        }
-    };
-    // A ring that opens or items that move fade in; a selection is shown at once.
-    let moved = art.wheel.as_ref().is_some_and(|(drawn, s)| {
-        s.size == side && (drawn.model != picture.model || drawn.ring != picture.ring)
-    });
-    let old = art.wheel.replace((picture, surface));
-    art.before = None;
-    if moved && drag.is_none() && animations() {
-        art.before = old.map(|(_, surface)| surface);
-        art.since = Some(std::time::Instant::now());
-        start_timer(win, ANIMATION_TIMER, 15);
+    let mut frame = Frame::default();
+    if art.opening {
+        frame.pose.ring = done;
+    }
+    let shift = slide::scaled(&art.slide, 1.0 - done);
+    if let Err(e) = painter.draw_shifted(surface, picture, frame, &colours, shift) {
+        tracing::warn!("no picture of the wheel: {e}");
+    }
+}
+
+impl Art {
+    pub fn painter(&mut self) -> Option<&mut Painter> {
+        painter(&mut self.painter)
     }
 }
 
@@ -105,21 +154,7 @@ pub fn paint_canvas(window: HWND, canvas: HWND) {
         if let Ok(art) = win.art.try_borrow()
             && let Some((_, picture)) = &art.wheel
         {
-            let side = area.right;
-            let done = art
-                .since
-                .map_or(1.0, |at| at.elapsed().as_secs_f32() * 1000.0 / ANIMATION_MS)
-                .min(1.0);
-            // Ease out.
-            let done = 1.0 - (1.0 - done) * (1.0 - done);
-            let alpha = (done * 255.0) as u8;
-            match &art.before {
-                Some(before) => {
-                    canvas::blend(dc, before, 0, 0, side, 255 - alpha);
-                    canvas::blend(dc, picture, 0, 0, side, alpha);
-                }
-                None => canvas::blend(dc, picture, 0, 0, side, 255),
-            }
+            canvas::blend(dc, picture, 0, 0, area.right, 255);
             if GetFocus() == canvas && win.look.contrast {
                 let _ = DrawFocusRect(dc, &area);
             }
@@ -158,11 +193,9 @@ pub(super) fn animate(win: &Win) {
         let Ok(mut art) = win.art.try_borrow_mut() else {
             return;
         };
-        let done = art
-            .since
-            .is_none_or(|at| at.elapsed().as_secs_f32() * 1000.0 >= ANIMATION_MS);
+        render(win, &mut art);
+        let done = progress(art.since) >= 1.0;
         if done {
-            art.before = None;
             art.since = None;
         }
         done
@@ -233,7 +266,9 @@ pub(super) fn custom_draw(win: &Win, draw: &NMCUSTOMDRAW) -> bool {
         return true;
     }
     if style & 0xf != BS_CHECK as isize || style & 0x1000 != 0 {
-        return false;
+        // A push button, or a row of the left list: a check box that looks like a button.
+        faces::paint(win, draw);
+        return true;
     }
     let look = &win.look;
     let (dc, area) = (draw.hdc, draw.rc);

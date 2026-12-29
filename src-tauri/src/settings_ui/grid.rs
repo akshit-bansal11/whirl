@@ -9,7 +9,9 @@ use windows::Win32::Graphics::Gdi::{
     BeginPaint, CreateSolidBrush, DeleteObject, DrawFocusRect, EndPaint, FillRect, InvalidateRect,
     PAINTSTRUCT,
 };
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetFocus, SetFocus, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     GA_ROOT, GetAncestor, WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN,
     WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY, WM_PAINT, WM_RBUTTONUP,
@@ -21,7 +23,7 @@ use super::controls::{
 };
 use super::icon_source::Icon;
 use super::look::Look;
-use super::window::{APP_FORGET, APP_GRID};
+use super::window::{APP_FORGET, APP_GRID, faces};
 use crate::paint::Painter;
 
 /// The side of a cell, in logical units.
@@ -32,6 +34,14 @@ struct Grid {
     icons: Vec<Icon>,
     /// The first row on screen.
     top: usize,
+    /// The cell under the pointer.
+    hover: Option<usize>,
+}
+
+/// The cells share the whole width, so their width is not quite their height.
+fn across(window: HWND, cell: i32) -> i32 {
+    let (columns, _) = shape(window, cell);
+    client(window).right / i32::try_from(columns).unwrap_or(1).max(1)
 }
 
 thread_local! {
@@ -102,6 +112,7 @@ pub fn paint(window: HWND, look: &Look, painter: &mut Painter) {
     let mut paint = PAINTSTRUCT::default();
     let cell = look.px(CELL);
     let (columns, rows) = shape(window, cell);
+    let wide = across(window, cell);
     let selected = usize::try_from(send(window, LB_GETCURSEL, 0, 0)).ok();
     // SAFETY: between BeginPaint and EndPaint of our own control.
     unsafe {
@@ -118,27 +129,38 @@ pub fn paint(window: HWND, look: &Look, painter: &mut Painter) {
                 .take(columns * rows);
             for (i, icon) in cells {
                 let at = i - first;
-                let x = i32::try_from(at % columns).unwrap_or(0) * cell;
+                let x = i32::try_from(at % columns).unwrap_or(0) * wide;
                 let y = i32::try_from(at / columns).unwrap_or(0) * cell;
                 let rect = windows::Win32::Foundation::RECT {
                     left: x,
                     top: y,
-                    right: x + cell,
+                    right: x + wide,
                     bottom: y + cell,
                 };
                 let on = selected == Some(i);
                 let (back, fore, _) = look.row(0, on);
-                if on {
-                    let brush = CreateSolidBrush(back);
-                    FillRect(dc, &rect, brush);
-                    let _ = DeleteObject(brush.into());
+                let hot = grid.hover == Some(i);
+                if look.contrast {
+                    if on {
+                        let brush = CreateSolidBrush(back);
+                        FillRect(dc, &rect, brush);
+                        let _ = DeleteObject(brush.into());
+                    }
+                } else if on || hot {
+                    let mut body = rect;
+                    body.left += 1;
+                    body.right -= 1;
+                    body.top += 1;
+                    body.bottom -= 1;
+                    faces::chip(dc, body, look.px(8), on);
                 }
                 let side = look.px(22);
                 if let Some(glyph) = super::canvas::glyph(painter, &icon.name, side, fore) {
                     let inset = (cell - side) / 2;
-                    super::canvas::blend(dc, &glyph, x + inset, y + inset, side, 255);
+                    let left = x + (wide - side) / 2;
+                    super::canvas::blend(dc, &glyph, left, y + inset, side, 255);
                 }
-                if on && focused {
+                if on && focused && look.contrast {
                     let _ = DrawFocusRect(dc, &rect);
                 }
             }
@@ -179,7 +201,7 @@ unsafe extern "system" fn procedure(
             let x = i32::from((lparam.0 & 0xffff) as u16 as i16);
             let y = i32::from(((lparam.0 >> 16) & 0xffff) as u16 as i16);
             let (columns, _) = shape(window, cell);
-            let column = usize::try_from(x / cell.max(1)).unwrap_or(0);
+            let column = usize::try_from(x / across(window, cell).max(1)).unwrap_or(0);
             let row = usize::try_from(y / cell.max(1)).unwrap_or(0);
             let (first, count) = with(window, |g| (g.top * columns, g.icons.len()));
             let at = first + row * columns + column;
@@ -192,7 +214,37 @@ unsafe extern "system" fn procedure(
             redraw();
             LRESULT(0)
         }
-        WM_LBUTTONUP | WM_MOUSEMOVE => LRESULT(0),
+        WM_LBUTTONUP => LRESULT(0),
+        // WM_MOUSELEAVE
+        0x2a3 => {
+            with(window, |g| g.hover = None);
+            redraw();
+            LRESULT(0)
+        }
+        WM_MOUSEMOVE => {
+            let x = i32::from((lparam.0 & 0xffff) as u16 as i16);
+            let y = i32::from(((lparam.0 >> 16) & 0xffff) as u16 as i16);
+            let (columns, _) = shape(window, cell);
+            let column = usize::try_from(x / across(window, cell).max(1)).unwrap_or(0);
+            let row = usize::try_from(y / cell.max(1)).unwrap_or(0);
+            let changed = with(window, |g| {
+                let at = g.top * columns + row * columns + column;
+                let hover = (column < columns && at < g.icons.len()).then_some(at);
+                std::mem::replace(&mut g.hover, hover) != hover
+            });
+            if changed {
+                let mut track = TRACKMOUSEEVENT {
+                    cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
+                    dwFlags: TME_LEAVE,
+                    hwndTrack: window,
+                    dwHoverTime: 0,
+                };
+                // SAFETY: the struct is as large as it says.
+                let _ = unsafe { TrackMouseEvent(&mut track) };
+                redraw();
+            }
+            LRESULT(0)
+        }
         WM_MOUSEWHEEL => {
             let turned = ((wparam.0 >> 16) & 0xffff) as u16 as i16;
             let (columns, rows) = shape(window, cell);
@@ -212,9 +264,10 @@ unsafe extern "system" fn procedure(
             let y = usize::from(((lparam.0 >> 16) & 0xffff) as u16);
             let (columns, _) = shape(window, cell);
             let side = usize::try_from(cell.max(1)).unwrap_or(1);
+            let wide = usize::try_from(across(window, cell).max(1)).unwrap_or(1);
             let (first, count) = with(window, |g| (g.top * columns, g.icons.len()));
-            let at = first + y / side * columns + x / side;
-            if x / side < columns && at < count {
+            let at = first + y / side * columns + x / wide;
+            if x / wide < columns && at < count {
                 post(top, APP_FORGET, at, window.0 as isize);
             }
             LRESULT(0)

@@ -271,6 +271,19 @@ fn button(window: HWND, name: &str) -> Option<HWND> {
 
 fn click(window: HWND, name: &str) {
     note(name);
+    // These are on screen only once "More" is pressed.
+    let others = [
+        "Windows",
+        "Convert",
+        "Snip",
+        "Open windows",
+        "Several steps",
+        "Text action",
+        "Switch to app",
+    ];
+    if others.contains(&name) && button(window, name).is_none() {
+        click(window, "More");
+    }
     let end = Instant::now() + Duration::from_secs(10);
     loop {
         if let Some(found) = button(window, name) {
@@ -1046,6 +1059,7 @@ fn the_mouse_arranges_the_wheel() {
     click(window, "Undo");
     until("the undo", || shape(&app.config()) == first);
     // Resting on a submenu opens it, and the item can be dropped on its ring.
+    click(window, "More");
     let tile = button(window, "Snip").expect("tile");
     press(tile, centre(tile));
     move_to(window, slot_at(window, 0));
@@ -1109,6 +1123,7 @@ fn the_keyboard_arranges_the_wheel() {
     key(canvas(window), 0x2e);
     until("empty", || selected() > 0);
     sleep(Duration::from_millis(500));
+    click(window, "More");
     let tile = button(window, "Snip").expect("tile");
     focus_on(window, tile);
     key(tile, 0xd);
@@ -1531,6 +1546,9 @@ fn pictures(app: &Arc<Fake>) {
                 picture(window, &format!("{name}-{width}x{height}-{percent}.png"));
             };
             shot("wheel");
+            click(window, "More");
+            shot("more");
+            click(window, "More");
             click_wheel(window, slot_at(window, 0));
             shot("ring");
             press(canvas(window), slot_at(window, 2));

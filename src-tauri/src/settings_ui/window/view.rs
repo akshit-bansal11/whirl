@@ -17,7 +17,7 @@ pub(super) fn refresh(win: &Win) {
     let look = &win.look;
     let wheels = state.model.as_ref().is_some_and(|m| m.page == Page::Wheels);
     let nav = state.model.as_ref().map(form::nav).unwrap_or_default();
-    let tray = if wheels { form::tray() } else { Vec::new() };
+    let tray = if wheels { form::tray(state.model.as_ref().is_some_and(|m| m.more)) } else { Vec::new() };
     let panel = match &state.model {
         Some(model) => form::items(model),
         None => vec![
@@ -51,6 +51,10 @@ pub(super) fn refresh(win: &Win) {
         let _ = InvalidateRect(Some(win.window), None, true);
         let _ = InvalidateRect(Some(state.top.canvas), None, false);
         let _ = InvalidateRect(Some(state.panel.panel), None, true);
+        // The bin and the carried tile look different while something is dragged.
+        for control in &state.tray.controls {
+            let _ = InvalidateRect(Some(control.window), None, true);
+        }
     }
 }
 
@@ -88,6 +92,7 @@ fn say(win: &Win, state: &mut State) {
 fn sync_top(state: &mut State) {
     let top = &state.top;
     let model = state.model.as_ref();
+    set_text(top.title, &model.map_or_else(String::new, title));
     show(top.undo, model.is_some());
     let errors = model.map_or(&[][..], |m| &m.errors);
     let status = if !errors.is_empty() {
@@ -125,6 +130,16 @@ fn sync_top(state: &mut State) {
     );
 }
 
+/// What the row under the title bar names: the current wheel or page.
+fn title(model: &Model) -> String {
+    match model.page {
+        Page::General => "General".to_owned(),
+        Page::Converter => "Converter".to_owned(),
+        Page::Wheels if model.new_wheel.is_some() => "New wheel".to_owned(),
+        Page::Wheels => editor::wheel_display_name(model.config(), &model.wheel),
+    }
+}
+
 fn layout(win: &Win, state: &mut State) {
     let look = &win.look;
     let px = |v| look.px(v);
@@ -132,7 +147,7 @@ fn layout(win: &Win, state: &mut State) {
     let (width, height) = (area.right, area.bottom);
     let top = &state.top;
     let margin = px(12);
-    place(top.title, margin, px(12), px(180), px(26));
+    place(top.title, px(20), px(12), px(420), px(26));
     place(top.undo, width - margin - px(72), px(8), px(72), px(30));
     place(
         top.status,
@@ -156,13 +171,13 @@ fn layout(win: &Win, state: &mut State) {
     }
 
     let body = height - y;
-    let nav = px(170);
+    let nav = px(if width >= px(960) { 190 } else { 170 });
     place(state.nav.panel, 0, y, nav, body);
     state.nav.layout(look, nav, body);
 
     let wheels = state.model.as_ref().is_some_and(|m| m.page == Page::Wheels);
     if !wheels {
-        let w = (width - nav - margin).min(px(620));
+        let w = (width - nav - margin).min(px(560));
         place(state.panel.panel, nav + margin / 2, y, w, body);
         state.panel.layout(look, w, body);
         return;

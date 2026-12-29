@@ -2,6 +2,7 @@
 //! everything it holds exist only while the window is open.
 
 mod canvas;
+mod slide;
 mod controls;
 mod form;
 mod grid;

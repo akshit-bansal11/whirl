@@ -37,6 +37,8 @@ pub struct Model {
     /// The icon grid is open.
     pub icons: bool,
     pub search: String,
+    /// The row of new items shows every kind.
+    pub more: bool,
     pub new_wheel: Option<NewWheel>,
     /// The programs with a window, for a new wheel.
     pub programs: Vec<String>,
@@ -79,6 +81,7 @@ impl Model {
             typed: None,
             icons: false,
             search: String::new(),
+            more: false,
             new_wheel: None,
             programs: Vec::new(),
             apps: Vec::new(),

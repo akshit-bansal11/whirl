@@ -21,6 +21,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{HSTRING, PCWSTR, Result, w};
 
 use super::form::{Cmd, Field, Item, Style};
+use super::window::faces;
 use super::look::Look;
 
 // Window and control styles.
@@ -360,6 +361,7 @@ impl Column {
 
     fn destroy(&mut self) {
         for control in self.controls.drain(..) {
+            faces::forget(control.window);
             // SAFETY: our own controls.
             unsafe {
                 let _ = DestroyWindow(control.window);
@@ -398,6 +400,10 @@ impl Column {
             let id = COLUMN_IDS * (self.index + 1) + i;
             match create(look, self.panel, item, id) {
                 Ok(control) => {
+                    // The group names of the left list are small.
+                    if self.index == 0 && matches!(item, Item::Label(_)) {
+                        send(control.window, WM_SETFONT, look.fonts().small.0 as usize, 1);
+                    }
                     update(item, &control);
                     self.controls.push(control);
                 }
@@ -434,13 +440,19 @@ impl Column {
     /// Places the controls, `width` wide with `visible` of them showing.
     pub fn layout(&mut self, look: &Look, width: i32, visible: i32) {
         let px = |v| look.px(v);
-        let pad = px(10);
-        // The scroll bar's room is always kept, so that nothing jumps when it appears.
-        let inner = width - 2 * pad - px(14);
+        let (nav, tray) = (self.index == 0, self.index == 1);
+        let pad = px(if nav { 8 } else { 10 });
+        // The scroll bar's room is kept in the panel, so that nothing jumps when it appears.
+        let inner = width - 2 * pad - if nav { 0 } else { px(14) };
         let fonts = look.fonts();
         let mut places: Vec<(HWND, i32, i32, i32, i32)> = Vec::new();
         let (mut x, mut y, mut row) = (pad, pad, 0);
-        for (item, control) in self.items.iter().zip(&self.controls) {
+        if tray {
+            (places, y) = self.tray_places(look, width);
+        }
+        let items = if tray { &[][..] } else { &self.items[..] };
+        for (at, (item, control)) in items.iter().zip(&self.controls).enumerate() {
+            let hint_next = matches!(items.get(at + 1), Some(Item::Hint(_)));
             let window = control.window;
             if let Item::Button { text, style, .. } = item {
                 let (w, h) = match style {
@@ -450,13 +462,8 @@ impl Column {
                             .min(inner),
                         px(30),
                     ),
-                    Style::Nav => (inner, px(30)),
-                    Style::Tile => (
-                        (measure(self.panel, fonts.body, text, 0).0 + px(20))
-                            .max(px(70))
-                            .min(inner),
-                        px(30),
-                    ),
+                    Style::Nav(_) => (inner, px(32)),
+                    Style::Tile(_) => (px(70), px(52)),
                     Style::Icon => (px(48), px(48)),
                 };
                 if x > pad && x + w > pad + inner {
@@ -464,7 +471,7 @@ impl Column {
                     y += std::mem::take(&mut row);
                 }
                 places.push((window, x, y, w, h));
-                if *style == Style::Nav {
+                if matches!(style, Style::Nav(_)) {
                     y += h + px(2);
                     row = 0;
                 } else {
@@ -485,7 +492,12 @@ impl Column {
                 }
                 Item::Label(value) => {
                     let h = measure(self.panel, fonts.body, value, inner).1.max(px(20));
-                    places.push((window, pad, y, inner, h));
+                    if nav {
+                        y += if y > pad { px(14) } else { 0 };
+                        places.push((window, pad + px(12), y, inner - px(12), h));
+                    } else {
+                        places.push((window, pad, y, inner, h));
+                    }
                     y += h + px(2);
                 }
                 Item::Hint(value) | Item::Error(value) => {
@@ -494,14 +506,20 @@ impl Column {
                     y += h + px(8);
                 }
                 Item::Edit { lines, .. } => {
-                    let h = if *lines > 1 { px(72) } else { px(26) };
-                    places.push((window, pad, y, inner, h));
-                    y += h + px(10);
+                    // The frame around it is drawn by the panel; the field sits inside.
+                    let (h, line) = if *lines > 1 {
+                        (px(76), px(64))
+                    } else {
+                        (px(32), px(20))
+                    };
+                    let inset = px(8);
+                    places.push((window, pad + inset, y + (h - line) / 2, inner - 2 * inset, line));
+                    y += h + if hint_next { px(4) } else { px(10) };
                 }
                 Item::Choice { .. } => {
                     // The height is that of the open list.
                     places.push((window, pad, y, inner, px(320)));
-                    y += px(36);
+                    y += px(42);
                 }
                 Item::Check { text, .. } => {
                     // Only as wide as the box and its focus frame: the text is beside it.
@@ -512,7 +530,7 @@ impl Column {
                     if let Some(beside) = control.text {
                         places.push((beside, pad + px(26), y + px(1), inner - px(26), h));
                     }
-                    y += h + px(10);
+                    y += h + if hint_next { px(2) } else { px(10) };
                 }
                 Item::Steps { names, .. } => {
                     let h = px(28) * i32::try_from(names.len()).unwrap_or(0) + px(4);
@@ -539,6 +557,56 @@ impl Column {
         }
         // SAFETY: our own window.
         let _ = unsafe { InvalidateRect(Some(self.panel), None, true) };
+    }
+
+    /// The row of new items: as many to a line as fit, each line in the middle, and the bin
+    /// alone at the right end. Returns the places and where the last line ends.
+    fn tray_places(&self, look: &Look, width: i32) -> (Vec<(HWND, i32, i32, i32, i32)>, i32) {
+        let px = |v| look.px(v);
+        let (pad, gap, h, bin) = (px(8), px(6), px(52), px(84));
+        let small = look.fonts().small;
+        let room = width - 2 * pad - bin - px(12);
+        let mut lines: Vec<(i32, Vec<(HWND, i32)>)> = vec![(0, Vec::new())];
+        let mut places = Vec::new();
+        for (item, control) in self.items.iter().zip(&self.controls) {
+            let Item::Button {
+                text,
+                style: Style::Tile(shown),
+                cmd,
+                ..
+            } = item
+            else {
+                continue;
+            };
+            show(control.window, *shown);
+            if *cmd == Cmd::Bin {
+                places.push((control.window, width - pad - bin, pad, bin, h));
+                continue;
+            }
+            if !shown {
+                continue;
+            }
+            let w = (measure(self.panel, small, text, 0).0 + px(14)).max(px(58));
+            let Some(line) = lines.last_mut() else {
+                continue;
+            };
+            if !line.1.is_empty() && line.0 + gap + w > room {
+                lines.push((w, vec![(control.window, w)]));
+            } else {
+                line.0 += w + if line.1.is_empty() { 0 } else { gap };
+                line.1.push((control.window, w));
+            }
+        }
+        let mut y = pad;
+        for (length, line) in lines {
+            let mut x = pad + ((room - length) / 2).max(0);
+            for (window, w) in line {
+                places.push((window, x, y, w, h));
+                x += w + gap;
+            }
+            y += h + gap;
+        }
+        (places, y - gap)
     }
 
     pub fn height(&self) -> i32 {
@@ -632,7 +700,8 @@ fn create(look: &Look, panel: HWND, item: &Item, id: usize) -> Result<Control> {
             } else {
                 ES_ONE_LINE
             };
-            let window = child(look, panel, w!("EDIT"), "", TABSTOP | BORDER | style, id, 0)?;
+            let border = if look.contrast { BORDER } else { 0 };
+            let window = child(look, panel, w!("EDIT"), "", TABSTOP | border | style, id, 0)?;
             look.dark(window, w!("DarkMode_CFD"));
             if *limit > 0 {
                 send(window, EM_SETLIMITTEXT, *limit, 0);
@@ -643,6 +712,8 @@ fn create(look: &Look, panel: HWND, item: &Item, id: usize) -> Result<Control> {
             let style = TABSTOP | VSCROLL | CBS_LIST;
             let window = child(look, panel, w!("COMBOBOX"), "", style, id, 0)?;
             look.dark(window, w!("DarkMode_CFD"));
+            // CB_SETITEMHEIGHT of the closed field: 32 high in all.
+            send(window, 0x153, usize::MAX, look.px(26) as isize);
             window
         }
         Item::Check { text: value, .. } => {
@@ -658,8 +729,8 @@ fn create(look: &Look, panel: HWND, item: &Item, id: usize) -> Result<Control> {
         } => {
             let style = match style {
                 Style::Push => 0,
-                Style::Nav => BS_PUSHLIKE | BS_LEFT,
-                Style::Tile => 0,
+                Style::Nav(_) => BS_PUSHLIKE | BS_LEFT,
+                Style::Tile(_) => 0,
                 Style::Icon => BS_MULTILINE,
             };
             let tile = matches!(
@@ -715,11 +786,12 @@ fn update(item: &Item, control: &Control) {
             enabled,
             checked,
             style,
-            ..
+            cmd,
         } => {
+            faces::set(window, faces::face(*cmd, *style, *checked));
             set_text(window, text);
             enable(window, *enabled);
-            if *style == Style::Nav {
+            if matches!(style, Style::Nav(_)) {
                 send(window, BM_SETCHECK, usize::from(*checked), 0);
             }
         }

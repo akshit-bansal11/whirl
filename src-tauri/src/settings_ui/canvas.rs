@@ -10,6 +10,7 @@ use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::{AlphaBlend, BLENDFUNCTION, HDC};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, SetFocus};
 use windows::Win32::UI::WindowsAndMessaging::{
+    IDC_HAND, LoadCursorW, SetCursor, WM_SETCURSOR,
     BM_CLICK, GA_ROOT, GetAncestor, GetDlgCtrlID, GetParent, SendMessageW, WM_COMMAND,
     WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
     WM_PAINT,
@@ -317,6 +318,15 @@ pub unsafe extern "system" fn tile_procedure(
             }
         }
         return LRESULT(0);
+    }
+    if message == WM_SETCURSOR {
+        // SAFETY: a system cursor.
+        unsafe {
+            if let Ok(hand) = LoadCursorW(None, IDC_HAND) {
+                SetCursor(Some(hand));
+                return LRESULT(1);
+            }
+        }
     }
     if matches!(message, WM_LBUTTONDOWN | WM_LBUTTONDBLCLK) {
         super::window::press_tile(top_of(button), button, lparam);

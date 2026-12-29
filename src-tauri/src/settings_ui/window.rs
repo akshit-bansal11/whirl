@@ -51,13 +51,14 @@ use super::canvas::{self, Target};
 use super::controls::*;
 use super::form::{self, Cmd, Field, Item, Model, Page, Tile, Value};
 use super::look::Look;
-use super::{grid, pages, system};
+use super::{grid, pages, slide, system};
 use crate::paint::{Colours, Frame, Painter, Surface};
 use crate::settings::{self, App, AppChoice, Seen};
 
 mod commands;
 mod drag;
 mod draw;
+pub(super) mod faces;
 mod save;
 mod view;
 
@@ -117,7 +118,7 @@ const TIMER: usize = 1;
 const REST_TIMER: usize = 2;
 const REST_MS: u32 = 350;
 const ANIMATION_TIMER: usize = 3;
-const ANIMATION_MS: f32 = 120.0;
+const ANIMATION_MS: f32 = 150.0;
 
 const OVERLAPPED: u32 = 0x00cf_0000;
 const POPUP: u32 = 0x8000_0000;
@@ -204,8 +205,10 @@ struct Art {
     painter: Option<Painter>,
     /// The wheel on screen, and what it was drawn from.
     wheel: Option<(Wheel, Surface)>,
-    /// The wheel before the last change, while one fades into the other.
-    before: Option<Surface>,
+    /// Where each item came from, while they slide to their places.
+    slide: slide::Shift,
+    /// A ring is on its way out of its slot.
+    opening: bool,
     since: Option<std::time::Instant>,
 }
 
@@ -536,6 +539,10 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
                 HWND(lparam.0 as *mut c_void),
             )
         }
+        WM_PAINT if is_form && !win.look.contrast => {
+            faces::frames(win, window);
+            LRESULT(0)
+        }
         WM_ERASEBKGND => {
             let brush = if window == win.panel {
                 win.look.card_brush
@@ -823,7 +830,7 @@ fn rescale(win: &Win, dpi: u32) {
     state.panel.clear();
     if let Ok(mut art) = win.art.try_borrow_mut() {
         art.wheel = None;
-        art.before = None;
+        art.since = None;
     }
     Look::discard(old);
 }

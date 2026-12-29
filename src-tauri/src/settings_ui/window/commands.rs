@@ -156,6 +156,9 @@ pub fn follow_focus(window: HWND) {
     state.focused = focus;
     state.nav.reveal(&win.look, focus);
     state.panel.reveal(&win.look, focus);
+    // The frame of the field with the keyboard is lit.
+    // SAFETY: our own window.
+    let _ = unsafe { InvalidateRect(Some(win.panel), None, true) };
 }
 
 /// A shortcut pressed in a recorder field.
@@ -360,6 +363,7 @@ pub(super) fn run(win: &Win, cmd: Cmd) {
                 m.message = Some("Drag something here to delete it.".to_owned());
             }
         }),
+        Cmd::More => edit_model(win, |m| m.more = !m.more),
         Cmd::Duplicate => edit_model(win, Model::duplicate),
         Cmd::Delete => edit_model(win, |m| m.delete(m.sel)),
         Cmd::DeleteWheel => edit_model(win, |m| {

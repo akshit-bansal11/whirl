@@ -62,6 +62,7 @@ pub enum Cmd {
     Converter,
     Add(Tile),
     Bin,
+    More,
     Duplicate,
     Delete,
     DeleteWheel,
@@ -89,10 +90,10 @@ pub enum Cmd {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Style {
     Push,
-    /// A row of the left column.
-    Nav,
-    /// A new item of the row under the wheel.
-    Tile,
+    /// A row of the left list, with its icon.
+    Nav(&'static str),
+    /// A new item of the row under the wheel; not on screen until "More" when false.
+    Tile(bool),
     /// The icon of the selected item, drawn by us.
     Icon,
 }
@@ -393,8 +394,8 @@ pub fn nav(model: &Model) -> Vec<Item> {
     let here =
         |id: &str| model.page == Page::Wheels && model.new_wheel.is_none() && model.wheel == id;
     let mut at = 0;
-    let mut row = |out: &mut Vec<Item>, name: String, id: &str| {
-        out.push(styled(Cmd::Wheel(at), name, Style::Nav, here(id)));
+    let mut row = |out: &mut Vec<Item>, name: String, id: &str, icon: &'static str| {
+        out.push(styled(Cmd::Wheel(at), name, Style::Nav(icon), here(id)));
         at += 1;
     };
     let mut out = vec![Item::Label("Everyday".into())];
@@ -404,10 +405,10 @@ pub fn nav(model: &Model) -> Vec<Item> {
         } else {
             &set.name
         };
-        row(&mut out, name.to_owned(), &set.id);
+        row(&mut out, name.to_owned(), &set.id, "LayoutGrid");
     }
-    out.push(Item::Label("When text is selected".into()));
-    row(&mut out, "Selected text".to_owned(), &c.text.id);
+    out.push(Item::Label("With selected text".into()));
+    row(&mut out, "Selected text".to_owned(), &c.text.id, "FileText");
     if !c.apps.is_empty() {
         out.push(Item::Label("Only in one app".into()));
         for app in &c.apps {
@@ -416,25 +417,43 @@ pub fn nav(model: &Model) -> Vec<Item> {
             } else {
                 &app.set.name
             };
-            row(&mut out, name.clone(), &app.set.id);
+            row(&mut out, name.clone(), &app.set.id, "AppWindow");
         }
     }
     let new = model.page == Page::Wheels && model.new_wheel.is_some();
-    out.push(styled(Cmd::NewWheel, "+ New wheel", Style::Nav, new));
+    out.push(styled(Cmd::NewWheel, "+ New wheel", Style::Nav(""), new));
     out.push(Item::Label("Whirl".into()));
     let general = model.page == Page::General;
-    out.push(styled(Cmd::General, "General", Style::Nav, general));
+    out.push(styled(Cmd::General, "General", Style::Nav("Settings"), general));
     let converter = model.page == Page::Converter;
-    out.push(styled(Cmd::Converter, "Converter", Style::Nav, converter));
+    out.push(styled(Cmd::Converter, "Converter", Style::Nav("RefreshCw"), converter));
     out
 }
 
-/// The row of new items under the wheel, and the bin.
-pub fn tray() -> Vec<Item> {
-    TILES
+/// The kinds the row shows before "More" is pressed.
+const COMMON: [Tile; 7] = [
+    Tile::App,
+    Tile::Folder,
+    Tile::Website,
+    Tile::Command,
+    Tile::Shortcut,
+    Tile::Text,
+    Tile::Submenu,
+];
+
+/// The row of new items under the wheel, and the bin. The less common kinds are there all the
+/// time, and on screen once "More" is pressed.
+pub fn tray(more: bool) -> Vec<Item> {
+    let tile = |tile: Tile, shown: bool| {
+        styled(Cmd::Add(tile), tile.name(), Style::Tile(shown), false)
+    };
+    let others = TILES.iter().filter(|(t, _)| !COMMON.contains(t));
+    COMMON
         .iter()
-        .map(|(tile, name)| styled(Cmd::Add(*tile), *name, Style::Tile, false))
-        .chain([styled(Cmd::Bin, "Bin", Style::Tile, false)])
+        .map(|&t| tile(t, true))
+        .chain([styled(Cmd::More, "More", Style::Tile(true), more)])
+        .chain(others.map(|&(t, _)| tile(t, more)))
+        .chain([styled(Cmd::Bin, "Bin", Style::Tile(true), false)])
         .collect()
 }
 
