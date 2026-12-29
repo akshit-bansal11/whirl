@@ -1,8 +1,15 @@
 //! `whirl-convert icon`: a person's own SVG, in whatever form they have it, turned into filled
 //! paths on a 24 x 24 grid. Nothing outside the input is read.
 
+use std::collections::BTreeSet;
+
 use resvg::{tiny_skia, usvg};
 use serde_json::json;
+use windows::Win32::Graphics::DirectWrite::{
+    DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
+    DWRITE_FONT_WEIGHT_NORMAL, DWriteCreateFactory, IDWriteFactory,
+};
+use windows::core::{PCWSTR, w};
 
 use crate::Error;
 use crate::picture::svg::{letters_within_limit, unpack};
@@ -743,6 +750,16 @@ const FIRST_FONTS: [&str; 16] = [
     "segoeuiz.ttf",
 ];
 
+/// More of either than this and every font is read rather than compared.
+const MAX_NAMES: usize = 64;
+const MAX_LETTERS: usize = 4096;
+const FIRST_FAMILIES: [PCWSTR; 4] = [
+    w!("Arial"),
+    w!("Times New Roman"),
+    w!("Courier New"),
+    w!("Segoe UI"),
+];
+
 /// The fonts `document` needs: the first ones, and every font of the PC, which takes seconds when
 /// cold, only if it names another or has a letter they lack.
 pub fn load_fonts(options: &mut usvg::Options, document: &usvg::roxmltree::Document) {
@@ -752,55 +769,132 @@ pub fn load_fonts(options: &mut usvg::Options, document: &usvg::roxmltree::Docum
         // One that is not there is made up for by reading them all.
         let _ = options.fontdb_mut().load_font_file(folder.join(name));
     }
-    if lacks_a_font(options.fontdb.clone(), document) {
+    let enough = Wanted::of(document).is_some_and(|wanted| {
+        wanted.names.iter().all(|name| {
+            let query = usvg::fontdb::Query {
+                families: &[usvg::fontdb::Family::Name(name)],
+                ..Default::default()
+            };
+            options.fontdb.query(&query).is_some()
+        }) && !lacks_a_letter(&wanted.letters).unwrap_or(true)
+    });
+    if !enough {
         options.fontdb_mut().load_system_fonts();
     }
 }
 
-/// Lays the letters out once with `fonts`, to see whether they are enough.
-fn lacks_a_font(
-    fonts: std::sync::Arc<usvg::fontdb::Database>,
-    document: &usvg::roxmltree::Document,
-) -> bool {
-    use std::sync::atomic::{AtomicBool, Ordering};
-    use usvg::{FontFamily, FontResolver, fontdb};
+/// The families a drawing names and the letters it writes.
+#[derive(Default)]
+struct Wanted {
+    names: BTreeSet<String>,
+    letters: BTreeSet<char>,
+}
 
-    let lacks = AtomicBool::new(false);
-    let select = FontResolver::default_font_selector();
-    let fallback = FontResolver::default_fallback_selector();
-    let options = usvg::Options {
-        image_href_resolver: no_images(),
-        fontdb: fonts,
-        font_resolver: FontResolver {
-            select_font: Box::new(|font, fonts| {
-                for family in font.families() {
-                    let family = match family {
-                        FontFamily::Named(name) => fontdb::Family::Name(name),
-                        FontFamily::Cursive => fontdb::Family::Cursive,
-                        FontFamily::Fantasy => fontdb::Family::Fantasy,
-                        _ => continue,
-                    };
-                    let query = fontdb::Query {
-                        families: &[family],
-                        ..Default::default()
-                    };
-                    if fonts.query(&query).is_none() {
-                        lacks.store(true, Ordering::Relaxed);
+impl Wanted {
+    /// Reads `document` once, without drawing it. `None` when there is too much to compare, or
+    /// a `font` shorthand, which is not taken apart.
+    fn of(document: &usvg::roxmltree::Document) -> Option<Wanted> {
+        let mut wanted = Wanted::default();
+        for node in document.descendants() {
+            if node.is_element() {
+                if let Some(list) = node.attribute("font-family") {
+                    wanted.families(list)?;
+                }
+                if node.attribute("font").is_some() {
+                    return None;
+                }
+                if let Some(style) = node.attribute("style") {
+                    wanted.css(style)?;
+                }
+                continue;
+            }
+            let Some(text) = node.text().filter(|_| node.is_text()) else {
+                continue;
+            };
+            match node.parent().map(|parent| parent.tag_name().name()) {
+                Some("style") => wanted.css(text)?,
+                Some("title" | "desc" | "metadata") => {}
+                _ => {
+                    for letter in text.chars() {
+                        if !letter.is_whitespace() && !letter.is_control() {
+                            wanted.letters.insert(letter);
+                        }
+                        if wanted.letters.len() > MAX_LETTERS {
+                            return None;
+                        }
                     }
                 }
-                select(font, fonts)
-            }),
-            select_fallback: Box::new(|letter, used, fonts| {
-                lacks.store(true, Ordering::Relaxed);
-                fallback(letter, used, fonts)
-            }),
-        },
-        ..Default::default()
-    };
-    // Whatever is wrong with the drawing is said when it is drawn.
-    let _ = usvg::Tree::from_xmltree(document, &options);
-    drop(options);
-    lacks.into_inner()
+            }
+        }
+        Some(wanted)
+    }
+
+    /// The declarations of a style, or of a sheet of them.
+    fn css(&mut self, text: &str) -> Option<()> {
+        for declaration in text.split([';', '{', '}']) {
+            let Some((key, value)) = declaration.split_once(':') else {
+                continue;
+            };
+            let key = key.trim().to_ascii_lowercase();
+            if key.ends_with("font-family") {
+                self.families(value)?;
+            } else if key.ends_with("font") {
+                return None;
+            }
+        }
+        Some(())
+    }
+
+    /// A list as in `font-family`. The names that the first fonts stand in for are left out.
+    fn families(&mut self, list: &str) -> Option<()> {
+        for name in list.split(',') {
+            let name = name.split('!').next().unwrap_or_default();
+            let name = name.trim().trim_matches(['"', '\'']).trim();
+            let generic = ["serif", "sans-serif", "monospace", "inherit", "initial", "unset"];
+            if !name.is_empty() && !generic.iter().any(|g| name.eq_ignore_ascii_case(g)) {
+                self.names.insert(name.to_owned());
+            }
+            if self.names.len() > MAX_NAMES {
+                return None;
+            }
+        }
+        Some(())
+    }
+}
+
+/// Whether one of `letters` is in none of the first families.
+fn lacks_a_letter(letters: &BTreeSet<char>) -> windows::core::Result<bool> {
+    // SAFETY: plain COM calls with valid out pointers and constant names.
+    unsafe {
+        let factory: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
+        let mut collection = None;
+        factory.GetSystemFontCollection(&mut collection, false)?;
+        let Some(collection) = collection else {
+            return Ok(true);
+        };
+        let mut fonts = Vec::new();
+        for family in FIRST_FAMILIES {
+            let (mut index, mut exists) = (0, Default::default());
+            collection.FindFamilyName(family, &mut index, &mut exists)?;
+            if exists.as_bool() {
+                fonts.push(collection.GetFontFamily(index)?.GetFirstMatchingFont(
+                    DWRITE_FONT_WEIGHT_NORMAL,
+                    DWRITE_FONT_STRETCH_NORMAL,
+                    DWRITE_FONT_STYLE_NORMAL,
+                )?);
+            }
+        }
+        for &letter in letters {
+            let mut found = false;
+            for font in &fonts {
+                found = found || font.HasCharacter(u32::from(letter))?.as_bool();
+            }
+            if !found {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
 }
 
 /// Nothing a drawing links to is opened.
