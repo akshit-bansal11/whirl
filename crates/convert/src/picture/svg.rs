@@ -237,7 +237,9 @@ mod tests {
         assert!(drawn == picture("").unwrap());
         assert!(left_out(&body));
         assert!(!left_out(""));
-        assert!(!left_out(r##"<rect id="r" width="2" height="2"/><use href="#r" x="9"/>"##));
+        assert!(!left_out(
+            r##"<rect id="r" width="2" height="2"/><use href="#r" x="9"/>"##
+        ));
     }
 
     #[test]

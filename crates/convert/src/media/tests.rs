@@ -531,7 +531,11 @@ mod video {
         assert!(run.wait().expect("end").success());
         // Not all at the end: the third came while most of the four seconds were still to read.
         assert!(rises.len() > 3, "{}", rises.len());
-        assert!(rises[2].elapsed().as_secs_f64() > 2.0, "{:?}", rises[2].elapsed());
+        assert!(
+            rises[2].elapsed().as_secs_f64() > 2.0,
+            "{:?}",
+            rises[2].elapsed()
+        );
         assert!(palette.metadata().is_ok_and(|m| m.len() > 0));
     }
 
