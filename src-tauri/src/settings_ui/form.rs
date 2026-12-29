@@ -473,7 +473,7 @@ fn action_items(out: &mut Vec<Item>, model: &Model, action: &Action, step: Optio
                 out.push(button(Cmd::BrowseFolder(step), "Browse folder..."));
             }
         },
-        Action::Run { command } => text(out, "Command", command),
+        Action::Run { command } => text(out, "Command line", command),
         Action::Switch { exe } => text(out, "Program", exe),
         Action::Keys { keys } => {
             out.push(Item::Label("Keys to press".into()));

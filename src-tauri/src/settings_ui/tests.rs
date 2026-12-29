@@ -158,6 +158,7 @@ fn file(app: &Fake) -> Vec<u8> {
 }
 
 fn until(what: &str, check: impl Fn() -> bool) {
+    note(what);
     let end = Instant::now() + Duration::from_secs(10);
     while !check() {
         assert!(Instant::now() < end, "timed out waiting for {what}");
@@ -265,6 +266,7 @@ fn button(window: HWND, name: &str) -> Option<HWND> {
 }
 
 fn click(window: HWND, name: &str) {
+    note(name);
     let end = Instant::now() + Duration::from_secs(10);
     loop {
         if let Some(found) = button(window, name) {
@@ -312,7 +314,37 @@ fn discard() {
     let _ = super::close();
 }
 
+/// What the tests did last, for the watchdog.
+static LAST: Mutex<String> = Mutex::new(String::new());
+
+fn note(what: &str) {
+    let test = std::thread::current().name().unwrap_or("").to_owned();
+    *lock(&LAST) = format!("{test}: {what}");
+}
+
+/// A message sent to a window that hangs never returns: end the run and say where.
+fn watch() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        std::thread::spawn(|| {
+            let mut seen = (String::new(), Instant::now());
+            loop {
+                sleep(Duration::from_secs(1));
+                let now = lock(&LAST).clone();
+                if now != seen.0 {
+                    seen = (now, Instant::now());
+                } else if !now.is_empty() && seen.1.elapsed() > Duration::from_secs(90) {
+                    use std::io::Write;
+                    let _ = writeln!(std::io::stderr(), "the window hangs after {now}");
+                    std::process::exit(1);
+                }
+            }
+        });
+    });
+}
+
 fn serial() -> MutexGuard<'static, ()> {
+    watch();
     let guard = lock(&SERIAL);
     discard();
     guard
@@ -654,6 +686,7 @@ fn drag_slot(window: HWND, from: POINT, to: POINT) {
 
 /// A key on the wheel.
 fn wheel_key(window: HWND, key: usize, ctrl: bool) {
+    note(&format!("key {key:#x}"));
     post(window, APP_PRESS, key, isize::from(ctrl));
     sleep(Duration::from_millis(250));
 }
@@ -698,9 +731,8 @@ fn escape_and_tab_leave_the_paste_field() {
     let window = open(&app, None);
     add(window, &app, "Text");
     until("the field", || labelled_now(window, "Text to paste"));
-    type_in(labelled(window, "Text to paste"), "x");
-    type_in(labelled(window, "Text to paste"), "");
-    // An empty text cannot be saved.
+    // An empty name cannot be saved.
+    type_in(labelled(window, "Name"), "");
     until("the refusal", || named(window, "Not saved").is_some());
     let field = labelled(window, "Text to paste");
     focus_on(window, field);
@@ -991,10 +1023,10 @@ fn the_mouse_arranges_the_wheel() {
     assert_eq!(shape(&app.config()), first);
     assert!(button(window, "Bin").is_some(), "Escape closed the window");
     // A new item from the row onto a filled slot moves the others along.
-    let tile = button(window, "Snip").expect("tile");
-    drag(window, tile, centre(tile), slot_at(window, 2));
-    until("the new item", || shape(&app.config())[2] == "Snip");
-    assert!(shape(&app.config()).contains(&first[2]));
+    let tile = button(window, "Text").expect("tile");
+    drag(window, tile, centre(tile), slot_at(window, 4));
+    until("the new item", || shape(&app.config())[4] == "Text");
+    assert!(shape(&app.config()).contains(&first[4]));
     click(window, "Undo");
     until("the undo", || shape(&app.config()) == first);
     // Resting on a submenu opens it, and the item can be dropped on its ring.
@@ -1095,10 +1127,10 @@ fn a_dropped_file_and_picked_icons() {
     let before = shape(&app.config());
     let dropped = Dropped {
         items: vec![r"C:\Menu\Sketcher.lnk".to_owned()],
-        at: slot_at(window, 2),
+        at: slot_at(window, 4),
     };
     send(window, APP_DROP, 0, (&raw const dropped) as isize);
-    until("the dropped item", || shape(&app.config())[2] == "Sketcher");
+    until("the dropped item", || shape(&app.config())[4] == "Sketcher");
     click(window, "Undo");
     until("the undo", || shape(&app.config()) == before);
 
@@ -1243,7 +1275,7 @@ fn every_action_is_filled_and_read_back() {
         ),
         (
             "Command",
-            "Command",
+            "Command line",
             "echo hi",
             Action::Run {
                 command: "echo hi".into(),
@@ -1326,8 +1358,8 @@ fn every_action_is_filled_and_read_back() {
     add(window, &app, "Several steps");
     until("the steps", || button(window, "Add step").is_some());
     pick(labelled(window, "Step 1 does"), 1);
-    until("the command", || labelled_now(window, "Command"));
-    type_in(labelled(window, "Command"), "echo one");
+    until("the command", || labelled_now(window, "Command line"));
+    type_in(labelled(window, "Command line"), "echo one");
     let steps = vec![
         Action::Run {
             command: "echo one".into(),

@@ -26,7 +26,7 @@ fn every_kind_is_added_valid_and_shows_only_its_field() {
         (Tile::App, &["Name", "Which app?", "Program or shortcut"]),
         (Tile::Folder, &["Name", "Which file or folder?"]),
         (Tile::Website, &["Name", "Address"]),
-        (Tile::Command, &["Name", "Command"]),
+        (Tile::Command, &["Name", "Command line"]),
         (
             Tile::Shortcut,
             &[
