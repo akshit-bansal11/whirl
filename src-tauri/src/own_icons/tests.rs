@@ -169,7 +169,10 @@ fn a_sheet_of_the_icons_is_drawn() {
     painter.own_dir = Some(dir.path().to_path_buf());
     let mut names: Vec<String> = SAMPLES
         .iter()
-        .map(|svg| import_with(&helper(), dir.path(), svg.as_bytes()).expect("import"))
+        .map(|svg| {
+            import_with(&helper(), dir.path(), svg.as_bytes())
+                .unwrap_or_else(|e| panic!("{e}: {svg}"))
+        })
         .collect();
     // A missing one gets the fallback, never an empty place.
     names.push("own:0000000000000000".to_owned());

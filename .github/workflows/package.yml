@@ -61,7 +61,7 @@ jobs:
       - name: Tests
         if: startsWith(github.ref, 'refs/tags/')
         run: |
-          cargo build --locked -p whirl-convert
+          cargo build --locked -p whirl-convert --config 'profile.dev.package."*".opt-level=2'
           cargo test --locked
 
       # The real release profile, and never the e2e feature.

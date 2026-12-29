@@ -241,9 +241,11 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
 
       # The tests of own icons run the real converter.
+      # Optimised: unoptimised, reading the fonts of the PC can take longer than an import may.
       - name: Build the converter
         if: matrix.part == 'app'
-        run: cargo build --locked -p whirl-convert
+        shell: bash
+        run: cargo build --locked -p whirl-convert --config 'profile.dev.package."*".opt-level=2'
 
       - name: Tests
         env:
