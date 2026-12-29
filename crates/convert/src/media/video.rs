@@ -1,6 +1,6 @@
 //! Video conversions and video tools.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -412,6 +412,17 @@ fn fit(ctx: &Ctx, source: &Path, info: &Info, limit: u64, out: &Path) -> Result<
     Err(too_long())
 }
 
+/// The first run of a GIF: the colours of all pictures, as a picture at `palette`. The pictures
+/// also go to an output that keeps nothing and comes first, so that `frame=` in the progress
+/// counts them as they are read.
+pub(super) fn palette_pass(all: &mut Vec<OsString>, from: &str, palette: &OsStr) {
+    let graph = format!("{from},split[a][b];[b]palettegen[p]");
+    push(all, ["-filter_complex", &graph]);
+    push(all, ["-map", "[a]", "-f", "null", "-", "-map", "[p]"]);
+    push(all, ["-frames:v", "1", "-update", "1"]);
+    all.push(palette.to_owned());
+}
+
 /// An animation without sound: GIF with its own palette, or WEBP.
 fn animation(
     ctx: &Ctx,
@@ -423,17 +434,42 @@ fn animation(
     let video = info
         .video()
         .ok_or_else(|| Error::new("There is no picture in the file"))?;
+    let base = "fps=12,scale='min(480,iw)':-2:flags=lanczos";
+    let from = format!("[0:{}]{base}", video.index);
     let mut all = Vec::new();
     input(&mut all, ctx, source)?;
-    push(&mut all, ["-map", &format!("0:{}", video.index), "-an"]);
-    let base = "fps=12,scale='min(480,iw)':-2:flags=lanczos";
-    if ext == "gif" {
-        let palette = format!("{base},split[a][b];[a]palettegen[p];[b][p]paletteuse");
-        push(&mut all, ["-vf", &palette, "-loop", "0"]);
+    let path = if ext == "gif" {
+        // Two runs: the colours of a long video take minutes to count, and one run shows no
+        // progress until they are all counted.
+        let palette = ctx.output(Path::new("palette"), "png");
+        palette_pass(&mut all, &from, &file(&palette)?);
+        let frames = info.duration * 12.0;
+        let counted = ctx.media(&all, &mut |line| {
+            if let Some(n) = line.strip_prefix("frame=")
+                && let Ok(n) = n.trim().parse::<f64>()
+                && frames > 0.0
+            {
+                ctx.progress((n / frames).min(1.0) as f32 / 2.0);
+            }
+        });
+        let made = counted.and_then(|_| {
+            let mut all = Vec::new();
+            input(&mut all, ctx, source)?;
+            push(&mut all, ["-f", "png_pipe", "-i"]);
+            all.push(file(&palette)?);
+            let graph = format!("{from}[v];[v][1:v]paletteuse");
+            push(&mut all, ["-filter_complex", &graph, "-loop", "0"]);
+            write(ctx, all, out, info.duration)
+        });
+        let _ = std::fs::remove_file(&palette);
+        made?
     } else {
         push(
             &mut all,
             [
+                "-map",
+                &format!("0:{}", video.index),
+                "-an",
                 "-vf",
                 base,
                 "-c:v",
@@ -444,8 +480,8 @@ fn animation(
                 "0",
             ],
         );
-    }
-    let path = write(ctx, all, out, info.duration)?;
+        write(ctx, all, out, info.duration)?
+    };
     // Our own build opens no animated WEBP, so its frame times are added up here.
     let made = if ext == "gif" {
         gif_seconds(&path)
