@@ -3,6 +3,7 @@
 
 pub mod contract;
 pub mod docs;
+pub mod item_icon;
 pub mod media;
 pub mod more;
 pub mod pdf;

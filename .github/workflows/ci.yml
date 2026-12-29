@@ -107,6 +107,7 @@ jobs:
           - { family: maps, tests: 'more::geo::' }
           - { family: contacts, tests: 'more::contacts::' }
           - { family: cad, tests: 'more::dxf::' }
+          - { family: item-icon, tests: 'item_icon::' }
     runs-on: windows-latest
     timeout-minutes: 45
     steps:

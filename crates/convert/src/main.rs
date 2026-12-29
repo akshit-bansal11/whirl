@@ -1,4 +1,4 @@
-//! `whirl-convert menu --count N --ext a,b`, `whirl-convert settings`,
+//! `whirl-convert menu --count N --ext a,b`, `whirl-convert settings`, `whirl-convert item-icon`,
 //! `whirl-convert run --to ID [--option ID] --out DIR -- files...`, with the settings as one line on stdin
 
 use std::ffi::OsString;
@@ -32,6 +32,18 @@ fn command(args: &[OsString]) -> Result<(), Error> {
     let text = |wanted: &str| flag(wanted).and_then(|v| v.to_str());
     let out = |text: String| writeln!(std::io::stdout(), "{text}").map_err(Error::from);
     match name.to_str() {
+        // Answers on stdout either way: the PNG, or one sentence that says why not.
+        Some("item-icon") => {
+            let answer = whirl_convert::item_icon::run(std::io::stdin().lock());
+            let mut to = std::io::stdout().lock();
+            match answer {
+                Ok(png) => to.write_all(&png).map_err(Error::from),
+                Err(error) => {
+                    let _ = to.write_all(error.0.as_bytes());
+                    Err(error)
+                }
+            }
+        }
         Some("menu") => {
             let count = text("--count")
                 .and_then(|c| c.parse().ok())
