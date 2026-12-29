@@ -182,13 +182,33 @@ fn keeps_the_viewbox_only_when_the_drawing_sits_in_it() {
         bounds(&icon(&svg(r#"<rect x="6" y="6" width="12" height="12"/>"#))),
         [6.0, 6.0, 18.0, 18.0],
     );
-    // Under half of it, and mostly outside it.
+    // A small drawing inside it stays small.
+    near(
+        bounds(&icon(&svg(r#"<rect x="1" y="1" width="4" height="4"/>"#))),
+        [1.0, 1.0, 5.0, 5.0],
+    );
+    // Over the edge by more than 2 %: the drawing's bounds.
     for rect in [
-        r#"<rect x="1" y="1" width="4" height="4"/>"#,
         r#"<rect x="20" y="0" width="30" height="30"/>"#,
+        r#"<rect x="0" y="0" width="25" height="25"/>"#,
     ] {
         near(bounds(&icon(&svg(rect))), [2.0, 2.0, 22.0, 22.0]);
     }
+    // By less: the viewBox, with room for what reaches over.
+    near(
+        bounds(&icon(&svg(
+            r#"<rect x="6" y="6" width="18.4" height="12"/>"#,
+        ))),
+        [6.19, 6.19, 24.0, 17.81],
+    );
+    // What a browser would not show goes, unless it is all there is.
+    let off = r#"<rect x="40" y="40" width="8" height="8"/>"#;
+    let some = icon(&svg(&format!(
+        r#"<rect x="6" y="6" width="12" height="12"/>{off}"#
+    )));
+    assert_eq!(some["paths"].as_array().map(Vec::len), Some(1));
+    near(bounds(&some), [6.0, 6.0, 18.0, 18.0]);
+    near(bounds(&icon(&svg(off))), [2.0, 2.0, 22.0, 22.0]);
     // Proportions are kept and the drawing is centred.
     near(
         bounds(&icon(r#"<svg><rect width="40" height="10"/></svg>"#)),
@@ -382,4 +402,87 @@ fn hostile_inputs_end_inside_the_limits() {
         }
     }
     assert!(start.elapsed().as_secs() < 30, "{:?}", start.elapsed());
+}
+
+/// The part of the grid that the curves of `value` reach, control points left aside.
+fn reach(value: &Value) -> [f32; 4] {
+    let mut builder = tiny_skia::PathBuilder::new();
+    for path in value["paths"].as_array().expect("paths") {
+        let mut d = path["d"].as_str().expect("d").to_owned();
+        for command in ['M', 'L', 'C', 'Z'] {
+            d = d.replace(command, &format!(" {command} "));
+        }
+        let mut words = d.split_whitespace();
+        while let Some(command) = words.next() {
+            let mut n = || -> f32 { words.next().and_then(|w| w.parse().ok()).expect("number") };
+            match command {
+                "M" => builder.move_to(n(), n()),
+                "L" => builder.line_to(n(), n()),
+                "C" => builder.cubic_to(n(), n(), n(), n(), n(), n()),
+                _ => builder.close(),
+            }
+        }
+    }
+    let b = builder
+        .finish()
+        .and_then(|p| p.compute_tight_bounds())
+        .expect("bounds");
+    [b.left(), b.top(), b.right(), b.bottom()]
+}
+
+fn inside(value: &Value) -> bool {
+    let [left, top, right, bottom] = reach(value);
+    left >= -0.01 && top >= -0.01 && right <= 24.01 && bottom <= 24.01
+}
+
+#[test]
+fn nothing_is_drawn_outside_the_square_in_any_form() {
+    let over = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect x="2" y="2" width="20" height="8.1" fill="#f00"/></svg>"##;
+    let coded = to_base64(over.as_bytes());
+    let percent: String = over.bytes().map(|b| format!("%{b:02X}")).collect();
+    let wide: Vec<u8> = over.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let mut forms: Vec<Vec<u8>> = [
+        over.to_owned(),
+        format!("<html><body>{over}</body></html>"),
+        format!("data:image/svg+xml;base64,{coded}"),
+        format!("data:image/svg+xml,{percent}"),
+        coded,
+        percent,
+        r#"<svg viewBox={"0 0 10 10"}><rect x={-3} width={16} height={10.1} /></svg>"#.to_owned(),
+        r#"<svg width="10" height="10"><rect width="30" height="4"/></svg>"#.to_owned(),
+        r#"<svg><rect x="-50" width="90" height="4"/></svg>"#.to_owned(),
+        "M-40 -40H90V7H-40Z".to_owned(),
+        svg(r#"<g transform="scale(3) rotate(30)"><rect width="20" height="9"/></g>"#),
+        svg(r#"<path d="M2 12Q12 -30 22 12" fill="none" stroke="red" stroke-width="9"/>"#),
+        svg(r#"<text x="3" y="20" font-family="Arial" font-size="22">Wh</text>"#),
+    ]
+    .into_iter()
+    .map(String::into_bytes)
+    .collect();
+    forms.push(gzip(over.as_bytes()));
+    forms.push(wide);
+    for input in forms {
+        let shown = String::from_utf8_lossy(&input).into_owned();
+        let out = resolve(&input).unwrap_or_else(|e| panic!("{}: {shown}", e.0));
+        let value: Value = serde_json::from_str(&out).expect("JSON");
+        assert!(inside(&value), "{shown}: {:?}", reach(&value));
+    }
+}
+
+/// Both letters are there, and inside the square.
+#[test]
+fn text_over_the_edge_keeps_every_letter() {
+    let written = icon(&svg(
+        r#"<text x="3" y="20" font-family="Arial" font-size="22">Wh</text>"#,
+    ));
+    let d: String = written["paths"]
+        .as_array()
+        .expect("paths")
+        .iter()
+        .filter_map(|p| p["d"].as_str())
+        .collect();
+    assert_eq!(d.matches('M').count(), 2, "{d}");
+    assert!(inside(&written));
+    let [left, _, right, _] = reach(&written);
+    assert!((right - left - 20.0).abs() < 0.1, "{left} {right}");
 }
