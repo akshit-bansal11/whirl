@@ -18,10 +18,10 @@ use windows::Win32::System::DataExchange::{
 use windows::Win32::System::Ole::CF_HDROP;
 use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
 use windows::Win32::UI::Shell::{
-    DragQueryFileW, FO_DELETE, FOF_ALLOWUNDO, FOF_NO_CONNECTED_ELEMENTS, FOF_NOCONFIRMATION, FOF_SILENT, FOF_WANTNUKEWARNING,
-    FOLDERID_Downloads, FOS_ALLOWMULTISELECT, FOS_FORCEFILESYSTEM, FileOpenDialog, HDROP,
-    IFileOpenDialog, IShellItem, KF_FLAG_DEFAULT, SHFILEOPSTRUCTW, SHFileOperationW,
-    SHGetKnownFolderPath, SIGDN_FILESYSPATH,
+    DragQueryFileW, FO_DELETE, FOF_ALLOWUNDO, FOF_NO_CONNECTED_ELEMENTS, FOF_NOCONFIRMATION,
+    FOF_SILENT, FOF_WANTNUKEWARNING, FOLDERID_Downloads, FOS_ALLOWMULTISELECT, FOS_FORCEFILESYSTEM,
+    FileOpenDialog, HDROP, IFileOpenDialog, IShellItem, KF_FLAG_DEFAULT, SHFILEOPSTRUCTW,
+    SHFileOperationW, SHGetKnownFolderPath, SIGDN_FILESYSPATH,
 };
 use windows::core::{GUID, PCWSTR, PWSTR};
 
