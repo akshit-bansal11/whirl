@@ -12,7 +12,9 @@ use windows::Win32::Graphics::Gdi::{
     MapWindowPoints, NULL_BRUSH, PAINTSTRUCT, PS_SOLID, RoundRect, SelectObject, SetBkMode,
     SetTextColor, TRANSPARENT,
 };
-use windows::Win32::UI::Controls::{CDIS_DISABLED, CDIS_FOCUS, CDIS_HOT, CDIS_SELECTED, NMCUSTOMDRAW};
+use windows::Win32::UI::Controls::{
+    CDIS_DISABLED, CDIS_FOCUS, CDIS_HOT, CDIS_SELECTED, NMCUSTOMDRAW,
+};
 use windows::Win32::UI::Input::KeyboardAndMouse::GetFocus;
 use windows::Win32::UI::WindowsAndMessaging::{GetParent, GetWindowRect};
 
@@ -91,9 +93,7 @@ pub fn set(window: HWND, face: Face) {
         FACES.with(|faces| faces.borrow_mut().insert(window.0 as isize, face) != Some(face));
     if changed {
         // SAFETY: our own control.
-        let _ = unsafe {
-            windows::Win32::Graphics::Gdi::InvalidateRect(Some(window), None, true)
-        };
+        let _ = unsafe { windows::Win32::Graphics::Gdi::InvalidateRect(Some(window), None, true) };
     }
 }
 
@@ -180,11 +180,7 @@ pub fn paint(win: &Win, draw: &NMCUSTOMDRAW) {
         .unwrap_or_else(|| face(Cmd::Retry, Style::Push, false));
     // SAFETY: a plain query.
     let in_panel = unsafe { GetParent(window) }.is_ok_and(|parent| parent == win.panel);
-    let behind = if in_panel {
-        look.card
-    } else {
-        look.background
-    };
+    let behind = if in_panel { look.card } else { look.background };
     // SAFETY: the brush is made and deleted here.
     unsafe {
         let brush = CreateSolidBrush(behind);

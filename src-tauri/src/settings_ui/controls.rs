@@ -21,8 +21,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{HSTRING, PCWSTR, Result, w};
 
 use super::form::{Cmd, Field, Item, Style};
-use super::window::faces;
 use super::look::Look;
+use super::window::faces;
 
 // Window and control styles.
 const CHILD: u32 = 0x4000_0000;
@@ -513,7 +513,13 @@ impl Column {
                         (px(32), px(20))
                     };
                     let inset = px(8);
-                    places.push((window, pad + inset, y + (h - line) / 2, inner - 2 * inset, line));
+                    places.push((
+                        window,
+                        pad + inset,
+                        y + (h - line) / 2,
+                        inner - 2 * inset,
+                        line,
+                    ));
                     y += h + if hint_next { px(4) } else { px(10) };
                 }
                 Item::Choice { .. } => {

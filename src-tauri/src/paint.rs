@@ -439,7 +439,6 @@ const ALL: u8 = 0;
 const BODY: u8 = 1;
 const CONTENT: u8 = 2;
 
-
 impl Canvas<'_> {
     /// The picture `id` in a square of `side` pixels.
     fn bitmap(&self, id: &str, side: u32) -> Option<ID2D1Bitmap> {
@@ -772,15 +771,15 @@ impl Canvas<'_> {
             }
         }
         if self.part != CONTENT {
-        unsafe {
-            // A contrast theme outlines the whole sector as well.
-            if colours.contrast.is_some() {
+            unsafe {
+                // A contrast theme outlines the whole sector as well.
+                if colours.contrast.is_some() {
+                    self.target
+                        .DrawGeometry(&body, self.colour(colours.text, opacity), 1.0, None);
+                }
                 self.target
-                    .DrawGeometry(&body, self.colour(colours.text, opacity), 1.0, None);
+                    .DrawGeometry(&rim, self.colour(edge, opacity), width, None);
             }
-            self.target
-                .DrawGeometry(&rim, self.colour(edge, opacity), width, None);
-        }
         }
         if self.part == BODY {
             return Ok(());

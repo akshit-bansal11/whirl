@@ -17,7 +17,11 @@ pub(super) fn refresh(win: &Win) {
     let look = &win.look;
     let wheels = state.model.as_ref().is_some_and(|m| m.page == Page::Wheels);
     let nav = state.model.as_ref().map(form::nav).unwrap_or_default();
-    let tray = if wheels { form::tray(state.model.as_ref().is_some_and(|m| m.more)) } else { Vec::new() };
+    let tray = if wheels {
+        form::tray(state.model.as_ref().is_some_and(|m| m.more))
+    } else {
+        Vec::new()
+    };
     let panel = match &state.model {
         Some(model) => form::items(model),
         None => vec![

@@ -33,11 +33,13 @@ pub(super) fn draw_wheel_again(win: &Win, state: &State) {
     };
     // Items that move slide from where they are now, so a new move can interrupt one.
     let moved = art.wheel.as_ref().and_then(|(drawn, s)| {
-        (s.size == side && (drawn.model != picture.model || drawn.ring != picture.ring)).then(|| {
-            let now = slide::scaled(&art.slide, 1.0 - progress(art.since));
-            let shift = slide::between(drawn, &now, &picture);
-            (shift, picture.ring.is_some() && drawn.ring != picture.ring)
-        })
+        (s.size == side && (drawn.model != picture.model || drawn.ring != picture.ring)).then(
+            || {
+                let now = slide::scaled(&art.slide, 1.0 - progress(art.since));
+                let shift = slide::between(drawn, &now, &picture);
+                (shift, picture.ring.is_some() && drawn.ring != picture.ring)
+            },
+        )
     });
     let kept = art.wheel.take().map(|(_, surface)| surface);
     let surface = match kept.filter(|s| s.size == side) {

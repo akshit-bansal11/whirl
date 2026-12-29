@@ -2,13 +2,13 @@
 //! everything it holds exist only while the window is open.
 
 mod canvas;
-mod slide;
 mod controls;
 mod form;
 mod grid;
 pub mod icon_source;
 mod look;
 mod pages;
+mod slide;
 pub mod system;
 #[cfg(test)]
 mod tests;

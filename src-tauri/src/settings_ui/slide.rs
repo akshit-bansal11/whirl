@@ -49,9 +49,9 @@ pub fn between(old: &Wheel, now: &Shift, new: &Wheel) -> Shift {
     let mut shift = Shift::default();
     let mut used = [false; 16];
     let mut find = |index: usize, name: (&str, &str), same_place: bool| {
-        let found = old.iter().find(|(i, n, _)| {
-            *n == name && !used[*i] && (!same_place || *i == index)
-        })?;
+        let found = old
+            .iter()
+            .find(|(i, n, _)| *n == name && !used[*i] && (!same_place || *i == index))?;
         used[found.0] = true;
         Some(*found)
     };
@@ -83,8 +83,8 @@ pub fn between(old: &Wheel, now: &Shift, new: &Wheel) -> Shift {
 
 #[cfg(test)]
 mod tests {
-    use whirl_core::wheel_state::{Event, Mode, step};
     use whirl_core::view::{ViewItem, ViewSet, WheelModel};
+    use whirl_core::wheel_state::{Event, Mode, step};
 
     use super::*;
 

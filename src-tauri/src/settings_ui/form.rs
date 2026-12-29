@@ -424,9 +424,19 @@ pub fn nav(model: &Model) -> Vec<Item> {
     out.push(styled(Cmd::NewWheel, "+ New wheel", Style::Nav(""), new));
     out.push(Item::Label("Whirl".into()));
     let general = model.page == Page::General;
-    out.push(styled(Cmd::General, "General", Style::Nav("Settings"), general));
+    out.push(styled(
+        Cmd::General,
+        "General",
+        Style::Nav("Settings"),
+        general,
+    ));
     let converter = model.page == Page::Converter;
-    out.push(styled(Cmd::Converter, "Converter", Style::Nav("RefreshCw"), converter));
+    out.push(styled(
+        Cmd::Converter,
+        "Converter",
+        Style::Nav("RefreshCw"),
+        converter,
+    ));
     out
 }
 
@@ -444,9 +454,8 @@ const COMMON: [Tile; 7] = [
 /// The row of new items under the wheel, and the bin. The less common kinds are there all the
 /// time, and on screen once "More" is pressed.
 pub fn tray(more: bool) -> Vec<Item> {
-    let tile = |tile: Tile, shown: bool| {
-        styled(Cmd::Add(tile), tile.name(), Style::Tile(shown), false)
-    };
+    let tile =
+        |tile: Tile, shown: bool| styled(Cmd::Add(tile), tile.name(), Style::Tile(shown), false);
     let others = TILES.iter().filter(|(t, _)| !COMMON.contains(t));
     COMMON
         .iter()
