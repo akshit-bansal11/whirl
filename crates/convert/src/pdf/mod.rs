@@ -136,8 +136,8 @@ fn check_cancel(ctx: &Ctx) -> Result<(), Error> {
     }
 }
 
-/// The page picture of one input. A JPG that needs no change goes in as it is.
-fn page_picture(source: &Path, job: &Job, ctx: &Ctx) -> Result<write::Picture, Error> {
+/// The page pictures of one input. A JPG that needs no change goes in as it is.
+fn page_pictures(source: &Path, job: &Job, ctx: &Ctx) -> Result<Vec<write::Picture>, Error> {
     let settings = &job.settings;
     let unchanged = settings.text("picture.resize") == "none"
         && settings.text("picture.rotate") == "0"
@@ -154,7 +154,7 @@ fn page_picture(source: &Path, job: &Job, ctx: &Ctx) -> Result<write::Picture, E
             } else {
                 meta::strip_jpeg(&file).ok_or_else(|| Error::new("This picture is damaged"))?
             };
-            return Ok(write::Picture {
+            return Ok(vec![write::Picture {
                 w: info.w,
                 h: info.h,
                 icc: info.icc,
@@ -163,29 +163,39 @@ fn page_picture(source: &Path, job: &Job, ctx: &Ctx) -> Result<write::Picture, E
                     file,
                     components: info.components,
                 },
-            });
+            }]);
         }
     }
     let mut decoded = picture::decode(source, ctx)?;
+    if !decoded.pages {
+        picture::first_frame_only(&mut decoded, &Kind::of(source))?;
+    }
     picture::apply_settings(&mut decoded, settings, ctx.limits.pixels)?;
-    let img: Img = decoded.frames.swap_remove(0).img;
-    Ok(write::Picture {
-        w: img.w,
-        h: img.h,
-        icc: decoded.icc,
-        orientation: 1,
-        data: write::Data::Rgb {
-            alpha: (!img.opaque())
-                .then(|| img.px.as_chunks::<4>().0.iter().map(|p| p[3]).collect()),
-            rgb: img
-                .px
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .flat_map(|p| [p[0], p[1], p[2]])
-                .collect(),
-        },
-    })
+    let icc = decoded.icc;
+    Ok(decoded
+        .frames
+        .into_iter()
+        .map(|frame| {
+            let img: Img = frame.img;
+            write::Picture {
+                w: img.w,
+                h: img.h,
+                icc: icc.clone(),
+                orientation: 1,
+                data: write::Data::Rgb {
+                    alpha: (!img.opaque())
+                        .then(|| img.px.as_chunks::<4>().0.iter().map(|p| p[3]).collect()),
+                    rgb: img
+                        .px
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .flat_map(|p| [p[0], p[1], p[2]])
+                        .collect(),
+                },
+            }
+        })
+        .collect())
 }
 
 /// The "pdf" offer of the picture family: one PDF of all inputs, one job each otherwise.
@@ -194,12 +204,13 @@ pub(crate) fn from_pictures(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error>
     let mut total = 0;
     for (i, source) in job.inputs.iter().enumerate() {
         check_cancel(ctx)?;
-        let picture = page_picture(source, job, ctx)?;
-        total += u64::from(picture.w) * u64::from(picture.h);
-        if i >= ctx.limits.pages as usize || total > 4 * ctx.limits.pixels {
-            return Err(Error::new("Too many pictures for one PDF"));
+        for picture in page_pictures(source, job, ctx)? {
+            total += u64::from(picture.w) * u64::from(picture.h);
+            if pictures.len() >= ctx.limits.pages as usize || total > 4 * ctx.limits.pixels {
+                return Err(Error::new("Too many pictures for one PDF"));
+            }
+            pictures.push(picture);
         }
-        pictures.push(picture);
         ctx.progress((i + 1) as f32 / (job.inputs.len() + 1) as f32);
     }
     let paper = match job.settings.text("pdf.paper") {
@@ -248,15 +259,26 @@ fn to_pictures(job: &Job, ctx: &Ctx, file: &[u8]) -> Result<Vec<PathBuf>, Error>
     Ok(outputs)
 }
 
+/// Bytes of page content that one job may unpack in all.
+fn unpack_budget(ctx: &Ctx) -> usize {
+    ctx.limits.unpacked.min(256 << 20) as usize
+}
+
 fn extract(doc: &Document, ctx: &Ctx, with_pictures: bool) -> Result<Vec<office::Page>, Error> {
     let numbers: Vec<u32> = doc.get_pages().keys().copied().collect();
     let mut out = Vec::new();
     let mut size = 0;
+    let mut budget = unpack_budget(ctx);
     for (i, &number) in numbers.iter().enumerate() {
         check_cancel(ctx)?;
+        if let Some(&id) = doc.get_pages().get(&number) {
+            edit::content(doc, id, &mut budget)?;
+        }
         let mut page = office::Page {
             // A page without fonts has no text.
-            text: doc.extract_text(&[number]).unwrap_or_default(),
+            text: doc
+                .extract_text_with_limit(&[number], unpack_budget(ctx))
+                .unwrap_or_default(),
             pictures: Vec::new(),
         };
         size += page.text.len() as u64;
@@ -268,6 +290,9 @@ fn extract(doc: &Document, ctx: &Ctx, with_pictures: bool) -> Result<Vec<office:
             for image in images {
                 if image.filters.as_deref() == Some(&["DCTDecode".to_owned()]) {
                     size += image.content.len() as u64;
+                    if size > 512 << 20 {
+                        return Err(Error::new("The document is too large"));
+                    }
                     let (w, h) = (image.width.max(1) as u32, image.height.max(1) as u32);
                     page.pictures.push((w, h, image.content.to_vec()));
                 }
@@ -396,7 +421,10 @@ pub fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
                 _ => 90,
             },
         ),
-        "sheet" => edit::n_up(&mut doc, if option == "four" { 4 } else { 2 })?,
+        "sheet" => {
+            let each = if option == "four" { 4 } else { 2 };
+            edit::n_up(&mut doc, each, &mut unpack_budget(ctx))?;
+        }
         "compress" => {
             let (dpi, quality) = match option {
                 "high" => (200, 85),
@@ -412,7 +440,7 @@ pub fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
             let max = ctx.limits.pixels;
             edit::compress(&mut doc, &mut |jpeg| shrink(jpeg, long_edge, quality, max));
         }
-        "grey" => edit::greyscale(&mut doc)?,
+        "grey" => edit::greyscale(&mut doc, &mut unpack_budget(ctx))?,
         "clean" => edit::clean(&mut doc),
         _ => return Err(Error::new("These files cannot be converted like that")),
     }

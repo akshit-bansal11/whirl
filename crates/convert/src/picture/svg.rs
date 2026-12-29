@@ -10,6 +10,35 @@ use crate::Error;
 /// Characters that may be drawn, counting every copy that `use` makes.
 const MAX_LETTERS: u64 = 20_000;
 
+/// The data of a gzip file, stopped at `limit` bytes whatever the file says about its size.
+fn unpack(file: &[u8], limit: usize) -> Result<Vec<u8>, Error> {
+    let broken = || Error::new("This SVG cannot be read");
+    let flags = *file.get(3).ok_or_else(broken)?;
+    let mut at = 10;
+    if flags & 4 != 0 {
+        let length = file.get(at..at + 2).ok_or_else(broken)?;
+        at += 2 + usize::from(u16::from_le_bytes([length[0], length[1]]));
+    }
+    // A file name and a comment, each ended by a zero byte.
+    for flag in [8, 16] {
+        if flags & flag != 0 {
+            let rest = file.get(at..).ok_or_else(broken)?;
+            at += rest.iter().position(|&b| b == 0).ok_or_else(broken)? + 1;
+        }
+    }
+    if flags & 2 != 0 {
+        at += 2;
+    }
+    let packed = file.get(at..).ok_or_else(broken)?;
+    miniz_oxide::inflate::decompress_to_vec_with_limit(packed, limit).map_err(|e| {
+        if e.status == miniz_oxide::inflate::TINFLStatus::HasMoreOutput {
+            Error::new("The picture is too large")
+        } else {
+            broken()
+        }
+    })
+}
+
 fn too_much_text() -> Error {
     Error::new("This SVG has too much text")
 }
@@ -63,14 +92,7 @@ fn letters<'a>(
 pub fn draw(file: &[u8], at_least: u32, max_pixels: u64, unpacked: u64) -> Result<Img, Error> {
     let broken = || Error::new("This SVG cannot be read");
     let data = if file.starts_with(&[0x1f, 0x8b]) {
-        // The size a gzip file claims; a bomb claims a small one only modulo 4 GB.
-        let claimed = file
-            .last_chunk::<4>()
-            .map_or(0, |b| u64::from(u32::from_le_bytes(*b)));
-        if claimed > unpacked.min(64 << 20) || file.len() > 4 << 20 {
-            return Err(Error::new("The picture is too large"));
-        }
-        usvg::decompress_svgz(file).map_err(|_| broken())?
+        unpack(file, unpacked.min(64 << 20) as usize)?
     } else {
         file.to_vec()
     };
@@ -170,6 +192,18 @@ mod tests {
                 assert!(img != bare, "{word} in {font} was not drawn");
             }
         }
+    }
+
+    #[test]
+    fn svgz_stops_at_its_limit_whatever_it_claims() {
+        let svg = page("").into_bytes();
+        let mut file = vec![0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0];
+        file.extend(miniz_oxide::deflate::compress_to_vec(&svg, 6));
+        // The stated size says one byte.
+        file.extend([0, 0, 0, 0, 1, 0, 0, 0]);
+        assert!(draw(&file, 1, 100_000, 1 << 20).is_ok());
+        let error = draw(&file, 1, 100_000, 50).expect_err("refused");
+        assert_eq!(error.0, "The picture is too large");
     }
 
     #[test]
