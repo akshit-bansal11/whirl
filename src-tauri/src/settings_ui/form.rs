@@ -17,6 +17,7 @@ use super::pages;
 use crate::settings::AppChoice;
 
 pub const HINT_LINE: &str = "Drag to move. Click a submenu to open its ring.";
+pub const BAD_ADDRESS: &str = "Use a web address that starts with http:// or https://.";
 pub const GETTING: &str = "Getting the icon...";
 
 /// A control that holds a value.
@@ -380,7 +381,6 @@ pub enum Value {
     Index(usize),
 }
 
-
 pub fn push_error(out: &mut Vec<Item>, error: Option<String>) {
     if let Some(error) = error {
         out.push(Item::Error(error));
@@ -390,7 +390,8 @@ pub fn push_error(out: &mut Vec<Item>, error: Option<String>) {
 /// The left column.
 pub fn nav(model: &Model) -> Vec<Item> {
     let c = model.config();
-    let here = |id: &str| model.page == Page::Wheels && model.new_wheel.is_none() && model.wheel == id;
+    let here =
+        |id: &str| model.page == Page::Wheels && model.new_wheel.is_none() && model.wheel == id;
     let mut at = 0;
     let mut row = |out: &mut Vec<Item>, name: String, id: &str| {
         out.push(styled(Cmd::Wheel(at), name, Style::Nav, here(id)));
@@ -439,9 +440,15 @@ pub fn tray() -> Vec<Item> {
 
 /// The one field an action needs.
 fn action_items(out: &mut Vec<Item>, model: &Model, action: &Action, step: Option<usize>) {
-    let mut text = |out: &mut Vec<Item>, label: &'static str, value: &str| {
+    // What was typed and is not stored stays in the box.
+    let typed = model
+        .typed
+        .as_ref()
+        .filter(|(at, _)| *at == step)
+        .map(|(_, typed)| typed.as_str());
+    let text = |out: &mut Vec<Item>, label: &'static str, value: &str| {
         out.push(Item::Label(label.into()));
-        out.push(line(Field::Value(step), value));
+        out.push(line(Field::Value(step), typed.unwrap_or(value)));
     };
     match action {
         Action::Open { target } => match Tile::of(action) {
@@ -458,7 +465,7 @@ fn action_items(out: &mut Vec<Item>, model: &Model, action: &Action, step: Optio
                 });
                 out.push(button(Cmd::BrowseFile(step), "Browse..."));
                 out.push(Item::Label("Program or shortcut".into()));
-                out.push(line(Field::Value(step), target));
+                out.push(line(Field::Value(step), typed.unwrap_or(target)));
             }
             _ => {
                 text(out, "Which file or folder?", target);
@@ -499,6 +506,9 @@ fn action_items(out: &mut Vec<Item>, model: &Model, action: &Action, step: Optio
         }
         Action::Snip => out.push(Item::Hint("Opens the Snipping Tool.".to_owned())),
         Action::Combo { .. } => {}
+    }
+    if typed.is_some() {
+        out.push(Item::Error(BAD_ADDRESS.to_owned()));
     }
     push_error(out, model.action_error(step));
 }
@@ -738,7 +748,7 @@ pub fn change(model: &mut Model, field: Field, value: Value) {
                 Model::face_mut(c, &wheel, at, |label, _| *label = text);
             });
         }
-        (Field::Value(step), Value::Text(text)) => model.set_value(step, text, true),
+        (Field::Value(step), Value::Text(text)) => model.type_value(step, text),
         (Field::App(step), Value::Index(i)) => {
             if let Some(app) = i.checked_sub(1).and_then(|i| model.apps.get(i)) {
                 let target = app.target.clone();
@@ -757,7 +767,10 @@ pub fn change(model: &mut Model, field: Field, value: Value) {
         }),
         (Field::Search, Value::Text(text)) => model.search = text,
         (Field::Program, Value::Index(i)) => {
-            let program = i.checked_sub(1).and_then(|i| model.programs.get(i)).cloned();
+            let program = i
+                .checked_sub(1)
+                .and_then(|i| model.programs.get(i))
+                .cloned();
             if let Some(new) = &mut model.new_wheel {
                 new.program = program.unwrap_or_default();
             }

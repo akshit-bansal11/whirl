@@ -1,5 +1,7 @@
 //! Everything the window shows, and what each edit does to it.
 
+use whirl_core::text::web_address;
+
 use super::*;
 
 /// What is selected, as the window shows it.
@@ -28,6 +30,8 @@ pub struct Model {
     /// The slot whose submenu is open.
     pub ring: Option<usize>,
     pub step: usize,
+    /// An address being typed that cannot be stored yet, and its step.
+    pub typed: Option<(Option<usize>, String)>,
     /// The icon grid is open.
     pub icons: bool,
     pub search: String,
@@ -70,6 +74,7 @@ impl Model {
             hub: false,
             ring: None,
             step: 0,
+            typed: None,
             icons: false,
             search: String::new(),
             new_wheel: None,
@@ -148,14 +153,16 @@ impl Model {
                     _ => None,
                 },
             }),
-            Spot::Child(i, child) => editor::ring(self.config(), &self.wheel, i)?
-                .get(child)
-                .map(|c| Face {
-                    id: &c.id,
-                    label: &c.label,
-                    icon: &c.icon,
-                    action: Some(&c.action),
-                }),
+            Spot::Child(i, child) => {
+                editor::ring(self.config(), &self.wheel, i)?
+                    .get(child)
+                    .map(|c| Face {
+                        id: &c.id,
+                        label: &c.label,
+                        icon: &c.icon,
+                        action: Some(&c.action),
+                    })
+            }
         }
     }
 
@@ -165,6 +172,7 @@ impl Model {
         self.hub = false;
         self.sel = at;
         self.step = 0;
+        self.typed = None;
         self.icons = false;
         self.search.clear();
         self.message = None;
@@ -227,7 +235,10 @@ impl Model {
     }
 
     /// Changes the wheel and follows the item, or says why not.
-    pub(super) fn arrange(&mut self, change: impl FnOnce(&mut Config, &str) -> Result<Spot, Refused>) {
+    pub(super) fn arrange(
+        &mut self,
+        change: impl FnOnce(&mut Config, &str) -> Result<Spot, Refused>,
+    ) {
         let wheel = self.wheel.clone();
         let mut done = Err(Refused::Gone);
         self.editor.apply(None, |c| done = change(c, &wheel));
@@ -236,6 +247,7 @@ impl Model {
                 self.hub = false;
                 self.sel = at;
                 self.step = 0;
+                self.typed = None;
                 self.icons = false;
                 self.message = None;
                 self.ring = match at {
@@ -350,7 +362,12 @@ impl Model {
         }
     }
 
-    pub(super) fn face_mut(c: &mut Config, wheel: &str, at: Spot, change: impl FnOnce(&mut String, &mut String)) {
+    pub(super) fn face_mut(
+        c: &mut Config,
+        wheel: &str,
+        at: Spot,
+        change: impl FnOnce(&mut String, &mut String),
+    ) {
         let Some(slot) = editor::slot_mut(c, wheel, at.slot()) else {
             return;
         };
@@ -382,7 +399,12 @@ impl Model {
     }
 
     /// Changes the action of the selected item, or of one of its steps.
-    pub(super) fn action(&mut self, step: Option<usize>, tag: Option<&str>, change: impl FnOnce(&mut Action)) {
+    pub(super) fn action(
+        &mut self,
+        step: Option<usize>,
+        tag: Option<&str>,
+        change: impl FnOnce(&mut Action),
+    ) {
         let (wheel, at) = (self.wheel.clone(), self.sel);
         self.editor.apply(tag, |c| {
             let Some(slot) = editor::slot_mut(c, &wheel, at.slot()) else {
@@ -400,6 +422,27 @@ impl Model {
             if let Some(id) = self.face().map(|f| f.id.to_owned()) {
                 self.want(&id);
             }
+        }
+    }
+
+    /// A keystroke in the field of an action. An address is stored only once it is one.
+    pub fn type_value(&mut self, step: Option<usize>, text: String) {
+        let action = self.face().and_then(|f| f.action);
+        let action = match (action, step) {
+            (Some(Action::Combo { steps }), Some(step)) => steps.get(step),
+            (action, _) => action,
+        };
+        let lower = text.trim_start().to_lowercase();
+        let address = matches!(action, Some(a @ Action::Open { .. }) if Tile::of(a) == Tile::Website)
+            || (matches!(action, Some(Action::Open { .. }))
+                && (lower.starts_with("http:") || lower.starts_with("https:")));
+        self.typed = None;
+        if !address {
+            return self.set_value(step, text, true);
+        }
+        match web_address(&text) {
+            Some(url) => self.set_value(step, url, true),
+            None => self.typed = Some((step, text)),
         }
     }
 

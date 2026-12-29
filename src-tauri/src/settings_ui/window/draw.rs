@@ -124,7 +124,17 @@ pub fn paint_canvas(window: HWND, canvas: HWND) {
                 let _ = DrawFocusRect(dc, &area);
             }
         }
-        let _ = BitBlt(screen, 0, 0, area.right, area.bottom, Some(dc), 0, 0, SRCCOPY);
+        let _ = BitBlt(
+            screen,
+            0,
+            0,
+            area.right,
+            area.bottom,
+            Some(dc),
+            0,
+            0,
+            SRCCOPY,
+        );
         SelectObject(dc, old);
         let _ = DeleteObject(bitmap.into());
         let _ = DeleteDC(dc);

@@ -242,8 +242,13 @@ pub(super) fn dropped(win: &Win, dropped: &system::Dropped) {
         under(win, &state, mapped(None, Some(win.window), dropped.at))
     };
     if let Some(Target::Spot(at)) = target {
-        let items: Vec<_> = dropped.items.iter().filter_map(|i| system::item_for(i)).collect();
+        let items: Vec<_> = dropped
+            .items
+            .iter()
+            .filter_map(|i| system::item_for(i))
+            .collect();
         let mut at = at;
+        let refused = items.len() < dropped.items.len();
         edit_model(win, |model| {
             for item in items {
                 model.add_item(item, at);
@@ -252,6 +257,9 @@ pub(super) fn dropped(win: &Win, dropped: &system::Dropped) {
                 if let Spot::Slot(i) = at {
                     at = Spot::Slot((i + 1) % 8);
                 }
+            }
+            if refused {
+                model.message = Some(form::BAD_ADDRESS.to_owned());
             }
         });
         return;
@@ -266,8 +274,13 @@ pub(super) fn dropped(win: &Win, dropped: &system::Dropped) {
             .any(|(item, control)| {
                 let p = mapped(None, Some(control.window), dropped.at);
                 let area = client(control.window);
-                matches!(item, Item::Button { cmd: Cmd::Icons, .. })
-                    && p.x >= 0
+                matches!(
+                    item,
+                    Item::Button {
+                        cmd: Cmd::Icons,
+                        ..
+                    }
+                ) && p.x >= 0
                     && p.y >= 0
                     && p.x < area.right
                     && p.y < area.bottom

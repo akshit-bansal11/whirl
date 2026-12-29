@@ -15,7 +15,8 @@ use whirl_core::{editor, store};
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleBitmap, CreateCompatibleDC,
-    DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, GetDIBits, MapWindowPoints, ReleaseDC, SelectObject,
+    DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, GetDIBits, MapWindowPoints, ReleaseDC,
+    SelectObject,
 };
 use windows::Win32::Storage::Xps::{PRINT_WINDOW_FLAGS, PrintWindow};
 use windows::Win32::System::Diagnostics::ToolHelp::{
@@ -874,9 +875,7 @@ fn the_selection_follows_a_moved_item() {
     until("the next move", || shape(&app.config())[2] == one[0]);
     add(window, &app, "Several steps");
     click(window, "Add step");
-    until("three steps", || {
-        button(window, "Remove step 3").is_some()
-    });
+    until("three steps", || button(window, "Remove step 3").is_some());
     // A step dragged from the third place to the first stays selected.
     post(window, APP_STEP, 2, 0);
     until("the step", || button(window, "Remove step 1").is_some());
@@ -940,7 +939,11 @@ fn the_mouse_arranges_the_wheel() {
         .position(String::is_empty)
         .expect("an empty slot");
     let count = usize::try_from(rows() - 9).expect("count");
-    drag_slot(window, child_at(window, 0, count, 0), slot_at(window, empty));
+    drag_slot(
+        window,
+        child_at(window, 0, count, 0),
+        slot_at(window, empty),
+    );
     until("out", || shape(&app.config())[empty] == "Snip");
     let _ = super::close();
 }
@@ -971,7 +974,11 @@ fn the_keyboard_arranges_the_wheel() {
     until("Undo", || shape(&app.config()) == before);
     wheel_key(window, 0x44, true);
     until("Ctrl+D", || {
-        shape(&app.config()).iter().filter(|s| **s == before[1]).count() == 2
+        shape(&app.config())
+            .iter()
+            .filter(|s| **s == before[1])
+            .count()
+            == 2
     });
     // Enter on an item of the row puts it in the selected empty slot.
     key(canvas(window), 0x2e);
@@ -980,12 +987,16 @@ fn the_keyboard_arranges_the_wheel() {
     let tile = button(window, "Snip").expect("tile");
     focus_on(window, tile);
     key(tile, 0xd);
-    until("the item", || shape(&app.config()).iter().any(|s| s == "Snip"));
+    until("the item", || {
+        shape(&app.config()).iter().any(|s| s == "Snip")
+    });
     // Escape closes the icon grid first, then the window, writing what is pending.
     click(window, "Change icon");
     until("the grid", || named(window, "Search icons").is_some());
     key(focused(window), 0x1b);
-    until("the grid to close", || named(window, "Search icons").is_none());
+    until("the grid to close", || {
+        named(window, "Search icons").is_none()
+    });
     type_in(labelled(window, "Name"), "AtEsc");
     let name = labelled(window, "Name");
     focus_on(window, name);
@@ -1303,18 +1314,14 @@ fn the_window() {
     until("Reload", || named(window, "Reload").is_some());
     assert_eq!(file(&app), saved);
     click(window, "Reload");
-    until("the reload", || {
-        button(window, "Outside").is_some()
-    });
+    until("the reload", || button(window, "Outside").is_some());
 
     // A second open brings the same window, which reads the file again.
     outside.sets[0].name = "Again".to_owned();
     store::save(&app.dir, &outside).expect("outside");
     assert_eq!(open(&app, None), window);
     send(window, APP_SHOW, 0, 0);
-    until("the second reload", || {
-        button(window, "Again").is_some()
-    });
+    until("the second reload", || button(window, "Again").is_some());
 
     // Wheels: add a set and an app wheel, move a slot, undo.
     click(window, "+ New wheel");

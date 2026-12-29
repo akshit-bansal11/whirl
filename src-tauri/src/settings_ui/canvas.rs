@@ -189,7 +189,8 @@ pub fn key(model: &mut Model, key: u32, ctrl: bool) {
             let next = (at + if key == RIGHT { 1 } else { count - 1 }) % count.max(1);
             match sel {
                 Spot::Slot(i) if ctrl => {
-                    if model.face().is_some() || editor::slot(model.config(), &model.wheel, i).is_some()
+                    if model.face().is_some()
+                        || editor::slot(model.config(), &model.wheel, i).is_some()
                     {
                         let wheel = model.wheel.clone();
                         model
@@ -262,12 +263,7 @@ pub unsafe extern "system" fn procedure(
         WM_KEYDOWN => {
             // SAFETY: a plain query.
             let ctrl = unsafe { GetKeyState(0x11) } < 0;
-            post(
-                top_of(window),
-                APP_PRESS,
-                wparam.0,
-                isize::from(ctrl),
-            );
+            post(top_of(window), APP_PRESS, wparam.0, isize::from(ctrl));
             LRESULT(0)
         }
         _ => own_procedure(window, message, wparam, lparam),

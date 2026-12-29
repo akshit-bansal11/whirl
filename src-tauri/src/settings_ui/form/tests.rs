@@ -29,7 +29,11 @@ fn every_kind_is_added_valid_and_shows_only_its_field() {
         (Tile::Command, &["Name", "Command"]),
         (
             Tile::Shortcut,
-            &["Name", "Keys to press", "Or type them, several in a row too"],
+            &[
+                "Name",
+                "Keys to press",
+                "Or type them, several in a row too",
+            ],
         ),
         (Tile::Text, &["Name", "Text to paste"]),
         (Tile::Windows, &["Name", "Does what?"]),
@@ -76,10 +80,20 @@ fn typing_in_one_field_is_one_step_to_undo() {
 fn refuses_editing_shortcuts() {
     let mut model = model();
     let before = model.config().hotkey.clone();
-    record(&mut model, Field::Shortcut, [true, false, false, false], "KeyC");
+    record(
+        &mut model,
+        Field::Shortcut,
+        [true, false, false, false],
+        "KeyC",
+    );
     assert!(model.shortcut_refused);
     assert_eq!(model.config().hotkey, before);
-    record(&mut model, Field::Shortcut, [true, false, true, false], "KeyK");
+    record(
+        &mut model,
+        Field::Shortcut,
+        [true, false, true, false],
+        "KeyK",
+    );
     assert!(!model.shortcut_refused);
     assert_eq!(model.config().hotkey, "Ctrl+Shift+KeyK");
 }
@@ -135,5 +149,25 @@ fn an_app_asks_for_its_icon_and_keeps_one_that_was_picked() {
     assert!(!model.wanted.contains_key(&id));
     model.automatic();
     model.arrived(&id, "calc.exe", Err("No icon.".to_owned()));
-    assert_eq!(model.icon_errors.get(&id).map(String::as_str), Some("No icon."));
+    assert_eq!(
+        model.icon_errors.get(&id).map(String::as_str),
+        Some("No icon.")
+    );
+}
+
+#[test]
+fn a_typed_address_is_stored_only_once_it_is_one() {
+    let mut model = model();
+    model.add(Tile::Website, Spot::Slot(1));
+    let target = |model: &Model| match model.face().and_then(|f| f.action) {
+        Some(Action::Open { target }) => target.clone(),
+        _ => String::new(),
+    };
+    for bad in ["file:///C:/x.exe", "calc.exe", "https://a:b@example.com", "https:/"] {
+        change(&mut model, Field::Value(None), Value::Text(bad.to_owned()));
+        assert_eq!(target(&model), "https://example.com", "{bad}");
+        assert!(items(&model).iter().any(|i| *i == Item::Error(BAD_ADDRESS.to_owned())));
+    }
+    change(&mut model, Field::Value(None), Value::Text(" https://example.org ".to_owned()));
+    assert_eq!(target(&model), "https://example.org");
 }

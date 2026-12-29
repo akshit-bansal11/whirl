@@ -11,7 +11,8 @@ const METADATA: &str = "picture.metadata";
 const HEIGHT: &str = "media.max_height";
 
 /// The picture qualities offered, with the JPG and WEBP numbers of each.
-const QUALITIES: [(&str, i64, i64); 3] = [("High", 90, 80), ("Medium", 75, 65), ("Small file", 55, 50)];
+const QUALITIES: [(&str, i64, i64); 3] =
+    [("High", 90, 80), ("Medium", 75, 65), ("Small file", 55, 50)];
 
 pub fn general(model: &Model) -> Vec<Item> {
     let mut out = vec![
@@ -38,9 +39,7 @@ pub fn general(model: &Model) -> Vec<Item> {
         text: "Get website icons from the site".into(),
         on: model.config().web_icons,
     });
-    out.push(Item::Hint(
-        "Whirl goes online only for this.".to_owned(),
-    ));
+    out.push(Item::Hint("Whirl goes online only for this.".to_owned()));
     if model.confirm_reset {
         out.push(Item::Hint(
             "Put the first wheels back? You can undo this change.".to_owned(),
@@ -114,7 +113,9 @@ fn usual(out: &mut Vec<Item>, model: &Model, options: &[Setting]) {
         ..
     }) = options.iter().find(|o| o.key == HEIGHT)
     {
-        let value = stored(model, HEIGHT).and_then(Json::as_str).unwrap_or(default);
+        let value = stored(model, HEIGHT)
+            .and_then(Json::as_str)
+            .unwrap_or(default);
         out.push(Item::Label("Video size".into()));
         out.push(Item::Choice {
             field: Field::VideoSize,
@@ -123,7 +124,9 @@ fn usual(out: &mut Vec<Item>, model: &Model, options: &[Setting]) {
         });
     }
     if has(options, METADATA) {
-        let keep = stored(model, METADATA).and_then(Json::as_bool).unwrap_or(true);
+        let keep = stored(model, METADATA)
+            .and_then(Json::as_bool)
+            .unwrap_or(true);
         out.push(Item::Check {
             field: Field::RemoveInfo,
             text: "Remove photo location and camera info".into(),

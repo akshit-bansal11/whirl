@@ -293,7 +293,8 @@ pub fn drawn_list(look: &Look, parent: HWND, name_id: usize, style: u32) -> Resu
     Ok(window)
 }
 
-pub type Procedure = unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> windows::Win32::Foundation::LRESULT;
+pub type Procedure =
+    unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> windows::Win32::Foundation::LRESULT;
 
 /// Puts `procedure` in front of a control's own, which it keeps in the control's user data.
 pub fn subclass(control: HWND, procedure: Procedure) {
@@ -660,7 +661,13 @@ fn create(look: &Look, panel: HWND, item: &Item, id: usize) -> Result<Control> {
                 Style::Tile => 0,
                 Style::Icon => BS_MULTILINE,
             };
-            let tile = matches!(item, Item::Button { cmd: Cmd::Add(_), .. });
+            let tile = matches!(
+                item,
+                Item::Button {
+                    cmd: Cmd::Add(_),
+                    ..
+                }
+            );
             let window = button(look, panel, value, style, id)?;
             if tile {
                 // It can be dragged onto the wheel.
@@ -722,4 +729,3 @@ fn update(item: &Item, control: &Control) {
         Item::Grid { icons, selected } => super::grid::update(window, icons, *selected),
     }
 }
-

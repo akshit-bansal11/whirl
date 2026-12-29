@@ -110,7 +110,12 @@ pub fn paint(window: HWND, look: &Look, painter: &mut Painter) {
         let focused = GetFocus() == window;
         with(window, |grid| {
             let first = grid.top * columns;
-            let cells = grid.icons.iter().enumerate().skip(first).take(columns * rows);
+            let cells = grid
+                .icons
+                .iter()
+                .enumerate()
+                .skip(first)
+                .take(columns * rows);
             for (i, icon) in cells {
                 let at = i - first;
                 let x = i32::try_from(at % columns).unwrap_or(0) * cell;

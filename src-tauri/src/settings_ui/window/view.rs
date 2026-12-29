@@ -15,10 +15,7 @@ pub(super) fn refresh(win: &Win) {
     }
     sync_top(state);
     let look = &win.look;
-    let wheels = state
-        .model
-        .as_ref()
-        .is_some_and(|m| m.page == Page::Wheels);
+    let wheels = state.model.as_ref().is_some_and(|m| m.page == Page::Wheels);
     let nav = state.model.as_ref().map(form::nav).unwrap_or_default();
     let tray = if wheels { form::tray() } else { Vec::new() };
     let panel = match &state.model {
@@ -29,9 +26,8 @@ pub(super) fn refresh(win: &Win) {
             form::button(Cmd::Retry, "Retry"),
         ],
     };
-    let kept = state.nav.sync(look, nav)
-        & state.tray.sync(look, tray)
-        & state.panel.sync(look, panel);
+    let kept =
+        state.nav.sync(look, nav) & state.tray.sync(look, tray) & state.panel.sync(look, panel);
     show(state.tray.panel, wheels);
     for control in [state.top.canvas, state.top.canvas_label, state.top.hint] {
         show(control, wheels);
@@ -164,10 +160,7 @@ fn layout(win: &Win, state: &mut State) {
     place(state.nav.panel, 0, y, nav, body);
     state.nav.layout(look, nav, body);
 
-    let wheels = state
-        .model
-        .as_ref()
-        .is_some_and(|m| m.page == Page::Wheels);
+    let wheels = state.model.as_ref().is_some_and(|m| m.page == Page::Wheels);
     if !wheels {
         let w = (width - nav - margin).min(px(620));
         place(state.panel.panel, nav + margin / 2, y, w, body);
@@ -188,6 +181,12 @@ fn layout(win: &Win, state: &mut State) {
     place(top.canvas_label, left, y, 0, 0);
     place(top.canvas, left, y, wheel, wheel);
     place(top.hint, nav, y + wheel + px(2), middle, hint);
-    place(state.tray.panel, nav, y + wheel + hint + px(4), middle, tray);
+    place(
+        state.tray.panel,
+        nav,
+        y + wheel + hint + px(4),
+        middle,
+        tray,
+    );
     state.tray.layout(look, middle, tray);
 }

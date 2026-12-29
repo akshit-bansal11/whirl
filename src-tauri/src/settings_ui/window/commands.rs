@@ -171,6 +171,7 @@ pub(super) fn undo(win: &Win) {
     edit_model(win, |model| {
         if model.editor.undo() {
             model.message = None;
+            model.typed = None;
             // What was waited for may not be there any more.
             model.wanted.clear();
             model.asked.clear();
@@ -346,7 +347,8 @@ fn run(win: &Win, cmd: Cmd) {
             if !m.hub && m.face().is_none() {
                 m.add(tile, m.sel);
             } else {
-                m.message = Some("Drag it onto the wheel, or choose an empty slot first.".to_owned());
+                m.message =
+                    Some("Drag it onto the wheel, or choose an empty slot first.".to_owned());
             }
         }),
         Cmd::Bin => edit_model(win, |m| {

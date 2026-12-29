@@ -64,6 +64,26 @@ pub fn search_url(s: &str) -> String {
     url
 }
 
+/// The one check every website address goes through, wherever it comes from: http or https with
+/// a host, without control characters, spaces or a name and password. Trimmed, or nothing.
+pub fn web_address(text: &str) -> Option<String> {
+    let text = text.trim();
+    if text.len() > 2048 || text.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return None;
+    }
+    let (scheme, rest) = text.split_once("://")?;
+    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
+        return None;
+    }
+    // A browser reads a backslash as a slash, so it ends the host too.
+    let authority = rest.split(['/', '\\', '?', '#']).next()?;
+    let host = match authority.strip_prefix('[') {
+        Some(six) => six.split_once(']')?.0,
+        None => authority.split(':').next()?,
+    };
+    (!authority.contains('@') && !host.is_empty()).then(|| text.to_owned())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -123,5 +143,36 @@ mod tests {
     fn search_is_cut_at_2000_characters() {
         let url = search_url(&"é".repeat(2001));
         assert_eq!(url.matches("%C3%A9").count(), 2000);
+    }
+
+    #[test]
+    fn only_a_plain_web_address_is_one() {
+        for good in [
+            "http://example.com",
+            " https://example.com/a?b=c@d#e ",
+            "HTTPS://Example.com:8080/x",
+            "http://[::1]:80/",
+        ] {
+            assert_eq!(web_address(good).as_deref(), Some(good.trim()), "{good}");
+        }
+        for bad in [
+            "file:///C:/x.exe",
+            r"\\server\share",
+            r"C:\x.exe",
+            "calc.exe",
+            "javascript:alert(1)",
+            "ms-settings:display",
+            "ftp://example.com",
+            "https://",
+            "https:///path",
+            "https://:80/",
+            "https://user:password@example.com/",
+            "https://user@example.com",
+            "https://exa mple.com",
+            "https://example.com/\r\nx",
+            "",
+        ] {
+            assert_eq!(web_address(bad), None, "{bad:?}");
+        }
     }
 }

@@ -38,11 +38,10 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SW_SHOW, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW,
     SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetForegroundWindow, SetTimer, SetWindowLongPtrW,
     SetWindowPos, ShowWindow, SystemParametersInfoW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE,
-    WM_COMMAND, WM_CTLCOLORBTN, WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC,
-    WM_DESTROY, WM_DPICHANGED, WM_DRAWITEM, WM_ERASEBKGND, WM_GETDLGCODE, WM_GETMINMAXINFO,
-    WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY,
-    WM_NOTIFY, WM_PAINT, WM_QUERYENDSESSION, WM_SIZE, WM_SYSKEYDOWN, WM_TIMER, WM_VSCROLL,
-    WNDCLASSEXW,
+    WM_COMMAND, WM_CTLCOLORBTN, WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC, WM_DESTROY,
+    WM_DPICHANGED, WM_DRAWITEM, WM_ERASEBKGND, WM_GETDLGCODE, WM_GETMINMAXINFO, WM_KEYDOWN,
+    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY, WM_NOTIFY, WM_PAINT,
+    WM_QUERYENDSESSION, WM_SIZE, WM_SYSKEYDOWN, WM_TIMER, WM_VSCROLL, WNDCLASSEXW,
 };
 use windows::core::{HSTRING, PCWSTR, Result, w};
 
@@ -61,10 +60,10 @@ mod draw;
 mod save;
 mod view;
 
+use commands::command;
 pub use commands::{before_dialog, follow_focus};
 #[cfg(test)]
 use commands::{chord, recorder};
-use commands::command;
 use drag::{cancel_drag, drag_move, dropped, import_file, imported, point_of, release, rest};
 pub use drag::{press_canvas, press_tile};
 use draw::{animate, colours, custom_draw, draw_wheel_again};
@@ -830,4 +829,3 @@ pub fn reachable(window: HWND) -> bool {
             && style_of(window) & TABSTOP as isize != 0
     }
 }
-

@@ -523,7 +523,10 @@ fn an_icon_that_arrives_later_is_part_of_the_step_that_added_the_item() {
     editor.apply(None, |c| rename_wheel(c, "set-a", "later"));
     assert!(editor.amend(|c| set_icon(c, &id, &open("n"), "auto:1")));
     assert!(editor.undo());
-    assert_eq!(slot(editor.draft(), "set-a", 5).map(|s| s.icon.as_str()), Some("auto:1"));
+    assert_eq!(
+        slot(editor.draft(), "set-a", 5).map(|s| s.icon.as_str()),
+        Some("auto:1")
+    );
     assert!(editor.undo());
     assert_eq!(editor.draft(), &before);
     assert!(!editor.amend(|c| set_icon(c, &id, &open("n"), "auto:2")));
