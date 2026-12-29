@@ -426,18 +426,18 @@ fn prune_form(doc: &mut Document, pages: &[ObjectId]) -> Result<(), Error> {
                 .is_ok_and(|f| keep_field(doc, f, &shown, 0))
         })
         .collect();
+    // The default resources are for typing; pictures there may be those of removed pages.
+    let mut defaults = dictionary_of(doc, form.get(b"DR").ok());
+    for key in [b"XObject".as_slice(), b"Pattern", b"Shading"] {
+        defaults.remove(key);
+    }
+    form.set("DR", defaults);
     let catalog = doc.catalog_mut().map_err(broken)?;
     if fields.is_empty() {
         catalog.remove(b"AcroForm");
     } else {
         form.remove(b"CO");
         form.remove(b"XFA");
-        // The default resources are for typing; pictures there may be those of removed pages.
-        let mut defaults = dictionary_of(doc, form.get(b"DR").ok());
-        for key in [b"XObject".as_slice(), b"Pattern", b"Shading"] {
-            defaults.remove(key);
-        }
-        form.set("DR", defaults);
         form.set("Fields", fields);
         catalog.set("AcroForm", form);
     }

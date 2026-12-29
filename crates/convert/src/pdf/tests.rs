@@ -505,9 +505,8 @@ fn marked_jpg() -> Vec<u8> {
 
 #[test]
 fn remove_info_opens_an_ascii85_jpg() {
-    let chain = |_: &mut Document| {
-        lopdf::Object::Array(vec!["ASCII85Decode".into(), "DCTDecode".into()])
-    };
+    let chain =
+        |_: &mut Document| lopdf::Object::Array(vec!["ASCII85Decode".into(), "DCTDecode".into()]);
     let (out, note) = removed_info(chain, ascii85(&marked_jpg()));
     assert!(!note && !has(&out, "PICTUREMARK") && !has(&out, "~>"));
 }
