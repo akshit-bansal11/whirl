@@ -14,6 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - One press of Escape closes the wheel from anywhere, also while files are dragged and after a drop. Down closes a ring.
 - Escape closes the settings window.
+- After Escape during a conversion, its result shows again only if something failed.
 - Rings and pages open faster.
 
 ## [0.1.0]
@@ -31,3 +32,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - A settings window for the wheels, the shortcut and starting with Windows.
 - Support for Windows contrast themes.
 - An installer for 64-bit Windows, with the third-party licence notices.
+
+[Unreleased]: https://github.com/akshit-bansal11/whirl/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/akshit-bansal11/whirl/releases/tag/v0.1.0

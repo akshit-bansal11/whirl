@@ -14,12 +14,12 @@ mkdir -p "$work/src" "$prefix/include" "$prefix/lib/pkgconfig"
 
 cd "$work/src"
 while read -r name url; do
-  curl -sSfL --retry 5 --retry-all-errors -o "$name" "$url"
+  curl -sSfL --retry 5 --retry-all-errors --retry-delay 3 -o "$name" "$url"
 done < "$here/urls.txt"
 sha256sum --strict -c "$here/sources.sha256"
 
 # The FFmpeg release also carries a signature by the project's release key.
-curl -sSfL --retry 5 -o ffmpeg.asc https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz.asc
+curl -sSfL --retry 5 --retry-all-errors --retry-delay 3 -o ffmpeg.asc https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz.asc
 export GNUPGHOME=$work/gpg
 mkdir -m 700 -p "$GNUPGHOME"
 gpg -q --import "$here/ffmpeg-signing-key.asc"

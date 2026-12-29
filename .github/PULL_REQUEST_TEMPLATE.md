@@ -1,23 +1,13 @@
-## What changed
+<!-- The title is a Conventional Commit, such as "fix(wheel): close on Escape". CI checks it. -->
+
+## What
 
 ## Why
 
-## Scope
+## Checks
 
-- [ ] This PR does exactly one thing.
-
-## How it was verified
-
-Paste actual output. Gate: `pnpm check` (runs in CI).
-
-## Risk and rollback
-
-## Review checklist
-
-- [ ] Every new branch has a test, or the change is copy/style/config only.
-- [ ] Gate is green with no new suppression.
-- [ ] No secret in the diff; input validated at the boundary.
-- [ ] Rendered markup is keyboard operable.
-- [ ] README and user docs match the change.
-
-## Deferred
+- [ ] CI is green (`ci-ok`), with no new suppression.
+- [ ] New logic or a bug fix has a test.
+- [ ] A change a user would notice has a line under Unreleased in `CHANGELOG.md`.
+- [ ] Docs match the change.
+- [ ] No secret, and nothing that logs selected text, paths, commands or addresses.

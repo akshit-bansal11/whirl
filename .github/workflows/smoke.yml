@@ -1,21 +1,22 @@
 name: Smoke
 
+# ci.yml calls it, so ci-ok and the release gate include it.
 on:
-  pull_request:
-    paths:
-      - "src-tauri/**"
-      - "crates/**"
-      - "e2e/**"
-      - "Cargo.*"
-      - ".github/workflows/smoke.yml"
+  workflow_call:
+    inputs:
+      media_built:
+        description: The run has built whirl-media.exe already.
+        type: boolean
+        default: false
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A release calls this through ci.yml, and a release is never cancelled.
+  group: smoke-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.workflow != 'Release' }}
 
 # The test jobs trade exe speed for build time. Cargo.toml keeps the real release profile.
 jobs:
@@ -139,12 +140,14 @@ jobs:
           path: e2e/out/**
 
   ffmpeg:
+    if: ${{ !inputs.media_built }}
     uses: ./.github/workflows/media.yml
 
   # The whole chain with all three programs: drag, convert, undo, cancel.
   convert-real:
     name: convert-real (${{ matrix.part }})
     needs: ffmpeg
+    if: ${{ !cancelled() && needs.ffmpeg.result != 'failure' }}
     strategy:
       fail-fast: false
       matrix:

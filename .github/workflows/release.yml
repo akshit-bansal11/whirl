@@ -1,0 +1,142 @@
+name: Release
+
+# The only workflow that makes a release.
+#
+# Push a tag such as v0.1.0 to publish. The tag must be the workspace version, its commit must be on
+# main, and CHANGELOG.md must have a dated section for it. The quality gate (all of ci.yml) and the
+# installer build (build.yml, the same as package.yml) run, and the publish job then waits in the
+# `release` environment for the owner's approval. Once approved it gives the files a build provenance
+# attestation, verifies it and creates the release.
+#
+# Running it by hand, from main only, builds the same files and attaches them to a DRAFT release named
+# test-<run number>: no tag, no attestation. A draft is visible only to accounts with push access.
+#
+# Nothing is code-signed: there is no certificate and no signing secret. The `release` environment is
+# there for the owner's approval, not to guard a key.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A release run is never cancelled.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # Fails before any build when the release could not be published at the end.
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: The tag is the version, is on main and is in the changelog
+        if: github.event_name == 'push'
+        run: |
+          bash scripts/release.sh tag "$GITHUB_REF_NAME"
+          bash scripts/release.sh on-main "$GITHUB_SHA" origin/main
+          bash scripts/release.sh notes "${GITHUB_REF_NAME#v}"
+
+      - name: A hand run is from main
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then echo "::error::Run this from main."; exit 1; fi
+
+  gate:
+    needs: guard
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: gate
+    if: ${{ !cancelled() && needs.gate.result == 'success' }}
+    uses: ./.github/workflows/build.yml
+    with:
+      # The gate has built whirl-media.exe in this run; a tag builds it from source, not from a cache.
+      ffmpeg: false
+
+  publish:
+    needs: build
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Waits for the owner's approval.
+    environment: release
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      # To start site-deploy.yml.
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installer
+          path: installer
+
+      # After the approval, so that nothing is attested which the owner did not let through.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: installer/*
+
+      - name: The files match their checksums and their attestation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd installer
+          sha256sum -c --strict SHA256SUMS
+          for f in *; do
+            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" --source-ref "$GITHUB_REF"
+          done
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash scripts/release.sh notes "${GITHUB_REF_NAME#v}" > notes.md
+          printf '\nUnsigned build. Windows may warn before it runs.\n' >> notes.md
+          gh release create "$GITHUB_REF_NAME" installer/* --verify-tag --title "Whirl ${GITHUB_REF_NAME#v}" --notes-file notes.md
+
+      # A release made with the workflow's token starts no other workflow, and the Pages environment
+      # takes main only, so the site is asked to rebuild from main.
+      - name: Rebuild the site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run site-deploy.yml --ref main
+
+  draft:
+    needs: build
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installer
+          path: installer
+
+      - name: Create the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd installer && sha256sum -c --strict SHA256SUMS)
+          bash scripts/release.sh notes Unreleased > notes.md
+          gh release create "test-$GITHUB_RUN_NUMBER" installer/* --draft --target "$GITHUB_SHA" \
+            --title "Test build $GITHUB_RUN_NUMBER" --notes-file notes.md

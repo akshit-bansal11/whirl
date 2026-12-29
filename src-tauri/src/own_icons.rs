@@ -2,8 +2,9 @@
 //! kept in `%APPDATA%\Whirl\icons`. A slot names one as `own:<16 hex digits>`.
 
 use std::fs;
-use std::io::Read;
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -21,7 +22,10 @@ const PREFIX: &str = "own:";
 const MAX_IN: usize = 1 << 20;
 const MAX_STORED: u64 = 64 << 10;
 const MAX_PATHS: usize = 400;
-const LIMIT: Duration = Duration::from_secs(5);
+/// The whole import, the reading of the PC's fonts included.
+const LIMIT: Duration = Duration::from_secs(20);
+/// The drawing itself, once the fonts are read.
+const DRAW_LIMIT: Duration = Duration::from_secs(5);
 const TOO_LARGE: &str = "This SVG is too large or complicated for an icon";
 const FAILED: &str = "The icon could not be added";
 
@@ -181,27 +185,54 @@ fn hash(bytes: &[u8]) -> u64 {
     })
 }
 
+/// The helper's own sentence, if it gave one, cut to what a note can show.
+fn sentence(errors: &[u8]) -> String {
+    let said = serde_json::from_slice::<serde_json::Value>(errors.trim_ascii()).ok();
+    said.as_ref()
+        .and_then(|v| v["message"].as_str())
+        .map_or_else(|| FAILED.to_string(), |s| s.chars().take(200).collect())
+}
+
+/// Writes `json` as `path`: all of it or nothing. The name stands for the content, so a file that
+/// is there with other content is not replaced.
+fn store_file(path: &Path, json: &[u8]) -> io::Result<()> {
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    match fs::read(path) {
+        Ok(there) if there == json => return Ok(()),
+        Ok(_) => return Err(io::ErrorKind::AlreadyExists.into()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e),
+    }
+    let next = NEXT.fetch_add(1, Ordering::Relaxed);
+    let temporary = path.with_extension(format!("{}-{next}.tmp", std::process::id()));
+    let written = fs::File::create(&temporary)
+        .and_then(|mut file| {
+            file.write_all(json)?;
+            file.sync_all()
+        })
+        .and_then(|()| fs::rename(&temporary, path));
+    if written.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    written
+}
+
 fn import_with(helper: &Path, dir: &Path, bytes: &[u8]) -> Result<String, String> {
     if bytes.len() > MAX_IN {
         return Err(TOO_LARGE.to_string());
     }
     let failed = || FAILED.to_string();
     // No answer in time is what a drawing without end looks like.
-    let (out, errors) = converter::feed(helper, "icon", bytes.to_vec(), LIMIT)
+    let (out, errors) = converter::feed(helper, "icon", bytes.to_vec(), LIMIT, DRAW_LIMIT)
         .ok_or_else(|| TOO_LARGE.to_string())?;
     let json = out.trim_ascii();
     if parse(json).is_none() {
-        // The helper's own sentence, if it gave one.
-        let said = serde_json::from_slice::<serde_json::Value>(errors.trim_ascii()).ok();
-        let said = said.as_ref().and_then(|v| v["message"].as_str());
-        return Err(said.map_or_else(failed, str::to_owned));
+        return Err(sentence(&errors));
     }
     let name = format!("{PREFIX}{:016x}", hash(json));
     let path = file(dir, &name).ok_or_else(failed)?;
-    let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
     fs::create_dir_all(dir)
-        .and_then(|()| fs::write(&temporary, json))
-        .and_then(|()| fs::rename(&temporary, &path))
+        .and_then(|()| store_file(&path, json))
         .map_err(|_| failed())?;
     Ok(name)
 }
@@ -247,19 +278,25 @@ pub fn used(config: &Config, name: &str) -> bool {
         })
 }
 
-/// Sends the icon `name` to the Recycle Bin, unless a slot of the saved settings shows it.
-pub fn remove(name: &str) -> Result<(), String> {
+/// Refuses unless the saved settings in `data` can be read and neither they nor `editing`, the
+/// settings being changed, show `name`. Writes nothing.
+fn unused(data: &Path, editing: &Config, name: &str) -> Result<(), String> {
+    let saved =
+        store::read_existing(data).ok_or("The settings cannot be read, so the icon is kept")?;
+    if used(&saved, name) || used(editing, name) {
+        return Err("A slot still uses this icon".to_string());
+    }
+    Ok(())
+}
+
+/// Sends the icon `name` to the Recycle Bin, unless a slot of the saved settings or of `editing`
+/// shows it.
+pub fn remove(name: &str, editing: &Config) -> Result<(), String> {
     let data = data_dir().ok_or("No settings folder")?;
     let path = folder()
         .and_then(|dir| file(&dir, name))
         .ok_or("No such icon")?;
-    let loaded = store::load(&data);
-    if loaded.problem.is_some() {
-        return Err("The settings cannot be read, so the icon is kept".to_string());
-    }
-    if used(&loaded.config, name) {
-        return Err("A slot still uses this icon".to_string());
-    }
+    unused(&data, editing, name)?;
     match shell::recycle(std::slice::from_ref(&path))? {
         0 if !path.exists() => Ok(()),
         _ => Err("The icon could not be removed".to_string()),

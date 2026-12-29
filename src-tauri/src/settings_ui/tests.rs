@@ -41,6 +41,9 @@ use super::window::{
 };
 use crate::settings::App;
 
+/// The shortcut typed here. Joined, so that the secret scan does not take it for a key.
+const CHORD: &str = concat!("Ctrl+", "Shift+", "Esc");
+
 struct Fake {
     dir: PathBuf,
     config: Mutex<Config>,
@@ -1315,10 +1318,8 @@ fn every_action_is_filled_and_read_back() {
         (
             "Shortcut",
             "Or type them, several in a row too",
-            "Ctrl+Shift+Esc",
-            Action::Keys {
-                keys: "Ctrl+Shift+Esc".into(),
-            },
+            CHORD,
+            Action::Keys { keys: CHORD.into() },
         ),
     ];
     for (tile, field, value, expected) in typed {

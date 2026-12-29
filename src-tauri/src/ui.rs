@@ -3,6 +3,7 @@
 //! is never held while a call can send a message back to the window.
 
 use std::cell::RefCell;
+use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 use whirl_core::geometry::{Hit, SIZE};
@@ -27,6 +28,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::BOOL;
 
+use crate::escape::{self, Watch};
 use crate::motion::{Clock, Lit, Motion, View, ease_out};
 use crate::paint::{Colours, Frame, Painter, Surface};
 use crate::wheel::{self, AppState};
@@ -70,6 +72,8 @@ struct Ui {
     motion: Motion,
     /// The way the last set turned in: 1 or -1.
     way: f32,
+    /// Runs only while the wheel is on screen and the keyboard is elsewhere.
+    watch: Option<Watch>,
     /// Runs only while something moves.
     clock: Option<Clock>,
     /// The slot or page mark the pointer rests on.
@@ -669,6 +673,35 @@ pub fn show(bounds: Bounds) -> bool {
 pub fn set_model(model: WheelModel) {
     let _ = with(Ui::stop_dwell);
     dispatch(Event::Model(model));
+    // Called once the keyboard was asked for, so a wheel that has it starts no thread.
+    watch_escape(window::handle() == Some(window::foreground()));
+}
+
+/// Watches for Escape while the wheel is on screen and `keyboard` is elsewhere.
+fn watch_escape(keyboard: bool) {
+    let app = app();
+    let _ = with(|ui| {
+        if keyboard || ui.bounds.is_none() {
+            ui.watch = None;
+        } else if ui.watch.is_none()
+            && let Some(app) = app
+        {
+            ui.watch = Some(Watch::start(escape::key, move |stopped| {
+                app.post(move |app| {
+                    if !stopped.load(Ordering::SeqCst) {
+                        tracing::info!("escape without the keyboard");
+                        escaped(app);
+                    }
+                });
+            }));
+        }
+    });
+}
+
+/// Escape closes the wheel. A conversion goes on, and its result stays away unless it failed.
+fn escaped(app: &AppState) {
+    wheel::converting::hush(app);
+    wheel::close(app, "esc");
 }
 
 /// Hides the window and frees what only an open wheel needs.
@@ -797,6 +830,11 @@ fn key(key: Key, repeat: bool) {
             wheel::converting::undo(&app);
         }
         return;
+    }
+    if key == Key::Escape
+        && let Some(app) = app()
+    {
+        wheel::converting::hush(&app);
     }
     dispatch(Event::Key { key, repeat });
     let _ = with(|ui| ui.restart_idle());
@@ -993,6 +1031,7 @@ pub fn message(hwnd: isize, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
             if !active && let Some(app) = app() {
                 wheel::blur(&app);
             }
+            watch_escape(active);
             return None;
         }
         WM_CLOSE => {
@@ -1110,6 +1149,28 @@ mod tests {
         // Any message but the fade's own timer.
         let _ = send(WM_MOUSEMOVE, 0, 0);
         assert_eq!(with(|ui| ui.entered.is_none()), Some(true));
+    }
+
+    #[test]
+    fn closing_stops_the_escape_watch() {
+        let _app = open();
+        let _ = with(|ui| {
+            ui.bounds = Some(Bounds {
+                x: 0,
+                y: 0,
+                size: 520,
+            });
+        });
+        watch_escape(false);
+        assert_eq!(with(|ui| ui.watch.is_some()), Some(true));
+        watch_escape(true);
+        assert_eq!(with(|ui| ui.watch.is_none()), Some(true));
+        watch_escape(false);
+        close();
+        assert_eq!(with(|ui| ui.watch.is_none()), Some(true));
+        // Nothing on screen, nothing watched.
+        watch_escape(false);
+        assert_eq!(with(|ui| ui.watch.is_none()), Some(true));
     }
 
     #[test]

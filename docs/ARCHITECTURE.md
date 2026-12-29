@@ -1,0 +1,78 @@
+# Architecture
+
+Whirl is written in Rust and draws with Windows itself. There is no web engine.
+
+## The parts
+
+| Path | What it holds |
+| --- | --- |
+| `crates/core` | What needs no Windows: the config and its store, the wheel's geometry, layout and state, keys, drag rules, undo, the names of the library icons |
+| `src-tauri` | `whirl.exe`: tray, shortcut, wheel window, settings window, drag and drop, running actions, icons. The folder keeps its old name; Tauri is not used |
+| `crates/convert` | `whirl-convert.exe`: one module for each family of formats |
+| `crates/shell-test` | The tray, shortcut, single instance and shutdown code in a program of its own, driven by CI |
+| `media-build` | The script that builds `whirl-media.exe`, a trimmed FFmpeg |
+| `installer` | The NSIS script for a per-user install |
+| `site` | The website |
+| `assets/brand` | The mark and wordmark; the letters are drawn by hand, not set in a font |
+
+## Processes
+
+```
+whirl.exe  --starts-->  whirl-convert.exe  --starts-->  whirl-media.exe
+```
+
+- `whirl.exe` runs once per user session, held by a named mutex. A second start sends the first a message with no data, which opens the wheel.
+- `whirl-convert.exe` is started only when files are to be converted, its options are read or an own icon is imported, and only from Whirl's own folder. It has four commands: `menu`, `settings`, `icon` and `run`.
+- `whirl-media.exe` is started by the converter, from the same folder, for video, audio and the pictures Windows cannot read or write. It may open local files only.
+
+`whirl.exe` puts the converter in a Windows job before it sends the settings on stdin, and the converter starts nothing until it has read them. The job holds every encoder too. Closing it ends them all.
+
+## Limits
+
+- The job's memory: half of the PC's memory, at least 2 GB and at most 4 GB.
+- A running conversion that reports nothing for 10 minutes is ended. There is no limit on the total time. Time the PC slept does not count.
+- Asking the converter for its menu or options: 10 seconds. Turning an SVG into an own icon: 5 seconds, at most 1 MB in and 400 paths.
+- One drop: at most 200 files.
+- One input file: 512 MB; unpacked: 2 GB; pictures: 120 million pixels; documents: 2,000 pages; nesting: 64 (`LIMITS` in `crates/convert/src/contract.rs`). Families add their own lower limits.
+
+## Threads of whirl.exe
+
+- The main thread owns the wheel window and every wheel session. Other threads hand work to it.
+- One thread asks UI Automation for the selected text and the app in front.
+- While files are dragged, a poll thread watches the mouse button and the time limits.
+- The settings window has a thread of its own, which exists only while the window is open.
+- While a wheel or note is on screen without the keyboard, a thread polls the Escape key. It only reads the key.
+- While something on the wheel moves, a clock thread waits for each screen refresh.
+- Conversions, their menu, undo and other blocking work run on short-lived threads.
+
+## Data
+
+Everything is local, under `%APPDATA%\Whirl`:
+
+- `config.json`: the wheels, the shortcut and the converter's settings. It can hold commands that run when picked.
+- `logs\whirl.log` and `logs\whirl.old.log`: the log, moved aside at start once it passes 1 MB. It holds no content.
+- `icons`: own icons, as filled paths. The engine that imports them is there; no screen offers it yet.
+- `staging`: a record of each temporary folder a conversion uses, so that a later start can clean up.
+
+Converted files are written beside the originals or to the folder chosen in Settings. Originals are opened read-only. Nothing is overwritten.
+
+Whirl has no updater and no telemetry. Search opens the browser with the selected text.
+
+## What the tests cover
+
+- Unit tests in `crates/core`: config, geometry, state, keys, drag and undo.
+- Tests in `src-tauri`: the wheel as drawn, the settings window, and the job around the converter.
+- Tests in `crates/convert`: real conversions of each family, the media ones with `whirl-media.exe`.
+- `e2e/`: `shell-drive.ps1` drives the tray and shortcut, `smoke.mjs` drives the built program, `package-check.ps1` installs, upgrades and uninstalls the setup file.
+
+## Build and release
+
+| Workflow | Does |
+| --- | --- |
+| `ci.yml` | The quality gate. Its `ci-ok` job is the one required check |
+| `smoke.yml` | Drives a release build of `whirl.exe`. Part of `ci.yml`, so of `ci-ok` and the release gate |
+| `media.yml` | Builds and checks `whirl-media.exe` |
+| `build.yml` | Builds the installer, names the files, writes `SHA256SUMS`, installs them |
+| `package.yml` | `build.yml` for a pull request labelled `package` or changing what goes into the installer |
+| `release.yml` | Releases, see [DEVELOPING.md](DEVELOPING.md#cutting-a-release) |
+| `site.yml`, `site-deploy.yml` | Check and publish the website |

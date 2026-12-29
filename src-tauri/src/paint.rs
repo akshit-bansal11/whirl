@@ -299,12 +299,12 @@ pub struct Painter {
     wheel_font: PCWSTR,
     ui_font: PCWSTR,
     formats: HashMap<(bool, u32, bool), IDWriteTextFormat>,
-    /// Where the person's own icons are.
-    pub(crate) own_dir: Option<std::path::PathBuf>,
     /// Icon outlines by their path data, and measured labels: a frame of a movement would
     /// otherwise make them all again. Kept while the wheel is open.
     paths: HashMap<&'static str, ID2D1PathGeometry>,
     labels: HashMap<(String, u32, bool), (IDWriteTextLayout, f32, f32)>,
+    /// Where the person's own icons are.
+    pub(crate) own_dir: Option<std::path::PathBuf>,
 }
 
 /// The first family if it is installed, else the second.
@@ -988,9 +988,9 @@ impl Painter {
                 wheel_font: family(&write, w!("Cascadia Mono"), w!("Consolas")),
                 ui_font: family(&write, w!("Segoe UI Variable Text"), w!("Segoe UI")),
                 formats: HashMap::new(),
-                own_dir: crate::own_icons::folder(),
                 paths: HashMap::new(),
                 labels: HashMap::new(),
+                own_dir: crate::own_icons::folder(),
                 d2d,
                 write,
                 round,
@@ -1630,6 +1630,76 @@ mod tests {
                 write_row(&out.join(format!("{name}-{ms:03}.png")), &[picture]);
             }
         }
+    }
+
+    /// Eight own icons of the largest size that may be stored, through a page turn.
+    #[test]
+    fn a_page_turn_of_heavy_own_icons_takes_under_6_ms_a_frame() {
+        let dir = crate::converter::tests::Temp::new("paint-heavy");
+        let names: Vec<String> = (0..8)
+            .map(|icon| {
+                // A wavy ring of as many curves as 64 KB hold.
+                let at = |i: f32| {
+                    let angle = i / 2400.0 * std::f32::consts::TAU;
+                    let r = 8.0 + 3.0 * (angle * (20 + icon) as f32).sin();
+                    format!("{:.2} {:.2}", 12.0 + r * angle.cos(), 12.0 + r * angle.sin())
+                };
+                let mut d = format!("M{}", at(0.0));
+                let mut i = 0.0;
+                while d.len() < 63_000 {
+                    d += &format!("C{} {} {}", at(i + 0.33), at(i + 0.66), at(i + 1.0));
+                    i += 1.0;
+                }
+                let id = format!("{icon:016x}");
+                let json = format!(
+                    r##"{{"v":1,"own":false,"paths":[{{"d":"{d}Z","rule":"nonzero","color":"#000000","alpha":1}}]}}"##
+                );
+                dir.file(&format!("{id}.json"), json.as_bytes());
+                format!("own:{id}")
+            })
+            .collect();
+        let heavy = |keys: &[Key]| {
+            let mut state = wheel(keys);
+            let model = state.model.as_mut().expect("model");
+            for set in &mut model.sets {
+                for (item, name) in set.slots.iter_mut().flatten().zip(names.iter().cycle()) {
+                    item.icon.clone_from(name);
+                }
+            }
+            state
+        };
+        let (before, after) = (heavy(&[]), heavy(&[Key::PageDown]));
+        let view = |s: &State| View {
+            set: s.set,
+            ring: s.ring,
+            lit: None,
+        };
+        let mut painter = Painter::new().expect("painter");
+        painter.own_dir = Some(dir.path().to_path_buf());
+        let surface = render(&mut painter, &before, 520);
+        let start = std::time::Instant::now();
+        let mut motion = Motion::default();
+        motion.frame(start, Some(1), view(&before), 1.0);
+        motion.frame(start, Some(1), view(&after), 1.0);
+        let mut times: Vec<std::time::Duration> = (0..=30)
+            .map(|step| {
+                let now = start + std::time::Duration::from_millis(step * 5);
+                let (pose, _) = motion.frame(now, Some(1), view(&after), 1.0);
+                let frame = Frame {
+                    pose,
+                    ..Frame::default()
+                };
+                let began = std::time::Instant::now();
+                painter
+                    .draw(&surface, &after, frame, &Colours::slate())
+                    .expect("draw");
+                began.elapsed()
+            })
+            .collect();
+        times.sort();
+        let (median, worst) = (times[times.len() / 2], times[times.len() - 1]);
+        println!("heavy page turn: median {median:?}, worst {worst:?}");
+        assert!(median < std::time::Duration::from_millis(6), "{median:?}");
     }
 
     /// The pictures in `assets` were taken of the web wheel. Text is smoothed differently by the

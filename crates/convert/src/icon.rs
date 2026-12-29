@@ -310,7 +310,11 @@ fn start_tag(text: &str) -> (&str, Vec<(String, String)>, bool, usize) {
         } else if value.starts_with('{') {
             let length = braces(value);
             at += length;
-            let inner = value[1..length.saturating_sub(1).max(1)].trim();
+            // Braces that never close end wherever the text does, maybe inside a character.
+            let inner = value
+                .get(1..length.saturating_sub(1).max(1))
+                .unwrap_or_default()
+                .trim();
             let quoted = inner
                 .strip_prefix(['"', '\'', '`'])
                 .and_then(|i| i.strip_suffix(['"', '\'', '`']));
@@ -604,11 +608,26 @@ impl Shapes {
     }
 }
 
-/// Scale and shift onto the grid. `canvas` is the viewBox, if the drawing has one.
-fn fit(list: &[Shape], canvas: Option<(f32, f32)>) -> Option<Transform> {
-    let mut all = list.first()?.path.bounds();
-    for shape in list {
-        let b = shape.path.bounds();
+/// Where a curve really goes, not where its control points lie.
+fn extent(path: &tiny_skia::Path) -> tiny_skia::Rect {
+    path.compute_tight_bounds().unwrap_or_else(|| path.bounds())
+}
+
+/// Scale and shift onto the grid, so that nothing lies outside it. `canvas` is the viewBox, if
+/// the drawing has one; what lies wholly outside it is not shown by a browser either, and goes.
+fn fit(list: &mut Vec<Shape>, canvas: Option<(f32, f32)>) -> Option<Transform> {
+    if let Some((w, h)) = canvas {
+        let seen = |shape: &Shape| {
+            let b = extent(&shape.path);
+            b.right() > 0.0 && b.bottom() > 0.0 && b.left() < w && b.top() < h
+        };
+        if list.iter().any(seen) {
+            list.retain(seen);
+        }
+    }
+    let mut all = extent(&list.first()?.path);
+    for shape in list.iter() {
+        let b = extent(&shape.path);
         all = tiny_skia::Rect::from_ltrb(
             all.left().min(b.left()),
             all.top().min(b.top()),
@@ -617,19 +636,21 @@ fn fit(list: &[Shape], canvas: Option<(f32, f32)>) -> Option<Transform> {
         )?;
     }
     let kept = canvas.filter(|&(w, h)| {
-        let inside_w = (all.right().min(w) - all.left().max(0.0)).max(0.0);
-        let inside_h = (all.bottom().min(h) - all.top().max(0.0)).max(0.0);
-        let side = w.max(h);
-        inside_w * inside_h >= 0.5 * all.width() * all.height()
-            && (inside_w / w).max(inside_h / h) >= 0.5
-            // Nothing so far out that the grid cannot hold it.
-            && all.left() >= -side
-            && all.top() >= -side
-            && all.right() <= w + side
-            && all.bottom() <= h + side
+        let (x, y) = (w * 0.02, h * 0.02);
+        all.left() >= -x && all.top() >= -y && all.right() <= w + x && all.bottom() <= h + y
     });
     let (scale, cx, cy) = match kept {
-        Some((w, h)) => (24.0 / w.max(h), w / 2.0, h / 2.0),
+        Some((w, h)) => {
+            let (cx, cy) = (w / 2.0, h / 2.0);
+            // The viewBox, widened by what little reaches over its edge.
+            let half = cx
+                .max(cy)
+                .max(cx - all.left())
+                .max(all.right() - cx)
+                .max(cy - all.top())
+                .max(all.bottom() - cy);
+            (12.0 / half, cx, cy)
+        }
         None => (
             20.0 / all.width().max(all.height()),
             all.left() + all.width() / 2.0,
@@ -698,6 +719,21 @@ fn data(path: tiny_skia::Path) -> String {
 
 /// The JSON of the icon that `input` holds.
 pub fn resolve(input: &[u8]) -> Result<String, Error> {
+    resolve_with(input, load_fonts, || {})
+}
+
+/// The fonts of the PC, which takes a while on a slow one.
+pub fn load_fonts(options: &mut usvg::Options) {
+    options.fontdb_mut().load_system_fonts();
+}
+
+/// `resolve`, with `fonts` run only for a drawing with letters and `ready` once nothing but the
+/// drawing is left to do.
+pub fn resolve_with(
+    input: &[u8],
+    fonts: impl FnOnce(&mut usvg::Options),
+    ready: impl FnOnce(),
+) -> Result<String, Error> {
     if input.len() > MAX_IN {
         return Err(too_large());
     }
@@ -735,8 +771,9 @@ pub fn resolve(input: &[u8]) -> Result<String, Error> {
     };
     if elements().any(|n| n.tag_name().name() == "text") {
         letters_within_limit(&document).map_err(|_| too_large())?;
-        options.fontdb_mut().load_system_fonts();
+        fonts(&mut options);
     }
+    ready();
     let images = elements().any(|n| matches!(n.tag_name().name(), "image" | "feImage"));
     let tree = usvg::Tree::from_xmltree(&document, &options).map_err(|e| match e {
         usvg::Error::ElementsLimitReached => too_large(),
@@ -748,7 +785,7 @@ pub fn resolve(input: &[u8]) -> Result<String, Error> {
     let size = tree.size();
     let canvas = framed.then_some((size.width(), size.height()));
     let empty = || if images { photo() } else { nothing() };
-    let place = fit(&shapes.list, canvas).ok_or_else(empty)?;
+    let place = fit(&mut shapes.list, canvas).ok_or_else(empty)?;
     let own = shapes.list.iter().any(|s| s.color != shapes.list[0].color);
     let paths: Vec<serde_json::Value> = shapes
         .list
