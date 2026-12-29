@@ -108,6 +108,26 @@ try {
   await key("Escape", "Escape", 27);
   check(!(await isOpen()), "Escape closes after a pick");
 
+  // Opening, fan-out, highlight and page change use the app's times.
+  const times = () => js("document.getAnimations().map((a) => a.effect.getTiming().duration)");
+  await js("document.getElementById('hero-toggle').click()");
+  check((await times()).includes(160), "opening is animated (160 ms)");
+  const press = (k) => `document.getElementById('hero-wheel').dispatchEvent(new KeyboardEvent('keydown', { key: '${k}', bubbles: true }));`;
+  const ran = await js(press("ArrowRight") + press("ArrowUp") + "document.getAnimations().map((a) => a.effect.getTiming().duration)");
+  check(ran.includes(130) && ran.includes(80), `submenu 130 ms and highlight 80 ms: ${ran}`);
+  const paged = await js(press("PageDown") + "document.getAnimations().map((a) => a.effect.getTiming().duration)");
+  check(paged.includes(150), `page 150 ms: ${paged}`);
+  await key("Escape", "Escape", 27);
+  check(!(await isOpen()), "Escape closes during an animation");
+
+  const filter = async (value) => js(`(() => { const i = document.getElementById('format-filter'); i.value = '${value}'; i.dispatchEvent(new Event('input')); return [document.querySelectorAll('.format-row:not(.is-hidden)').length, document.getElementById('format-empty').textContent]; })()`);
+  const [hit, none] = await filter("dxf");
+  check(hit === 1 && none === "", `filter shows the match: ${hit}`);
+  const [zero, message] = await filter("qqqq");
+  check(zero === 0 && message.includes("qqqq"), `filter says when nothing matches: "${message}"`);
+  const [back, gone] = await filter("");
+  check(back === 10 && gone === "", `filter cleared shows all: ${back}`);
+
   await into("#convert");
   const chip = await box('[data-preset="photo"]');
   await mouse("mousePressed", chip.x + 30, chip.y + chip.h / 2);
@@ -123,17 +143,35 @@ try {
   await shot("1440-convert");
   await js(`document.querySelector('[data-preset="three"]').click()`);
   await shot("1440-convert-three");
-  for (const part of ["formats", "customize", "light", "install"]) { await into("#" + part); await shot("1440-" + part); }
 
   for (const [width, height] of [[320, 700], [768, 1000], [1440, 900]]) {
     await view(width, height);
     await open();
     const over = await js("document.documentElement.scrollWidth - document.documentElement.clientWidth");
     check(over <= 0, `${width}px has no sideways scroll (${over})`);
+    // No text under 13 px outside the two live wheels; text in the drawing counts at its drawn size.
+    const small = await js(`[...document.querySelectorAll('body *')].filter((e) => !e.closest('.wheel-svg, .skip-link') && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && e.checkVisibility()).filter((e) => {
+      const svg = e.closest('svg');
+      let scale = 1;
+      if (svg) {
+        const a = e.getBoundingClientRect(), f = svg.parentElement.getBoundingClientRect();
+        if (a.right < f.left || a.left > f.right || a.bottom < f.top || a.top > f.bottom) return false;
+        scale = e.getScreenCTM().a;
+      }
+      return parseFloat(getComputedStyle(e).fontSize) * scale < 12.95;
+    }).map((e) => e.textContent.trim().slice(0, 20))`);
+    check(small.length === 0, `${width}px has no text under 13 px ${small.join(" | ")}`);
     await shot(`${width}-first`);
+    await shot(`${width}-full`, true);
     await into("#hero-stage");
     await shot(`${width}-wheel`);
-    await shot(`${width}-full`, true);
+    await js("document.getElementById('hero-wheel').focus()");
+    await key("ArrowRight", "ArrowRight", 39);
+    await key("ArrowUp", "ArrowUp", 38);
+    await shot(`${width}-submenu`);
+    await key("Escape", "Escape", 27);
+    await shot(`${width}-closed`);
+    for (const part of ["formats", "customize", "install"]) { await into("#" + part); await shot(`${width}-${part}`); }
     await js(`document.querySelector('[data-preset="pdf"]').click()`);
     await into("#convert-stage");
     await shot(`${width}-converter`);
@@ -141,7 +179,9 @@ try {
 
   await view(1440, 900, true);
   await open();
-  check(await js("getComputedStyle(document.getElementById('hero-anim')).transitionDuration === '0s'"), "reduced motion switches transitions off");
+  await key("Escape", "Escape", 27);
+  await key("q", "KeyQ", 81, 1);
+  check((await js("document.getAnimations().length")) === 0, "reduced motion: no animation");
   check(errors.length === 0, `no console or CSP error ${errors.join(" | ")}`);
 
   errors.length = 0;
