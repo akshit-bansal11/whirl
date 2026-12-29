@@ -5,7 +5,6 @@
   const G = DATA.geometry, C = G.c, R = G.r, HUB = G.hub, RIN = G.g, OUT = G.outer, SZ = G.size, MK = G.mark, IO = G.icon;
   const COL = DATA.colors, HUES = COL.hues, SEL = DATA.selectedHues, TIM = DATA.timing;
   const RIM = "rgba(255,255,255,0.141)", GRV = "rgba(255,255,255,0.059)", FOC = { preventScroll: true };
-  const WIDE = [[0x1100,0x115f],[0x2e80,0x33ff],[0x3400,0x4dbf],[0x4e00,0xa4cf],[0xac00,0xd7a3],[0xf900,0xfaff],[0xfe30,0xfe4f],[0xff00,0xff60],[0xffe0,0xffe6],[0x1f300,0x1faff],[0x20000,0x3fffd]];
   const OFF = [];
   for (let y = -20; y <= 20; y++) for (let x = -20; x <= 20; x++) OFF.push([x, y, x * x + y * y]);
   OFF.sort((a, b) => a[2] - b[2]);
@@ -38,14 +37,7 @@
   const rimPath = (a) => `M ${a.s[0]} ${a.s[1]} A ${a.r} ${a.r} 0 ${a.l} 1 ${a.e[0]} ${a.e[1]}`;
   const childArc = (sl, cnt, n) => { const w = M.min(360 / n, 36); return { width: w, start: (sl * 360) / cnt - ((n - 1) / 2) * w }; };
 
-  function cw(c) { const cp = c.codePointAt(0) || 0; for (const [a, b] of WIDE) if (cp >= a && cp <= b) return 2; return 1; }
-  function lw(s) { let w = 0; for (const c of s) w += cw(c); return w; }
-  function clip(s, max) {
-    if (lw(s) <= max) return s;
-    let rem = M.max(0, max - 1), o = "";
-    for (const c of s) { const w = cw(c); if (w > rem) break; o += c; rem -= w; }
-    return o + "\u2026";
-  }
+  const clip = (s, max) => { const c = Array.from(s); return c.length > max ? c.slice(0, max - 1).join("") + "\u2026" : s; };
 
   function inSec(b, a0, a1) {
     if (M.hypot(clamp(C, b[0], b[2]) - C, clamp(C, b[1], b[3]) - C) < RIN + 3) return false;
@@ -140,6 +132,16 @@
     const { svg, anchor, anim, stage } = opts;
     const st = { sets: opts.sets || [], set: 0, on: null, ring: null, kid: null, mark: null, q: "", open: opts.startOpen !== false, conv: !!opts.converter, ttl: "", hr: 0, ht: null, hs: 0, dt: 0, di: null, lp: null };
     let spinG = null, hArc = null;
+    const seen = {};
+    // The wheel is redrawn on every change, so an animation resumes where it was.
+    function tween(node, slot, key, ms, from) {
+      const now = performance.now(), was = seen[slot];
+      if (!was || was[0] !== key) seen[slot] = [key, now];
+      const at = now - seen[slot][1];
+      if (RED.matches || key === null || at >= ms || !node) return;
+      node.style.transformOrigin = `${C}px ${C}px`;
+      node.animate([from, {}], { duration: ms, easing: TIM.ease }).currentTime = at;
+    }
     const note = (k, v) => opts.onNote && opts.onNote(t(k, v));
     const clrSel = () => (st.on = st.ring = st.kid = null);
 
@@ -173,10 +175,14 @@
       const idx = hi % HUES.length, hue = HUES[idx], ink = sel ? COL.text : hue;
       g.append(el("path", { d: secPath(s), fill: sel ? SEL[idx] : COL.disc }), el("path", { d: rimPath(s.rim), fill: "none", stroke: hue, "stroke-width": sel ? 5 : 2 }));
       let pos, lbl, iSz;
-      if (outer) { lbl = clip(it.label, G.labelMax); pos = outerLbl(a0, a1, lw(lbl)); iSz = IO; }
+      if (outer) { lbl = clip(it.label, G.labelMax); pos = outerLbl(a0, a1, lbl.length); iSz = IO; }
       else { const [px, py] = pt((r0 + r1) / 2 + r1 * 0.03, (a0 + a1) / 2); pos = { x: px, iY: py - 10, tY: py + 18, f: 13 }; lbl = it.label; iSz = 24; }
       g.append(drawIcon(it.icon, pos.x, pos.iY, iSz, ink), el("text", { x: pos.x.toFixed(1), y: pos.tY.toFixed(1), "text-anchor": "middle", fill: ink, "font-size": pos.f, class: "wheel-label" }, lbl));
       p.appendChild(g);
+      if (sel) {
+        tween(g.firstChild, "hi", `${st.set}:${outer}:${hi}`, 80, { fill: COL.disc });
+        tween(g.children[1], "rim", `${st.set}:${outer}:${hi}`, 80, { strokeWidth: 2 });
+      }
     }
 
     function render() {
@@ -197,10 +203,13 @@
       if (st.ring !== null && list[st.ring] && list[st.ring].children) {
         const kids = list[st.ring].children, n = kids.length;
         if (n > 0) {
+          const fan = el("g", { class: "wheel-ring" });
+          spinG.appendChild(fan);
           const arc = childArc(st.ring, cnt, n), sv = n > 1 ? 0 : 0.05;
-          for (let i = 0; i < n; i++) drawSec(spinG, kids[i], st.ring + i + 1, i === st.kid, RIN, OUT, arc.start + (i - 0.5) * arc.width, arc.start + (i + 0.5) * arc.width - sv, 5, true);
+          for (let i = 0; i < n; i++) drawSec(fan, kids[i], st.ring + i + 1, i === st.kid, RIN, OUT, arc.start + (i - 0.5) * arc.width, arc.start + (i + 0.5) * arc.width - sv, 5, true);
         }
       }
+      if (st.ring === null) spinG.appendChild(el("circle", { cx: C, cy: C, r: OUT - 1, fill: "none", stroke: GRV, "stroke-dasharray": "2 8" }));
       const hubG = el("g", { class: "wheel-hub" });
       hArc = el("path", { d: "", fill: "none", stroke: COL.text, "stroke-width": 5, "stroke-linecap": "round" });
       const [tT, mT, lT] = hubLines(st);
@@ -217,27 +226,29 @@
         hubG.appendChild(mG);
       });
       svg.append(spinG, circ(C, C, R, 0, RIM), hubG);
+      tween(spinG.querySelector(".wheel-ring"), "ring", st.ring === null ? null : `${st.set}:${st.ring}`, 130, { transform: "scale(.68) rotate(-8deg)", opacity: 0 });
+      tween(spinG, "page", `${st.ttl}:${st.set}`, 150, { transform: "rotate(-30deg) scale(.96)", opacity: 0.2 });
       if (opts.onRender) opts.onRender(st);
     }
 
-    function playEnter() { if (!RED.matches && anim) { anim.classList.add("is-entering"); void anim.offsetWidth; anim.classList.remove("is-entering"); } }
-    function playSpin(dir) {
-      if (RED.matches || !spinG) return;
-      const css = spinG.style;
-      css.transformOrigin = "260px 260px"; css.transition = "none"; css.transform = `rotate(${dir * 40}deg)`; css.opacity = "0.3";
-      void rect(spinG); css.transition = ""; css.transform = "rotate(0deg)"; css.opacity = "1";
+    // The wheel grows out of the point it was opened at.
+    function playEnter(x, y) {
+      if (RED.matches) return;
+      const r = rect(anim);
+      anim.style.transformOrigin = x == null ? "50% 50%" : `${x - r.left}px ${y - r.top}px`;
+      anim.animate([{ opacity: 0, transform: "scale(.82)" }, {}], { duration: TIM.enterMs, easing: TIM.ease });
     }
     function posAt(x, y) {
       if (!stage || x == null || y == null) return (anchor.style.transform = "");
       const sr = rect(stage), aw = anchor.offsetWidth, ah = anchor.offsetHeight;
       if (!sr.width || !aw) return;
-      const mx = M.max(0, (sr.width - aw) / 2), my = M.max(0, (sr.height - ah) / 2);
+      const mx = M.max(0, (sr.width - aw) / 2 - 8), my = M.max(0, (sr.height - ah) / 2 - 8);
       anchor.style.transform = `translate(${clamp(x - sr.left - sr.width / 2, -mx, mx).toFixed(1)}px, ${clamp(y - sr.top - sr.height / 2, -my, my).toFixed(1)}px)`;
     }
     function openWheel(x, y, focusIt) {
       st.open = true; clrSel(); st.q = "";
       if (x != null && y != null) posAt(x, y); else if (st.lp) posAt(st.lp[0], st.lp[1]); else anchor.style.transform = "";
-      render(); playEnter();
+      render(); playEnter(x, y);
       if (focusIt) svg.focus(FOC);
       if (opts.onOpenChange) opts.onOpenChange(true);
     }
@@ -249,8 +260,7 @@
       if (st.sets.length < 2 || st.q) return false;
       const cnt = st.sets.length, next = exact != null ? clamp(exact, 0, cnt - 1) : (st.set + (d > 0 ? 1 : cnt - 1)) % cnt;
       if (next === st.set) return false;
-      const dir = exact != null ? (next > st.set ? 1 : -1) : (d > 0 ? 1 : -1);
-      st.set = next; clrSel(); stopDwell(); render(); playSpin(dir);
+            st.set = next; clrSel(); stopDwell(); render();
       if (opts.onSetChange) opts.onSetChange(st);
       return true;
     }
@@ -351,7 +361,7 @@
     render();
     return {
       state: st, render, openWheel, closeWheel, switchSet, handleHover, stopDwell, svgCoords,
-      setSets(sets, ttl) { st.sets = sets; st.set = 0; clrSel(); st.mark = null; st.q = ""; st.ttl = ttl || ""; stopDwell(); stopHold(false); render(); playEnter(); },
+      setSets(sets, ttl) { st.sets = sets; st.set = 0; clrSel(); st.mark = null; st.q = ""; st.ttl = ttl || ""; stopDwell(); stopHold(false); render(); },
       recordPointer(x, y) { st.lp = [x, y]; },
     };
   }

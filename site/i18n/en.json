@@ -65,7 +65,7 @@
     "heading": "What it converts",
     "lead": "Whirl ships its own built-in converter. It starts only when you convert a file.",
     "filterLabel": "Filter file types or output formats",
-    "filterPlaceholder": "Filter by format or file type (for example jpg, pdf, mkv, epub, dxf)",
+    "filterPlaceholder": "For example jpg or pdf",
     "colKind": "Files",
     "colInputs": "Reads",
     "colOutputs": "Converts to and tools",
@@ -104,7 +104,7 @@
       "sheets": {
         "name": "Sheets and data",
         "inputs": "XLSX, XLSM, XLS, XLSB, ODS, CSV, TSV, JSON, JSONL, YAML, TOML, XML",
-        "outputs": "Sheets to PDF, XLSX, CSV, ODS, TSV, JSON, HTML (and CSV/TSV to JSONL, YAML, XML, VCF contacts); data between JSON, YAML, CSV, XML, TOML, JSONL; format or minify JSON"
+        "outputs": "Sheets to PDF, XLSX, CSV, ODS, TSV, JSON, HTML (CSV and TSV also to JSONL, YAML and XML; CSV also to VCF contacts); data between JSON, YAML, CSV, XML, TOML, JSONL; format or minify JSON"
       },
       "archives": {
         "name": "Archives",
@@ -117,9 +117,9 @@
         "outputs": "E-books to PDF, DOCX, ODT, HTML, Markdown, TXT, EPUB, RTF; fonts to TTF / OTF, WOFF"
       },
       "more": {
-        "name": "3D models, maps, contacts and CAD",
+        "name": "3D, maps, contacts, CAD",
         "inputs": "STL, OBJ, PLY, GLB, GLTF, 3MF; GEOJSON, KML, KMZ, GPX; VCF, ICS; DXF (text)",
-        "outputs": "3D models between GLB, STL, OBJ, 3MF, PLY, GLTF and PNG preview; maps between GeoJSON, KML, GPX, KMZ and CSV; VCF/ICS to CSV or JSON (CSV to VCF); DXF to SVG"
+        "outputs": "3D models between GLB, STL, OBJ, 3MF, PLY, GLTF and PNG preview; maps between GeoJSON, KML, GPX and KMZ, or out to CSV; VCF/ICS to CSV or JSON (CSV to VCF); DXF to SVG"
       }
     }
   },
@@ -160,7 +160,6 @@
     "slot8": "8. System",
     "hubTitle": "Everything",
     "hubItem": "Apps",
-    "hubSub": "set 1 of 2",
     "editorHeading": "Slot 1",
     "fieldNameLabel": "Label",
     "fieldNameValue": "Apps",

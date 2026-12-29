@@ -74,6 +74,28 @@ const data = {
   icons: facts.icons,
 };
 
+// The wheel in the settings drawing: the first default set, with the app's geometry and icons.
+function editorWheel(L) {
+  const { c, r, hub, icon } = facts.geometry;
+  const at = (rad, deg) => [c + rad * Math.sin((deg * Math.PI) / 180), c - rad * Math.cos((deg * Math.PI) / 180)].map((v) => v.toFixed(1)).join(" ");
+  const shape = ([kind, a, b, w, h, rx]) =>
+    kind === "p" ? `<path d="${a}"/>` : kind === "c" ? `<circle cx="${a}" cy="${b}" r="${w}"/>` : `<rect x="${a}" y="${b}" width="${w}" height="${h}" rx="${rx}"/>`;
+  const slots = facts.defaultSets[0].slots.map((slot, i) => {
+    const hue = facts.colors.hues[i], mid = i * 45, from = mid - 22, to = mid + 22;
+    const rim = `M ${at(r, from)} A ${r} ${r} 0 0 1 ${at(r, to)}`;
+    const [x, y] = at((hub + r) / 2 + 6, mid).split(" ").map(Number);
+    const ink = i === 0 ? facts.colors.text : hue;
+    return `<path d="${rim} L ${at(hub + 4, to)} A ${hub + 4} ${hub + 4} 0 0 0 ${at(hub + 4, from)} Z" fill="${i === 0 ? data.selectedHues[0] : facts.colors.disc}"/>` +
+      `<path d="${rim}" fill="none" stroke="${hue}" stroke-width="${i === 0 ? 5 : 2}"/>` +
+      `<g transform="translate(${x - 12} ${y - 22})" fill="none" stroke="${ink}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${(facts.icons[slot.icon] ?? []).map(shape).join("")}</g>` +
+      `<text x="${x}" y="${y + icon - 2}" fill="${ink}" font-size="15" text-anchor="middle">${esc(L(slot.labelKey))}</text>`;
+  }).join("");
+  return `<g transform="translate(468 327) scale(1.14) translate(${-c} ${-c})"><circle cx="${c}" cy="${c}" r="${r}" fill="${facts.colors.disc}"/>${slots}` +
+    `<circle cx="${c}" cy="${c}" r="${hub}" fill="${facts.colors.hub}" stroke="#3a3a3e"/>` +
+    `<text x="${c}" y="${c - 8}" fill="${facts.colors.sub}" font-size="14" text-anchor="middle">${esc(L("settingsDraw.hubTitle"))}</text>` +
+    `<text x="${c}" y="${c + 16}" fill="${facts.colors.text}" font-size="18" font-weight="600" text-anchor="middle">${esc(L("settingsDraw.hubItem"))}</text></g>`;
+}
+
 const out = dir + "out/";
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out + "img", { recursive: true });
@@ -131,6 +153,7 @@ for (const lang of langs) {
       langs.map((l) => `<a class="nav-link" lang="${l}" href="${prefix}${l === "en" ? "" : l + "/"}">${l.toUpperCase()}</a>`).join("") + "</span>",
     "build.i18nJson": json(text.app),
     "build.dataJson": json(data),
+    "build.editorWheel": editorWheel(L),
     "release.url": rel ? rel.url : facts.releasesUrl,
     "release.cta": esc(L(rel ? "release.downloadBtn" : "release.getOnGithub")),
     "release.metaHtml": metaHtml,

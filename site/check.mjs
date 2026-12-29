@@ -80,7 +80,7 @@ const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
 const c = facts.colors;
 const data = JSON.parse(read("out/index.html").match(/id="whirl-data">([\s\S]*?)<\/script>/)[1]);
 const pairs = [
-  [c.text, c.hub], [c.text, c.disc], [c.sub, c.hub], [c.sub, c.disc], [c.sub, "#252528"],
+  [c.text, c.hub], [c.text, c.disc], [c.sub, c.hub], [c.sub, c.disc], [c.sub, "#252528"], ["#c4c4ca", "#1d1d1f"], ["#c4c4ca", "#252528"],
   ...c.hues.map((h) => [h, c.disc]), ...data.selectedHues.map((h) => [c.text, h]), [c.hub, c.hues[0]],
 ];
 for (const [fg, bg] of pairs) if (ratio(fg, bg) < 4.5) fail(`contrast ${fg} on ${bg}: ${ratio(fg, bg).toFixed(2)}`);
