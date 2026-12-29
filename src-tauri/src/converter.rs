@@ -236,6 +236,26 @@ fn answer(mut command: Command, limit: Duration) -> Result<String, String> {
         let _ = child.wait();
         return Err(failed());
     };
+    let bytes = output(child, job, limit)?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// The memory one icon may take, and how long: the helper gives up on its own after 8 seconds.
+const ICON_MEMORY: u64 = 512 << 20;
+const ICON_LIMIT: Duration = Duration::from_secs(15);
+
+/// What `item-icon` prints for `input`: a PNG, or a sentence that says why not.
+pub(crate) fn item_icon(exe: &Path, input: Vec<u8>) -> Result<Vec<u8>, String> {
+    let mut ask = command(exe);
+    ask.arg("item-icon")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let (child, job) = start(ask, input, |child| Job::holding(child, ICON_MEMORY)).ok_or(BROKEN)?;
+    output(child, job, ICON_LIMIT)
+}
+
+/// Everything `child` prints until it ends, or nothing when `limit` passes first.
+fn output(mut child: Child, job: Job, limit: Duration) -> Result<Vec<u8>, String> {
     let (send, text) = mpsc::channel();
     if let Some(mut pipe) = child.stdout.take() {
         thread::spawn(move || {
@@ -252,8 +272,7 @@ fn answer(mut command: Command, limit: Duration) -> Result<String, String> {
     }
     drop(job);
     let _ = child.wait();
-    let bytes = got.map_err(|_| "The converter did not answer".to_string())?;
-    Ok(String::from_utf8_lossy(&bytes).into_owned())
+    got.map_err(|_| "The converter did not answer".to_string())
 }
 
 /// Gives `keep` each line, until it says no. Bytes that are not UTF-8 are replaced, so one odd
@@ -676,7 +695,7 @@ impl IFileOperationProgressSink_Impl for RecycleOnly_Impl {
 }
 
 /// Sends a folder to the Recycle Bin, or leaves it. It is never deleted for good.
-fn recycle_folder(folder: &Path) -> windows::core::Result<()> {
+pub(crate) fn recycle(folder: &Path) -> windows::core::Result<()> {
     let _com = ComGuard::new().map_err(|_| windows::core::Error::from(E_ABORT))?;
     let name: Vec<u16> = folder.as_os_str().encode_wide().chain(Some(0)).collect();
     // SAFETY: COM is initialised for this thread by the guard, which outlives every interface,
@@ -719,7 +738,7 @@ fn sweep(records: &Path) -> usize {
             (Some(_), Ok(found))
                 if found.is_dir() && found.file_attributes() & REPARSE_POINT == 0 =>
             {
-                let gone = recycle_folder(&folder).is_ok() && !folder.exists();
+                let gone = recycle(&folder).is_ok() && !folder.exists();
                 recycled += usize::from(gone);
                 gone
             }

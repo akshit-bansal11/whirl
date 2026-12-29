@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- An item that opens an app gets the app's own icon, and one that opens a website the site's favicon. Website icons can be switched off with `siteIcons`.
+
 ## [0.1.0]
 
 ### Added

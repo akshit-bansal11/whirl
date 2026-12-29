@@ -6,6 +6,7 @@
     deny(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro)
 )]
 
+pub mod auto_icons;
 mod autostart;
 mod context;
 pub mod converter;
@@ -154,6 +155,7 @@ fn start() -> bool {
     }
     shell_hotkey::register(&hotkey);
     converter::sweep_leftovers();
+    auto_icons::start(state);
     tracing::info!("ready");
     #[cfg(feature = "e2e")]
     if std::env::args().any(|arg| arg == "--settings") {

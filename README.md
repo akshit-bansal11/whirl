@@ -76,10 +76,17 @@ The Converter tab in Settings holds the defaults, such as the folder and name of
 
 Right-click the tray icon and choose Settings. There you can edit the wheels, change the shortcut, turn on "Start with Windows" and set the converter's options.
 
+## Icons
+
+An item that opens an app gets that app's own icon, and one that opens a website gets the site's favicon. You can choose any other icon instead. Once after an update, items that still have the icon Whirl shipped for an app get the app's icon; an icon you chose is never replaced.
+
+Whirl goes online only to fetch a website's icon, from that website, when you add or change the item. It asks no other service. To switch it off, turn off "Get website icons from the site" (`"siteIcons": false` in `config.json`).
+
 ## Where your files are
 
 - Settings: `%APPDATA%\Whirl\config.json`. It can hold commands that run when you pick them, so treat it like a script and do not use one from someone you do not trust.
 - Log: `%APPDATA%\Whirl\logs\whirl.log`.
+- Icons of apps and websites: `%APPDATA%\Whirl\icons`. Ones no item uses are moved to the Recycle Bin.
 
 ## Uninstall
 

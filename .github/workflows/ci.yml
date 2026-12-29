@@ -241,9 +241,15 @@ jobs:
         if: matrix.part == 'app'
         run: cargo clippy --all-targets -- -D warnings
 
+      # The icon tests draw real app icons, which the helper takes.
+      - name: Build the helper
+        if: matrix.part == 'app'
+        run: cargo build --locked -p whirl-convert
+
       - name: Tests
         env:
           WHIRL_SHOTS: ${{ github.workspace }}/shots
+          WHIRL_CONVERT: ${{ matrix.part == 'app' && format('{0}/target/debug/whirl-convert.exe', github.workspace) || '' }}
         run: cargo test --workspace --exclude whirl-convert -- --nocapture ${{ matrix.tests }}
 
       # Pictures of the drawn wheel, taken by its tests.
