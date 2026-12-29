@@ -305,7 +305,10 @@ pub(crate) fn decode(source: &Path, ctx: &Ctx) -> Result<Picture, Error> {
     let file = ctx.read(source)?;
     let max = ctx.limits.pixels;
     if kind.is_any(&["svg", "svgz"]) {
-        let img = svg::draw(&file, 1024, max, ctx.limits.unpacked)?;
+        let (img, left_out) = svg::draw(&file, 1024, max, ctx.limits.unpacked)?;
+        if left_out {
+            ctx.note("Pictures inside the SVG were left out");
+        }
         return Ok(Picture::still(img, Vec::new()));
     }
     if kind.ext() == "jxl" {

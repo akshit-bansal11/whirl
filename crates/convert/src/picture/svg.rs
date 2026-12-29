@@ -1,6 +1,6 @@
 //! SVG drawn with `resvg`. Nothing outside the file is read: no linked files, no network.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
@@ -42,55 +42,76 @@ fn unpack(file: &[u8], limit: usize) -> Result<Vec<u8>, Error> {
     })
 }
 
-/// An embedded picture, decoded by the converter's own bounded readers and written again as a PNG,
-/// with its number of pixels. The renderer never sees the data of the file, so no header can state
-/// one size and hold another. Of an animation only the first picture.
-fn redrawn(data: &[u8], max_pixels: u64) -> Result<(Vec<u8>, u64), Error> {
-    let img = if data.starts_with(b"RIFF") {
-        read_webp(data, max_pixels)
-            .and_then(|p| p.frames.into_iter().next())
-            .ok_or_else(too_many_pixels)?
-            .img
+/// Embedded pictures one file may draw.
+const MAX_PICTURES: usize = 64;
+
+/// The size of an embedded picture, as the decoder that will read it states it.
+fn stated(data: &[u8]) -> Option<(u32, u32)> {
+    if data.starts_with(b"RIFF") {
+        let webp = image_webp::WebPDecoder::new(std::io::Cursor::new(data)).ok()?;
+        Some(webp.dimensions())
     } else {
-        wic::decode(data, false, max_pixels)?.0
+        wic::stated(data).ok()
+    }
+}
+
+/// An embedded picture, read by the converter's own bounded decoders and written again as a PNG:
+/// the renderer never sees the data of the file. Of an animation only the first picture.
+fn redrawn(data: &[u8], max_pixels: u64) -> Option<Vec<u8>> {
+    let img = if data.starts_with(b"RIFF") {
+        read_webp(data, max_pixels)?.frames.into_iter().next()?.img
+    } else {
+        wic::decode(data, false, max_pixels).ok()?.0
     };
-    let pixels = u64::from(img.w) * u64::from(img.h);
-    Ok((icon_png(&img)?, pixels))
+    icon_png(&img).ok()
 }
 
-fn too_many_pixels() -> Error {
-    Error::new("The pictures inside this SVG are too large")
-}
+/// Whether every embedded picture is drawn once at most: it stands in the plain document, not in
+/// something that is drawn for each shape that asks, and nothing refers to it or to anything that
+/// holds it. What is not clear counts against it.
+fn drawn_once(document: &usvg::roxmltree::Document) -> bool {
+    type Node<'a, 'b> = usvg::roxmltree::Node<'a, 'b>;
+    // Any namespace: `href` and `xlink:href`, `id` and `xml:id`.
+    fn values<'a>(node: Node<'a, '_>, name: &'static str) -> impl Iterator<Item = &'a str> {
+        node.attributes()
+            .filter(move |a| a.name() == name)
+            .map(|a| a.value())
+    }
+    let named = |node: &Node, names: &[&str]| names.contains(&node.tag_name().name());
+    let elements = || document.descendants().filter(|n| n.is_element());
 
-/// Takes the pixels of every picture from `left`, once for each time it is drawn: patterns, masks
-/// and clip paths are drawn again for each shape that asks. False when there are not enough.
-fn within(group: &usvg::Group, left: &mut u64) -> bool {
-    group.children().iter().all(|node| {
-        let fits = match node {
-            usvg::Node::Group(inner) => within(inner, left),
-            usvg::Node::Image(image) => match image.kind() {
-                // Written by `redrawn`, so the width and height are where PNG puts them.
-                usvg::ImageKind::PNG(png) => {
-                    let side = |at: usize| {
-                        u64::from(u32::from_be_bytes([
-                            png[at],
-                            png[at + 1],
-                            png[at + 2],
-                            png[at + 3],
-                        ]))
-                    };
-                    let rest = left.checked_sub(side(16) * side(20));
-                    *left = rest.unwrap_or(0);
-                    rest.is_some()
-                }
-                _ => true,
-            },
-            _ => true,
-        };
-        let mut all = fits;
-        node.subroots(|root| all = all && within(root, left));
-        all
-    })
+    // Every element that is a picture or holds one.
+    let mut holding = HashSet::new();
+    let mut pictures = 0;
+    for image in elements().filter(|n| named(n, &["image"])) {
+        pictures += 1;
+        holding.extend(image.ancestors().map(|a| a.id()));
+        let repeated = ["pattern", "mask", "clipPath", "filter", "marker", "symbol"];
+        if image.ancestors().any(|a| named(&a, &repeated)) {
+            return false;
+        }
+    }
+    // A filter may also name a picture of its own.
+    let own = elements()
+        .filter(|n| named(n, &["feImage"]))
+        .flat_map(|n| values(n, "href"))
+        .any(|v| v.trim_start().starts_with("data:"));
+    if own || pictures > MAX_PICTURES {
+        return false;
+    }
+    if pictures == 0 {
+        return true;
+    }
+    let mut ids: HashMap<&str, bool> = HashMap::new();
+    for node in elements() {
+        for id in values(node, "id") {
+            *ids.entry(id).or_default() |= holding.contains(&node.id());
+        }
+    }
+    elements()
+        .filter(|n| named(n, &["use", "feImage"]))
+        .flat_map(|n| values(n, "href"))
+        .all(|v| v.trim().strip_prefix('#').and_then(|id| ids.get(id)) == Some(&false))
 }
 
 fn too_much_text() -> Error {
@@ -142,18 +163,32 @@ fn letters<'a>(
     Ok(sum)
 }
 
-/// Draws the picture at its own size, at least `at_least` pixels on the long edge.
-pub fn draw(file: &[u8], at_least: u32, max_pixels: u64, unpacked: u64) -> Result<Img, Error> {
+/// Draws the picture at its own size, at least `at_least` pixels on the long edge. The second
+/// value says that pictures inside it were left out.
+pub fn draw(
+    file: &[u8],
+    at_least: u32,
+    max_pixels: u64,
+    unpacked: u64,
+) -> Result<(Img, bool), Error> {
     let broken = || Error::new("This SVG cannot be read");
     let data = if file.starts_with(&[0x1f, 0x8b]) {
         unpack(file, unpacked.min(64 << 20) as usize)?
     } else {
         file.to_vec()
     };
-    // All embedded pictures together may hold as many pixels as a picture may.
+    let text = std::str::from_utf8(&data).map_err(|_| broken())?;
+    let parsing = usvg::roxmltree::ParsingOptions {
+        allow_dtd: true,
+        ..Default::default()
+    };
+    let document =
+        usvg::roxmltree::Document::parse_with_options(text, parsing).map_err(|_| broken())?;
+    // All embedded pictures together may hold as many pixels as a picture may. The pixels are
+    // taken before a picture is decoded, and stay taken when that fails.
     let spent = Arc::new(AtomicU64::new(0));
-    let refused = Arc::new(AtomicBool::new(false));
-    let (counted, over) = (Arc::clone(&spent), Arc::clone(&refused));
+    let left_out = Arc::new(AtomicBool::new(!drawn_once(&document)));
+    let (counted, over) = (Arc::clone(&spent), Arc::clone(&left_out));
     let mut options = usvg::Options {
         image_href_resolver: usvg::ImageHrefResolver {
             resolve_string: Box::new(|_, _| None),
@@ -168,34 +203,23 @@ pub fn draw(file: &[u8], at_least: u32, max_pixels: u64, unpacked: u64) -> Resul
                     || data.starts_with(&[0xff, 0xd8])
                     || data.starts_with(b"GIF8")
                     || (data.starts_with(b"RIFF") && data.get(8..12) == Some(b"WEBP"));
-                if !(kind && content) {
+                // Once one is left out, nothing more is decoded.
+                if !(kind && content) || over.load(Ordering::Relaxed) {
                     return None;
                 }
-                let left = max_pixels.saturating_sub(counted.load(Ordering::Relaxed));
-                match redrawn(&data, left) {
-                    Ok((png, pixels)) => {
-                        counted.fetch_add(pixels, Ordering::Relaxed);
-                        Some(usvg::ImageKind::PNG(Arc::new(png)))
-                    }
-                    Err(error) => {
-                        // A damaged picture is left out; one that does not fit is said.
-                        if error.0.contains("too large") {
-                            over.store(true, Ordering::Relaxed);
-                        }
-                        None
-                    }
+                let (w, h) = stated(&data)?;
+                let pixels = u64::from(w) * u64::from(h);
+                let before = counted.fetch_add(pixels, Ordering::Relaxed);
+                if before.saturating_add(pixels) > max_pixels {
+                    over.store(true, Ordering::Relaxed);
+                    return None;
                 }
+                let png = redrawn(&data, max_pixels)?;
+                Some(usvg::ImageKind::PNG(Arc::new(png)))
             }),
         },
         ..Default::default()
     };
-    let text = std::str::from_utf8(&data).map_err(|_| broken())?;
-    let parsing = usvg::roxmltree::ParsingOptions {
-        allow_dtd: true,
-        ..Default::default()
-    };
-    let document =
-        usvg::roxmltree::Document::parse_with_options(text, parsing).map_err(|_| broken())?;
     let elements = || document.descendants().filter(|n| n.is_element());
     // Reading the fonts of the PC takes a while, so only for a file with letters. A font that is
     // not there is replaced by another one.
@@ -210,10 +234,6 @@ pub fn draw(file: &[u8], at_least: u32, max_pixels: u64, unpacked: u64) -> Resul
         options.fontdb_mut().load_system_fonts();
     }
     let tree = usvg::Tree::from_xmltree(&document, &options).map_err(|_| broken())?;
-    let mut left = max_pixels;
-    if refused.load(Ordering::Relaxed) || !within(tree.root(), &mut left) {
-        return Err(too_many_pixels());
-    }
     let size = tree.size();
     let scale = (at_least as f32 / size.width().max(size.height())).max(1.0);
     let (w, h) = (
@@ -237,7 +257,7 @@ pub fn draw(file: &[u8], at_least: u32, max_pixels: u64, unpacked: u64) -> Resul
             [c.red(), c.green(), c.blue(), c.alpha()]
         })
         .collect();
-    Ok(Img { w, h, px })
+    Ok((Img { w, h, px }, left_out.load(Ordering::Relaxed)))
 }
 
 #[cfg(test)]
@@ -247,7 +267,7 @@ mod tests {
     #[test]
     fn draws_and_ignores_linked_files() {
         let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="2"><rect width="4" height="2" fill="#f00"/><image href="C:\nothing.png" width="4" height="2"/></svg>"##;
-        let img = draw(svg, 8, 100, 1 << 20).unwrap();
+        let img = draw(svg, 8, 100, 1 << 20).unwrap().0;
         assert_eq!((img.w, img.h, img.get(7, 3)), (8, 4, [255, 0, 0, 255]));
         assert!(draw(b"<svg", 1, 100, 100).is_err());
         assert!(draw(svg, 100, 10, 100).is_err());
@@ -260,7 +280,14 @@ mod tests {
     }
 
     fn picture(body: &str) -> Result<Img, Error> {
+        Ok(draw(page(body).as_bytes(), 1, 100_000, 1 << 20)?.0)
+    }
+
+    /// Whether pictures inside were left out.
+    fn left_out(body: &str) -> bool {
         draw(page(body).as_bytes(), 1, 100_000, 1 << 20)
+            .unwrap()
+            .1
     }
 
     #[test]
@@ -363,7 +390,15 @@ mod tests {
         }
     }
 
-    const REFUSED: &str = "The pictures inside this SVG are too large";
+    fn image(mime: &str, data: &[u8]) -> String {
+        let data = url(mime, data);
+        format!(r#"<image id="i" href="{data}" x="20" y="20" width="4" height="4"/>"#)
+    }
+
+    /// Nothing of the picture is drawn, and that is said.
+    fn refused(body: &str, what: &str) {
+        assert!(left_out(body), "{what}");
+    }
 
     #[test]
     fn a_header_that_states_a_small_size_hides_nothing() {
@@ -378,40 +413,62 @@ mod tests {
         };
         encoder.write_frame(&frame).unwrap();
         drop(encoder);
-        let error = embeds("image/gif", &gif).expect_err("gif");
-        assert_eq!(error.0, REFUSED);
+        refused(&image("image/gif", &gif), "gif");
 
         // A size of 1 by 1 behind a marker without a length, before the real one.
         let real = grey_jpeg(400);
-        assert_eq!(embeds("image/jpeg", &real).expect_err("jpeg").0, REFUSED);
+        refused(&image("image/jpeg", &real), "jpeg");
         let mut jpeg = real[..2].to_vec();
-        jpeg.extend([
-            0xff, 0xd0, 0xff, 0xc0, 0, 11, 8, 0, 1, 0, 1, 1, 1, 0x11, 0,
-        ]);
+        jpeg.extend([0xff, 0xd0, 0xff, 0xc0, 0, 11, 8, 0, 1, 0, 1, 1, 1, 0x11, 0]);
         jpeg.extend(&real[2..]);
-        // Refused for its size, or not a picture at all to Windows: never drawn.
-        match embeds("image/jpeg", &jpeg) {
-            Ok(drawn) => assert!(!drawn),
-            Err(error) => assert_eq!(error.0, REFUSED),
-        }
+        // Left out for its size, or not a picture at all to Windows: never drawn.
+        assert!(!embeds("image/jpeg", &jpeg).unwrap());
     }
 
     #[test]
-    fn a_picture_counts_each_time_it_is_drawn() {
-        // 10,000 pixels, twenty times over, on a page that allows 100,000.
-        let data = url("image/png", &red_png(100));
-        let image = format!(r#"<image id="i" href="{data}" width="4" height="4"/>"#);
-        assert!(picture(&image).is_ok());
-        let pattern = format!(
-            r#"<pattern id="p" patternUnits="userSpaceOnUse" width="4" height="4">{image}</pattern>"#
+    fn a_picture_that_could_be_drawn_twice_is_left_out() {
+        let png = image("image/png", &red_png(4));
+        let shape = r#"<rect x="9" y="9" width="8" height="8" mask="url(#c)"/>"#.repeat(20);
+        let chain = format!(
+            r#"<mask id="a">{png}</mask><mask id="b" mask="url(#a)"><rect width="9" height="9"/></mask><mask id="c" mask="url(#b)"><rect width="9" height="9"/></mask>{shape}"#
         );
-        let shape = r#"<rect x="9" y="9" width="8" height="8" fill="url(#p)"/>"#;
-        assert!(picture(&format!("{pattern}{shape}")).is_ok());
-        let error = picture(&format!("{pattern}{}", shape.repeat(20))).expect_err("pattern");
-        assert_eq!(error.0, REFUSED);
-        let uses = r##"<use href="#i" x="9"/>"##.repeat(20);
-        let error = picture(&format!("<defs>{image}</defs>{uses}")).expect_err("use");
-        assert_eq!(error.0, REFUSED);
+        refused(&chain, "chained masks");
+        for tag in ["pattern", "clipPath", "marker", "symbol", "filter"] {
+            refused(&format!(r#"<{tag} id="t">{png}</{tag}>"#), tag);
+        }
+        refused(
+            &format!(r##"<g id="g"><g>{png}</g></g><use href="#g" x="9"/>"##),
+            "use of a group",
+        );
+        refused(
+            &format!(r##"{png}<use xlink:href="#i" x="9"/>"##),
+            "xlink:href",
+        );
+        refused(
+            &format!(r##"{png}<filter id="f"><feImage href="#i"/></filter>"##),
+            "feImage",
+        );
+        let data = url("image/png", &red_png(4));
+        refused(
+            &format!(r#"<filter id="f"><feImage href="{data}"/></filter>"#),
+            "feImage with data",
+        );
+        refused(&png.replace(r#"id="i" "#, "").repeat(65), "65 pictures");
+
+        // A picture in a group, beside copies of something else, is drawn.
+        let plain = r##"<rect id="r" width="2" height="2"/><use href="#r" x="9"/>"##;
+        assert!(!left_out(&format!("<g>{png}</g>{plain}")));
+        assert!(picture(&format!("<g>{png}</g>{plain}")).unwrap() != picture(plain).unwrap());
+    }
+
+    #[test]
+    fn broken_pictures_are_charged_and_end_the_decoding() {
+        // Each states 90,000 pixels and ends early; the page allows 100,000.
+        let whole = red_png(300);
+        let broken = image("image/png", &whole[..whole.len() * 2 / 3]).replace(r#"id="i" "#, "");
+        let started = std::time::Instant::now();
+        refused(&broken.repeat(64), "broken");
+        assert!(started.elapsed().as_secs() < 10);
     }
 
     #[test]

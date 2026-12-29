@@ -106,6 +106,15 @@ pub fn decode(file: &[u8], largest: bool, max_pixels: u64) -> Result<(Img, Vec<u
     read_frame(&factory, &frame, max_pixels)
 }
 
+/// The size of the first frame as the decoder states it, without decoding the picture.
+pub fn stated(file: &[u8]) -> Result<(u32, u32), Error> {
+    let factory = factory()?;
+    let decoder = decoder(&factory, file)?;
+    // SAFETY: COM calls on an object that lives through this function.
+    let frame = unsafe { decoder.GetFrame(0) }.map_err(failed)?;
+    size(&frame)
+}
+
 /// Every page of a file that has several, such as a scanned TIFF.
 pub fn pages(file: &[u8], max_pixels: u64) -> Result<Vec<(Img, Vec<u8>)>, Error> {
     let factory = factory()?;
