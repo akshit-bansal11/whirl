@@ -218,6 +218,7 @@ pub struct Surface {
     /// Its side in pixels.
     pub size: u32,
     target: ID2D1DCRenderTarget,
+    own: stored::Cache,
 }
 
 impl Surface {
