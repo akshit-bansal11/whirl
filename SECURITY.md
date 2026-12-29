@@ -4,17 +4,60 @@
 
 Only the latest release receives security fixes.
 
+## What Whirl touches
+
+- It installs for your user only, in `%LOCALAPPDATA%\Whirl`, with a Start menu shortcut. It does not ask for an administrator.
+- It keeps its settings, log and icons in `%APPDATA%\Whirl`.
+- **Start with Windows** adds one entry under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
+- It registers one global shortcut with Windows.
+- It reads the selected text through Windows UI Automation when you open the wheel. Password fields are not read.
+- It reads the clipboard for **Copied** files. It writes the clipboard for **Copy**, for the **Case** changes and for pasting a text item, and then presses Ctrl+V where needed.
+- It presses keys for shortcut actions.
+- Its actions can open programs, run commands, switch windows, lock, sleep, restart or shut down the PC, change dark mode, sound and Wi-Fi, and clear the clipboard history. They run when you pick them.
+- While files are dragged it watches the mouse button, and while a wheel is shown without the keyboard it watches the Escape key.
+
+## What leaves your PC
+
+Whirl has no account, no telemetry and no updater.
+
+**Search** on selected text opens your browser on Google with the text. **Website** items open in your browser.
+
+The one thing Whirl itself fetches is the icon of a website you put on the wheel: when you add or change such an item, and for the website items you already have when Settings opens. <!-- check: settings -->
+
+How it fetches an icon:
+
+- It asks that website, and nobody else. It reads the page and the icon it names, or `/favicon.ico`. <!-- check: settings -->
+- A redirect of the page to another public host makes that host the site. The icon must come from the site's host or a subdomain of it, and never steps down from `https` to `http`. <!-- check: settings -->
+- The query and fragment of your address are not sent. No cookies, logins, Windows logon or referrer are sent. No proxy is used. The request names itself `Whirl`. <!-- check: settings -->
+- Addresses on your own network are refused, also when a public site redirects there. <!-- check: settings -->
+- **Get website icons from the site** in Settings switches this off (`"siteIcons": false` in `config.json`). Then Whirl does not go online. <!-- check: settings -->
+
+Known limit: while Windows checks a site's certificate, Windows itself may fetch a missing certificate from the address its issuer names.
+
+## What it never does
+
+- Your files are never uploaded. The converter opens them read-only and writes new files.
+- An app's icon is read on your PC. The app is not started, and files on a network or not stored on this PC are not looked at.
+- The log is meant to hold no content: no selected text, file paths, commands or addresses. A log that does is a bug.
+
+## Known limits
+
+- The installer is not code-signed.
+- `config.json` holds commands that run when you pick them. Anyone who can write to it can make Whirl run what they like, as you.
+- The converter reads files that may come from strangers. It is a separate program, started only by its full path from Whirl's own folder, inside a Windows job with a memory limit. It is not a sandbox: it runs with your rights.
+- Only one Whirl runs per user session. A second start sends the first a message with no data, which opens the wheel.
+
+## Check a download
+
+In the folder with the installer and `SHA256SUMS` from the same release:
+
+```powershell
+Get-FileHash .\Whirl-<version>-x64-setup.exe -Algorithm SHA256
+gh attestation verify .\Whirl-<version>-x64-setup.exe --repo akshit-bansal11/whirl
+```
+
+The first line must show the same value as `SHA256SUMS`. The second needs the [GitHub CLI](https://cli.github.com) and checks that this repository's release workflow built the file. On Linux, `sha256sum -c SHA256SUMS` checks the downloaded files.
+
 ## Reporting a vulnerability
 
-Do not put the details of a security problem in a public issue. Use "Report a vulnerability" on the repository's Security tab. If that button is not there, open an issue that only asks for a private way to report, with no details.
-
-## What to know
-
-- Whirl has no updater and no telemetry, and no web engine: the wheel and the settings window are drawn with Windows itself.
-- Search opens your browser on Google with the text you selected.
-- The converter is a separate program in Whirl's own folder, started only by its full path. It opens files read-only and uses no network.
-- `config.json` holds commands that run when you pick them. Treat it like a script. Anyone who can write to it can make Whirl run what they like, as you.
-- The log is meant to hold no content: no selected text, file paths, commands or addresses. A log that does is a bug.
-- Selected text is read through Windows UI Automation. Password fields are not read.
-- Only one Whirl runs per user session. A second start sends the first a message with no data, which opens the wheel.
-- The installer is not code-signed. Each release has a `SHA256SUMS` file.
+Do not put the details of a security problem in a public issue. Use **Report a vulnerability** on the repository's [Security tab](https://github.com/akshit-bansal11/whirl/security/advisories/new). If that does not work, open an issue that only asks for a private way to report, with no details.
