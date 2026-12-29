@@ -708,9 +708,15 @@ mod tests {
 
         for path in [&local, &unc] {
             let list = format!("#mtree\n./taken.txt type=file content={path}\n");
-            let mut iso = list.clone().into_bytes();
-            iso.resize(ISO_SYSTEM_AREA + 1, b'\n');
-            iso.extend_from_slice(b"CD001");
+            let in_iso = |text: &str| {
+                let mut iso = text.as_bytes().to_vec();
+                iso.resize(ISO_SYSTEM_AREA + 1, b'\n');
+                iso.extend_from_slice(b"CD001");
+                iso
+            };
+            let iso = in_iso(&list);
+            // Other bytes ahead of the list.
+            let late = format!("leading junk\n\n{list}");
             // With a true signature in front of the list, too.
             let after = |signature: &[u8]| [signature, b"\n", list.as_bytes()].concat();
             let samples = [
@@ -719,6 +725,11 @@ mod tests {
                 ("a.cab", list.clone().into_bytes()),
                 ("a.iso", list.clone().into_bytes()),
                 ("b.iso", iso),
+                ("d.rar", late.clone().into_bytes()),
+                ("d.7z", late.clone().into_bytes()),
+                ("d.cab", late.clone().into_bytes()),
+                ("d.iso", late.clone().into_bytes()),
+                ("e.iso", in_iso(&late)),
                 ("b.rar", after(b"Rar!\x1a\x07\0")),
                 ("c.rar", after(b"Rar!\x1a\x07\x01\0")),
                 ("b.7z", after(b"7z\xbc\xaf\x27\x1c")),
@@ -879,7 +890,9 @@ mod tests {
             let count = create(&bench.inputs, to, "normal", &target).unwrap();
             verify(&target, to, count).unwrap();
             let whole = fs::read(&target).unwrap();
-            fs::write(&target, &whole[..whole.len() / 2]).unwrap();
+            // tar.exe fills the end of what it writes with zeros; the cut is into what stands before.
+            let used = whole.iter().rposition(|b| *b != 0).unwrap() + 1;
+            fs::write(&target, &whole[..used / 2]).unwrap();
             assert!(verify(&target, to, count).is_err(), "{to}");
         }
     }

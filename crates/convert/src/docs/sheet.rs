@@ -660,7 +660,7 @@ mod tests {
         assert_eq!(column(27), "AB");
     }
 
-    const ROOT: &[u8] = b"<Relationships><Relationship Id=\"r\" Type=\"x/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>";
+    const ROOT: &[u8] = b"<Relationships><Relationship Id=\"r\" Type=\"x/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>";
 
     #[test]
     fn a_1904_book_and_long_durations_read_right() {
