@@ -43,13 +43,13 @@ const NOTE: usize = 5;
 const WARM: usize = 6;
 
 const FRAME_MS: u32 = 10;
-const ENTER_MS: f32 = 160.0;
+const ENTER_MS: f32 = 90.0;
 /// How opaque the fade starts: the first frame alone has to be seen, and to take a drop.
 const FIRST_OPACITY: f32 = 0.6;
-const SPIN_MS: f32 = 260.0;
-const DWELL_MS: u32 = 180;
+const SPIN_MS: f32 = 110.0;
+const DWELL_MS: u32 = 70;
 /// A drag resting on a page mark turns to it: the mouse button is busy.
-const TURN_MS: u32 = 1000;
+const TURN_MS: u32 = 250;
 const HOLD_MS: u32 = 1600;
 const NOTE_MS: u32 = 5000;
 const UNDO_NOTE_MS: u32 = 10_000;
@@ -89,6 +89,11 @@ struct Ui {
     said: String,
     #[cfg(feature = "e2e")]
     line: String,
+    /// Test builds only: the input last taken, and the set and ring last drawn.
+    #[cfg(feature = "e2e")]
+    asked: Option<Instant>,
+    #[cfg(feature = "e2e")]
+    view: (usize, Option<usize>),
 }
 
 /// What must happen once the state is no longer borrowed.
@@ -416,7 +421,29 @@ impl Ui {
             }
         }
         #[cfg(feature = "e2e")]
+        self.log_view();
+        #[cfg(feature = "e2e")]
         self.log_state();
+    }
+
+    /// Test builds only: an input that may change the set or the ring arrived.
+    #[cfg(feature = "e2e")]
+    fn asked(&mut self) {
+        self.asked = Some(Instant::now());
+    }
+
+    /// Test builds only: how long the input took to show its ring or set.
+    #[cfg(feature = "e2e")]
+    fn log_view(&mut self) {
+        let view = (self.state.set, self.state.ring);
+        if view == self.view {
+            return;
+        }
+        self.view = view;
+        if let Some(at) = self.asked.take() {
+            let ms = at.elapsed().as_secs_f64() * 1000.0;
+            tracing::info!("view set={} ring={:?} ms={ms:.1}", view.0, view.1);
+        }
     }
 
     /// Test builds only: what is on screen and where, so that a test can read and click it.
@@ -645,10 +672,14 @@ pub fn pointer(x: f32, y: f32) {
             Hit::Slot(_) | Hit::Page(_) if ui.dwell == Some(under) => {}
             Hit::Slot(_) => {
                 ui.dwell = Some(under);
+                #[cfg(feature = "e2e")]
+                ui.asked();
                 timer(DWELL, DWELL_MS);
             }
             Hit::Page(_) => {
                 ui.dwell = Some(under);
+                #[cfg(feature = "e2e")]
+                ui.asked();
                 timer(DWELL, TURN_MS);
             }
             _ => ui.stop_dwell(),
@@ -670,16 +701,19 @@ pub fn dropped(x: f32, y: f32) {
         return;
     };
     let intent = dispatch(Event::Drop(under));
-    let waiting = with(|ui| {
+    let open = with(|ui| {
         ui.restart_idle();
-        ui.state.ring.and(ui.model_session())
+        ui.model_session().map(|id| (id, ui.state.ring.is_some()))
     })
     .flatten();
-    // Even if the ring was already open: after a drop the wheel takes focus on this call.
-    if intent == Intent::None
-        && let (Some(app), Some(session)) = (app(), waiting)
-    {
-        wheel::ring_opened(&app, session);
+    // The drag is over and the wheel stays: it takes the keyboard, so that Escape reaches it.
+    if let (Some(app), Some((session, ringed))) = (app(), open) {
+        // Even if the ring was already open: after a drop the wheel takes focus on this call.
+        if ringed && intent == Intent::None {
+            wheel::ring_opened(&app, session);
+        } else {
+            wheel::drop_kept(&app, session);
+        }
     }
 }
 
@@ -847,6 +881,8 @@ pub fn message(hwnd: isize, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
                     return None;
                 }
                 ui.stop_dwell();
+                #[cfg(feature = "e2e")]
+                ui.asked();
                 Some(hit_at(&ui.state, at.0, at.1))
             })
             .flatten();
@@ -877,11 +913,14 @@ pub fn message(hwnd: isize, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
         WM_MOUSEWHEEL => {
             let delta = (wparam.0 >> 16) as u16 as i16;
             // Down is the next set.
+            #[cfg(feature = "e2e")]
+            let _ = with(Ui::asked);
             dispatch(Event::Spin(-f32::from(delta)));
         }
         WM_KEYDOWN => {
             if let Some(name) = named(wparam.0 as u16)
-                && !modified()
+                // Escape closes even while Ctrl or Shift is down.
+                && (name == Key::Escape || !modified())
             {
                 key(name, repeat);
             }

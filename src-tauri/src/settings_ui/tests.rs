@@ -549,12 +549,52 @@ fn escape_and_tab_leave_the_paste_field() {
     until("the refusal", || named(window, "Not saved").is_some());
     let field = labelled(window, "Text");
     focus_on(window, field);
+    // Escape closes the window, which asks first here. Escape again goes back to editing.
     key(field, 0x1b);
-    sleep(Duration::from_millis(500));
+    until("the question", || named(window, "Keep editing").is_some());
+    key(named(window, "Keep editing").expect("keep"), 0x1b);
+    until("the question to go", || {
+        named(window, "Keep editing").is_none()
+    });
     assert!(named(window, "Text").is_some_and(shown), "the form is gone");
+    focus_on(window, field);
     key(field, 0x9);
     until("Tab to leave", || focused(window) != field);
     discard();
+}
+
+fn open_window(window: HWND) -> bool {
+    // SAFETY: a stale handle is only asked about.
+    unsafe { windows::Win32::UI::WindowsAndMessaging::IsWindow(Some(window)) }.as_bool()
+}
+
+#[test]
+fn escape_closes_from_any_tab_and_field_and_keeps_the_edit() {
+    let _serial = serial();
+    let app = fake("escape");
+
+    // At once after typing: the pending edit is written first.
+    let window = open(&app, None);
+    let field = labelled(window, "Label");
+    focus_on(window, field);
+    type_in(field, "AtEscape");
+    key(field, 0x1b);
+    until("the window to close", || !open_window(window));
+    assert_eq!(label_of(&store::load(&app.dir).config), "AtEscape");
+    assert!(super::close());
+
+    // Another tab. In the shortcut field Escape only leaves recording.
+    let window = open(&app, None);
+    general(window);
+    let shortcut = labelled(window, "Shortcut");
+    focus_on(window, shortcut);
+    key(shortcut, 0x1b);
+    until("the field to be left", || focused(window) != shortcut);
+    sleep(Duration::from_millis(300));
+    assert!(open_window(window), "recording: the window closed");
+    key(focused(window), 0x1b);
+    until("the window to close", || !open_window(window));
+    assert!(super::close());
 }
 
 fn label_of(c: &Config) -> String {
@@ -684,6 +724,8 @@ fn an_open_list_changes_nothing_until_accepted() {
     until("the list to close", || send(list, 0x157, 0, 0) == 0);
     until("the old row", || row() == was);
     assert!(*app.config() == before, "Escape changed the slot");
+    sleep(Duration::from_millis(300));
+    assert!(open_window(window), "Escape in a list closed the window");
     // The same, with Enter.
     send(list, 0x14f, 1, 0);
     key(list, 0x26);

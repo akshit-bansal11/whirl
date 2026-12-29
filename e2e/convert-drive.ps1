@@ -163,6 +163,8 @@ public static class Program {
     if ($process) { Stop-Process -Id $process.Id -ErrorAction SilentlyContinue }
   }
   if (Test-Path -LiteralPath $saved) { Move-Item -LiteralPath $saved $converter -Force }
+  Write-Host '--- page mark while dragging, from resting on it to the first frame'
+  (Read-Log $whirlLog) -split "`n" | Where-Object { $_ -match 'view set=' } | ForEach-Object { Write-Host $_.Trim() }
   Write-Host '--- whirl.log'
   Write-Host (Read-Log $whirlLog)
   if (Test-Path -LiteralPath $whirlLog) { Copy-Item -LiteralPath $whirlLog (Join-Path $pictures 'whirl.log') -Force }

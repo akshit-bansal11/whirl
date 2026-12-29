@@ -1803,9 +1803,9 @@ pub fn before_dialog(window: HWND, message: &MSG) -> bool {
         }
         return true;
     }
-    // A held Enter presses nothing more. In a field of several lines it is a new line.
+    // A held Enter or Escape presses nothing more. In a field of several lines Enter is a new line.
     let repeated = message.lParam.0 & (1 << 30) != 0;
-    if key == 0xd && repeated && !paragraph(message.hwnd) {
+    if repeated && (key == 0x1b || (key == 0xd && !paragraph(message.hwnd))) {
         return true;
     }
     // Enter and Escape belong to an open list. The dialog keys would take Enter from it.
@@ -1921,7 +1921,9 @@ fn command(win: &Win, id: usize, code: u32, control: HWND) {
             if win.state.try_borrow().is_ok_and(|state| state.asking) {
                 return keep_editing(win);
             }
-            return edit_model(win, |model| model.confirm_reset = false);
+            // Posted, not called: this may run with the key still in hand. Closing writes what
+            // waits to be saved, and asks about what cannot be.
+            return post(win.window, WM_CLOSE, 0, 0);
         }
         (ID_UNDO, CLICKED) => return undo(win),
         (ID_RELOAD, CLICKED) => {

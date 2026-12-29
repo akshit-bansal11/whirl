@@ -7,6 +7,7 @@ const OUT_DIR = path.resolve("e2e/out");
 const TAP_PS1 = path.resolve("e2e/tap.ps1");
 const SCREEN_PS1 = path.resolve("e2e/screen.ps1");
 const SELECTION_PS1 = path.resolve("e2e/selection.ps1");
+const MOUSE_PS1 = path.resolve("e2e/mouse.ps1");
 const RENAME_PS1 = path.resolve("e2e/settings-rename.ps1");
 const LOG_PATH = path.join(process.env.APPDATA ?? "", "Whirl", "logs", "whirl.log");
 const CONFIG_PATH = path.join(process.env.APPDATA ?? "", "Whirl", "config.json");
@@ -89,7 +90,7 @@ async function captureMenu(offset) {
 
   // Close the ring, open Clips (7) and step to Clear all. A hold that ran by accident here would
   // only empty the runner's clipboard history.
-  await tap("esc", "7", "right");
+  await tap("down", "7", "right");
   // Enter is held down here and released long before the hold could complete.
   const from = readLog().length;
   runPs1(TAP_PS1, ["enter", "-Phase", "down"]);
@@ -99,10 +100,10 @@ async function captureMenu(offset) {
   await waitForMatch(from, /state .*holding=1[\s\S]*state .*holding=0/, 3000, "the hold to end");
 
   // System (8) has the most slots and the longest labels.
-  await tap("esc", "8");
+  await tap("down", "8");
   await shot("system-ring.png");
 
-  await tap("esc", "esc");
+  await tap("esc");
   const closed = await waitForMatch(opened, CLOSE_RE, 3000, "close reason= (menu)");
   if (readLog().slice(offset).includes("run kind=")) {
     throw new Error("Something ran while the pictures were taken");
@@ -127,12 +128,32 @@ function foregroundName() {
   );
 }
 
+// From an input to the first frame of the ring or page it asked for, as the app measures it.
+async function measureViews() {
+  const cases = [
+    ["ring by hover", /view set=0 ring=Some\(\d\) ms=([\d.]+)/, (x, y) => ["-X", x, "-Y", y]],
+    ["ring by click", /view set=0 ring=Some\(\d\) ms=([\d.]+)/, (x, y) => ["-X", x, "-Y", y, "-Click"]],
+    ["page by mouse wheel", /view set=1 ring=None ms=([\d.]+)/, () => ["-Turn", "-120"]],
+  ];
+  for (const [name, pattern, args] of cases) {
+    const from = readLog().length;
+    await openWheel(from, name);
+    const slot = await waitForMatch(from, /state .*System@(-?\d+),(-?\d+);/, 3000, "the slot");
+    const asked = readLog().length;
+    runPs1(MOUSE_PS1, args(slot.match[1], slot.match[2]));
+    const shown = await waitForMatch(asked, pattern, 3000, name);
+    console.log(`${name}: ms=${shown.match[1]}`);
+    await tap("esc");
+    await waitForMatch(asked, CLOSE_RE, 3000, `close reason= (${name})`);
+  }
+}
+
 // The Windows ring (6) lists what is open. Nothing in it is picked.
 async function captureWindows(offset) {
   const opened = await openWheel(offset, "windows");
   await tap("6");
   await shot("windows.png");
-  await tap("esc", "esc");
+  await tap("esc");
   await waitForMatch(opened, CLOSE_RE, 3000, "close reason= (windows)");
 }
 
@@ -158,7 +179,7 @@ async function openTextBox() {
   }
   console.log(`text box foreground=${front}`);
   // Away from the screen edge, so the wheel opens centred on the pointer and no item is under it:
-  // a hovered item would open its ring, and the first Escape would only close that.
+  // a hovered item would open its ring.
   powershell(
     `Add-Type -Namespace W -Name M -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);'; [void][W.M]::SetCursorPos(512, 384)`,
   );
@@ -364,7 +385,9 @@ async function main() {
       throw new Error(`Median paint latency ${med} ms exceeds limit of ${MEDIAN_LIMIT_MS} ms`);
     }
 
-    await openNotepad(await captureMenu(offset));
+    await captureMenu(offset);
+    await measureViews();
+    await openNotepad(readLog().length);
     await measureSelection();
   } catch (err) {
     console.log(readLog().slice(initialOffset).split("\n").slice(-12).join("\n"));

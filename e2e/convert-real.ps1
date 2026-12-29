@@ -262,12 +262,41 @@ try {
     New-Video (Join-Path $mp4 'clip.mp4') 2 '320x240'
     $wav = New-Case 'wav'
     New-Wav (Join-Path $wav 'tone.wav')
+    $mid = New-Case 'mid'
+    New-Video (Join-Path $mid 'mid.mp4') 60 '1280x720'
     $long = New-Case 'long'
     New-Video (Join-Path $long 'long.mp4') 600 '1280x720'
 
     $whirl = Start-Whirl
     Test-Conversion 'mp4-gif' $mp4 @(Join-Path $mp4 'clip.mp4') 'GIF' 'clip.gif' { param($m) Test-Start $m[0] 'GIF89a' } -pages
     Test-Conversion 'wav-mp3' $wav @(Join-Path $wav 'tone.wav') 'MP3' 'tone.mp3' { param($m) $m[0].Length -gt 4000 }
+
+    # Dropped straight on a format, the wheel has the keyboard: Escape closes it.
+    Write-Host '--- escape during progress'
+    $from = Start-Drag 'escape' @(Join-Path $mid 'mid.mp4')
+    $at = Find-Label 'MP4 smaller'
+    Move-Mouse $at[0] $at[1]
+    Start-Sleep -Milliseconds 400
+    Set-Button $false
+    Assert-Line 'escape' $whirlLog $from 'run kind=convert' 10000
+    Start-Sleep -Milliseconds 500
+    Send-Keys 'esc'
+    Assert-Line 'escape' $whirlLog $from 'close reason=esc'
+    Assert-Line 'escape' $whirlLog $from 'close reason=esc[\s\S]*convert done converted=1 failed=0' 120000
+    Stop-Process -Id $script:source.Id
+
+    Write-Host '--- escape on the result note'
+    Start-Sleep -Seconds 2
+    $from = Start-Drag 'escape-note' @(Join-Path $wav 'tone.wav')
+    $at = Find-Label 'MP3'
+    Move-Mouse $at[0] $at[1]
+    Start-Sleep -Milliseconds 400
+    Set-Button $false
+    Assert-Line 'escape-note' $whirlLog $from 'convert done converted=1 failed=0' 60000
+    Start-Sleep -Milliseconds 700
+    Send-Keys 'esc'
+    Assert-Line 'escape-note' $whirlLog $from 'convert done[\s\S]*close reason=esc'
+    Stop-Process -Id $script:source.Id
 
     Write-Host '--- cancel'
     $before = Get-Tree $long
