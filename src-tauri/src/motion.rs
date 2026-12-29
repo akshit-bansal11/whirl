@@ -170,9 +170,7 @@ impl Motion {
             } else if back > 0.0 {
                 self.closing = None;
             }
-            self.ring = view
-                .ring
-                .map(|_| Tween::new(now, RING_OPEN_MS, back, 1.0));
+            self.ring = view.ring.map(|_| Tween::new(now, RING_OPEN_MS, back, 1.0));
         }
         if view.lit != before.lit {
             let lit = |held: Option<(Lit, Tween)>, key: Lit| {
@@ -396,9 +394,11 @@ mod tests {
         let (mid, _) = motion.frame(after(t, 50), Some(1), view(1, None), 1.0);
         // The page that was coming in leaves from where it is.
         let (next, _) = motion.frame(after(t, 50), Some(1), view(2, None), 1.0);
-        assert!(next.old.iter().flatten().any(|old| {
-            old.set == 1 && old.angle == mid.page.0 && old.opacity == mid.page.1
-        }));
+        assert!(
+            next.old.iter().flatten().any(|old| {
+                old.set == 1 && old.angle == mid.page.0 && old.opacity == mid.page.1
+            })
+        );
         for (ms, set) in [(60, 0), (70, 1), (80, 2)] {
             motion.frame(after(t, ms), Some(1), view(set, None), 1.0);
         }

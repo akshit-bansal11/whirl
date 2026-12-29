@@ -43,8 +43,8 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::core::{BOOL, HSTRING, PCWSTR, Result, w};
 
-use crate::motion::{Lit, Pose};
 use crate::icons::{ICONS, Shape};
+use crate::motion::{Lit, Pose};
 use crate::svg::{self, Segment};
 
 /// Direct2D's point and matrix types come from a crate that `windows` does not re-export, so
@@ -632,12 +632,7 @@ fn lit(drawn: &Drawn<'_>, key: Lit, pose: &Pose) -> f32 {
 }
 
 /// The pages and rings, from the oldest to the newest.
-fn menu(
-    canvas: &mut Canvas<'_>,
-    state: &State,
-    pose: &Pose,
-    colours: &Colours,
-) -> Result<()> {
+fn menu(canvas: &mut Canvas<'_>, state: &State, pose: &Pose, colours: &Colours) -> Result<()> {
     let still = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
     for old in pose.old.iter().flatten() {
         let Some(set) = state.model.as_ref().and_then(|m| m.sets.get(old.set)) else {
@@ -674,14 +669,31 @@ fn menu(
             canvas.ring(r, 1.0, colours.groove, opacity);
         }
     }
-    let items: Vec<_> = shown(state).iter().map(|s| s.as_ref().map(|s| s.item)).collect();
+    let items: Vec<_> = shown(state)
+        .iter()
+        .map(|s| s.as_ref().map(|s| s.item))
+        .collect();
     if let Some((slot, out)) = pose.closing {
         let going = ring_sectors(&items, slot, None);
-        fan(canvas, &going, (slot, items.len()), (out, out), None, colours)?;
+        fan(
+            canvas,
+            &going,
+            (slot, items.len()),
+            (out, out),
+            None,
+            colours,
+        )?;
     }
     if let Some(ring) = state.ring {
         let seen = opacity * (0.35 + 0.65 * pose.ring);
-        fan(canvas, &kids, (ring, items.len()), (pose.ring, seen), Some(pose), colours)?;
+        fan(
+            canvas,
+            &kids,
+            (ring, items.len()),
+            (pose.ring, seen),
+            Some(pose),
+            colours,
+        )?;
     }
     canvas.transform(still);
     Ok(())
@@ -707,7 +719,14 @@ fn fan(
             let place = place_of(drawn, item);
             let (x, y) = (place.x, (place.icon_y + place.text_y) / 2.0);
             let [a, b, c, d, e, f] = local;
-            [1.0, 0.0, 0.0, 1.0, a * x + c * y + e - x, b * x + d * y + f - y]
+            [
+                1.0,
+                0.0,
+                0.0,
+                1.0,
+                a * x + c * y + e - x,
+                b * x + d * y + f - y,
+            ]
         });
         let lit = pose.map_or(0.0, |pose| lit(drawn, Lit::Child(i), pose));
         canvas.sector(drawn, colours, opacity, lit, (local, upright))?;
@@ -753,7 +772,10 @@ fn place_of(drawn: &Drawn<'_>, item: &ViewItem) -> Place {
 
 /// The sectors of the slots, and of the open ring.
 fn sectors(state: &State) -> (Vec<Drawn<'_>>, Vec<Drawn<'_>>) {
-    let items: Vec<_> = shown(state).iter().map(|s| s.as_ref().map(|s| s.item)).collect();
+    let items: Vec<_> = shown(state)
+        .iter()
+        .map(|s| s.as_ref().map(|s| s.item))
+        .collect();
     let on = state.on.filter(|_| state.kid.is_none());
     let slots = slot_sectors(&items, state.ring, on);
     let kids = state
@@ -983,7 +1005,7 @@ impl Painter {
         // SAFETY: the brush belongs to this target and is dropped with the canvas.
         let brush = unsafe { target.CreateSolidColorBrush(&colour, None)? };
         let still = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
-        let canvas = Canvas {
+        let mut canvas = Canvas {
             painter: self,
             base: still,
             target,
