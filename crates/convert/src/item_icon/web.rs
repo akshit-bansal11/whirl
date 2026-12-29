@@ -147,6 +147,18 @@ struct Watch {
     refused: bool,
 }
 
+impl Watch {
+    /// Stops the request of the callback that calls this.
+    unsafe fn refuse(&mut self, request: *mut c_void) {
+        if !self.refused {
+            self.refused = true;
+            // SAFETY: WinHTTP allows closing a handle from its callback; the owner then leaves
+            // it alone.
+            let _ = unsafe { WinHttpCloseHandle(request) };
+        }
+    }
+}
+
 unsafe extern "system" fn connected(
     request: *mut c_void,
     context: usize,
@@ -154,9 +166,20 @@ unsafe extern "system" fn connected(
     information: *mut c_void,
     _length: u32,
 ) {
-    #[cfg(test)]
-    println!("DIAG callback status={status} context={}", context != 0);
-    if status != WINHTTP_CALLBACK_STATUS_CONNECTED_TO_SERVER || context == 0 {
+    if context == 0 {
+        return;
+    }
+    if status == WINHTTP_CALLBACK_STATUS_SENDING_REQUEST {
+        // SAFETY: the context is the `Watch` of the request being sent on this thread.
+        let watch = unsafe { &mut *(context as *mut Watch) };
+        // WinHTTP may send over a connection it kept, which was never checked here.
+        if watch.public_only && watch.public != Some(true) {
+            // SAFETY: as below.
+            unsafe { watch.refuse(request) };
+        }
+        return;
+    }
+    if status != WINHTTP_CALLBACK_STATUS_CONNECTED_TO_SERVER {
         return;
     }
     // SAFETY: the context is the `Watch` of the request being sent on this thread, and the
@@ -180,12 +203,9 @@ unsafe extern "system" fn connected(
     // An address that cannot be read counts as a local one.
     let public = ip.is_some_and(watch.allow);
     watch.public = Some(public);
-    #[cfg(test)]
-    println!("DIAG ip={ip:?} public={public} only={}", watch.public_only);
-    if watch.public_only && !public && !watch.refused {
-        watch.refused = true;
-        // SAFETY: WinHTTP allows closing a handle from its callback; the owner leaves it alone.
-        let _ = unsafe { WinHttpCloseHandle(request) };
+    if watch.public_only && !public {
+        // SAFETY: the request the callback is for.
+        unsafe { watch.refuse(request) };
     }
 }
 
@@ -255,7 +275,8 @@ fn send(address: &Address, watch: &mut Watch, cap: usize) -> Result<Reply, Error
                 WINHTTP_OPTION_DISABLE_FEATURE,
                 WINHTTP_DISABLE_COOKIES
                     | WINHTTP_DISABLE_AUTHENTICATION
-                    | WINHTTP_DISABLE_REDIRECTS,
+                    | WINHTTP_DISABLE_REDIRECTS
+                    | WINHTTP_DISABLE_KEEP_ALIVE,
             ),
             (
                 WINHTTP_OPTION_AUTOLOGON_POLICY,
@@ -269,16 +290,20 @@ fn send(address: &Address, watch: &mut Watch, cap: usize) -> Result<Reply, Error
             request.0,
             Some(connected),
             WINHTTP_CALLBACK_STATUS_CONNECTING_TO_SERVER
-                | WINHTTP_CALLBACK_STATUS_CONNECTED_TO_SERVER,
+                | WINHTTP_CALLBACK_STATUS_CONNECTED_TO_SERVER
+                | WINHTTP_CALLBACK_STATUS_SENDING_REQUEST
+                | WINHTTP_CALLBACK_STATUS_REQUEST_SENT,
             0,
         );
         let context = std::ptr::from_mut(watch) as usize;
         let sent = WinHttpSendRequest(request.0, None, None, 0, 0, context);
-        #[cfg(test)]
-        println!("DIAG send {}:{}{} only={} refused={} sent={:?}", address.host, address.port, address.path, watch.public_only, watch.refused, sent.as_ref().map_err(|e| e.code()));
         // The callback may have closed it.
         if watch.refused {
             request.0 = std::ptr::null_mut();
+            return Err(Error::new(REFUSED));
+        }
+        // No answer counts when the address was never seen.
+        if watch.public_only && watch.public != Some(true) {
             return Err(Error::new(REFUSED));
         }
         sent.and_then(|()| WinHttpReceiveResponse(request.0, std::ptr::null_mut()))
@@ -516,16 +541,16 @@ fn links(html: &[u8]) -> (Option<String>, Vec<Link>) {
                 if let Some(href) = get("href").filter(|h| icon && !h.is_empty()) {
                     let sizes = get("sizes").unwrap_or_default().to_ascii_lowercase();
                     let kind = get("type").unwrap_or_default().to_ascii_lowercase();
-                    found.push(Link {
-                        href: href.to_owned(),
-                        rank: rank(&rel, &sizes, &kind, &href.to_ascii_lowercase()),
-                    });
+                    let rank = rank(&rel, &sizes, &kind, &href.to_ascii_lowercase());
+                    // Kept in order, the first of equals first.
+                    let at = found.partition_point(|link| link.rank <= rank);
+                    let href = href.to_owned();
+                    found.insert(at, Link { href, rank });
                 }
             }
             _ => {}
         }
     }
-    found.sort_by_key(|link| link.rank);
     (base, found)
 }
 

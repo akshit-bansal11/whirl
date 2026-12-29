@@ -8,11 +8,10 @@ mod tests;
 mod web;
 
 use std::io::{BufRead, Read};
-use std::sync::mpsc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use serde::Deserialize;
+use serde_json::Value;
 
 use crate::Error;
 use crate::picture::img::Img;
@@ -26,39 +25,53 @@ const LIMIT: Duration = Duration::from_secs(8);
 const MAX_PICTURE: u64 = 8 << 20;
 const MAX_PIXELS: u64 = 16 << 20;
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
 enum Ask {
     App(String),
     Site(String),
     /// The bytes of the file follow the line.
-    Picture(()),
+    Picture,
+}
+
+/// `{"app": "..."}`, `{"site": "..."}` or `{"picture": null}`.
+fn asked(line: &str) -> Option<Ask> {
+    let value: Value = serde_json::from_str(line).ok()?;
+    let (key, value) = value.as_object()?.iter().next()?;
+    let text = || value.as_str().map(str::to_owned);
+    match key.as_str() {
+        "app" => text().map(Ask::App),
+        "site" => text().map(Ask::Site),
+        "picture" => Some(Ask::Picture),
+        _ => None,
+    }
 }
 
 /// One line of JSON, then the file when a picture was picked. Gives the PNG.
 pub fn run(mut input: impl BufRead) -> Result<Vec<u8>, Error> {
-    let bad = || Error::new("Unknown request");
     let mut line = String::new();
     input.by_ref().take(16 << 10).read_line(&mut line)?;
-    let ask: Ask = serde_json::from_str(&line).map_err(|_| bad())?;
+    let ask = asked(&line).ok_or_else(|| Error::new("Unknown request"))?;
     let mut picture = Vec::new();
-    if matches!(ask, Ask::Picture(())) {
+    if matches!(ask, Ask::Picture) {
         input.take(MAX_PICTURE + 1).read_to_end(&mut picture)?;
     }
     // On a thread of its own, so that nothing can hold the answer back for longer.
-    let (send, got) = mpsc::channel();
-    thread::spawn(move || {
-        let _ = send.send(make(ask, &picture));
-    });
-    got.recv_timeout(LIMIT)
-        .unwrap_or_else(|_| Err(Error::new("Getting the icon took too long")))
+    let work = thread::spawn(move || make(ask, &picture));
+    let until = Instant::now() + LIMIT;
+    while !work.is_finished() {
+        if Instant::now() > until {
+            return Err(Error::new("Getting the icon took too long"));
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    work.join()
+        .unwrap_or_else(|_| Err(Error::new("The icon could not be made")))
 }
 
 fn make(ask: Ask, picture: &[u8]) -> Result<Vec<u8>, Error> {
     let img = match ask {
         Ask::App(target) => shell::icon(&target)?,
         Ask::Site(address) => web::icon(&address, web::is_public)?,
-        Ask::Picture(()) => picked(picture)?,
+        Ask::Picture => picked(picture)?,
     };
     png_of(&fit(&img))
 }

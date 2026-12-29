@@ -2,10 +2,9 @@
 //! here its PNG is checked, kept in `%APPDATA%\Whirl\icons` under its content hash, and its name
 //! handed back for the item's `icon` field. Nothing here logs a name or an address.
 
-use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError, mpsc};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, SystemTime};
 
@@ -135,7 +134,7 @@ fn keep(dir: &Path, png: &[u8]) -> Result<String, String> {
 }
 
 /// The files of this module's own naming that nothing uses.
-fn unused(dir: &Path, used: &HashSet<&str>) -> Vec<PathBuf> {
+fn unused(dir: &Path, used: &[&str]) -> Vec<PathBuf> {
     fs::read_dir(dir)
         .into_iter()
         .flatten()
@@ -146,7 +145,7 @@ fn unused(dir: &Path, used: &HashSet<&str>) -> Vec<PathBuf> {
             name.to_str()
                 .and_then(|name| name.strip_suffix(".png"))
                 .is_some_and(|id| {
-                    picture_icon::id(&format!("pic:{id}")).is_some() && !used.contains(id)
+                    picture_icon::id(&format!("pic:{id}")).is_some() && !used.contains(&id)
                 })
         })
         .map(|entry| entry.path())
@@ -168,16 +167,13 @@ fn sweep(data: &Path) {
     if recent || loaded.problem.is_some() || loaded.bytes.is_none() {
         return;
     }
-    let used: HashSet<&str> = picture_icon::used(&loaded.config).into_iter().collect();
-    let files = unused(&data.join("icons"), &used);
+    let files = unused(&data.join("icons"), &picture_icon::used(&loaded.config));
     for file in &files {
-        if converter::recycle(file).is_err() {
-            tracing::warn!("an unused icon stays");
-        }
+        // One that stays is tried again another day.
+        let _ = converter::recycle(file);
     }
-    if mark.parent().is_some_and(Path::is_dir) && fs::write(&mark, []).is_err() {
-        tracing::warn!("sweep not noted");
-    }
+    // Without the folder there is nothing to note.
+    let _ = fs::write(&mark, []);
 }
 
 /// Writes `found` into the saved config, unless it is being edited or was changed by hand. True
@@ -206,36 +202,29 @@ fn apply(current: &mut Config, data: &Path, found: &[(What, String, String)]) ->
 
 /// Once ever: the shipped items that open an app get that app's icon. On this PC only.
 fn upgrade(app: &AppState, data: &Path) {
-    let mark = data.join("icons").join("upgraded");
-    if mark.exists() || converter::find().is_none() {
+    if data.join("icons").join("upgraded").exists() || converter::find().is_none() {
         return;
     }
     let wanted = picture_icon::shipped_apps(&app.config());
-    let mut found = Vec::new();
+    // How many are still to come, and those that came. The last one saves.
+    let all = Arc::new(Mutex::new((wanted.len(), Vec::new())));
     for (what, old) in wanted {
-        let (send, got) = mpsc::channel();
-        request(app, what.clone(), move |_, name| {
-            let _ = send.send(name);
+        let (all, data) = (all.clone(), data.to_owned());
+        request(app, what.clone(), move |app, name| {
+            let mut all = all.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Ok(name) = name {
+                all.1.push((what, old, name));
+            }
+            all.0 -= 1;
+            // The settings window holds a copy of its own, which a save would make stale.
+            if all.0 > 0 || settings_ui::is_open() || !apply(&mut app.config(), &data, &all.1) {
+                return;
+            }
+            let folder = data.join("icons");
+            let _ = fs::create_dir_all(&folder)
+                .and_then(|()| fs::write(folder.join("upgraded"), []));
         });
-        // The wheel's thread is gone: try again at the next start.
-        let Ok(name) = got.recv() else {
-            return;
-        };
-        if let Ok(name) = name {
-            found.push((what, old, name));
-        }
     }
-    let data = data.to_owned();
-    app.post(move |app| {
-        // The settings window holds a copy of its own, which this would make stale.
-        if settings_ui::is_open() || !apply(&mut app.config(), &data, &found) {
-            return;
-        }
-        let written = fs::create_dir_all(data.join("icons")).and_then(|()| fs::write(mark, []));
-        if written.is_err() {
-            tracing::warn!("upgrade not noted");
-        }
-    });
 }
 
 /// Called once, when Whirl has started.
@@ -334,7 +323,7 @@ pub(crate) mod tests {
         ] {
             dir.file(name, b"x");
         }
-        let used = HashSet::from(["0123456789abcdef"]);
+        let used = ["0123456789abcdef"];
         assert_eq!(
             unused(dir.path(), &used),
             [dir.path().join("fedcba9876543210.png")]

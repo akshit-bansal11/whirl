@@ -228,7 +228,7 @@ fn about_centre(k: f32, degrees: f32) -> Matrix {
 
 /// A memory bitmap with premultiplied alpha, and the render target that draws on it.
 /// The pictures of one surface by id and size in pixels, `None` for one that cannot be read.
-type Pictures = Rc<RefCell<HashMap<(String, u32), Option<ID2D1Bitmap>>>>;
+type Pictures = Rc<RefCell<Vec<(String, u32, Option<ID2D1Bitmap>)>>>;
 
 pub struct Surface {
     pub dc: HDC,
@@ -416,10 +416,11 @@ struct Canvas<'a> {
 impl Canvas<'_> {
     /// The picture `id` in a square of `side` pixels.
     fn bitmap(&self, id: &str, side: u32) -> Option<ID2D1Bitmap> {
-        let key = (id.to_owned(), side);
-        if let Some(held) = self.pictures.borrow().get(&key) {
-            return held.clone();
+        let held = self.pictures.borrow();
+        if let Some(held) = held.iter().find(|(i, s, _)| i == id && *s == side) {
+            return held.2.clone();
         }
+        drop(held);
         let load = || {
             let file = self
                 .painter
@@ -435,7 +436,9 @@ impl Canvas<'_> {
         if bitmap.is_none() {
             tracing::warn!("icon picture missing");
         }
-        self.pictures.borrow_mut().insert(key, bitmap.clone());
+        self.pictures
+            .borrow_mut()
+            .push((id.to_owned(), side, bitmap.clone()));
         bitmap
     }
 
