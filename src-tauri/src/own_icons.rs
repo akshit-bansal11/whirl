@@ -189,8 +189,7 @@ fn import_with(helper: &Path, dir: &Path, bytes: &[u8]) -> Result<String, String
     }
     let failed = || FAILED.to_string();
     // No answer in time is what a drawing without end looks like.
-    let memory = converter::usual_memory();
-    let (out, errors) = converter::feed(helper, "icon", bytes.to_vec(), LIMIT, memory)
+    let (out, errors) = converter::feed(helper, "icon", bytes.to_vec(), LIMIT)
         .ok_or_else(|| TOO_LARGE.to_string())?;
     let json = out.trim_ascii();
     if parse(json).is_none() {

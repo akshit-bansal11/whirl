@@ -1646,18 +1646,19 @@ mod tests {
             );
         }
         // Each drawing gets a surface of its own, so the pictures are loaded every time.
-        let mut best = |config| {
-            (0..40)
-                .map(|_| {
-                    let started = std::time::Instant::now();
-                    painter
-                        .preview(model(config), 0, None, 780, &Colours::slate())
-                        .expect("draw");
-                    started.elapsed().as_secs_f64() * 1000.0
-                })
-                .fold(f64::MAX, f64::min)
+        let mut time = |config| {
+            let started = std::time::Instant::now();
+            painter
+                .preview(model(config), 0, None, 780, &Colours::slate())
+                .expect("draw");
+            started.elapsed().as_secs_f64() * 1000.0
         };
-        let (plain, with) = (best(&built_in), best(&pictures));
+        // In turn, so that a slow moment of the machine hits both.
+        let (mut plain, mut with): (Vec<f64>, Vec<f64>) =
+            (0..41).map(|_| (time(&built_in), time(&pictures))).unzip();
+        plain.sort_by(f64::total_cmp);
+        with.sort_by(f64::total_cmp);
+        let (plain, with) = (plain[20], with[20]);
         println!("wheel with 8 pictures: {with:.2} ms, without: {plain:.2} ms");
         assert!(with - plain <= 3.0, "{with:.2} against {plain:.2} ms");
     }

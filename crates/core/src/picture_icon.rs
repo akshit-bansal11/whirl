@@ -110,27 +110,25 @@ pub fn used(config: &Config) -> Vec<&str> {
     used
 }
 
-/// Apps that still have exactly the icon Whirl shipped for that item, each with that icon.
+/// Apps that still have exactly the icon Whirl shipped for that item, or only the plain circle,
+/// each with that icon.
 pub fn shipped_apps(config: &Config) -> Vec<(What, String)> {
     let shipped = defaults();
     let shipped = items(&shipped);
     let mut found = Vec::new();
     for (icon, action) in items(config) {
-        let program = match What::of(action) {
-            Some(What::App(target)) => {
-                matches!(action, Action::Switch { .. })
-                    || target.to_ascii_lowercase().ends_with(".exe")
-            }
-            _ => false,
+        let Some(What::App(name)) = What::of(action) else {
+            continue;
         };
-        if program
-            && shipped.contains(&(icon, action))
-            && let Some(what) = What::of(action)
-        {
-            let entry = (what, icon.to_owned());
-            if !found.contains(&entry) {
-                found.push(entry);
-            }
+        let target = name.to_ascii_lowercase();
+        // A program, not a folder, a document or a settings page.
+        let program = matches!(action, Action::Switch { .. })
+            || target.starts_with("shell:appsfolder\\")
+            || [".exe", ".lnk"].iter().any(|end| target.ends_with(end));
+        let untouched = icon == "Circle" || shipped.contains(&(icon, action));
+        let entry = (What::App(name), icon.to_owned());
+        if program && untouched && !found.contains(&entry) {
+            found.push(entry);
         }
     }
     found
@@ -255,6 +253,17 @@ mod tests {
         let calc = What::App("calc.exe".into());
         assert!(set_icon(&mut config, &calc, "Calculator", NAME));
         assert_eq!(shipped_apps(&config).len(), 3);
+        // The plain circle is no choice: such an app is upgraded too, a folder is not.
+        for (at, target) in [(1, "C:\\x\\a.exe"), (2, "shell:Downloads")] {
+            let slot = config.sets[1].slots[at].as_mut().unwrap();
+            slot.icon = "Circle".into();
+            slot.body = Body::Action(Action::Open {
+                target: target.into(),
+            });
+        }
+        let circles = shipped_apps(&config);
+        assert_eq!(circles.len(), 4);
+        assert!(circles.contains(&(What::App("C:\\x\\a.exe".into()), "Circle".into())));
         // A result for a target nothing has any more is dropped.
         let gone = What::App("gone.exe".into());
         assert!(!set_icon(&mut config, &gone, "Circle", NAME));
