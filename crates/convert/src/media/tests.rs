@@ -496,6 +496,38 @@ mod video {
         }
     }
 
+    /// The watchdog ends a run that shows no progress. While the colours of a GIF are counted,
+    /// the count of pictures read must rise, not stand until the end.
+    #[test]
+    fn counting_the_colours_of_a_gif_shows_progress() {
+        let dir = folder();
+        make(dir.path(), "a.mkv", 4.0, "160x120", MPEG4);
+        let source = format!("file:{}", dir.path().join("a.mkv").display());
+        let palette = dir.path().join("p.png");
+        let mut all = Vec::new();
+        super::super::video::palette_pass(&mut all, "[0:v]null", palette.as_os_str());
+        let exe = std::env::current_exe()
+            .expect("test program")
+            .with_file_name("whirl-media.exe");
+        // Read no faster than it plays, so that the run takes long enough to report often.
+        let out = Command::new(exe)
+            .args(["-hide_banner", "-nostdin", "-progress", "pipe:1", "-re", "-i"])
+            .arg(&source)
+            .args(&all)
+            .output()
+            .expect("whirl-media");
+        let log = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{log}");
+        let mut seen = Default::default();
+        let rises = String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .filter(|l| l.starts_with("frame=") && l.trim() != "frame=0")
+            .filter(|l| crate::contract::advanced(&mut seen, l))
+            .count();
+        assert!(rises >= 3, "{rises}: {log}");
+        assert!(palette.metadata().is_ok_and(|m| m.len() > 0));
+    }
+
     #[test]
     fn every_frame_of_a_long_video_is_refused() {
         let dir = folder();
@@ -581,8 +613,10 @@ fn levels(path: &Path, to: &Path) -> Vec<f64> {
     let bytes = std::fs::read(to).expect("wav");
     let at = bytes.windows(4).position(|w| w == b"data").expect("data") + 8;
     let samples: Vec<f64> = bytes[at..]
-        .chunks_exact(2)
-        .map(|b| f64::from(i16::from_le_bytes([b[0], b[1]])))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&b| f64::from(i16::from_le_bytes(b)))
         .collect();
     // To the nearest second: an encoder may add a few hundredths.
     let seconds = (samples.len() + 24_000) / 48_000;
@@ -666,7 +700,9 @@ mod audio {
                     mkv.to_str().expect("path"),
                 ]);
                 assert!(ok, "{log}");
-                for to in ["m4a", "aac", "m4r", "mp3", "ogg", "opus", "flac", "mp4", "ac3"] {
+                for to in [
+                    "m4a", "aac", "m4r", "mp3", "ogg", "opus", "flac", "mp4", "ac3",
+                ] {
                     let name = format!("{place}, {channels} channels, to {to}");
                     let (dir, wav, mkv) = (dir.clone(), wav.clone(), mkv.clone());
                     bad.extend(within_a_minute(name.clone(), move || {
@@ -692,7 +728,14 @@ mod audio {
                         let want = levels(&wav, &dir.path().join(format!("{to}.want.wav")));
                         let got = levels(&out, &dir.path().join(format!("{to}.got.wav")));
                         assert_eq!(got.len(), want.len(), "{name}: seconds");
+                        // An MP3 of one channel is written with two, each at half the power.
+                        let gain = if to == "mp3" && channels == "1" {
+                            std::f64::consts::FRAC_1_SQRT_2
+                        } else {
+                            1.0
+                        };
                         for (second, (got, want)) in got.iter().zip(&want).enumerate() {
+                            let want = want * gain;
                             assert!(
                                 (got - want).abs() <= want * 0.1 + 30.0,
                                 "{name}: second {second} is {got:.0}, not {want:.0}"

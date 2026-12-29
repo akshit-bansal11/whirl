@@ -195,6 +195,10 @@ pub(super) fn write(
     out: &Path,
     duration: f64,
 ) -> Result<PathBuf, Error> {
+    // FFmpeg's own choice of AAC coder encodes one frame for ever when a tone follows seconds of
+    // true silence in one channel: it ignores the quantity its caller turns down to make the
+    // frame fit. This one, the choice before 9.0, obeys it. Without AAC the option does nothing.
+    push(&mut all, ["-aac_coder", "twoloop"]);
     all.push(file(out)?);
     let result = ctx.media(&all, &mut |line| {
         if let Some(us) = line.strip_prefix("out_time_us=")
