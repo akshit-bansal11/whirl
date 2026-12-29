@@ -81,7 +81,10 @@ fn a_name_with_dots_opens_nothing() {
     ] {
         assert!(file(dir.path(), name).is_none(), "{name}");
         assert!(load(dir.path(), name).is_none(), "{name}");
-        assert!(remove(name).is_err(), "{name}");
+        assert!(
+            remove(name, &whirl_core::defaults::defaults()).is_err(),
+            "{name}"
+        );
     }
 }
 
@@ -250,4 +253,40 @@ fn write_png(path: &Path, width: u32, height: u32, pixels: &[u8]) {
         frame.Commit().expect("end frame");
         encoder.Commit().expect("end");
     }
+}
+
+#[test]
+fn a_file_with_other_content_is_not_replaced() {
+    let dir = Temp::new("own-other");
+    let path = dir.path().join("0123456789abcdef.json");
+    store_file(&path, b"one").expect("new");
+    store_file(&path, b"one").expect("the same again");
+    assert!(store_file(&path, b"two").is_err());
+    assert_eq!(std::fs::read(&path).expect("read"), b"one");
+    assert_eq!(std::fs::read_dir(dir.path()).expect("folder").count(), 1);
+}
+
+#[test]
+fn a_message_of_the_helper_is_cut() {
+    let long = format!(r#"{{"message":"{}"}}"#, "é".repeat(500));
+    assert_eq!(sentence(long.as_bytes()).chars().count(), 200);
+    assert_eq!(sentence(b"panic"), FAILED);
+}
+
+#[test]
+fn an_icon_is_kept_unless_the_settings_can_be_read_and_do_not_use_it() {
+    let dir = Temp::new("own-kept");
+    let name = "own:0123456789abcdef";
+    let plain = whirl_core::defaults::defaults();
+    let mut editing = plain.clone();
+    let slot = editing.text.slots.iter_mut().flatten().next().expect("slot");
+    slot.icon = name.to_owned();
+    // No file: refused, and none is written.
+    assert!(unused(dir.path(), &plain, name).is_err());
+    assert_eq!(std::fs::read_dir(dir.path()).expect("folder").count(), 0);
+    dir.file("config.json", b"{broken");
+    assert!(unused(dir.path(), &plain, name).is_err());
+    store::save(dir.path(), &plain).expect("save");
+    assert!(unused(dir.path(), &plain, name).is_ok());
+    assert!(unused(dir.path(), &editing, name).is_err());
 }

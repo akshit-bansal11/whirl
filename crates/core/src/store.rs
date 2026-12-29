@@ -71,6 +71,11 @@ pub fn load(dir: &Path) -> Loaded {
     }
 }
 
+/// The config in `dir`, only if there is a usable file. Unlike `load`, never writes one.
+pub fn read_existing(dir: &Path) -> Option<Config> {
+    read(&dir.join(FILE)).ok().flatten()
+}
+
 /// The bytes of the file as it is now, `None` when there is none. Kept to notice a change made
 /// outside Whirl.
 pub fn snapshot(dir: &Path) -> Result<Option<Vec<u8>>, String> {
