@@ -2,7 +2,6 @@
 
 use std::io::{Cursor, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, TcpListener};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -458,17 +457,13 @@ fn nothing_on_a_server_is_ever_opened() {
     assert!(!disk.seen.lock().unwrap().iter().any(|p| p == r"C:\a.exe"));
 }
 
-/// An SMB port of our own at `ip`, which counts who connects and hangs up.
-fn smb_port(ip: [u8; 4]) -> Arc<AtomicUsize> {
-    let listener = TcpListener::bind((Ipv4Addr::from(ip), 445)).expect("port 445 on loopback");
-    let seen = Arc::new(AtomicUsize::new(0));
-    let count = seen.clone();
-    thread::spawn(move || {
-        for stream in listener.incoming() {
-            count.fetch_add(usize::from(stream.is_ok()), Ordering::SeqCst);
-        }
-    });
-    seen
+/// The servers this PC has an SMB connection to. The port is Windows' own, so it is asked.
+fn smb_servers() -> String {
+    let out = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-Command", "(Get-SmbConnection).ServerName"])
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
 /// Writes a shortcut as Explorer would.
@@ -499,17 +494,18 @@ fn ask_app(target: &std::path::Path) -> Result<Vec<u8>, Error> {
 
 #[test]
 fn a_server_on_loopback_sees_no_connection() {
-    // A control first: a UNC path that is opened does arrive.
-    let control = smb_port([127, 77, 1, 8]);
-    let opened = std::fs::metadata(r"\\127.77.1.8\share\a");
-    thread::sleep(Duration::from_secs(1));
-    assert!(control.load(Ordering::SeqCst) > 0, "no SMB seen: {opened:?}");
-    let seen = smb_port([127, 77, 1, 9]);
+    // A control first: a UNC path that is opened does show up.
+    let opened = std::fs::metadata(r"\\127.77.1.8\C$\Windows");
+    let servers = smb_servers();
+    assert!(
+        servers.contains("127.77.1.8"),
+        "no SMB seen: {opened:?}, {servers:?}"
+    );
 
     let dir = tempfile::tempdir().unwrap();
     let at = |name: &str| dir.path().join(name);
     let notepad = "C:\\Windows\\System32\\notepad.exe";
-    let server = r"\\127.77.1.9\share\a.ico";
+    let server = r"\\127.77.1.9\C$\Windows\System32\notepad.exe";
     shortcut(&at("icon.lnk"), notepad, server);
     shortcut(&at("target.lnk"), server, "");
     std::fs::write(
@@ -527,19 +523,19 @@ fn a_server_on_loopback_sees_no_connection() {
     // What makes the shell read `desktop.ini`.
     marked.set_readonly(true);
     std::fs::set_permissions(at("folder"), marked).unwrap();
-    std::os::windows::fs::symlink_dir(r"\\127.77.1.9\share", at("linked")).unwrap();
-    thread::sleep(Duration::from_secs(1));
-    let before = seen.load(Ordering::SeqCst);
+    std::os::windows::fs::symlink_dir(r"\\127.77.1.9\C$\Windows", at("linked")).unwrap();
+    let before = smb_servers();
+    assert!(!before.contains("127.77.1.9"), "the setup connected: {before:?}");
 
     for refused in ["icon.lnk", "target.lnk"] {
         assert!(ask_app(&at(refused)).is_err(), "{refused}");
     }
-    assert!(ask_app(&at("linked").join("a.exe")).is_err());
+    assert!(ask_app(&at("linked").join("notepad.exe")).is_err());
     for plain in ["site.url", "folder"] {
         assert!(ask_app(&at(plain)).is_ok(), "{plain}");
     }
-    thread::sleep(Duration::from_secs(1));
-    assert_eq!(seen.load(Ordering::SeqCst), before);
+    let after = smb_servers();
+    assert!(!after.contains("127.77.1.9"), "{after:?}");
 }
 
 #[test]
