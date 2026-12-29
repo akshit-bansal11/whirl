@@ -637,9 +637,9 @@ pub fn icon_label(name: &str) -> String {
             "qr code" => "QR code".to_owned(),
             _ => {
                 let mut chars = words.chars();
-                chars
-                    .next()
-                    .map_or_else(String::new, |first| first.to_uppercase().chain(chars).collect())
+                chars.next().map_or_else(String::new, |first| {
+                    first.to_uppercase().chain(chars).collect()
+                })
             }
         };
     }

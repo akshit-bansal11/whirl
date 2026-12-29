@@ -41,8 +41,7 @@ fn link() -> Error {
 /// UTF-8 with or without a mark, or UTF-16 of either order.
 fn decode(bytes: &[u8]) -> Result<String, Error> {
     let wide = |rest: &[u8], big: bool| {
-        let units = rest.chunks_exact(2).map(|c| {
-            let pair = [c[0], c[1]];
+        let units = rest.as_chunks::<2>().0.iter().map(|&pair| {
             if big {
                 u16::from_be_bytes(pair)
             } else {
@@ -146,7 +145,10 @@ fn unwrap(text: String) -> Result<String, Error> {
             text_of(&percent(body))
         };
     }
-    if ["PHN2", "PD94", "H4sI"].iter().any(|s| trimmed.starts_with(s)) {
+    if ["PHN2", "PD94", "H4sI"]
+        .iter()
+        .any(|s| trimmed.starts_with(s))
+    {
         return text_of(&base64(trimmed).ok_or_else(not_svg)?);
     }
     if trimmed.starts_with("%3C") || trimmed.starts_with("%3c") {
@@ -161,8 +163,9 @@ fn bare_path(text: &str) -> Option<String> {
     let text = text.strip_prefix("d=").unwrap_or(text);
     let d = text.trim_matches(['"', '\'', '`', '{', '}']).trim();
     let path = d.starts_with(['M', 'm'])
-        && d.bytes()
-            .all(|b| b.is_ascii_whitespace() || b"MmLlHhVvCcSsQqTtAaZz0123456789.,+-eE".contains(&b));
+        && d.bytes().all(|b| {
+            b.is_ascii_whitespace() || b"MmLlHhVvCcSsQqTtAaZz0123456789.,+-eE".contains(&b)
+        });
     path.then(|| format!(r#"<svg><path d="{d}"/></svg>"#))
 }
 
@@ -329,7 +332,10 @@ fn start_tag(text: &str) -> (&str, Vec<(String, String)>, bool, usize) {
         if let Some(value) = value
             && !attributes.iter().any(|(k, _)| k == key)
         {
-            attributes.push((key.to_owned(), value.replace('<', "&lt;").replace('"', "&quot;")));
+            attributes.push((
+                key.to_owned(),
+                value.replace('<', "&lt;").replace('"', "&quot;"),
+            ));
         }
     }
 }
@@ -356,10 +362,9 @@ fn repair(text: &str) -> Result<(String, bool), Error> {
         let rest = &text[at..];
         if let Some(length) = skipped(rest) {
             at += length;
-        } else if rest
-            .strip_prefix("<svg")
-            .is_some_and(|r| r.starts_with(|c: char| c.is_ascii_whitespace() || c == '>' || c == '/'))
-        {
+        } else if rest.strip_prefix("<svg").is_some_and(|r| {
+            r.starts_with(|c: char| c.is_ascii_whitespace() || c == '>' || c == '/')
+        }) {
             break at;
         } else {
             at += 1;
@@ -478,7 +483,8 @@ fn middle(paint: &usvg::Paint) -> Option<([u8; 3], f32)> {
         };
         let mix = |a: f32, b: f32| a + (b - a) * t;
         let (from, to) = (rgb(a.color()), rgb(b.color()));
-        let color = std::array::from_fn(|i| mix(f32::from(from[i]), f32::from(to[i])).round() as u8);
+        let color =
+            std::array::from_fn(|i| mix(f32::from(from[i]), f32::from(to[i])).round() as u8);
         Some((color, mix(a.opacity().get(), b.opacity().get())))
     };
     match paint {
@@ -517,8 +523,17 @@ impl Shapes {
         };
         let bounds = path.bounds();
         let alpha = (alpha * own).clamp(0.0, 1.0);
+        let points = path.points();
+        let first = points[0];
+        let flat = points.iter().find(|p| **p != first).is_none_or(|second| {
+            let (x, y) = (second.x - first.x, second.y - first.y);
+            let small = 1e-5 * (x.abs() + y.abs()) * (bounds.width() + bounds.height());
+            points
+                .iter()
+                .all(|p| (x * (p.y - first.y) - y * (p.x - first.x)).abs() <= small)
+        });
         // A line has no inside, and this cannot be seen.
-        if alpha < 0.01 || bounds.width() <= 0.0 || bounds.height() <= 0.0 {
+        if alpha < 0.01 || flat {
             return Ok(());
         }
         self.segments += path.len();
@@ -563,7 +578,9 @@ impl Shapes {
                 }
             } else if let Some(stroke) = path.stroke() {
                 // Fine enough for the largest icon drawn, however the path is scaled.
-                let fine = (transform.sx.abs() + transform.kx.abs() + transform.sy.abs()
+                let fine = (transform.sx.abs()
+                    + transform.kx.abs()
+                    + transform.sy.abs()
                     + transform.ky.abs())
                 .clamp(0.01, 100.0)
                     * 8.0;
@@ -575,7 +592,12 @@ impl Shapes {
                 let outline = line
                     .and_then(|line| line.stroke(&style, fine))
                     .and_then(|outline| outline.transform(transform));
-                self.add(outline, false, stroke.paint(), alpha * stroke.opacity().get())?;
+                self.add(
+                    outline,
+                    false,
+                    stroke.paint(),
+                    alpha * stroke.opacity().get(),
+                )?;
             }
         }
         Ok(())
@@ -640,7 +662,10 @@ fn data(path: tiny_skia::Path) -> String {
                 at = (p.x, p.y);
             }
             PathSegment::QuadTo(c, p) => {
-                let one = (at.0 + (c.x - at.0) * 2.0 / 3.0, at.1 + (c.y - at.1) * 2.0 / 3.0);
+                let one = (
+                    at.0 + (c.x - at.0) * 2.0 / 3.0,
+                    at.1 + (c.y - at.1) * 2.0 / 3.0,
+                );
                 let two = (p.x + (c.x - p.x) * 2.0 / 3.0, p.y + (c.y - p.y) * 2.0 / 3.0);
                 out.push_str(&format!(
                     "C{} {} {} {} {} {}",
@@ -678,7 +703,10 @@ pub fn resolve(input: &[u8]) -> Result<String, Error> {
     }
     let text = text_of(input)?;
     let start = text.trim_start().to_ascii_lowercase();
-    if ["http://", "https://", "www."].iter().any(|s| start.starts_with(s)) {
+    if ["http://", "https://", "www."]
+        .iter()
+        .any(|s| start.starts_with(s))
+    {
         return Err(link());
     }
     let mut text = unwrap(text)?;

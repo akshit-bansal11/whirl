@@ -46,7 +46,10 @@ fn an_import_is_stored_under_its_content() {
     let icons = dir.path().join("icons");
     let name = import_with(&helper(), &icons, TWO.as_bytes()).expect("import");
     assert!(file(&icons, &name).is_some_and(|p| p.is_file()), "{name}");
-    assert_eq!(import_with(&helper(), &icons, TWO.as_bytes()), Ok(name.clone()));
+    assert_eq!(
+        import_with(&helper(), &icons, TWO.as_bytes()),
+        Ok(name.clone())
+    );
     assert_eq!(list_in(&icons), [name.clone()]);
     let icon = load(&icons, &name).expect("load");
     assert!(icon.own && icon.parts.len() == 2);
@@ -153,7 +156,10 @@ fn every_library_icon_is_read_and_stays_on_the_grid() {
             .chain(*fills)
             .map(|d| d.bytes().filter(u8::is_ascii_alphabetic).count())
             .sum();
-        assert!(segments >= letters && segments > 1, "{name}: {segments} of {letters}");
+        assert!(
+            segments >= letters && segments > 1,
+            "{name}: {segments} of {letters}"
+        );
     }
 }
 
@@ -205,7 +211,12 @@ fn a_sheet_of_the_icons_is_drawn() {
     }
     let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/pictures");
     std::fs::create_dir_all(&out).expect("folder");
-    write_png(&out.join("icon-sheet.png"), width as u32, height as u32, &sheet);
+    write_png(
+        &out.join("icon-sheet.png"),
+        width as u32,
+        height as u32,
+        &sheet,
+    );
 }
 
 fn write_png(path: &Path, width: u32, height: u32, pixels: &[u8]) {
@@ -234,9 +245,7 @@ fn write_png(path: &Path, width: u32, height: u32, pixels: &[u8]) {
         frame.SetSize(width, height).expect("size");
         let mut format = GUID_WICPixelFormat32bppBGRA;
         frame.SetPixelFormat(&mut format).expect("format");
-        frame
-            .WritePixels(height, width * 4, pixels)
-            .expect("write");
+        frame.WritePixels(height, width * 4, pixels).expect("write");
         frame.Commit().expect("end frame");
         encoder.Commit().expect("end");
     }

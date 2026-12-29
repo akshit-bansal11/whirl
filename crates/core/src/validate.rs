@@ -425,7 +425,10 @@ mod tests {
     #[test]
     fn stored_icons_are_exact() {
         for icon in ["own:0123456789abcdef", "lib:bell", "lib:battery-charging"] {
-            assert!(errors(|c| slot(c, 2).icon = icon.to_string()).is_empty(), "{icon}");
+            assert!(
+                errors(|c| slot(c, 2).icon = icon.to_string()).is_empty(),
+                "{icon}"
+            );
         }
         for icon in [
             "own:0123456789abcde",
@@ -435,7 +438,11 @@ mod tests {
             "lib:",
             "web:bell",
         ] {
-            assert_eq!(errors(|c| slot(c, 2).icon = icon.to_string()).len(), 1, "{icon}");
+            assert_eq!(
+                errors(|c| slot(c, 2).icon = icon.to_string()).len(),
+                1,
+                "{icon}"
+            );
         }
     }
 
