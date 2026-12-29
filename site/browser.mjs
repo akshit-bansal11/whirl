@@ -110,7 +110,7 @@ try {
 
   // Opening, fan-out, highlight and page change use the app's times.
   const times = () => js("document.getAnimations().map((a) => a.effect.getTiming().duration)");
-  await js("document.getElementById('hero-toggle').click(); document.getElementById('hero-toggle').click()");
+  await js("document.getElementById('hero-toggle').click()");
   check((await times()).includes(160), "opening is animated (160 ms)");
   const press = (k) => `document.getElementById('hero-wheel').dispatchEvent(new KeyboardEvent('keydown', { key: '${k}', bubbles: true }));`;
   const ran = await js(press("ArrowRight") + press("ArrowUp") + "document.getAnimations().map((a) => a.effect.getTiming().duration)");
@@ -156,7 +156,7 @@ try {
       if (svg) {
         const a = e.getBoundingClientRect(), f = svg.parentElement.getBoundingClientRect();
         if (a.right < f.left || a.left > f.right || a.bottom < f.top || a.top > f.bottom) return false;
-        scale = svg.getBoundingClientRect().width / svg.viewBox.baseVal.width;
+        scale = e.getScreenCTM().a;
       }
       return parseFloat(getComputedStyle(e).fontSize) * scale < 12.95;
     }).map((e) => e.textContent.trim().slice(0, 20))`);
