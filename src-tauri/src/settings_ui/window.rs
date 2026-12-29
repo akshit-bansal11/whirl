@@ -64,9 +64,7 @@ pub use commands::{before_dialog, follow_focus};
 #[cfg(test)]
 use commands::{chord, recorder};
 use commands::{command, run};
-use drag::{
-    cancel_drag, drag_move, dropped, forget, import, import_file, point_of, release, rest,
-};
+use drag::{cancel_drag, drag_move, dropped, forget, import, import_file, point_of, release, rest};
 pub use drag::{press_canvas, press_tile};
 use draw::{animate, colours, custom_draw, draw_wheel_again};
 pub use draw::{paint_canvas, paint_grid, scaled};
