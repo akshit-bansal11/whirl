@@ -50,7 +50,7 @@ fn an_import_is_stored_under_its_content() {
         import_with(&helper(), &icons, TWO.as_bytes()),
         Ok(name.clone())
     );
-    assert_eq!(list_in(&icons), [name.clone()]);
+    assert_eq!(list_in(&icons), std::slice::from_ref(&name));
     let icon = load(&icons, &name).expect("load");
     assert!(icon.own && icon.parts.len() == 2);
     // Only the finished file is left.

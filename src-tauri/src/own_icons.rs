@@ -260,7 +260,7 @@ pub fn remove(name: &str) -> Result<(), String> {
     if used(&loaded.config, name) {
         return Err("A slot still uses this icon".to_string());
     }
-    match shell::recycle(&[path.clone()])? {
+    match shell::recycle(std::slice::from_ref(&path))? {
         0 if !path.exists() => Ok(()),
         _ => Err("The icon could not be removed".to_string()),
     }
