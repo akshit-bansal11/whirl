@@ -47,8 +47,12 @@ pub fn before_dialog(window: HWND, message: &MSG) -> bool {
         return false;
     }
     let key = message.wParam.0 as u32;
-    if key == 0x1b && win.drag.get().is_some() {
-        return cancel_drag(win);
+    // While something is carried, only Escape does anything.
+    if win.drag.get().is_some() {
+        if key == 0x1b {
+            cancel_drag(win);
+        }
+        return true;
     }
     let [ctrl, alt, shift, windows] = modifiers();
     let recording = win
@@ -174,7 +178,7 @@ pub(super) fn undo(win: &Win) {
     edit_model(win, |model| {
         if model.editor.undo() {
             model.message = None;
-            model.typed = None;
+            model.typed.clear();
             // What was waited for may not be there any more.
             model.wanted.clear();
             model.asked.clear();
@@ -192,6 +196,10 @@ pub(super) fn command(win: &Win, id: usize, code: u32, control: HWND) {
     // A list left without a choice goes back to the value it had.
     if code == CBN_SELENDCANCEL && class_of(control) == "ComboBox" {
         return post(win.window, APP_REFRESH, 0, 0);
+    }
+    // EN_KILLFOCUS. Posted: the field may be losing the keyboard because it is being made again.
+    if code == 0x200 && class_of(control) == "Edit" {
+        return post(win.window, APP_LEFT, 0, 0);
     }
     match (id, code) {
         (ID_ENTER, CLICKED) => return enter(win),
@@ -275,13 +283,23 @@ pub(super) fn command(win: &Win, id: usize, code: u32, control: HWND) {
         }
         (Field::OutputFolder, Value::Index(2)) => {
             // Not borrowed: the dialog runs its own messages.
-            match system::pick(win.window, true) {
+            match pick(win, true) {
                 Some(folder) => edit_model(win, |m| pages::set_folder(m, folder)),
                 None => post(win.window, APP_REFRESH, 0, 0),
             }
         }
         (field, value) => edit_model(win, |m| form::change(m, field, value)),
     }
+}
+
+/// The file or folder dialog. None also when the window went away while it was open.
+fn pick(win: &Win, folder: bool) -> Option<String> {
+    let window = win.window;
+    win.modal.set(true);
+    let picked = system::pick(window, folder);
+    win.modal.set(false);
+    // SAFETY: only asks whether the handle is still a window.
+    picked.filter(|_| unsafe { IsWindow(Some(window)) }.as_bool())
 }
 
 /// Escape closes what is open, and the window when nothing is.
@@ -300,6 +318,16 @@ fn escape(win: &Win) {
         (state.asking, open)
     };
     if asking {
+        // The second Escape gives up what was only half typed.
+        let typed = win
+            .state
+            .try_borrow()
+            .is_ok_and(|s| !s.pending && s.model.as_ref().is_some_and(Model::has_typed));
+        if typed {
+            // SAFETY: our own window.
+            let _ = unsafe { DestroyWindow(win.window) };
+            return;
+        }
         return keep_editing(win);
     }
     if open {
@@ -377,7 +405,7 @@ pub(super) fn run(win: &Win, cmd: Cmd) {
         }),
         Cmd::Automatic => edit_model(win, Model::automatic),
         Cmd::ChooseIcon => {
-            if let Some(path) = system::pick(win.window, false) {
+            if let Some(path) = pick(win, false) {
                 import_file(win, &path);
             }
         }
@@ -392,7 +420,7 @@ pub(super) fn run(win: &Win, cmd: Cmd) {
             }
         }
         Cmd::BrowseFile(step) | Cmd::BrowseFolder(step) => {
-            if let Some(path) = system::pick(win.window, matches!(cmd, Cmd::BrowseFolder(_))) {
+            if let Some(path) = pick(win, matches!(cmd, Cmd::BrowseFolder(_))) {
                 edit_model(win, |m| m.set_value(step, path, false));
             }
         }
@@ -412,7 +440,7 @@ pub(super) fn run(win: &Win, cmd: Cmd) {
             });
         }
         Cmd::BrowseProgram => {
-            let name = system::pick(win.window, false).and_then(|path| {
+            let name = pick(win, false).and_then(|path| {
                 std::path::Path::new(&path)
                     .file_name()
                     .and_then(|n| n.to_str())
@@ -464,6 +492,7 @@ fn enter(win: &Win) {
         "ListBox" => {
             send(focus, WM_KEYDOWN, 0xd, 0);
         }
+        "Edit" => edit_model(win, Model::field_left),
         _ => {}
     }
 }

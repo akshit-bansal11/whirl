@@ -142,6 +142,41 @@ pub fn blend(dc: HDC, picture: &Surface, x: i32, y: i32, side: i32, alpha: u8) {
 }
 
 /// What a key on the wheel does.
+/// Ctrl+Up takes an item out of its submenu, to the next empty slot. Ctrl+Down puts an item
+/// into the open submenu, or into one beside it.
+fn move_in_or_out(model: &mut Model, out: bool) {
+    let sel = model.sel;
+    if model.face().is_none() {
+        return;
+    }
+    let ring = |model: &Model, i: usize| editor::ring(model.config(), &model.wheel, i).is_some();
+    let to = match sel {
+        Spot::Child(from, _) if out => {
+            let empty = (1..8)
+                .map(|d| (from + d) % 8)
+                .find(|&i| editor::slot(model.config(), &model.wheel, i).is_none());
+            if empty.is_none() {
+                model.message = Some("The wheel is full.".to_owned());
+            }
+            empty.map(Spot::Slot)
+        }
+        Spot::Slot(i) if !out => {
+            let beside = [model.ring, Some((i + 1) % 8), Some((i + 7) % 8)]
+                .into_iter()
+                .flatten()
+                .find(|&j| j != i && ring(model, j));
+            if beside.is_none() {
+                model.message = Some("There is no submenu beside it.".to_owned());
+            }
+            beside.map(|j| Spot::Child(j, editor::MAX_CHILDREN))
+        }
+        _ => None,
+    };
+    if let Some(to) = to {
+        model.move_item(sel, to);
+    }
+}
+
 pub fn key(model: &mut Model, key: u32, ctrl: bool) {
     if model.page != Page::Wheels {
         return;
@@ -161,6 +196,7 @@ pub fn key(model: &mut Model, key: u32, ctrl: bool) {
         return;
     }
     match key {
+        UP | DOWN if ctrl => move_in_or_out(model, key == UP),
         LEFT | RIGHT => {
             let (count, at) = match sel {
                 Spot::Slot(i) => (8, i),

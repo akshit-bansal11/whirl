@@ -5,6 +5,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock, mpsc};
 
@@ -32,7 +33,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetCapture, GetFocus, GetKeyState, IsWindowEnabled, ReleaseCapture, SetCapture, SetFocus,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, GA_ROOT, GWLP_USERDATA, GetAncestor,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, IsWindow, GA_ROOT, GWLP_USERDATA, GetAncestor,
     GetCursorPos, GetNextDlgTabItem, GetParent, GetWindowLongPtrW, GetWindowRect, HWND_TOPMOST,
     IDC_ARROW, IsChild, IsIconic, KillTimer, LoadCursorW, LoadIconW, MINMAXINFO, MSG,
     PostQuitMessage, RegisterClassExW, SPI_GETCLIENTAREAANIMATION, SPI_GETWORKAREA, SW_RESTORE,
@@ -49,7 +50,7 @@ use windows::core::{HSTRING, PCWSTR, Result, w};
 use super::Shared;
 use super::canvas::{self, Target};
 use super::controls::*;
-use super::form::{self, Cmd, Field, Item, Model, Page, Tile, Value};
+use super::form::{self, Cmd, Field, Item, ItemKey, Model, Page, Tile, Value};
 use super::look::Look;
 use super::{grid, pages, slide, system};
 use crate::paint::{Colours, Frame, Painter, Surface};
@@ -99,6 +100,8 @@ pub const APP_GRID: u32 = 0x8009;
 /// Things dropped on the window.
 pub const APP_DROP: u32 = 0x800a;
 pub const APP_FORGET: u32 = 0x800b;
+/// A field lost the keyboard.
+const APP_LEFT: u32 = 0x800c;
 
 // Control ids. 1 and 2 are what Enter and Escape send.
 const ID_ENTER: usize = 1;
@@ -141,8 +144,8 @@ enum Work {
     Apps(Vec<AppChoice>),
     Options(std::result::Result<Vec<Setting>, String>),
     Icon(What, String, std::result::Result<String, String>),
-    /// An own icon was made for the item with this id.
-    Imported(String, std::result::Result<String, String>),
+    /// An own icon was made, or not, for this item.
+    Imported(ItemKey, std::result::Result<String, String>),
 }
 
 struct Top {
@@ -241,12 +244,28 @@ struct Win {
     state: RefCell<State>,
     art: RefCell<Art>,
     drag: Cell<Option<Drag>>,
+    /// A dialog of ours is open.
+    modal: Cell<bool>,
 }
 
 fn win<'a>(window: HWND) -> Option<&'a Win> {
     // SAFETY: the pointer is set by `create`, cleared before it is freed, and only this thread
     // uses it.
     unsafe { (GetWindowLongPtrW(window, GWLP_USERDATA) as *const Win).as_ref() }
+}
+
+/// The same, kept alive: a dialog runs messages of its own, and the window can be destroyed
+/// while one is open.
+fn held(window: HWND) -> Option<Rc<Win>> {
+    // SAFETY: as in `win`; the pointer came from `Rc::into_raw`, and the count is raised for the
+    // copy that is made of it.
+    unsafe {
+        let pointer = GetWindowLongPtrW(window, GWLP_USERDATA) as *const Win;
+        (!pointer.is_null()).then(|| {
+            Rc::increment_strong_count(pointer);
+            Rc::from_raw(pointer)
+        })
+    }
 }
 
 fn classes() {
@@ -353,7 +372,7 @@ pub fn create(app: Arc<dyn App>, forced_dpi: Option<u32>, shared: Arc<Shared>) -
             return Err(e);
         }
     };
-    let data = Box::new(Win {
+    let data = Rc::new(Win {
         app,
         window,
         panel: state.panel.panel,
@@ -363,8 +382,9 @@ pub fn create(app: Arc<dyn App>, forced_dpi: Option<u32>, shared: Arc<Shared>) -
         state: RefCell::new(state),
         art: RefCell::default(),
         drag: Cell::new(None),
+        modal: Cell::new(false),
     });
-    let pointer = Box::into_raw(data);
+    let pointer = Rc::into_raw(data);
     // SAFETY: freed at WM_NCDESTROY.
     unsafe { SetWindowLongPtrW(window, GWLP_USERDATA, pointer as isize) };
     let Some(win) = win(window) else {
@@ -515,9 +535,10 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
     // SAFETY: a plain query. A column is a child of the window and hands its messages up.
     let parent = unsafe { GetParent(window) }.unwrap_or_default();
     let is_form = !parent.is_invalid();
-    let Some(win) = win(if is_form { parent } else { window }) else {
+    let Some(held) = held(if is_form { parent } else { window }) else {
         return default();
     };
+    let win: &Win = &held;
     match message {
         WM_COMMAND => {
             command(
@@ -689,6 +710,32 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
             });
             LRESULT(0)
         }
+        APP_LEFT => {
+            // Not left when the keyboard is in the same field, made again.
+            // SAFETY: a plain query.
+            let focus = unsafe { GetFocus() };
+            let still = win.state.try_borrow().is_ok_and(|state| {
+                state
+                    .panel
+                    .items
+                    .iter()
+                    .zip(&state.panel.controls)
+                    .any(|(item, control)| {
+                        control.window == focus
+                            && matches!(
+                                item,
+                                Item::Edit {
+                                    field: Field::Value(_),
+                                    ..
+                                }
+                            )
+                    })
+            });
+            if !still {
+                edit_model(win, Model::field_left);
+            }
+            LRESULT(0)
+        }
         APP_FORGET => {
             forget(win, HWND(lparam.0 as *mut c_void), wparam.0);
             LRESULT(0)
@@ -731,11 +778,18 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
                 }
                 let _ = SetForegroundWindow(window);
             }
-            // What is unsaved must not be replaced by the file.
-            let clean = win.state.try_borrow().is_ok_and(|state| {
-                !state.pending && state.model.as_ref().is_none_or(|m| m.errors.is_empty())
-            });
-            if clean {
+            // The file is read again only when it changed outside, and never over a dialog or
+            // over what is not saved.
+            let stale = !win.modal.get()
+                && win.state.try_borrow().is_ok_and(|state| {
+                    !state.pending
+                        && state
+                            .model
+                            .as_ref()
+                            .is_none_or(|m| m.errors.is_empty() && !m.has_typed())
+                        && (state.model.is_none() || settings::changed(&*win.app, &state.seen))
+                });
+            if stale {
                 load(win);
                 refresh(win);
             }
@@ -759,12 +813,12 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
             LRESULT(0)
         }
         WM_NCDESTROY => {
-            // SAFETY: the pointer came from `Box::into_raw`; it is cleared before it is freed,
-            // and nothing uses `win` after this.
+            // SAFETY: the pointer came from `Rc::into_raw`; it is cleared before this share of
+            // it is given up.
             unsafe {
-                let pointer = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut Win;
+                let pointer = GetWindowLongPtrW(window, GWLP_USERDATA) as *const Win;
                 SetWindowLongPtrW(window, GWLP_USERDATA, 0);
-                drop(Box::from_raw(pointer));
+                drop(Rc::from_raw(pointer));
             }
             default()
         }
@@ -833,6 +887,18 @@ fn rescale(win: &Win, dpi: u32) {
         art.since = None;
     }
     Look::discard(old);
+}
+
+/// Whether the state is in use, so that a shell call made now would re-enter it.
+#[cfg(test)]
+pub fn borrowed(window: HWND) -> bool {
+    win(window).is_some_and(|win| win.state.try_borrow_mut().is_err())
+}
+
+/// Whether an edited config is kept for a shutdown.
+#[cfg(test)]
+pub fn holds_valid(window: HWND) -> bool {
+    win(window).is_some_and(|win| win.state.borrow().valid.is_some())
 }
 
 /// Whether a control is on screen as far as its window knows.

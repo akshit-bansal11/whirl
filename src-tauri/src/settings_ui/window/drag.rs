@@ -1,5 +1,7 @@
 //! What is dragged: from the wheel, from the row under it, and from other programs.
 
+use std::io::Read;
+
 use super::*;
 
 pub(super) fn point_of(lparam: LPARAM) -> POINT {
@@ -57,7 +59,8 @@ pub fn press_canvas(window: HWND, lparam: LPARAM) {
 
 /// What is under the pointer, `at` in the window.
 fn under(win: &Win, state: &State, at: POINT) -> Option<Target> {
-    let model = state.model.as_ref()?;
+    // Nothing of the wheel is on screen elsewhere.
+    let model = state.model.as_ref().filter(|m| m.page == Page::Wheels)?;
     let bin = state
         .tray
         .items
@@ -227,8 +230,7 @@ pub(super) fn release(win: &Win, at: POINT) {
     edit_model(win, |model| match (drag.what, target) {
         (Carried::New(tile), Some(Target::Spot(to))) => model.add(tile, to),
         (Carried::Item(from), Some(Target::Spot(to))) => model.move_item(from, to),
-        // Onto the bin, or off the wheel.
-        (Carried::Item(from), Some(Target::Bin) | None) => model.delete(from),
+        (Carried::Item(from), Some(Target::Bin)) => model.delete(from),
         _ => {}
     });
 }
@@ -293,38 +295,59 @@ pub(super) fn dropped(win: &Win, dropped: &system::Dropped) {
 
 /// Makes an own icon of a file and gives it to the selected item.
 pub(super) fn import_file(win: &Win, path: &str) {
-    match std::fs::read(path) {
-        Ok(bytes) => import(win, bytes, path.to_lowercase().ends_with(".svg")),
-        Err(_) => edit_model(win, |model| {
-            model.message = Some("The file could not be read.".to_owned());
-        }),
+    let svg = path.to_lowercase().ends_with(".svg");
+    let path = path.to_owned();
+    import_from(win, move || read_icon(&path), svg);
+}
+
+/// The most of a file that is taken for an icon.
+const ICON_BYTES: u64 = 8 * 1024 * 1024;
+
+fn read_icon(path: &str) -> Result<Vec<u8>, String> {
+    let unread = |_| "The file could not be read.".to_owned();
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .map_err(unread)?
+        .take(ICON_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(unread)?;
+    if bytes.len() as u64 > ICON_BYTES {
+        return Err("The file is over 8 MB.".to_owned());
     }
+    Ok(bytes)
 }
 
 /// Makes an own icon, off this thread, for the item selected now.
 pub(super) fn import(win: &Win, bytes: Vec<u8>, svg: bool) {
+    import_from(win, move || Ok(bytes), svg);
+}
+
+fn import_from(
+    win: &Win,
+    source: impl FnOnce() -> Result<Vec<u8>, String> + Send + 'static,
+    svg: bool,
+) {
     let Ok(state) = win.state.try_borrow() else {
         return;
     };
-    let Some(id) = state
-        .model
-        .as_ref()
-        .and_then(|m| m.face().map(|f| f.id.to_owned()))
-    else {
+    let Some(key) = state.model.as_ref().and_then(Model::key) else {
         return;
     };
     let send = state.send.clone();
     drop(state);
     let window = win.window.0 as isize;
-    win.app.import_icon(
-        bytes,
-        svg,
-        Box::new(move |answer| {
-            if send.send(Work::Imported(id, answer)).is_ok() {
+    let app = win.app.clone();
+    std::thread::spawn(move || {
+        let done = move |answer| {
+            if send.send(Work::Imported(key, answer)).is_ok() {
                 post(HWND(window as *mut c_void), APP_WORK, 0, 0);
             }
-        }),
-    );
+        };
+        match source() {
+            Ok(bytes) => app.import_icon(bytes, svg, Box::new(done)),
+            Err(e) => done(Err(e)),
+        }
+    });
 }
 
 /// Removes the own icon at `index` of the grid, unless an item has it or Undo could bring one back.
@@ -335,16 +358,25 @@ pub(super) fn forget(win: &Win, list: HWND, index: usize) {
     if !name.starts_with("own:") {
         return;
     }
-    edit_model(win, |model| {
+    let asked = win.state.try_borrow().ok().and_then(|state| {
+        let model = state.model.as_ref()?;
         let used = model.editor.any(|c| crate::own_icons::used(c, &name));
-        let editing = model.config().clone();
-        model.message = Some(match used {
-            true => "An item uses this icon, or Undo can bring one back.".to_owned(),
-            false => match win.app.remove_icon(&name, &editing) {
-                Ok(()) => "The icon is removed.".to_owned(),
-                Err(e) => e,
-            },
-        });
+        Some((used, model.config().clone()))
+    });
+    let Some((used, editing)) = asked else {
+        return;
+    };
+    // Recycling is a shell call, which runs messages: nothing is borrowed during it.
+    let said = if used {
+        "An item uses this icon, or Undo can bring one back.".to_owned()
+    } else {
+        match win.app.remove_icon(&name, &editing) {
+            Ok(()) => "The icon is removed.".to_owned(),
+            Err(e) => e,
+        }
+    };
+    edit_model(win, |model| {
+        model.message = Some(said);
         model.own = win.app.own_icons();
     });
 }
@@ -371,5 +403,21 @@ pub fn press_tile(window: HWND, button: HWND, lparam: LPARAM) {
     if let Some(tile) = tile {
         let from = mapped(Some(button), Some(window), point_of(lparam));
         press(win, Carried::New(tile), from);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_over_the_limit_is_not_taken_for_an_icon() {
+        let path = std::env::temp_dir().join(format!("whirl-big-icon-{}", std::process::id()));
+        let file = std::fs::File::create(&path).expect("file");
+        file.set_len(ICON_BYTES).expect("size");
+        let path = path.to_string_lossy().into_owned();
+        assert!(read_icon(&path).is_ok());
+        file.set_len(ICON_BYTES + 1).expect("size");
+        assert_eq!(read_icon(&path), Err("The file is over 8 MB.".to_owned()));
     }
 }

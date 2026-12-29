@@ -58,6 +58,12 @@ struct Fake {
     taken: Mutex<Vec<String>>,
     /// While set, the converter has not answered yet.
     slow: AtomicBool,
+    /// What an icon was asked for.
+    asked: Mutex<Vec<String>>,
+    /// While set to a window, there is one own icon, and removing it looks at that window.
+    own: std::sync::atomic::AtomicIsize,
+    /// Whether the window's state was in use while an icon was removed.
+    reentrant: Mutex<Option<bool>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -116,7 +122,25 @@ impl App for Fake {
         vec!["notepad.exe".to_owned()]
     }
 
+    fn own_icons(&self) -> Vec<super::icon_source::Icon> {
+        if self.own.load(Ordering::SeqCst) == 0 {
+            return Vec::new();
+        }
+        vec![super::icon_source::Icon {
+            name: "own:0123456789abcdef".to_owned(),
+            label: "Mine".to_owned(),
+            words: String::new(),
+        }]
+    }
+
+    fn remove_icon(&self, _: &str, _: &Config) -> Result<(), String> {
+        let window = h(self.own.load(Ordering::SeqCst));
+        *lock(&self.reentrant) = Some(window::borrowed(window));
+        Ok(())
+    }
+
     fn request_icon(&self, what: What, done: Box<dyn FnOnce(Result<String, String>) + Send>) {
+        lock(&self.asked).push(what.request());
         done(if what.request().contains("notepad") {
             Ok("Smile".to_owned())
         } else {
@@ -154,6 +178,9 @@ fn fake(name: &str) -> Arc<Fake> {
         held: Mutex::new(Vec::new()),
         taken: Mutex::new(Vec::new()),
         slow: AtomicBool::new(false),
+        asked: Mutex::new(Vec::new()),
+        own: Default::default(),
+        reentrant: Mutex::new(None),
     })
 }
 
@@ -1621,4 +1648,171 @@ fn opens_and_closes(app: &Arc<Fake>) {
         "USER objects {user} -> {user_after}"
     );
     assert!(after <= started + 3, "threads {started} -> {after}");
+}
+
+/// The dialog that `window` has open, if it has one.
+fn dialog_of(window: HWND) -> Option<HWND> {
+    use windows::Win32::UI::WindowsAndMessaging::{FindWindowExW, GW_OWNER, GetWindow};
+    use windows::core::w;
+    let mut at = None;
+    // SAFETY: walks the top windows; the handles are only compared.
+    while let Ok(found) = unsafe { FindWindowExW(None, at, w!("#32770"), None) } {
+        // SAFETY: as above.
+        if unsafe { GetWindow(found, GW_OWNER) }.is_ok_and(|owner| owner == window) {
+            return Some(found);
+        }
+        at = Some(found);
+    }
+    None
+}
+
+fn drop_at(window: HWND, path: &str, at: POINT) {
+    let dropped = Dropped {
+        items: vec![path.to_owned()],
+        at,
+    };
+    send(window, APP_DROP, 0, (&raw const dropped) as isize);
+}
+
+#[test]
+fn a_site_is_asked_for_only_when_its_field_is_left() {
+    let _serial = serial();
+    let app = fake("typing");
+    let window = open(&app, None);
+    add(window, &app, "Website");
+    sleep(Duration::from_millis(700));
+    lock(&app.asked).clear();
+    let field = labelled(window, "Address");
+    // SAFETY: the window of the test.
+    send(window, 0x6, 1, 0);
+    focus_on(window, field);
+    for typed in ["https://e", "https://ex", "https://example.org"] {
+        type_in(labelled(window, "Address"), typed);
+    }
+    sleep(Duration::from_millis(1000));
+    assert_eq!(*lock(&app.asked), Vec::<String>::new());
+    key(labelled(window, "Address"), 0x9);
+    until("the request", || !lock(&app.asked).is_empty());
+    assert_eq!(lock(&app.asked).len(), 1);
+    assert!(lock(&app.asked)[0].contains("example.org"));
+    until("nothing for a shutdown", || !window::holds_valid(window));
+    let _ = super::close();
+}
+
+#[test]
+fn settings_asked_for_again_keeps_what_can_be_undone() {
+    let _serial = serial();
+    let app = fake("again");
+    let window = open(&app, None);
+    let first = shape(&app.config());
+    add(window, &app, "Text");
+    sleep(Duration::from_millis(700));
+    open(&app, None);
+    sleep(Duration::from_millis(500));
+    click(window, "Undo");
+    click(window, "Undo");
+    until("both undone", || shape(&app.config()) == first);
+    let _ = super::close();
+}
+
+#[test]
+fn quit_while_a_folder_dialog_is_open() {
+    let _serial = serial();
+    let app = fake("dialog");
+    let window = open(&app, None);
+    add(window, &app, "File or folder");
+    click(window, "Browse folder...");
+    until("the dialog", || dialog_of(window).is_some());
+    assert!(super::close());
+    let again = open(&app, None);
+    assert!(named(again, "Undo").is_some());
+    let _ = super::close();
+}
+
+#[test]
+fn a_drop_on_another_page_changes_nothing() {
+    let _serial = serial();
+    let app = fake("elsewhere");
+    let window = open(&app, None);
+    free(window, &app, 5);
+    let before = shape(&app.config());
+    let at = slot_at(window, 5);
+    general(window);
+    drop_at(window, r"C:\Menu\Sketcher.lnk", at);
+    sleep(Duration::from_millis(700));
+    assert_eq!(shape(&app.config()), before);
+    let _ = super::close();
+}
+
+#[test]
+fn a_drag_takes_only_escape_and_deletes_only_on_the_bin() {
+    let _serial = serial();
+    let app = fake("carried");
+    let window = open(&app, None);
+    let before = shape(&app.config());
+    press(canvas(window), slot_at(window, 2));
+    move_to(window, slot_at(window, 3));
+    key(canvas(window), 0x2e);
+    sleep(Duration::from_millis(300));
+    assert_eq!(shape(&app.config()), before);
+    let off = centre(named(window, "Undo").expect("Undo"));
+    move_to(window, off);
+    release(window, off);
+    sleep(Duration::from_millis(500));
+    assert_eq!(shape(&app.config()), before);
+    let _ = super::close();
+}
+
+#[test]
+fn an_own_icon_is_removed_with_nothing_borrowed() {
+    let _serial = serial();
+    let app = fake("forget");
+    let window = open(&app, None);
+    app.own.store(window.0 as isize, Ordering::SeqCst);
+    add(window, &app, "App");
+    click(window, "Change icon");
+    let grid = labelled(window, "Your own icons");
+    send(grid, 0x186, 0, 0);
+    key(grid, 0x2e);
+    until("removed", || lock(&app.reentrant).is_some());
+    assert_eq!(*lock(&app.reentrant), Some(false));
+    let _ = super::close();
+}
+
+#[test]
+fn thirty_rounds_of_drop_dialog_and_import_leak_nothing() {
+    let _serial = serial();
+    let app = fake("rounds");
+    let art = app.dir.join("art.svg");
+    fs::write(&art, r#"<svg xmlns="http://www.w3.org/2000/svg"/>"#).expect("art");
+    let art = art.to_string_lossy().into_owned();
+    let folder = app.dir.to_string_lossy().into_owned();
+    let round = || {
+        store::save(&app.dir, &defaults()).expect("defaults");
+        *lock(&app.config) = defaults();
+        let window = open(&app, None);
+        free(window, &app, 5);
+        drop_at(window, &folder, slot_at(window, 5));
+        click(window, "Browse folder...");
+        until("the dialog", || dialog_of(window).is_some());
+        post(dialog_of(window).expect("dialog"), 0x10, 0, 0);
+        until("no dialog", || dialog_of(window).is_none());
+        let button = button(window, "Change icon").expect("icon button");
+        drop_at(window, &art, centre(button));
+        sleep(Duration::from_millis(200));
+        assert!(super::close());
+    };
+    for _ in 0..3 {
+        round();
+    }
+    sleep(Duration::from_secs(3));
+    let (start, bytes) = (objects(), private_bytes());
+    println!("rounds start: gdi={} user={} private={bytes}", start.0, start.1);
+    for _ in 0..30 {
+        round();
+    }
+    sleep(Duration::from_secs(3));
+    let (end, bytes) = (objects(), private_bytes());
+    println!("rounds end: gdi={} user={} private={bytes}", end.0, end.1);
+    assert!(end.0 <= start.0 + 20 && end.1 <= start.1 + 20, "{start:?} to {end:?}");
 }

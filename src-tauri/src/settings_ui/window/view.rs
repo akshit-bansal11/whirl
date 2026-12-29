@@ -99,7 +99,8 @@ fn sync_top(state: &mut State) {
     set_text(top.title, &model.map_or_else(String::new, title));
     show(top.undo, model.is_some());
     let errors = model.map_or(&[][..], |m| &m.errors);
-    let status = if !errors.is_empty() {
+    let typed = model.is_some_and(Model::has_typed);
+    let status = if !errors.is_empty() || typed {
         "Not saved"
     } else if state.saved {
         "Saved"
@@ -111,6 +112,7 @@ fn sync_top(state: &mut State) {
     let question = state.asking.then_some("Close without saving?");
     let lines: Vec<&str> = question
         .into_iter()
+        .chain((state.asking && typed).then_some(form::BAD_ADDRESS))
         .chain(state.problem.iter().chain(errors).map(String::as_str))
         .collect();
     set_text(top.banner, &lines.join("\r\n"));

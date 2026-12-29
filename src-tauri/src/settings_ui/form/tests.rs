@@ -138,7 +138,6 @@ fn puts_an_error_under_its_field() {
 fn an_app_asks_for_its_icon_and_keeps_one_that_was_picked() {
     let mut model = model();
     model.add(Tile::App, Spot::Slot(1));
-    let id = model.face().map(|f| f.id.to_owned()).unwrap_or_default();
     let app = What::App("notepad.exe".to_owned());
     let plain = Tile::App.icon().to_owned();
     assert_eq!(model.wanted, [(app.clone(), plain.clone())]);
@@ -151,7 +150,10 @@ fn an_app_asks_for_its_icon_and_keeps_one_that_was_picked() {
     let calc = What::App("calc.exe".to_owned());
     model.arrived(&calc, &plain, Err("No icon.".to_owned()));
     assert_eq!(
-        model.icon_errors.get(&id).map(String::as_str),
+        model
+            .key()
+            .and_then(|k| model.icon_errors.get(&k))
+            .map(String::as_str),
         Some("No icon.")
     );
     // A late answer does not replace an icon picked meanwhile.
@@ -189,4 +191,84 @@ fn a_typed_address_is_stored_only_once_it_is_one() {
         Value::Text(" https://example.org ".to_owned()),
     );
     assert_eq!(target(&model), "https://example.org");
+}
+
+#[test]
+fn nothing_is_asked_while_an_address_is_typed() {
+    let mut model = model();
+    model.add(Tile::Website, Spot::Slot(1));
+    model.wanted.clear();
+    for typed in ["https://e", "https://ex", "https://example.org"] {
+        model.type_value(None, typed.to_owned());
+        assert!(model.wanted.is_empty(), "{typed}");
+    }
+    model.field_left();
+    assert_eq!(model.wanted.len(), 1);
+    assert_eq!(model.wanted[0].0.request(), model.what().expect("site").request());
+}
+
+#[test]
+fn a_want_goes_with_its_item_or_the_switch() {
+    let mut model = model();
+    model.add(Tile::Website, Spot::Slot(1));
+    assert_eq!(model.wanted.len(), 1);
+    model.editor.apply(None, |c| c.site_icons = false);
+    model.drop_stale_wants();
+    assert!(model.wanted.is_empty());
+    model.editor.apply(None, |c| c.site_icons = true);
+    model.automatic();
+    model.delete(Spot::Slot(1));
+    model.drop_stale_wants();
+    assert!(model.wanted.is_empty());
+}
+
+#[test]
+fn a_half_typed_value_stays_with_its_item() {
+    let mut model = model();
+    model.add(Tile::Website, Spot::Slot(1));
+    model.type_value(None, "https:/".to_owned());
+    model.select(Spot::Slot(2), false);
+    assert!(model.has_typed());
+    assert_eq!(model.message.as_deref(), Some(BAD_ADDRESS));
+    assert_eq!(model.typed_at(None), None);
+    model.select(Spot::Slot(1), false);
+    assert_eq!(model.typed_at(None), Some("https:/"));
+    model.delete(Spot::Slot(1));
+    assert!(!model.has_typed());
+}
+
+#[test]
+fn the_same_id_on_another_wheel_is_another_item() {
+    let mut config = defaults();
+    let id = config.sets[0].slots[1].as_ref().map(|s| s.id.clone());
+    if let Some(slot) = &mut config.text.slots[0] {
+        slot.id = id.unwrap_or_default();
+    }
+    let text = config.text.id.clone();
+    let mut model = Model::new(config);
+    model.select(Spot::Slot(1), false);
+    let first = model.key();
+    model.show_wheel(text);
+    assert!(first.is_some() && model.key().is_some());
+    assert!(model.key() != first);
+}
+
+#[test]
+fn ctrl_up_takes_an_item_out_and_ctrl_down_puts_it_back() {
+    use crate::settings_ui::canvas::key;
+    let mut model = model();
+    model.select(Spot::Slot(0), false);
+    model.select(Spot::Child(0, 0), false);
+    key(&mut model, 0x26, true);
+    assert_eq!(model.sel, Spot::Slot(1));
+    key(&mut model, 0x28, true);
+    assert!(matches!(model.sel, Spot::Child(0, _)));
+}
+
+#[test]
+fn each_icon_grid_has_a_name() {
+    let mut model = model();
+    model.add(Tile::App, Spot::Slot(1));
+    model.icons = true;
+    assert!(labels(&items(&model)).contains(&"Icons"));
 }

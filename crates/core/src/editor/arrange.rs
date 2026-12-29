@@ -109,13 +109,17 @@ fn into_ring(
     slots: &mut [Option<Slot>],
     slot: usize,
     at: usize,
-    item: Child,
+    mut item: Child,
 ) -> Result<Spot, Refused> {
     let ring = ring_of(slots, slot)?;
     if ring.len() >= MAX_CHILDREN {
         return Err(Refused::RingFull);
     }
     let at = at.min(ring.len());
+    // An id is only its own within a submenu: a newcomer with a taken one gets another.
+    if ring.iter().any(|c| c.id == item.id) {
+        item.id = new_id();
+    }
     ring.insert(at, item);
     Ok(Spot::Child(slot, at))
 }
@@ -217,8 +221,11 @@ pub fn move_item(c: &mut Config, set: &str, from: Spot, to: Spot) -> Result<Spot
             if slots.get(j).is_none_or(Option::is_some) {
                 return Err(Refused::Taken);
             }
-            let child = take_child(slots, i, a)?;
-            slots[j] = Some(as_slot(child));
+            let mut item = as_slot(take_child(slots, i, a)?);
+            if slots.iter().flatten().any(|s| s.id == item.id) {
+                item.id = new_id();
+            }
+            slots[j] = Some(item);
             Ok(to)
         }
         (Spot::Slot(i), Spot::Child(j, b)) => {
@@ -284,5 +291,29 @@ pub fn fresh(label: &str, icon: &str, action: Action) -> Slot {
         label: label.to_owned(),
         icon: icon.to_owned(),
         body: Body::Action(action),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_moved_item_takes_a_new_id_on_a_clash() {
+        let mut c = crate::defaults::defaults();
+        let set = c.sets[0].id.clone();
+        let taken = c.sets[0].slots[1].as_ref().map(|s| s.id.clone());
+        let taken = taken.unwrap_or_default();
+        if let Some(Slot {
+            body: Body::Ring(children),
+            ..
+        }) = &mut c.sets[0].slots[0]
+        {
+            children[0].id.clone_from(&taken);
+        }
+        c.sets[0].slots[7] = None;
+        move_item(&mut c, &set, Spot::Child(0, 0), Spot::Slot(7)).expect("out");
+        assert_ne!(c.sets[0].slots[7].as_ref().map(|s| &s.id), Some(&taken));
+        assert!(crate::validate::validate(&c).is_ok());
     }
 }

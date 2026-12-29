@@ -682,6 +682,24 @@ fn scroll_bar(panel: HWND, height: i32, visible: i32, at: i32) {
     unsafe { SetScrollInfo(panel, SB_VERT, &info, true) };
 }
 
+/// Keys are pressed into these, not typed.
+fn read_only(field: Field) -> bool {
+    matches!(field, Field::Shortcut | Field::Keys | Field::StepKeys(_))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_recorder_is_read_only() {
+        for field in [Field::Shortcut, Field::Keys, Field::StepKeys(1)] {
+            assert!(read_only(field));
+        }
+        assert!(!read_only(Field::Value(None)));
+    }
+}
+
 fn create(look: &Look, panel: HWND, item: &Item, id: usize) -> Result<Control> {
     let mut text = None;
     let window = match item {
@@ -701,7 +719,7 @@ fn create(look: &Look, panel: HWND, item: &Item, id: usize) -> Result<Control> {
         } => {
             let style = if *lines > 1 {
                 ES_PARAGRAPH | VSCROLL
-            } else if matches!(field, Field::Shortcut | Field::Keys) {
+            } else if read_only(*field) {
                 ES_ONE_LINE | ES_READONLY
             } else {
                 ES_ONE_LINE

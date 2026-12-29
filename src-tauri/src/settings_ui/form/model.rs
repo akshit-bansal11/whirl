@@ -2,6 +2,8 @@
 
 use whirl_core::text::web_address;
 
+use super::BAD_ADDRESS;
+
 use whirl_core::picture_icon::{self, What};
 
 use super::*;
@@ -12,6 +14,15 @@ pub struct Face<'a> {
     pub label: &'a str,
     pub icon: &'a str,
     pub action: Option<&'a Action>,
+}
+
+/// Which item: its wheel, the slot whose submenu it is in, and its id, which is only its own
+/// within those.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct ItemKey {
+    wheel: String,
+    ring: Option<usize>,
+    id: String,
 }
 
 /// The making of a new wheel.
@@ -33,7 +44,9 @@ pub struct Model {
     pub ring: Option<usize>,
     pub step: usize,
     /// An address being typed that cannot be stored yet, and its step.
-    pub typed: Option<(Option<usize>, String)>,
+    pub typed: Vec<(ItemKey, Option<usize>, String)>,
+    /// The icon to ask for once the field being typed in is left.
+    due: Option<(What, String)>,
     /// The icon grid is open.
     pub icons: bool,
     pub search: String,
@@ -58,13 +71,13 @@ pub struct Model {
     /// Why the last thing could not be done.
     pub message: Option<String>,
     /// Items whose icon the user picked: it is not replaced.
-    pub picked: HashSet<String>,
+    pub picked: HashSet<ItemKey>,
     /// Items waiting for their icon, with what it is of.
     pub wanted: Vec<(What, String)>,
     /// Those asked for and not answered yet.
     pub asked: Vec<(What, String)>,
     /// Why an item has no icon of its own.
-    pub icon_errors: HashMap<String, String>,
+    pub icon_errors: HashMap<ItemKey, String>,
 }
 
 impl Model {
@@ -78,7 +91,8 @@ impl Model {
             hub: false,
             ring: None,
             step: 0,
-            typed: None,
+            typed: Vec::new(),
+            due: None,
             icons: false,
             search: String::new(),
             more: false,
@@ -174,13 +188,15 @@ impl Model {
     /// Selects a place. A click on a submenu opens its ring, on the open one closes it.
     pub fn select(&mut self, at: Spot, toggle: bool) {
         let same = !self.hub && self.sel == at;
+        self.message = None;
+        if !same {
+            self.warn_typed();
+        }
         self.hub = false;
         self.sel = at;
         self.step = 0;
-        self.typed = None;
         self.icons = false;
         self.search.clear();
-        self.message = None;
         self.new_wheel = None;
         if let Spot::Slot(slot) = at {
             let sub = editor::ring(self.config(), &self.wheel, slot).is_some();
@@ -243,7 +259,6 @@ impl Model {
                 self.hub = false;
                 self.sel = at;
                 self.step = 0;
-                self.typed = None;
                 self.icons = false;
                 self.message = None;
                 self.ring = match at {
@@ -320,8 +335,70 @@ impl Model {
         }
     }
 
-    /// Asks for the selected item's own icon, if it is to have one.
-    fn want(&mut self, id: &str) {
+    /// The selected item, if the selection is one.
+    pub fn key(&self) -> Option<ItemKey> {
+        let id = self.face()?.id.to_owned();
+        let ring = match self.sel {
+            Spot::Child(slot, _) => Some(slot),
+            Spot::Slot(_) => None,
+        };
+        Some(ItemKey {
+            wheel: self.wheel.clone(),
+            ring,
+            id,
+        })
+    }
+
+    /// The field was left, or Enter pressed in it: what it names may be asked for.
+    pub fn field_left(&mut self) {
+        if let Some(entry) = self.due.take() {
+            self.ask(entry);
+        }
+    }
+
+    /// Forgets the icons no item waits for any more.
+    pub fn drop_stale_wants(&mut self) {
+        let config = self.config().clone();
+        self.wanted.retain(|(what, old)| {
+            let off = matches!(what, What::Site(_)) && !config.site_icons;
+            !off && picture_icon::set_icon(&mut config.clone(), what, old, "pic:probe")
+        });
+    }
+
+    /// What was typed for the selected item and cannot be stored.
+    pub fn typed_at(&self, step: Option<usize>) -> Option<&str> {
+        let key = self.key()?;
+        self.typed
+            .iter()
+            .find(|(k, at, _)| *k == key && *at == step)
+            .map(|(_, _, text)| text.as_str())
+    }
+
+    /// Whether something half typed still waits for an item that is there.
+    pub fn has_typed(&self) -> bool {
+        self.typed.iter().any(|(key, _, _)| {
+            let Some(wheel) = editor::find_wheel(self.config(), &key.wheel) else {
+                return false;
+            };
+            match key.ring {
+                None => wheel.slots.iter().flatten().any(|s| s.id == key.id),
+                Some(slot) => editor::ring(self.config(), &key.wheel, slot)
+                    .is_some_and(|ring| ring.iter().any(|c| c.id == key.id)),
+            }
+        })
+    }
+
+    /// Leaving an item whose field holds a refused value says why.
+    fn warn_typed(&mut self) {
+        let key = self.key();
+        if self.typed.iter().any(|(k, _, _)| Some(k) == key.as_ref()) {
+            self.message = Some(BAD_ADDRESS.to_owned());
+        }
+    }
+
+    /// Asks for the selected item's own icon, if it is to have one: now, or once the field
+    /// is left.
+    fn want(&mut self, typed: bool) {
         let Some(face) = self.face() else {
             return;
         };
@@ -334,17 +411,25 @@ impl Model {
         let automatic = face.icon.starts_with("auto:")
             || face.icon == Tile::of(action).icon()
             || ["AppWindow", "Globe", "Folder", "Circle"].contains(&face.icon);
-        if face.id == id && automatic && !self.picked.contains(id) {
-            let entry = (what, face.icon.to_owned());
-            self.icon_errors.remove(id);
-            self.ask(entry);
+        let icon = face.icon.to_owned();
+        let Some(key) = self.key() else {
+            return;
+        };
+        if automatic && !self.picked.contains(&key) {
+            self.icon_errors.remove(&key);
+            if typed {
+                self.due = Some((what, icon));
+            } else {
+                self.ask((what, icon));
+            }
         }
     }
 
     /// "Automatic" asks again, whatever the icon is now. The kind's own icon comes back first,
     /// as a step, so that Undo still finds the one that was picked.
     pub fn automatic(&mut self) {
-        let Some((id, Some(action))) = self.face().map(|f| (f.id.to_owned(), f.action.cloned()))
+        let Some((Some(key), Some(action))) =
+            self.face().map(|f| (self.key(), f.action.cloned()))
         else {
             return;
         };
@@ -356,8 +441,8 @@ impl Model {
         self.editor.apply(None, |c| {
             Self::face_mut(c, &wheel, at, |_, icon| plain.clone_into(icon));
         });
-        self.picked.remove(&id);
-        self.icon_errors.remove(&id);
+        self.picked.remove(&key);
+        self.icon_errors.remove(&key);
         self.icons = false;
         self.ask((what, plain.to_owned()));
     }
@@ -386,8 +471,8 @@ impl Model {
                 });
             }
             Err(error) => {
-                if here && let Some(id) = self.face().map(|f| f.id.to_owned()) {
-                    self.icon_errors.insert(id, error);
+                if here && let Some(key) = self.key() {
+                    self.icon_errors.insert(key, error);
                 }
             }
         }
@@ -415,15 +500,15 @@ impl Model {
 
     /// Gives the selected item an icon the user chose.
     pub fn pick_icon(&mut self, name: &str) {
-        let Some(id) = self.face().map(|f| f.id.to_owned()) else {
+        let Some(key) = self.key() else {
             return;
         };
         let (wheel, at) = (self.wheel.clone(), self.sel);
         self.editor.apply(None, |c| {
             Self::face_mut(c, &wheel, at, |_, icon| name.clone_into(icon));
         });
-        self.icon_errors.remove(&id);
-        self.picked.insert(id);
+        self.icon_errors.remove(&key);
+        self.picked.insert(key);
         self.icons = false;
         self.search.clear();
     }
@@ -448,10 +533,8 @@ impl Model {
                 change(action);
             }
         });
-        if step.is_none()
-            && let Some(id) = self.face().map(|f| f.id.to_owned())
-        {
-            self.want(&id);
+        if step.is_none() {
+            self.want(tag.is_some());
         }
     }
 
@@ -466,13 +549,20 @@ impl Model {
         let address = matches!(action, Some(a @ Action::Open { .. }) if Tile::of(a) == Tile::Website)
             || (matches!(action, Some(Action::Open { .. }))
                 && (lower.starts_with("http:") || lower.starts_with("https:")));
-        self.typed = None;
+        let key = self.key();
+        self.typed
+            .retain(|(k, at, _)| Some(k) != key.as_ref() || *at != step);
         if !address {
             return self.set_value(step, text, true);
         }
         match web_address(&text) {
             Some(url) => self.set_value(step, url, true),
-            None => self.typed = Some((step, text)),
+            None => {
+                self.due = None;
+                if let Some(key) = key {
+                    self.typed.push((key, step, text));
+                }
+            }
         }
     }
 

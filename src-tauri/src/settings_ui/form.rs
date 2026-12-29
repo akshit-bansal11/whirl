@@ -11,7 +11,7 @@ use whirl_core::validate::is_editing_shortcut;
 use super::icon_source::{self, Icon};
 mod model;
 
-pub use model::{Model, NewWheel};
+pub use model::{ItemKey, Model, NewWheel};
 
 use super::pages;
 use crate::settings::AppChoice;
@@ -469,11 +469,7 @@ pub fn tray(more: bool) -> Vec<Item> {
 /// The one field an action needs.
 fn action_items(out: &mut Vec<Item>, model: &Model, action: &Action, step: Option<usize>) {
     // What was typed and is not stored stays in the box.
-    let typed = model
-        .typed
-        .as_ref()
-        .filter(|(at, _)| *at == step)
-        .map(|(_, typed)| typed.as_str());
+    let typed = model.typed_at(step);
     let text = |out: &mut Vec<Item>, label: &'static str, value: &str| {
         out.push(Item::Label(label.into()));
         out.push(line(Field::Value(step), typed.unwrap_or(value)));
@@ -596,6 +592,7 @@ fn icon_items(out: &mut Vec<Item>, model: &Model, tile: Option<Tile>, current: &
     }
     out.push(Item::Heading("Your own".to_owned()));
     if !model.own.is_empty() {
+        out.push(Item::Label("Your own icons".into()));
         out.push(Item::Grid {
             field: Field::OwnGrid,
             selected: model.own.iter().position(|i| i.name == current),
@@ -618,6 +615,7 @@ fn icon_items(out: &mut Vec<Item>, model: &Model, tile: Option<Tile>, current: &
     if icons.is_empty() {
         out.push(Item::Hint("No icon matches.".to_owned()));
     } else {
+        out.push(Item::Label("Icons".into()));
         out.push(Item::Grid {
             field: Field::BuiltinGrid,
             selected: icons.iter().position(|i| i.name == current),
@@ -714,7 +712,7 @@ fn panel_items(model: &Model) -> Vec<Item> {
     ];
     if model.getting() {
         out.push(Item::Hint(GETTING.to_owned()));
-    } else if let Some(error) = model.icon_errors.get(face.id) {
+    } else if let Some(error) = model.key().and_then(|k| model.icon_errors.get(&k)) {
         out.push(Item::Hint(error.clone()));
     }
     push_error(&mut out, model.error_at(&format!("{path}.icon")));

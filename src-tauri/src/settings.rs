@@ -80,6 +80,12 @@ pub struct AppChoice {
     pub target: String,
 }
 
+/// Whether the file is not the one that was last read or written.
+pub fn changed(app: &dyn App, seen: &Seen) -> bool {
+    app.data_dir()
+        .is_some_and(|dir| store::snapshot(&dir).ok() != *seen)
+}
+
 /// Reads the file again, so a hand edit shows up.
 pub fn load(app: &dyn App, seen: &mut Seen) -> Result<ConfigView, String> {
     let dir = app.data_dir().ok_or("No settings folder")?;

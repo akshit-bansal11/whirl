@@ -4,6 +4,8 @@ use super::*;
 
 /// Reads the file and what else the window shows.
 pub(super) fn load(win: &Win) {
+    // A shell call, so made while nothing is borrowed.
+    let downloads = system::downloads();
     let Ok(mut state) = win.state.try_borrow_mut() else {
         return;
     };
@@ -20,7 +22,7 @@ pub(super) fn load(win: &Win) {
             model.page = page;
             model.autostart = win.app.autostart().unwrap_or(false);
             model.own = win.app.own_icons();
-            model.downloads = system::downloads();
+            model.downloads = downloads;
             model.want_websites();
             state.model = Some(model);
             ask_icons(win, state);
@@ -54,12 +56,16 @@ fn slow(window: HWND, send: mpsc::Sender<Work>, job: impl FnOnce() -> Work + Sen
 
 /// Asks for the icons that items wait for.
 fn ask_icons(win: &Win, state: &mut State) {
+    let pending = state.pending;
     let Some(model) = &mut state.model else {
         return;
     };
+    model.drop_stale_wants();
     let new: Vec<(What, String)> = model
         .wanted
         .iter()
+        // A site is asked once the switch is saved as on, which the helper checks too.
+        .filter(|(what, _)| !(pending && matches!(what, What::Site(_))))
         .filter(|entry| !model.asked.contains(entry))
         .cloned()
         .collect();
@@ -106,7 +112,11 @@ pub(super) fn flush(win: &Win) {
     };
     let state = &mut *state;
     stop_timer(win);
+    save(win, state);
     ask_icons(win, state);
+}
+
+fn save(win: &Win, state: &mut State) {
     let Some(model) = &mut state.model else {
         return;
     };
@@ -116,6 +126,8 @@ pub(super) fn flush(win: &Win) {
     match settings::save(&*win.app, &mut state.seen, model.config()) {
         Ok(warning) => {
             state.pending = false;
+            // A shutdown must not write an older state over this one.
+            state.valid = None;
             state.asking = false;
             state.saved = true;
             state.problem = warning.map(str::to_owned);
@@ -143,12 +155,13 @@ pub(super) fn save_what_is_valid(win: &Win) {
 /// Saves and closes. With an edit that cannot be saved it asks first.
 pub(super) fn close_window(win: &Win) {
     cancel_drag(win);
+    edit_model(win, Model::field_left);
     flush(win);
     let ask = {
         let Ok(mut state) = win.state.try_borrow_mut() else {
             return;
         };
-        state.asking = state.pending;
+        state.asking = state.pending || state.model.as_ref().is_some_and(Model::has_typed);
         state.asking.then_some(state.top.keep)
     };
     let Some(keep) = ask else {
@@ -199,11 +212,11 @@ pub(super) fn work(win: &Win) {
                         redraw = true;
                         changed |= *model.config() != before;
                     }
-                    Work::Imported(id, answer) => {
+                    Work::Imported(key, answer) => {
                         model.own = win.app.own_icons();
                         redraw = true;
                         // Another item may be selected by now; the icon is in the list anyway.
-                        let here = model.face().is_some_and(|f| f.id == id);
+                        let here = model.key().as_ref() == Some(&key);
                         match answer {
                             Ok(name) if here => {
                                 model.pick_icon(&name);
@@ -211,7 +224,7 @@ pub(super) fn work(win: &Win) {
                             }
                             Ok(_) => {}
                             Err(error) => {
-                                model.icon_errors.insert(id, error);
+                                model.icon_errors.insert(key, error);
                             }
                         }
                     }
