@@ -19,13 +19,11 @@ use crate::svg;
 /// The converter that CI builds beside the tests.
 fn helper() -> PathBuf {
     let exe = std::env::current_exe().expect("own path");
-    let helper = exe
-        .ancestors()
-        .nth(2)
-        .expect("target folder")
-        .join("whirl-convert.exe");
-    assert!(helper.is_file(), "build whirl-convert before this test");
-    helper
+    // How deep cargo puts the test program under `target/debug` has changed before.
+    exe.ancestors()
+        .map(|folder| folder.join("whirl-convert.exe"))
+        .find(|helper| helper.is_file())
+        .expect("build whirl-convert before this test")
 }
 
 const TWO: &str = r##"<svg viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="5" fill="#2563eb"/><circle cx="12" cy="12" r="5" fill="#facc15"/></svg>"##;
