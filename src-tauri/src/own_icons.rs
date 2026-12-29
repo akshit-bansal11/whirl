@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use serde::Deserialize;
 use whirl_core::config::{Body, Config};
+use whirl_core::icon_name::{self, IconName};
 use whirl_core::store;
 use windows::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -156,9 +157,10 @@ fn parse(json: &[u8]) -> Option<Icon> {
 
 /// The file of `name`, only for `own:` and exactly 16 hex digits.
 fn file(dir: &Path, name: &str) -> Option<PathBuf> {
-    let id = name.strip_prefix(PREFIX)?;
-    let hex = |b: u8| b.is_ascii_digit() || (b'a'..=b'f').contains(&b);
-    (id.len() == 16 && id.bytes().all(hex)).then(|| dir.join(format!("{id}.json")))
+    match icon_name::parse(name) {
+        Some(IconName::Own(id)) => Some(dir.join(format!("{id}.json"))),
+        _ => None,
+    }
 }
 
 /// The icon `name` in `dir`. A missing or damaged one gives a log line with no name in it.

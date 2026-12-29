@@ -6,6 +6,7 @@
     deny(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro)
 )]
 
+pub mod auto_icons;
 mod autostart;
 mod context;
 pub mod converter;
@@ -148,6 +149,8 @@ fn on_command(command: Command) {
 
 /// Once the tray icon is there. False when there can be no wheel.
 fn start() -> bool {
+    // Loading writes the defaults when there is no file.
+    let created = data_dir().is_some_and(|dir| !dir.join("config.json").exists());
     let loaded = load_config();
     let hotkey = loaded.config.hotkey.clone();
     let state = STATE.get_or_init(|| wheel::AppState::new(loaded, Box::new(Shell)));
@@ -158,6 +161,7 @@ fn start() -> bool {
     }
     shell_hotkey::register(&hotkey);
     converter::sweep_leftovers();
+    auto_icons::start(state, created);
     tracing::info!("ready");
     #[cfg(feature = "e2e")]
     if std::env::args().any(|arg| arg == "--settings") {
