@@ -6,7 +6,7 @@ pub(crate) mod img;
 mod jxl;
 mod media;
 pub(crate) mod meta;
-mod svg;
+pub(crate) mod svg;
 #[cfg(test)]
 mod tests;
 pub(crate) mod wic;

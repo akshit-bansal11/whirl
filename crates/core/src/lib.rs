@@ -11,6 +11,7 @@ pub mod editor;
 pub mod geometry;
 pub mod keys;
 pub mod layout;
+pub mod library_names;
 pub mod store;
 pub mod text;
 pub mod undo;

@@ -8,6 +8,7 @@ use crate::config::{
     Action, AppWheel, Body, Child, Config, ConvertSource, SLOTS, SetDef, Slot, SystemCommand,
     TextOp,
 };
+use crate::library_names::LIBRARY;
 
 pub const MAX_SETS: usize = 8;
 pub const MAX_APPS: usize = 32;
@@ -567,8 +568,81 @@ pub fn shortcut_label(stored: &str) -> String {
     stored.split('+').map(cap).collect::<Vec<_>>().join("+")
 }
 
+/// Built-in icons that the library draws as well. They are still drawn, but not offered again.
+const IN_LIBRARY: [&str; 24] = [
+    "LayoutGrid",
+    "Folder",
+    "Terminal",
+    "Settings",
+    "Download",
+    "FileText",
+    "Clock",
+    "Monitor",
+    "RefreshCw",
+    "Play",
+    "Moon",
+    "VolumeX",
+    "Wifi",
+    "Lock",
+    "Power",
+    "SkipForward",
+    "SkipBack",
+    "Search",
+    "Hash",
+    "Trash2",
+    "Undo2",
+    "Globe",
+    "Mail",
+    "Code",
+];
+
+/// One icon a person can pick.
+pub struct IconChoice {
+    /// As stored in the settings.
+    pub name: String,
+    pub label: String,
+    /// Lower case words to search.
+    pub words: String,
+}
+
+/// Every built-in icon on offer: the library first, then those it has nothing for.
+pub fn icon_choices() -> Vec<IconChoice> {
+    let choice = |name: String, extra: &str| {
+        let label = icon_label(&name);
+        let words = format!("{} {extra}", label.to_lowercase())
+            .trim_end()
+            .to_owned();
+        IconChoice { name, label, words }
+    };
+    let library = LIBRARY
+        .iter()
+        .map(|(name, words)| choice(format!("lib:{name}"), words));
+    let others = ICON_NAMES
+        .iter()
+        .filter(|name| !IN_LIBRARY.contains(name))
+        .map(|name| choice((*name).to_owned(), ""));
+    library.chain(others).collect()
+}
+
 /// An icon's stored name ("LayoutGrid") in plain words ("Layout grid"). Display only.
 pub fn icon_label(name: &str) -> String {
+    if name.starts_with("own:") {
+        return "Own icon".to_owned();
+    }
+    if let Some(plain) = name.strip_prefix("lib:") {
+        let words = plain.replace('-', " ");
+        return match words.as_str() {
+            "usb" => "USB".to_owned(),
+            "cpu" => "CPU".to_owned(),
+            "qr code" => "QR code".to_owned(),
+            _ => {
+                let mut chars = words.chars();
+                chars
+                    .next()
+                    .map_or_else(String::new, |first| first.to_uppercase().chain(chars).collect())
+            }
+        };
+    }
     let mut label = String::new();
     let mut lower_before = false;
     for c in name.trim_end_matches(|c: char| c.is_ascii_digit()).chars() {

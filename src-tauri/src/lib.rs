@@ -14,6 +14,8 @@ mod drop_target;
 mod icons;
 mod input;
 mod logfile;
+mod library_icons;
+pub mod own_icons;
 mod paint;
 mod run;
 mod settings;

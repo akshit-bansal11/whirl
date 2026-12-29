@@ -68,6 +68,8 @@ pub fn parse(d: &str) -> Vec<Segment> {
     let (mut at, mut start) = ((0.0f32, 0.0f32), (0.0f32, 0.0f32));
     // The second control point of the last cubic, for `s`.
     let mut control: Option<(f32, f32)> = None;
+    // The control point of the last quadratic curve, for `t`.
+    let mut quad: Option<(f32, f32)> = None;
     let mut command = 0u8;
     loop {
         if let Some(next) = reader.command() {
@@ -89,7 +91,8 @@ pub fn parse(d: &str) -> Vec<Segment> {
         } else {
             (0.0, 0.0)
         };
-        let step = |reader: &mut Reader<'_>| -> Option<(Segment, (f32, f32))> {
+        let mut bent = None;
+        let mut step = |reader: &mut Reader<'_>| -> Option<(Segment, (f32, f32))> {
             let point = |reader: &mut Reader<'_>| {
                 Some((base.0 + reader.number()?, base.1 + reader.number()?))
             };
@@ -120,6 +123,26 @@ pub fn parse(d: &str) -> Vec<Segment> {
                     let p = point(reader)?;
                     (Segment::Cubic([one.0, one.1, two.0, two.1, p.0, p.1]), p)
                 }
+                c @ (b'Q' | b'T') => {
+                    let by = if c == b'Q' {
+                        point(reader)?
+                    } else {
+                        quad.map_or(at, |(x, y)| (2.0 * at.0 - x, 2.0 * at.1 - y))
+                    };
+                    let p = point(reader)?;
+                    // The same curve as a cubic.
+                    let third = |from: f32, to: f32| from + (to - from) * 2.0 / 3.0;
+                    bent = Some(by);
+                    let cubic = [
+                        third(at.0, by.0),
+                        third(at.1, by.1),
+                        third(p.0, by.0),
+                        third(p.1, by.1),
+                        p.0,
+                        p.1,
+                    ];
+                    (Segment::Cubic(cubic), p)
+                }
                 b'A' => {
                     let r = (reader.number()?, reader.number()?);
                     let rotation = reader.number()?;
@@ -146,6 +169,7 @@ pub fn parse(d: &str) -> Vec<Segment> {
             Segment::Cubic(c) => Some((c[2], c[3])),
             _ => None,
         };
+        quad = bent;
         if matches!(segment, Segment::Move(..)) {
             start = end;
         }
@@ -186,6 +210,18 @@ mod tests {
                     sweep: true,
                     to: (3.0, 0.5),
                 },
+            ]
+        );
+    }
+
+    #[test]
+    fn reads_quadratic_curves_as_cubic_ones() {
+        assert_eq!(
+            parse("M0 0Q3 3 6 0T12 0"),
+            [
+                Segment::Move(0.0, 0.0),
+                Segment::Cubic([2.0, 2.0, 4.0, 2.0, 6.0, 0.0]),
+                Segment::Cubic([8.0, -2.0, 10.0, -2.0, 12.0, 0.0]),
             ]
         );
     }

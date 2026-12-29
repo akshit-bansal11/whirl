@@ -299,6 +299,8 @@ pub struct Painter {
     wheel_font: PCWSTR,
     ui_font: PCWSTR,
     formats: HashMap<(bool, u32, bool), IDWriteTextFormat>,
+    /// Where the person's own icons are.
+    pub(crate) own_dir: Option<std::path::PathBuf>,
 }
 
 /// The first family if it is installed, else the second.
@@ -332,12 +334,19 @@ fn plain(text: &str) -> String {
         .collect()
 }
 
+#[path = "paint_icons.rs"]
+mod stored;
+
 struct Canvas<'a> {
     painter: &'a mut Painter,
     target: ID2D1DCRenderTarget,
     brush: ID2D1SolidColorBrush,
     /// Wheel units to pixels, with the opening growth.
     base: Matrix,
+    /// The surface's own icons.
+    own: &'a stored::Cache,
+    /// A contrast theme: every icon takes the colour it is given.
+    system: bool,
 }
 
 impl Canvas<'_> {
@@ -460,6 +469,10 @@ impl Canvas<'_> {
             [k, 0.0, 0.0, k, x - side / 2.0, y - side / 2.0],
             local,
         ));
+        if self.stored(name, colour, opacity)? {
+            self.transform(local);
+            return Ok(());
+        }
         let round = &self.painter.round;
         for shape in *shapes {
             let brush = self.colour(colour, opacity);
@@ -795,6 +808,7 @@ impl Painter {
                 wheel_font: family(&write, w!("Cascadia Mono"), w!("Consolas")),
                 ui_font: family(&write, w!("Segoe UI Variable Text"), w!("Segoe UI")),
                 formats: HashMap::new(),
+                own_dir: crate::own_icons::folder(),
                 d2d,
                 write,
                 round,
@@ -837,6 +851,8 @@ impl Painter {
             base: still,
             target,
             brush,
+            own: &surface.own,
+            system: crate::own_icons::high_contrast(),
         };
         // SAFETY: every draw call is between BeginDraw and EndDraw.
         unsafe {
@@ -900,6 +916,7 @@ impl Painter {
                 bits: bits.cast_const().cast(),
                 size,
                 target,
+                own: Default::default(),
             };
             let all = RECT {
                 left: 0,
@@ -1019,6 +1036,8 @@ impl Painter {
             base: chain(about_centre(grow, 0.0), [k, 0.0, 0.0, k, 0.0, 0.0]),
             target,
             brush,
+            own: &surface.own,
+            system: colours.contrast.is_some(),
         };
         // SAFETY: every draw call is between BeginDraw and EndDraw.
         unsafe {

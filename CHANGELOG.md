@@ -4,6 +4,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- 143 more built-in icons.
+- Engine for own SVG icons: an SVG file or pasted text in most forms is turned into an icon.
+
 ## [0.1.0]
 
 ### Added

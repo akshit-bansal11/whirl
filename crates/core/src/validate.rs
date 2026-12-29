@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 use crate::config::{Action, Body, CONFIG_VERSION, Child, Config, SLOTS, SetDef, Slot};
 use crate::keys;
+use crate::library_names::LIBRARY;
 
 const MODIFIERS: [&str; 6] = ["ctrl", "control", "alt", "shift", "super", "win"];
 
@@ -148,9 +149,20 @@ fn check_id<'a>(e: &mut Vec<String>, path: &str, id: &'a str, seen: &mut HashSet
 
 fn check_face(e: &mut Vec<String>, path: &str, label: &str, icon: &str) {
     check_length(e, &format!("{path}.label"), label, 10);
-    if !(1..=40).contains(&icon.len()) || !icon.bytes().all(|b| b.is_ascii_alphanumeric()) {
+    let plain = (1..=40).contains(&icon.len()) && icon.bytes().all(|b| b.is_ascii_alphanumeric());
+    if !plain && !is_stored_icon(icon) {
         e.push(format!("{path}.icon: must be 1 to 40 letters or digits"));
     }
+}
+
+/// A library icon by its name, or one of the person's own by its 16 hex digits.
+fn is_stored_icon(icon: &str) -> bool {
+    let hex = |b: u8| b.is_ascii_digit() || (b'a'..=b'f').contains(&b);
+    if let Some(id) = icon.strip_prefix("own:") {
+        return id.len() == 16 && id.bytes().all(hex);
+    }
+    icon.strip_prefix("lib:")
+        .is_some_and(|name| LIBRARY.iter().any(|(known, _)| *known == name))
 }
 
 fn check_length(e: &mut Vec<String>, path: &str, value: &str, max: usize) {
@@ -407,6 +419,23 @@ mod tests {
                 ["sets[0].slots[2].icon: must be 1 to 40 letters or digits"],
                 "{icon:?}"
             );
+        }
+    }
+
+    #[test]
+    fn stored_icons_are_exact() {
+        for icon in ["own:0123456789abcdef", "lib:bell", "lib:battery-charging"] {
+            assert!(errors(|c| slot(c, 2).icon = icon.to_string()).is_empty(), "{icon}");
+        }
+        for icon in [
+            "own:0123456789abcde",
+            "own:0123456789ABCDEF",
+            "own:../../../../../ab",
+            "lib:nothing",
+            "lib:",
+            "web:bell",
+        ] {
+            assert_eq!(errors(|c| slot(c, 2).icon = icon.to_string()).len(), 1, "{icon}");
         }
     }
 
