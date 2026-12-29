@@ -79,9 +79,9 @@ pub fn before_dialog(window: HWND, message: &MSG) -> bool {
         }
         return true;
     }
-    // A held Enter presses nothing more. In a field of several lines it is a new line.
+    // A held Enter or Escape presses nothing more. In a field of several lines Enter is a new line.
     let repeated = message.lParam.0 & (1 << 30) != 0;
-    if key == 0xd && repeated && !paragraph(message.hwnd) {
+    if repeated && (key == 0x1b || (key == 0xd && !paragraph(message.hwnd))) {
         return true;
     }
     // Enter and Escape belong to an open list. The dialog keys would take Enter from it.
@@ -306,7 +306,9 @@ fn escape(win: &Win) {
             m.confirm_reset = false;
         });
     }
-    close_window(win);
+    // Posted, not called: this may run with the key still in hand. Closing writes what waits to
+    // be saved, and asks about what cannot be.
+    post(win.window, WM_CLOSE, 0, 0);
 }
 
 /// What a button does.

@@ -15,6 +15,7 @@ mod icons;
 mod input;
 mod library_icons;
 mod logfile;
+mod motion;
 pub mod own_icons;
 mod paint;
 mod run;

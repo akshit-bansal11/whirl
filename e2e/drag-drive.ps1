@@ -2,6 +2,7 @@
 #   C: the shortcut with no button held opens a normal wheel (proves the harness).
 #   A: the shortcut during a drag opens the wheel, which receives the drop.
 #   B: a drag that leaves the wheel still lands in another window, and the wheel closes.
+#   G: Escape closes the wheel while the button is held, over it and beside it.
 #   D: a source that allows only a move gets no effect.
 #   E: a real File Explorer drag; the originals stay as they were.
 #   F: after a failed conversion left its note up, a new drag and the shortcut convert.
@@ -90,6 +91,21 @@ try {
   if ((Read-Log $whirlLog).Substring($from) -match 'drag drop') {
     Write-Host 'B FAIL: the wheel got the drop'
     $failures.Add('B the wheel got the drop')
+  }
+
+  # G
+  foreach ($case in @(@('G over', 500, 380), @('G beside', 900, 500))) {
+    Start-Sleep -Seconds 2
+    $from = (Read-Log $whirlLog).Length
+    $sourceFrom = (Read-Log $sourceLog).Length
+    Start-FileDrag $case[0] $from $sourceFrom
+    Move-Mouse $case[1] $case[2]
+    Start-Sleep -Milliseconds 300
+    Send-Keys 'esc'
+    Assert-Line $case[0] $whirlLog $from 'close reason=esc' 2000
+    # The source cancelled its own drag: the key was not swallowed.
+    Assert-Line $case[0] $sourceLog $sourceFrom '(?m)^effect=None\r?$'
+    Set-Button $false
   }
 
   # D
@@ -192,4 +208,4 @@ if ($failures.Count -gt 0) {
   Write-Host "FAILED: $($failures -join '; ')"
   exit 1
 }
-Write-Host 'PASS: A, B, C, D, E, F'
+Write-Host 'PASS: A, B, C, D, E, F, G'

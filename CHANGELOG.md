@@ -9,6 +9,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - 143 more built-in icons.
 - Engine for own SVG icons: an SVG file or pasted text in most forms is turned into an icon.
 
+### Changed
+
+- One press of Escape closes the wheel from anywhere, also while files are dragged and after a drop. Down closes a ring.
+- Escape closes the settings window.
+- Rings and pages open faster.
+
 ## [0.1.0]
 
 ### Added

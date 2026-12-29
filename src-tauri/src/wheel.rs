@@ -56,6 +56,8 @@ pub struct Shared {
     started: Instant,
     /// The session whose files were dropped and wait for a pick. 0 is none.
     dropped: AtomicU32,
+    /// The session that took the keyboard after a drop with no ring: a blur leaves it open.
+    kept: AtomicU32,
     job: Mutex<Option<converting::Job>>,
     last: Mutex<Option<converting::Last>>,
     reader: context::Reader,
@@ -114,6 +116,7 @@ impl AppState {
             t0: Mutex::default(),
             started: Instant::now(),
             dropped: AtomicU32::new(0),
+            kept: AtomicU32::new(0),
             job: Mutex::default(),
             last: Mutex::default(),
             reader: context::Reader::start(),
@@ -165,7 +168,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn current(state: &AppState) -> Option<u32> {
+pub(crate) fn current(state: &AppState) -> Option<u32> {
     lock(&state.session).as_ref().map(|s| s.model.session)
 }
 
@@ -388,7 +391,8 @@ pub fn blur(app: &AppState) {
     let notice = lock(&state.session)
         .as_ref()
         .is_some_and(|s| is_notice(&s.model));
-    if !notice {
+    let kept = current(app) == Some(state.kept.load(Ordering::Relaxed));
+    if !notice && !kept {
         close(app, "blur");
     }
 }
@@ -412,6 +416,22 @@ pub fn ring_opened(app: &AppState, session: u32) {
     if current(app) != Some(session) || app.dropped.load(Ordering::Relaxed) != session {
         return;
     }
+    // From here a click elsewhere closes it.
+    app.kept.store(0, Ordering::Relaxed);
+    focus_after_drop(app, session);
+}
+
+/// A drop went straight to a run or a page, and the wheel stays: Escape needs the keyboard. Such
+/// a wheel never had it before, so a click elsewhere still leaves it open.
+pub fn drop_kept(app: &AppState, session: u32) {
+    if current(app) != Some(session) {
+        return;
+    }
+    app.kept.store(session, Ordering::Relaxed);
+    focus_after_drop(app, session);
+}
+
+fn focus_after_drop(app: &AppState, session: u32) {
     let Some(hwnd) = window::handle() else {
         return;
     };
@@ -419,7 +439,10 @@ pub fn ring_opened(app: &AppState, session: u32) {
     if win::windows::focus(hwnd).is_err() {
         tracing::warn!("focus refused");
     }
-    if let Some(open) = lock(&app.session).as_mut() {
+    if let Some(open) = lock(&app.session)
+        .as_mut()
+        .filter(|s| s.model.session == session)
+    {
         open.model.mode = Mode::Hotkey;
     }
 }
@@ -525,6 +548,18 @@ pub fn activate(app: &AppState, session: u32, item: &ItemRef) -> Result<(), Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_blur_leaves_a_wheel_that_got_the_keyboard_after_a_drop() {
+        let app = fake::app();
+        drop_kept(&app, 1);
+        blur(&app);
+        assert!(fake::is_open(&app));
+        // A ring opened since: a click elsewhere closes it, as before.
+        app.kept.store(0, Ordering::Relaxed);
+        blur(&app);
+        assert!(!fake::is_open(&app));
+    }
 
     #[test]
     fn only_a_wheel_with_a_note_survives_a_blur() {

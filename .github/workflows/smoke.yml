@@ -40,8 +40,22 @@ jobs:
       - name: Build release exe (no installer) with the e2e feature
         run: cargo build --locked --release -p whirl --features e2e
 
+      # The runner has animation effects off, and then nothing on the wheel moves.
+      - name: Turn animation effects on
+        shell: pwsh
+        run: |
+          Add-Type -Namespace W -Name S -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfoW(uint a, uint p, System.IntPtr v, uint f);'
+          if (-not [W.S]::SystemParametersInfoW(0x1043, 0, [IntPtr]1, 2)) { throw 'animation effects stayed off' }
+
       - name: Run smoke test
         run: node e2e/smoke.mjs
+
+      - name: Draw the moments of a ring opening and a page turning
+        shell: pwsh
+        run: |
+          cargo test --locked --release -p whirl --features e2e motion_pictures
+          New-Item -ItemType Directory -Force e2e/out | Out-Null
+          Copy-Item -Recurse -Force target/motion e2e/out/motion
 
       - name: Copy app log
         if: always()

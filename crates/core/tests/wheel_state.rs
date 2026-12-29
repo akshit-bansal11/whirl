@@ -140,12 +140,28 @@ fn refs_name_the_owning_set_and_the_index_in_it() {
 }
 
 #[test]
-fn escape_clears_the_query_then_closes_the_ring_then_the_wheel() {
-    let (state, _) = run(open(), [typed('s'), key(Key::Escape)]);
-    assert_eq!(state.query, "");
-    let (state, _) = run(open(), [typed('1'), key(Key::Escape)]);
-    assert_eq!(marks(&state), (Some(0), None, None));
-    assert_eq!(run(open(), [key(Key::Escape)]).1, Intent::Close);
+fn one_escape_closes_the_wheel_from_every_state() {
+    let (ringed, _) = run(open(), [typed('1')]);
+    assert!(ringed.ring.is_some());
+    let (searching, _) = run(open(), [typed('s')]);
+    let (working, _) = run(open(), [Event::Progress(0.5)]);
+    let (waiting, _) = drop_on(open(), Hit::Slot(0));
+    let mut held = open();
+    held.holding = Some(at("a", 1, None));
+    for state in [
+        open(),
+        ringed,
+        searching,
+        working,
+        waiting,
+        held,
+        note(false, model().sets),
+        note(true, Vec::new()),
+    ] {
+        let (after, intent) = run(state, [key(Key::Escape)]);
+        assert_eq!(intent, Intent::Close);
+        assert_eq!(after.holding, None);
+    }
 }
 
 #[test]
@@ -427,12 +443,10 @@ fn a_new_model_or_a_close_never_carries_a_hold_over() {
 }
 
 #[test]
-fn a_note_over_sets_is_dismissed_by_escape_or_the_hub() {
-    for event in [key(Key::Escape), Event::Press(Hit::Hub)] {
-        let (after, intent) = run(note(false, model().sets), [event]);
-        assert_eq!(intent, Intent::None);
-        assert_eq!(shown(&after).len(), 8);
-    }
+fn a_note_over_sets_is_dismissed_by_the_hub() {
+    let (after, intent) = run(note(false, model().sets), [Event::Press(Hit::Hub)]);
+    assert_eq!(intent, Intent::None);
+    assert_eq!(shown(&after).len(), 8);
 }
 
 #[test]

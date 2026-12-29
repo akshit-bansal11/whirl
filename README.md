@@ -19,16 +19,17 @@ Whirl is written in Rust and draws with Windows itself. There is no web engine i
 
 ## Use
 
-Press **Alt+Q** to open the wheel. Press it again, or Escape, to close it.
+Press **Alt+Q** to open the wheel. Press it again to close it. Escape closes it from anywhere.
 
 | Key | What it does |
 | --- | --- |
 | Arrow left and right | Move around the wheel |
 | Arrow up and down | Open and close a ring |
+| Escape | Close the wheel |
 | Enter | Pick |
 | 1 to 8 | Pick a slot by number |
 | Page Up, Page Down | Change wheel set |
-| Letters | Search. Backspace removes a letter |
+| Letters | Search. Backspace edits the search |
 
 You can use the mouse in the same way. Some actions, such as Restart, only run while you hold them down.
 
