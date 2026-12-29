@@ -1180,6 +1180,8 @@ fn a_dropped_file_and_picked_icons() {
         .find(|c| shown(*c) && class(*c) == "ListBox" && *c != canvas(window))
         .expect("grid");
     assert_eq!(send(grid, 0x18b, 0, 0), 1);
+    // Enter goes to whatever has the keyboard, as in any dialog.
+    focus_on(window, grid);
     send(grid, 0x186, 0, 0);
     key(grid, 0xd);
     until("the icon", || icon(&app) == "lib:moon");
