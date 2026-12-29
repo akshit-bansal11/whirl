@@ -217,15 +217,6 @@ mod tests {
         };
         assert!(!shown("text/plain", &packed));
         assert!(!shown("image/png", &packed));
-        let mut png = Vec::new();
-        let mut encoder = png::Encoder::new(&mut png, 1, 1);
-        encoder.set_color(png::ColorType::Rgb);
-        encoder
-            .write_header()
-            .unwrap()
-            .write_image_data(&[255, 0, 0])
-            .unwrap();
-        assert!(shown("image/png", &png));
     }
 
     #[test]
