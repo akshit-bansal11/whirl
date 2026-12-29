@@ -35,15 +35,15 @@ fn separator(c: char) -> bool {
 }
 
 /// Text that a spreadsheet would run as a formula when it opens a CSV gets a quote mark: at the
-/// start of a cell, and after anything another program may take for the end of one, also past
-/// spaces and double quotes. `=` and `@` always; `+` and `-` unless all up to the next such mark
-/// is a plain number.
+/// start of a cell, and wherever another program may take a cell to begin, also past white space
+/// and double quotes.
 pub fn inert(value: &str) -> String {
     let mut out = String::with_capacity(value.len() + 1);
     if value.starts_with(['=', '+', '-', '@', '\t', '\r']) && !plain_number(value) {
         out.push('\'');
     }
-    let mut after = false;
+    // The start of the cell is such a place too.
+    let mut after = true;
     for (at, c) in value.char_indices() {
         if separator(c) {
             after = true;
@@ -51,13 +51,12 @@ pub fn inert(value: &str) -> String {
             after = false;
             let formula = match c {
                 '=' | '@' => true,
-                '+' | '-' => {
-                    let part = value[at..].split(separator).next().unwrap_or_default();
-                    !plain_number(part.trim_matches(|c: char| c == '"' || c.is_whitespace()))
-                }
+                // A signed formula does harm only with a call `(` or an outside reference `!`.
+                '+' | '-' => value[at..].contains(['(', '!']),
                 _ => false,
             };
-            if formula {
+            // The very first character is dealt with above.
+            if formula && at > 0 {
                 out.push('\'');
             }
         }
@@ -144,25 +143,38 @@ mod tests {
 
     #[test]
     fn no_formula_hides_behind_another_separator() {
-        let harmful = "a;=cmd|' /C calc'!A0";
-        assert_eq!(inert(harmful), "a;'=cmd|' /C calc'!A0");
-        for (given, made) in [
-            ("=1", "'=1"),
-            ("x,@a", "x,'@a"),
-            ("x\t+a", "x\t'+a"),
-            ("x|-a", "x|'-a"),
-            ("x\n=a", "x\n'=a"),
-            ("x\r\n=a", "x\r\n'=a"),
-            ("a;-1+cmd|' /C calc'!A0", "a;'-1+cmd|' /C calc'!A0"),
-            ("a;+1+HYPERLINK(\"x\")", "a;'+1+HYPERLINK(\"x\")"),
-            ("a;\"=1+1", "a;\"'=1+1"),
-            ("a; =1+1", "a; '=1+1"),
-            ("a|@x", "a|'@x"),
-            ("a;-inf", "a;'-inf"),
+        // What is given, and where the quote mark goes.
+        for (before, rest) in [
+            ("a;", "=cmd|' /C calc'!A0"),
+            ("a;", "-1,1+cmd|' /C calc'!A0"),
+            ("a;", "-1+cmd|' /C calc'!A0"),
+            ("a;", "+1+HYPERLINK(\"x\")"),
+            ("a;\"", "=1+1"),
+            ("a; ", "=1+1"),
+            ("a|", "@x"),
+            (" ", "=1+1"),
+            ("\"", "=1+1"),
+            (" ", "@x"),
+            ("\u{a0}", "=1+1"),
+            (" ", "-1+cmd|' /C calc'!A0"),
+            ("x,", "@a"),
+            ("x\n", "=a"),
+            ("x\r\n", "=a"),
+            ("x\t", "=a"),
         ] {
-            assert_eq!(inert(given), made);
+            let given = format!("{before}{rest}");
+            assert_eq!(inert(&given), format!("{before}'{rest}"), "{given:?}");
         }
-        for same in ["a; b, -5", "1;-5", "1;-5,5", "-5", "x;+.5", "1;-2e3", "a=b", ""] {
+        assert_eq!(inert("=1"), "'=1");
+        for same in [
+            "1;-5",
+            "1;-5,5",
+            "a; b, -5",
+            "Shopping:\n- milk\n- eggs",
+            "-5",
+            "a=b",
+            "",
+        ] {
             assert_eq!(inert(same), same);
         }
     }
