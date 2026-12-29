@@ -23,6 +23,33 @@ pub fn detect(text: &str) -> char {
     best.0
 }
 
+/// Text that a spreadsheet would run as a formula when it opens a CSV gets a quote mark: at the
+/// start of a cell, and after anything another program may take for the end of one. A plain
+/// number is left as it is.
+pub fn inert(value: &str) -> String {
+    let start = value.starts_with(['=', '+', '-', '@', '\t', '\r']) && value.parse::<f64>().is_err();
+    let mut out = String::with_capacity(value.len() + 1);
+    if start {
+        out.push('\'');
+    }
+    let mut after = false;
+    let mut chars = value.chars().peekable();
+    while let Some(c) = chars.next() {
+        let formula = match c {
+            '=' | '@' => true,
+            // `;-5` is a number, `;-cmd` is not.
+            '+' | '-' => !chars.peek().is_some_and(|n| n.is_ascii_digit() || *n == '.'),
+            _ => false,
+        };
+        if after && formula {
+            out.push('\'');
+        }
+        out.push(c);
+        after = matches!(c, ';' | ',' | '\t' | '|' | '\n' | '\r');
+    }
+    out
+}
+
 pub fn parse(text: &str, sep: char) -> Result<Vec<Vec<String>>, String> {
     let mut rows = Vec::new();
     let mut row = Vec::new();
@@ -97,5 +124,24 @@ mod tests {
         let rows = parse(text, ';').unwrap();
         assert_eq!(rows[1], ["1;2", "say \"hi\"", ""]);
         assert_eq!(parse(&write(&rows, '\t'), '\t').unwrap(), rows);
+    }
+
+    #[test]
+    fn no_formula_hides_behind_another_separator() {
+        let harmful = "a;=cmd|' /C calc'!A0";
+        assert_eq!(inert(harmful), "a;'=cmd|' /C calc'!A0");
+        for (given, made) in [
+            ("=1", "'=1"),
+            ("x,@a", "x,'@a"),
+            ("x\t+a", "x\t'+a"),
+            ("x|-a", "x|'-a"),
+            ("x\n=a", "x\n'=a"),
+            ("x\r\n=a", "x\r\n'=a"),
+        ] {
+            assert_eq!(inert(given), made);
+        }
+        for same in ["a; b, -5", "1;-5", "-5", "x;+.5", "a=b", ""] {
+            assert_eq!(inert(same), same);
+        }
     }
 }

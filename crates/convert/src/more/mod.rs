@@ -10,6 +10,7 @@ mod threemf;
 
 use std::path::{Path, PathBuf};
 
+use crate::docs::csv::inert;
 use crate::{Ctx, Error, Family, Job, Kind, Offer};
 
 pub(crate) const FAMILY: Family = Family {
@@ -50,16 +51,6 @@ fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
         ctx.progress(1.0);
     }
     Ok(outputs)
-}
-
-/// Text that a spreadsheet would run as a formula when it opens a CSV gets a quote mark. A plain
-/// number is left as it is.
-fn inert(value: &str) -> String {
-    if value.starts_with(['=', '+', '-', '@', '\t', '\r']) && value.parse::<f64>().is_err() {
-        format!("'{value}")
-    } else {
-        value.to_string()
-    }
 }
 
 /// A whole input of at most `max` bytes, refused by its size before anything is allocated.

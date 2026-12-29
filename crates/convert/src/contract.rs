@@ -229,8 +229,6 @@ pub struct Limits {
     pub pages: u32,
     /// Nesting of anything that nests.
     pub depth: u32,
-    /// For one run of an outside encoder.
-    pub time: Duration,
 }
 
 pub const LIMITS: Limits = Limits {
@@ -239,7 +237,6 @@ pub const LIMITS: Limits = Limits {
     pixels: 120_000_000,
     pages: 2_000,
     depth: 64,
-    time: Duration::from_secs(6 * 60 * 60),
 };
 
 /// What one job asks for.
@@ -375,12 +372,14 @@ impl Ctx<'_> {
             String::from_utf8_lossy(&bytes).into_owned()
         });
         let stdout = child.stdout.take().ok_or_else(missing)?;
-        let started = Instant::now();
         let mut seen = Default::default();
         for line in BufReader::new(stdout).lines() {
             // Not `cancelled()`: an encoder that is stuck goes on printing, and only work that
             // advances may count as a sign of life.
-            if self.cancel.load(Ordering::Relaxed) || started.elapsed() > self.limits.time {
+            // No limit on the time: a long video is not a stuck one, and a clock here would count
+            // the PC's sleep and send the job on to the software encoder. whirl.exe ends a run
+            // that stops advancing.
+            if self.cancel.load(Ordering::Relaxed) {
                 let _ = child.kill();
                 break;
             }

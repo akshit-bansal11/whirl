@@ -38,7 +38,7 @@ use windows::Win32::System::Threading::{
     OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, WaitForSingleObject,
 };
 use windows::Win32::UI::Shell::{
-    FOF_ALLOWUNDO, FOF_NO_UI, FOFX_RECYCLEONDELETE, FileOperation, IFileOperation,
+    FOF_ALLOWUNDO, FOF_NO_CONNECTED_ELEMENTS, FOF_NO_UI, FOFX_RECYCLEONDELETE, FileOperation, IFileOperation,
     IFileOperationProgressSink, IFileOperationProgressSink_Impl, IShellItem,
     SHCreateItemFromParsingName, TSF_DELETE_RECYCLE_IF_POSSIBLE,
 };
@@ -54,7 +54,6 @@ const MENU_LIMIT: Duration = Duration::from_secs(10);
 /// Windows takes 32,767 characters on a command line; this leaves room to spare.
 const LINE_LIMIT: usize = 30_000;
 const STOPPED: &str = "The conversion stopped responding";
-const TOO_LONG: &str = "The conversion took too long";
 pub const MISSING: &str = "The converter is missing. Install Whirl again.";
 const BROKEN: &str = "The converter does not work. Install Whirl again.";
 
@@ -293,10 +292,9 @@ impl Run {
 
 /// What one run of the converter may take, whatever it or its encoders print.
 struct Watch {
-    /// Without a single line from the converter.
+    /// Without a single line from the converter, which sends one only while work advances. There
+    /// is no limit on the whole run: a long video is not a stuck one.
     silent: Duration,
-    /// For one job, from the end of the one before.
-    total: Duration,
     memory: u64,
 }
 
@@ -304,9 +302,38 @@ impl Watch {
     fn new() -> Watch {
         Watch {
             silent: Duration::from_secs(10 * 60),
-            total: Duration::from_secs(6 * 60 * 60),
             memory: memory_limit(physical_memory()),
         }
+    }
+}
+
+/// Since when nothing has come from the converter, not counting time the PC slept.
+struct Stall {
+    seen: Instant,
+    looked: Instant,
+}
+
+impl Stall {
+    fn new(now: Instant) -> Stall {
+        Stall {
+            seen: now,
+            looked: now,
+        }
+    }
+
+    fn event(&mut self, now: Instant) {
+        self.seen = now;
+    }
+
+    /// Asked many times a second, so a long gap since the last time is the PC having slept.
+    fn over(&mut self, now: Instant, limit: Duration) -> bool {
+        let gap = now.saturating_duration_since(self.looked);
+        if gap > Duration::from_secs(60) {
+            // A line may have come since the PC woke, so never later than now.
+            self.seen = (self.seen + gap).min(now);
+        }
+        self.looked = now;
+        now.saturating_duration_since(self.seen) > limit
     }
 }
 
@@ -342,71 +369,51 @@ fn convert(
 
     let mut latest: HashMap<String, f64> = HashMap::new();
     let mut run = Run::default();
-    // True when a job ended.
-    let mut read = |line: String| {
-        match parse_line(&line) {
-            Some(Line::Progress { source, fraction }) => {
-                latest.insert(source, fraction.clamp(0.0, 1.0));
-                on_fraction(latest.values().sum::<f64>() / jobs.max(1) as f64);
-            }
-            Some(Line::File {
-                state,
-                outputs,
-                error,
-                note,
-                ..
-            }) => {
-                if state == "done" {
-                    run.note = run.note.take().or(note);
-                    run.done += 1;
-                    run.outputs.extend(outputs);
-                } else if run.error.is_none() {
-                    run.error = error;
-                }
-                return true;
-            }
-            Some(Line::Error { message }) => {
-                run.error.get_or_insert(message);
-            }
-            // A sign of life, or anything else. It could quote a path, so it is not kept.
-            None => {}
+    let mut read = |line: String| match parse_line(&line) {
+        Some(Line::Progress { source, fraction }) => {
+            latest.insert(source, fraction.clamp(0.0, 1.0));
+            on_fraction(latest.values().sum::<f64>() / jobs.max(1) as f64);
         }
-        false
+        Some(Line::File {
+            state,
+            outputs,
+            error,
+            note,
+            ..
+        }) => {
+            if state == "done" {
+                run.note = run.note.take().or(note);
+                run.done += 1;
+                run.outputs.extend(outputs);
+            } else if run.error.is_none() {
+                run.error = error;
+            }
+        }
+        Some(Line::Error { message }) => {
+            run.error.get_or_insert(message);
+        }
+        // A sign of life, or anything else. It could quote a path, so it is not kept.
+        None => {}
     };
     let mut ended = None;
     let mut killed = false;
-    let (mut seen, mut since, mut tick) = (Instant::now(), Instant::now(), Instant::now());
+    let mut stall = Stall::new(Instant::now());
     let status = loop {
         match child.try_wait() {
             Ok(None) => {}
             status => break status.ok().flatten(),
         }
-        let now = Instant::now();
-        // A gap this long is the PC having slept, which is not the converter's silence.
-        let gap = now - tick;
-        if gap > Duration::from_secs(60) {
-            seen += gap;
-            since += gap;
-        }
-        tick = now;
+        let stalled = stall.over(Instant::now(), watch.silent);
         if !killed {
-            ended = if now.saturating_duration_since(seen) > watch.silent {
-                Some(STOPPED)
-            } else if now.saturating_duration_since(since) > watch.total {
-                Some(TOO_LONG)
-            } else {
-                None
-            };
+            ended = stalled.then_some(STOPPED);
             if ended.is_some() || cancelled.load(Ordering::SeqCst) {
                 job.end();
                 killed = true;
             }
         }
         if let Ok(line) = lines.recv_timeout(Duration::from_millis(50)) {
-            seen = Instant::now();
-            if read(line) {
-                since = seen;
-            }
+            stall.event(Instant::now());
+            read(line);
         } else {
             // Also reached at once when stderr is closed, so this never spins.
             thread::sleep(Duration::from_millis(10));
@@ -431,7 +438,7 @@ fn convert(
 }
 
 /// Reads what is still on its way, for a moment at most.
-fn run_out(lines: &mpsc::Receiver<String>, read: &mut impl FnMut(String) -> bool) {
+fn run_out(lines: &mpsc::Receiver<String>, read: &mut impl FnMut(String)) {
     let end = Instant::now() + Duration::from_millis(500);
     while let Ok(line) = lines.recv_timeout(Duration::from_millis(100)) {
         read(line);
@@ -676,7 +683,9 @@ fn recycle_folder(folder: &Path) -> windows::core::Result<()> {
     // and `name` is NUL-terminated and outlives the calls.
     unsafe {
         let operation: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
-        operation.SetOperationFlags(FOF_ALLOWUNDO | FOF_NO_UI | FOFX_RECYCLEONDELETE)?;
+        let flags =
+            FOF_ALLOWUNDO | FOF_NO_UI | FOF_NO_CONNECTED_ELEMENTS | FOFX_RECYCLEONDELETE;
+        operation.SetOperationFlags(flags)?;
         let item: IShellItem = SHCreateItemFromParsingName(PCWSTR(name.as_ptr()), None)?;
         let sink: IFileOperationProgressSink = RecycleOnly.into();
         operation.DeleteItem(&item, &sink)?;
@@ -1246,10 +1255,9 @@ pub(crate) mod tests {
         assert_eq!(said.trim(), r#"{"jpg.metadata":"remove"}"#);
     }
 
-    fn watched(exe: &Path, silent: u64, total: u64, memory: u64) -> Run {
+    fn watched(exe: &Path, silent: u64, memory: u64) -> Run {
         let watch = Watch {
             silent: Duration::from_secs(silent),
-            total: Duration::from_secs(total),
             memory,
         };
         let args: Vec<OsString> = Vec::new();
@@ -1261,20 +1269,46 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_silent_or_endless_run_is_ended() {
+    fn a_silent_run_is_ended() {
         let dir = Temp::new("watched");
         let exe = fake(&dir, "ping -n 60 127.0.0.1 >nul");
-        let run = watched(&exe, 3, 60, 2 << 30);
+        let run = watched(&exe, 3, 2 << 30);
         assert_eq!(run.error.as_deref(), Some(STOPPED));
         assert!(!run.success);
-        // Signs of life do not stretch the total time.
-        let exe = fake(
-            &dir,
-            "for /l %%i in (1,1,60) do (\r\necho {\"event\":\"alive\"} 1>&2\r\n\
-             ping -n 2 127.0.0.1 >nul\r\n)",
-        );
-        let run = watched(&exe, 20, 4, 2 << 30);
-        assert_eq!(run.error.as_deref(), Some(TOO_LONG));
+    }
+
+    #[test]
+    fn only_a_stall_ends_a_run_and_sleep_is_not_one() {
+        let limit = Watch::new().silent;
+        assert_eq!(limit, Duration::from_secs(10 * 60));
+        let start = Instant::now();
+        let at = |seconds: u64| start + Duration::from_secs(seconds);
+        // 7 hours asleep: nothing was looked at, then the next look comes.
+        let mut stall = Stall::new(start);
+        assert!(!stall.over(at(1), limit));
+        assert!(!stall.over(at(7 * 3600), limit));
+        // 8 hours of work that advances.
+        let mut stall = Stall::new(start);
+        for second in 1..=8 * 3600 {
+            if second % 30 == 0 {
+                stall.event(at(second));
+            }
+            assert!(!stall.over(at(second), limit), "{second}");
+        }
+        // Stuck: 10 minutes pass with nothing new.
+        let mut stall = Stall::new(start);
+        for second in 1..=600 {
+            assert!(!stall.over(at(second), limit), "{second}");
+        }
+        assert!(stall.over(at(601), limit));
+        // A line read right after waking does not buy the hours slept.
+        let mut stall = Stall::new(start);
+        stall.event(at(7 * 3600));
+        assert!(!stall.over(at(7 * 3600), limit));
+        for second in 1..=600 {
+            assert!(!stall.over(at(7 * 3600 + second), limit), "{second}");
+        }
+        assert!(stall.over(at(7 * 3600 + 601), limit));
     }
 
     #[test]
@@ -1287,7 +1321,7 @@ pub(crate) mod tests {
             &dir,
             "powershell -NoProfile -Command \"$a = New-Object byte[] 900MB\"\r\nexit /b 1",
         );
-        let run = watched(&exe, 60, 60, 400 << 20);
+        let run = watched(&exe, 60, 400 << 20);
         let error = run.error.expect("error");
         assert!(error.contains("more memory"), "{error}");
     }

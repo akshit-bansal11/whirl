@@ -471,19 +471,18 @@ pub fn read_csv(bytes: &[u8], sep: Option<char>, encoding: &str) -> Result<Sheet
     })
 }
 
-/// Text that a spreadsheet would run as a formula when it opens a CSV gets a quote mark.
-fn inert(cell: &Cell) -> String {
-    match cell {
-        Cell::Text(t) if t.starts_with(['=', '+', '-', '@', '\t', '\r']) => format!("'{t}"),
-        c => c.show(),
-    }
-}
-
 pub fn to_csv(sheet: &Sheet, sep: char) -> String {
     let rows: Vec<Vec<String>> = sheet
         .rows
         .iter()
-        .map(|r| r.iter().map(inert).collect())
+        .map(|r| {
+            r.iter()
+                .map(|cell| match cell {
+                    Cell::Text(t) => csv::inert(t),
+                    c => c.show(),
+                })
+                .collect()
+        })
         .collect();
     csv::write(&rows, sep)
 }

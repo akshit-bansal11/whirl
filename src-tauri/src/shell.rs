@@ -18,7 +18,7 @@ use windows::Win32::System::DataExchange::{
 use windows::Win32::System::Ole::CF_HDROP;
 use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
 use windows::Win32::UI::Shell::{
-    DragQueryFileW, FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_SILENT, FOF_WANTNUKEWARNING,
+    DragQueryFileW, FO_DELETE, FOF_ALLOWUNDO, FOF_NO_CONNECTED_ELEMENTS, FOF_NOCONFIRMATION, FOF_SILENT, FOF_WANTNUKEWARNING,
     FOLDERID_Downloads, FOS_ALLOWMULTISELECT, FOS_FORCEFILESYSTEM, FileOpenDialog, HDROP,
     IFileOpenDialog, IShellItem, KF_FLAG_DEFAULT, SHFILEOPSTRUCTW, SHFileOperationW,
     SHGetKnownFolderPath, SIGDN_FILESYSPATH,
@@ -217,7 +217,12 @@ pub fn recycle(paths: &[PathBuf]) -> Result<usize, String> {
     }
     // A list of NUL-terminated strings, ended by one more NUL.
     let from: Vec<u16> = paths.iter().flat_map(|p| wide(p)).chain(Some(0)).collect();
-    let flags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_WANTNUKEWARNING;
+    // Without the last one, `report.html` would take the person's `report_files` folder with it.
+    let flags = FOF_ALLOWUNDO
+        | FOF_NOCONFIRMATION
+        | FOF_SILENT
+        | FOF_WANTNUKEWARNING
+        | FOF_NO_CONNECTED_ELEMENTS;
     let mut operation = SHFILEOPSTRUCTW {
         wFunc: FO_DELETE,
         pFrom: PCWSTR(from.as_ptr()),
@@ -304,5 +309,22 @@ mod tests {
         recycle(&gone).expect("recycle");
         assert!(!made.exists());
         assert_eq!(fs::read(&source).expect("read"), b"source");
+    }
+
+    #[test]
+    fn undo_leaves_the_folder_a_page_is_connected_to() {
+        let dir = Temp::new("connected");
+        let page = dir.file("report.html", b"<html></html>");
+        let folder = dir.path().join("report_files");
+        fs::create_dir(&folder).expect("folder");
+        fs::write(folder.join("mine.txt"), b"mine").expect("write");
+        let created = [Created {
+            print: fingerprint(&page).expect("fingerprint"),
+            path: page.clone(),
+        }];
+        let (gone, _) = plan(&created, &[]);
+        recycle(&gone).expect("recycle");
+        assert!(!page.exists());
+        assert_eq!(fs::read(folder.join("mine.txt")).expect("read"), b"mine");
     }
 }

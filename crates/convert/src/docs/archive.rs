@@ -111,6 +111,7 @@ impl Sink<'_> {
         }
         // `create_new`: a second entry of the same name is refused, not written over the first.
         let mut file = File::options().write(true).create_new(true).open(path)?;
+        let from = Watched(from, self.ctx);
         let written = io::copy(&mut from.take(self.left.saturating_add(1)), &mut file)?;
         if written > self.left {
             return Err(Error::new("The archive unpacks to too much"));
@@ -339,6 +340,24 @@ fn unzipped(source: &Path, kind: &str) -> Result<Box<dyn Read>, Error> {
     })
 }
 
+fn cancelled() -> Error {
+    Error::new("Conversion cancelled")
+}
+
+/// Reads through, asking `cancelled` for every chunk, which is also the sign that a long archive
+/// is still at work. A cancel reads as the end of the file, so no writer is left half way; the
+/// caller asks again and throws the result away.
+struct Watched<'a, R>(R, &'a Ctx<'a>);
+
+impl<R: Read> Read for Watched<'_, R> {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        if self.1.cancelled() {
+            return Ok(0);
+        }
+        self.0.read(out)
+    }
+}
+
 /// Unpacks `source` into `root`, which exists and is empty. Returns how many links were left out.
 pub fn extract(ctx: &Ctx, source: &Path, kind: &str, root: &Path) -> Result<usize, Error> {
     let mut sink = Sink {
@@ -365,6 +384,9 @@ pub fn extract(ctx: &Ctx, source: &Path, kind: &str, root: &Path) -> Result<usiz
         }
         _ => sink.through_tar(source, kind),
     }?;
+    if ctx.cancelled() {
+        return Err(cancelled());
+    }
     if sink.entries == 0 {
         return Err(Error::new("There is nothing to take out of the archive"));
     }
@@ -468,7 +490,7 @@ fn walk(path: &Path, name: String, list: &mut Vec<(PathBuf, String)>) -> Result<
 }
 
 /// A TAR stream with every name as a UTF-8 pax record.
-fn write_tar<W: Write>(list: &[(PathBuf, String)], to: W) -> Result<W, Error> {
+fn write_tar<W: Write>(ctx: &Ctx, list: &[(PathBuf, String)], to: W) -> Result<W, Error> {
     let mut tar = tar::Builder::new(to);
     for (path, name) in list {
         let file = File::open(path)?;
@@ -478,7 +500,7 @@ fn write_tar<W: Write>(list: &[(PathBuf, String)], to: W) -> Result<W, Error> {
         header.set_mode(0o644);
         header.set_path("file")?;
         header.set_cksum();
-        tar.append(&header, file)?;
+        tar.append(&header, Watched(file, ctx))?;
     }
     Ok(tar.into_inner()?)
 }
@@ -503,7 +525,13 @@ fn names(inputs: &[PathBuf]) -> Vec<(PathBuf, String)> {
 
 /// `level` is `store`, `normal` or `best`.
 /// Returns how many files it put in.
-pub fn create(inputs: &[PathBuf], to: &str, level: &str, target: &Path) -> Result<usize, Error> {
+pub fn create(
+    ctx: &Ctx,
+    inputs: &[PathBuf],
+    to: &str,
+    level: &str,
+    target: &Path,
+) -> Result<usize, Error> {
     let failed = || Error::new("The archive could not be written");
     let mut list = Vec::new();
     for (path, name) in names(inputs) {
@@ -529,16 +557,16 @@ pub fn create(inputs: &[PathBuf], to: &str, level: &str, target: &Path) -> Resul
             for (path, name) in &list {
                 zip.start_file(name.as_str(), options)
                     .map_err(|_| failed())?;
-                io::copy(&mut File::open(path)?, &mut zip)?;
+                io::copy(&mut Watched(File::open(path)?, ctx), &mut zip)?;
             }
             zip.finish().map_err(|_| failed())?.flush()?;
         }
         "tar" | "tar.gz" => {
             let file = File::create_new(target)?;
             if to == "tar" {
-                write_tar(&list, file)?.flush()?;
+                write_tar(ctx, &list, file)?.flush()?;
             } else {
-                write_tar(&list, GzEncoder::new(file, gz))?.finish()?;
+                write_tar(ctx, &list, GzEncoder::new(file, gz))?.finish()?;
             }
         }
         "tar.xz" => {
@@ -548,13 +576,14 @@ pub fn create(inputs: &[PathBuf], to: &str, level: &str, target: &Path) -> Resul
                 _ => 6,
             };
             let out = XzWriter::new(File::create_new(target)?, XzOptions::with_preset(preset))?;
-            write_tar(&list, out)?.finish()?;
+            write_tar(ctx, &list, out)?.finish()?;
         }
         // ponytail: this zstd writer has one fast level; the `zstd` C library would add 400 KB.
         "tar.zst" => {
             let plain = target.with_extension("part");
-            write_tar(&list, File::create_new(&plain)?)?.flush()?;
-            let packed = compress_to_vec(File::open(&plain)?, CompressionLevel::Fastest);
+            write_tar(ctx, &list, File::create_new(&plain)?)?.flush()?;
+            let from = Watched(File::open(&plain)?, ctx);
+            let packed = compress_to_vec(from, CompressionLevel::Fastest);
             fs::remove_file(&plain)?;
             fs::write(target, packed)?;
         }
@@ -577,7 +606,7 @@ pub fn create(inputs: &[PathBuf], to: &str, level: &str, target: &Path) -> Resul
                 .stdout(File::create_new(target)?)
                 .spawn()?;
             let input = child.stdin.take().ok_or_else(failed)?;
-            let fed = write_tar(&list, input).map(drop);
+            let fed = write_tar(ctx, &list, input).map(drop);
             let status = child.wait()?;
             fed?;
             if !status.success() {
@@ -585,12 +614,15 @@ pub fn create(inputs: &[PathBuf], to: &str, level: &str, target: &Path) -> Resul
             }
         }
     }
+    if ctx.cancelled() {
+        return Err(cancelled());
+    }
     Ok(list.len())
 }
 
 /// The files of a TAR stream, read to the end of what carries it.
-fn count_entries(from: impl Read) -> Result<usize, Error> {
-    let mut archive = tar::Archive::new(from);
+fn count_entries(ctx: &Ctx, from: impl Read) -> Result<usize, Error> {
+    let mut archive = tar::Archive::new(Watched(from, ctx));
     let mut found = 0;
     for entry in archive.entries()? {
         io::copy(&mut entry?, &mut io::sink())?;
@@ -601,14 +633,14 @@ fn count_entries(from: impl Read) -> Result<usize, Error> {
 }
 
 /// Opens a written archive again and reads it through.
-pub fn verify(target: &Path, to: &str, files: usize) -> Result<(), Error> {
+pub fn verify(ctx: &Ctx, target: &Path, to: &str, files: usize) -> Result<(), Error> {
     let failed = || Error::new("The archive could not be written");
     let found = match to {
         "zip" | "cbz" => {
             let mut zip = ZipArchive::new(File::open(target)?).map_err(|_| failed())?;
             for i in 0..zip.len() {
-                let mut part = zip.by_index(i).map_err(|_| failed())?;
-                io::copy(&mut part, &mut io::sink())?;
+                let part = zip.by_index(i).map_err(|_| failed())?;
+                io::copy(&mut Watched(part, ctx), &mut io::sink())?;
             }
             zip.len()
         }
@@ -620,7 +652,7 @@ pub fn verify(target: &Path, to: &str, files: usize) -> Result<(), Error> {
                 .stdout(Stdio::piped())
                 .spawn()?;
             let out = child.stdout.take().ok_or_else(failed)?;
-            let found = count_entries(out);
+            let found = count_entries(ctx, out);
             if found.is_err() {
                 let _ = child.kill();
             }
@@ -636,9 +668,12 @@ pub fn verify(target: &Path, to: &str, files: usize) -> Result<(), Error> {
             } else {
                 unzipped(target, to)?
             };
-            count_entries(from)?
+            count_entries(ctx, from)?
         }
     };
+    if ctx.cancelled() {
+        return Err(cancelled());
+    }
     if found == files {
         Ok(())
     } else {
@@ -648,8 +683,53 @@ pub fn verify(target: &Path, to: &str, files: usize) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Instant;
+
     use super::*;
     use crate::testing::Bench;
+
+    fn context<'a>(
+        out: &'a Path,
+        cancel: &'a AtomicBool,
+        alive: &'a dyn Fn(),
+        beaten: &'a Cell<Option<Instant>>,
+    ) -> Ctx<'a> {
+        Ctx {
+            out,
+            limits: crate::LIMITS,
+            cancel,
+            report: &|_| {},
+            alive,
+            beaten,
+            note: &|_| {},
+        }
+    }
+
+    #[test]
+    fn a_long_archive_shows_that_it_is_alive_and_can_be_cancelled() {
+        let bench = Bench::new(&[("a.txt", b"some text to pack")]);
+        for to in ["zip", "tar", "tar.gz", "tar.xz", "tar.zst", "7z"] {
+            let target = bench.out.join(format!("x.{to}"));
+            let beats = Cell::new(0);
+            let alive = || beats.set(beats.get() + 1);
+            let (cancel, beaten) = (AtomicBool::new(false), Cell::new(None));
+            let ctx = context(&bench.out, &cancel, &alive, &beaten);
+            let count = create(&ctx, &bench.inputs, to, "normal", &target).expect(to);
+            assert!(beats.get() > 0, "{to}: nothing while writing");
+            beats.set(0);
+            beaten.set(None);
+            verify(&ctx, &target, to, count).expect(to);
+            assert!(beats.get() > 0, "{to}: nothing while checking");
+            cancel.store(true, Ordering::Relaxed);
+            let error = verify(&ctx, &target, to, count).expect_err(to);
+            assert_eq!(error.0, "Conversion cancelled", "{to}");
+            let other = bench.out.join(format!("y.{to}"));
+            let error = create(&ctx, &bench.inputs, to, "normal", &other).expect_err(to);
+            assert_eq!(error.0, "Conversion cancelled", "{to}");
+        }
+    }
 
     fn unpack(bench: &Bench, source: &Path) -> PathBuf {
         let again = Bench::new(&[(
@@ -885,15 +965,18 @@ mod tests {
     #[test]
     fn a_cut_archive_does_not_pass_the_second_look() {
         let bench = Bench::new(&[("a.txt", b"some text to pack")]);
+        let cancel = AtomicBool::new(false);
+        let beaten = Cell::new(None);
+        let ctx = context(&bench.out, &cancel, &|| {}, &beaten);
         for to in ["zip", "tar.gz", "tar.xz", "tar.zst", "7z"] {
             let target = bench.out.join(format!("x.{to}"));
-            let count = create(&bench.inputs, to, "normal", &target).unwrap();
-            verify(&target, to, count).unwrap();
+            let count = create(&ctx, &bench.inputs, to, "normal", &target).unwrap();
+            verify(&ctx, &target, to, count).unwrap();
             let whole = fs::read(&target).unwrap();
             // tar.exe fills the end of what it writes with zeros; the cut is into what stands before.
             let used = whole.iter().rposition(|b| *b != 0).unwrap() + 1;
             fs::write(&target, &whole[..used / 2]).unwrap();
-            assert!(verify(&target, to, count).is_err(), "{to}");
+            assert!(verify(&ctx, &target, to, count).is_err(), "{to}");
         }
     }
 

@@ -179,7 +179,7 @@ fn archives(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
     let mark = archive::read_mark(source);
     if job.to != "extract" && !repack {
         let target = ctx.output(source, job.to);
-        packed_into(job.inputs, job.to, level, &target)?;
+        packed_into(ctx, job.inputs, job.to, level, &target)?;
         if job.to != "cbz" {
             archive::mark(&target, mark.as_deref());
         }
@@ -209,7 +209,7 @@ fn archives(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
             .map(|e| e.map(|e| e.path()))
             .collect::<Result<_, _>>()?;
         let target = ctx.output(source, job.to);
-        packed_into(&parts, job.to, level, &target)?;
+        packed_into(ctx, &parts, job.to, level, &target)?;
         archive::mark(&target, mark.as_deref());
         Ok(target)
     });
@@ -221,11 +221,23 @@ fn archives(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
 }
 
 /// Writes an archive and opens it again; a bad one does not stay.
-fn packed_into(inputs: &[PathBuf], to: &str, level: &str, target: &Path) -> Result<(), Error> {
-    archive::create(inputs, to, level, target)
-        .and_then(|count| archive::verify(target, to, count))
-        .inspect_err(|_| {
+fn packed_into(
+    ctx: &Ctx,
+    inputs: &[PathBuf],
+    to: &str,
+    level: &str,
+    target: &Path,
+) -> Result<(), Error> {
+    archive::create(ctx, inputs, to, level, target)
+        .and_then(|count| archive::verify(ctx, target, to, count))
+        .map_err(|error| {
             let _ = std::fs::remove_file(target);
+            // A cancel cuts the reading short, which can look like any other failure.
+            if ctx.cancelled() {
+                Error::new("Conversion cancelled")
+            } else {
+                error
+            }
         })
 }
 
