@@ -225,15 +225,6 @@ impl Model {
         (rows, selected)
     }
 
-    /// The place of a canvas row; `None` is the middle.
-    pub fn spot_of_row(&self, row: usize) -> Option<Spot> {
-        match row {
-            0 => None,
-            1..=8 => Some(Spot::Slot(row - 1)),
-            _ => self.ring.map(|slot| Spot::Child(slot, row - 9)),
-        }
-    }
-
     /// Changes the wheel and follows the item, or says why not.
     pub(super) fn arrange(
         &mut self,
@@ -418,10 +409,10 @@ impl Model {
                 change(action);
             }
         });
-        if step.is_none() {
-            if let Some(id) = self.face().map(|f| f.id.to_owned()) {
-                self.want(&id);
-            }
+        if step.is_none()
+            && let Some(id) = self.face().map(|f| f.id.to_owned())
+        {
+            self.want(&id);
         }
     }
 

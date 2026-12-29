@@ -676,7 +676,14 @@ fn shape(c: &Config) -> Vec<String> {
         .collect()
 }
 
-/// Empties the first slot and puts a new item of a kind there.
+/// The default wheel is full: empties one slot by a click and Delete.
+fn free(window: HWND, app: &Arc<Fake>, i: usize) {
+    click_wheel(window, slot_at(window, i));
+    click(window, "Delete");
+    until("a free slot", || app.config().sets[0].slots[i].is_none());
+}
+
+/// Empties the first slot, which is selected, and puts a new item of a kind there.
 fn add(window: HWND, app: &Arc<Fake>, tile: &str) {
     click(window, "Delete");
     until("an empty slot", || app.config().sets[0].slots[0].is_none());
@@ -696,7 +703,7 @@ fn an_edit_that_cannot_be_saved_is_asked_about() {
     let _serial = serial();
     let app = fake("ask");
     let window = open(&app, None);
-    type_in(labelled(window, "Label"), "");
+    type_in(labelled(window, "Name"), "");
     until("the refusal", || named(window, "Not saved").is_some());
 
     // Tray Quit: it asks, with "Keep editing" focused, and Quit is called off.
@@ -711,12 +718,12 @@ fn an_edit_that_cannot_be_saved_is_asked_about() {
     });
 
     // Windows shutting down: nothing is asked, and the last valid edit is written.
-    type_in(labelled(window, "Label"), "Good");
+    type_in(labelled(window, "Name"), "Good");
     // The form is made again when the error under the field goes.
     until("the error to go", || {
         named(window, "must be 1 to 10 characters").is_none()
     });
-    type_in(labelled(window, "Label"), "");
+    type_in(labelled(window, "Name"), "");
     send(window, 0x11, 0, 0);
     assert_eq!(label_of(&store::load(&app.dir).config), "Good");
     assert!(named(window, "Keep editing").is_none());
@@ -873,6 +880,8 @@ fn the_selection_follows_a_moved_item() {
     until("the move", || shape(&app.config())[1] == one[0]);
     wheel_key(window, 0x27, true);
     until("the next move", || shape(&app.config())[2] == one[0]);
+    wheel_key(window, 0x25, true);
+    wheel_key(window, 0x25, true);
     add(window, &app, "Several steps");
     click(window, "Add step");
     until("three steps", || button(window, "Remove step 3").is_some());
@@ -887,6 +896,7 @@ fn the_mouse_arranges_the_wheel() {
     let _serial = serial();
     let app = fake("mouse");
     let window = open(&app, None);
+    free(window, &app, 5);
     let first = shape(&app.config());
     // A click selects; on a submenu it opens the ring, again it closes it.
     let rows = || send(canvas(window), 0x18b, 0, 0);
@@ -953,6 +963,10 @@ fn the_keyboard_arranges_the_wheel() {
     let _serial = serial();
     let app = fake("keys");
     let window = open(&app, None);
+    free(window, &app, 5);
+    for _ in 0..5 {
+        wheel_key(window, 0x25, false);
+    }
     focus_on(window, canvas(window));
     let rows = || send(canvas(window), 0x18b, 0, 0);
     let selected = || send(canvas(window), 0x188, 0, 0);
@@ -1014,6 +1028,7 @@ fn a_dropped_file_and_picked_icons() {
     let _serial = serial();
     let app = fake("drop");
     let window = open(&app, None);
+    free(window, &app, 5);
     let before = shape(&app.config());
     let dropped = Dropped {
         items: vec![r"C:\Menu\Sketcher.lnk".to_owned()],
@@ -1025,6 +1040,8 @@ fn a_dropped_file_and_picked_icons() {
     until("the undo", || shape(&app.config()) == before);
 
     // A new app gets its own icon, in the same step.
+    wheel_key(window, 0x25, false);
+    wheel_key(window, 0x25, false);
     add(window, &app, "App");
     let icon = |app: &Arc<Fake>| {
         app.config().sets[0].slots[0]
@@ -1414,6 +1431,8 @@ fn pictures(app: &Arc<Fake>) {
             click(window, "Change icon");
             shot("icons");
             click(window, "Change icon");
+            wheel_key(window, 0x25, false);
+            wheel_key(window, 0x25, false);
             add(window, app, "Shortcut");
             shot("keys");
             click(window, "+ New wheel");

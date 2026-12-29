@@ -110,22 +110,6 @@ pub fn hit(model: &Model, x: i32, y: i32, side: i32) -> Option<Target> {
     }
 }
 
-/// The middle of a place, in pixels of a picture `side` square, for the tests.
-#[cfg(test)]
-pub fn middle_of(model: &Model, at: Option<Spot>, side: i32) -> (i32, i32) {
-    let (x, y) = match at {
-        None => (geometry::C, geometry::C),
-        Some(Spot::Slot(i)) => geometry::pt(120.0, i as f64 * 45.0),
-        Some(Spot::Child(slot, i)) => {
-            let count = editor::ring(model.config(), &model.wheel, slot).map_or(0, <[_]>::len);
-            let fan = geometry::child_arc(slot, 8, (count + 1).min(editor::MAX_CHILDREN));
-            geometry::pt(215.0, fan.start + i as f64 * fan.width)
-        }
-    };
-    let k = f64::from(side) / SIZE;
-    ((x * k) as i32, (y * k) as i32)
-}
-
 /// Something a drag can end on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Target {
@@ -316,6 +300,23 @@ pub unsafe extern "system" fn tile_procedure(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
+    // A screen reader's "press" is BM_CLICK, which would otherwise arrive as a press of the
+    // mouse that is never let go.
+    if message == BM_CLICK {
+        // SAFETY: our own button and its parent.
+        unsafe {
+            if let Ok(parent) = GetParent(button) {
+                let id = GetDlgCtrlID(button) as u16 as usize;
+                SendMessageW(
+                    parent,
+                    WM_COMMAND,
+                    Some(WPARAM(id)),
+                    Some(LPARAM(button.0 as isize)),
+                );
+            }
+        }
+        return LRESULT(0);
+    }
     if matches!(message, WM_LBUTTONDOWN | WM_LBUTTONDBLCLK) {
         super::window::press_tile(top_of(button), button, lparam);
         return LRESULT(0);
