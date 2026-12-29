@@ -495,17 +495,17 @@ fn ask_app(target: &std::path::Path) -> Result<Vec<u8>, Error> {
 #[test]
 fn a_server_on_loopback_sees_no_connection() {
     // A control first: a UNC path that is opened does show up.
-    let opened = std::fs::metadata(r"\\127.77.1.8\C$\Windows");
+    let opened = std::fs::metadata(r"\\localhost\C$\Windows");
     let servers = smb_servers();
     assert!(
-        servers.contains("127.77.1.8"),
+        servers.contains("localhost"),
         "no SMB seen: {opened:?}, {servers:?}"
     );
 
     let dir = tempfile::tempdir().unwrap();
     let at = |name: &str| dir.path().join(name);
     let notepad = "C:\\Windows\\System32\\notepad.exe";
-    let server = r"\\127.77.1.9\C$\Windows\System32\notepad.exe";
+    let server = r"\\127.0.0.1\C$\Windows\System32\notepad.exe";
     shortcut(&at("icon.lnk"), notepad, server);
     shortcut(&at("target.lnk"), server, "");
     std::fs::write(
@@ -523,9 +523,12 @@ fn a_server_on_loopback_sees_no_connection() {
     // What makes the shell read `desktop.ini`.
     marked.set_readonly(true);
     std::fs::set_permissions(at("folder"), marked).unwrap();
-    std::os::windows::fs::symlink_dir(r"\\127.77.1.9\C$\Windows", at("linked")).unwrap();
+    std::os::windows::fs::symlink_dir(r"\\127.0.0.1\C$\Windows", at("linked")).unwrap();
     let before = smb_servers();
-    assert!(!before.contains("127.77.1.9"), "the setup connected: {before:?}");
+    assert!(
+        !before.contains("127.0.0.1"),
+        "the setup connected: {before:?}"
+    );
 
     for refused in ["icon.lnk", "target.lnk"] {
         assert!(ask_app(&at(refused)).is_err(), "{refused}");
@@ -535,7 +538,7 @@ fn a_server_on_loopback_sees_no_connection() {
         assert!(ask_app(&at(plain)).is_ok(), "{plain}");
     }
     let after = smb_servers();
-    assert!(!after.contains("127.77.1.9"), "{after:?}");
+    assert!(!after.contains("127.0.0.1"), "{after:?}");
 }
 
 #[test]
