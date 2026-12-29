@@ -531,3 +531,21 @@ fn an_icon_that_arrives_later_is_part_of_the_step_that_added_the_item() {
     assert_eq!(editor.draft(), &before);
     assert!(!editor.amend(|c| set_icon(c, &id, &open("n"), "auto:2")));
 }
+
+#[test]
+fn every_choice_is_valid_and_readable() {
+    let choices = icon_choices();
+    assert_eq!(choices.len(), 143 + ICON_NAMES.len() - 24);
+    assert_eq!(choices[0].name, "lib:add-app");
+    let named = |name: &str| choices.iter().find(|c| c.name == name);
+    let battery = named("lib:battery-charging").expect("battery");
+    assert_eq!(battery.label, "Battery charging");
+    let trash = named("lib:trash").expect("trash");
+    assert!(trash.words.contains("delete"));
+    assert!(named("Trash2").is_none() && named("Calculator").is_some());
+    assert_eq!(icon_label("own:0123456789abcdef"), "Own icon");
+    let mut names: Vec<&str> = choices.iter().map(|c| c.name.as_str()).collect();
+    names.sort_unstable();
+    names.dedup();
+    assert_eq!(names.len(), choices.len());
+}

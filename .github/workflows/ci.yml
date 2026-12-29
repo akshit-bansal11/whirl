@@ -98,7 +98,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { family: core, tests: 'run:: json::' }
+          - { family: core, tests: 'run:: json:: icon::' }
           - { family: pdf, tests: 'pdf::' }
           - { family: subtitles, tests: 'media::tests::subtitles media::ffmpeg' }
           - { family: docs, tests: 'docs:: --skip docs::pdf_out::' }
@@ -239,6 +239,11 @@ jobs:
       - name: Clippy
         if: matrix.part == 'app'
         run: cargo clippy --all-targets -- -D warnings
+
+      # The tests of own icons run the real converter.
+      - name: Build the converter
+        if: matrix.part == 'app'
+        run: cargo build --locked -p whirl-convert
 
       - name: Tests
         env:

@@ -185,6 +185,7 @@ pub(super) fn work(win: &Win) {
         };
         let state = &mut *state;
         let mut changed = false;
+        let mut redraw = false;
         while let Ok(done) = state.receive.try_recv() {
             if let Some(model) = &mut state.model {
                 match done {
@@ -195,13 +196,29 @@ pub(super) fn work(win: &Win) {
                         model.arrived(&id, &target, answer);
                         changed |= *model.config() != before;
                     }
+                    Work::Imported(id, answer) => {
+                        model.own = win.app.own_icons();
+                        redraw = true;
+                        // Another item may be selected by now; the icon is in the list anyway.
+                        let here = model.face().is_some_and(|f| f.id == id);
+                        match answer {
+                            Ok(name) if here => {
+                                model.pick_icon(&name);
+                                changed = true;
+                            }
+                            Ok(_) => {}
+                            Err(error) => {
+                                model.icon_errors.insert(id, error);
+                            }
+                        }
+                    }
                 }
             }
         }
         if changed {
             schedule(win, state);
         }
-        changed
+        changed || redraw
     };
     if changed {
         post(win.window, APP_REFRESH, 0, 0);

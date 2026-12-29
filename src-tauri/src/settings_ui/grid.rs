@@ -12,7 +12,7 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus};
 use windows::Win32::UI::WindowsAndMessaging::{
     GA_ROOT, GetAncestor, WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN,
-    WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY, WM_PAINT,
+    WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY, WM_PAINT, WM_RBUTTONUP,
 };
 use windows::core::Result;
 
@@ -21,7 +21,7 @@ use super::controls::{
 };
 use super::icon_source::Icon;
 use super::look::Look;
-use super::window::APP_GRID;
+use super::window::{APP_FORGET, APP_GRID};
 use crate::paint::Painter;
 
 /// The side of a cell, in logical units.
@@ -205,6 +205,25 @@ unsafe extern "system" fn procedure(
                 };
             });
             redraw();
+            LRESULT(0)
+        }
+        WM_RBUTTONUP => {
+            let x = usize::from((lparam.0 & 0xffff) as u16);
+            let y = usize::from(((lparam.0 >> 16) & 0xffff) as u16);
+            let (columns, _) = shape(window, cell);
+            let side = usize::try_from(cell.max(1)).unwrap_or(1);
+            let (first, count) = with(window, |g| (g.top * columns, g.icons.len()));
+            let at = first + y / side * columns + x / side;
+            if x / side < columns && at < count {
+                post(top, APP_FORGET, at, window.0 as isize);
+            }
+            LRESULT(0)
+        }
+        // Delete
+        WM_KEYDOWN if wparam.0 == 0x2e => {
+            if let Ok(at) = usize::try_from(send(window, LB_GETCURSEL, 0, 0)) {
+                post(top, APP_FORGET, at, window.0 as isize);
+            }
             LRESULT(0)
         }
         WM_KEYDOWN => {

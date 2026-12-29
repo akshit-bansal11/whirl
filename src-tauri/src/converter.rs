@@ -256,6 +256,56 @@ fn answer(mut command: Command, limit: Duration) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
+/// Sends `input` to `program what`, started and limited like a conversion, and returns what it
+/// wrote to stdout and stderr. `None` if it did not start or did not end within `limit`.
+pub(crate) fn feed(
+    program: &Path,
+    what: &str,
+    input: Vec<u8>,
+    limit: Duration,
+) -> Option<(Vec<u8>, Vec<u8>)> {
+    let mut run = command(program);
+    run.arg(what).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let (mut child, job) = start(run, input, |child| {
+        Job::holding(child, memory_limit(physical_memory()))
+    })?;
+    let read = |pipe: Option<Box<dyn Read + Send>>| {
+        let (send, got) = mpsc::channel();
+        if let Some(pipe) = pipe {
+            thread::spawn(move || {
+                let mut bytes = Vec::new();
+                // No more than is ever wanted, whatever is written.
+                let _ = pipe.take(1 << 20).read_to_end(&mut bytes);
+                let _ = send.send(bytes);
+            });
+        }
+        got
+    };
+    let out = read(
+        child
+            .stdout
+            .take()
+            .map(|p| Box::new(p) as Box<dyn Read + Send>),
+    );
+    let errors = read(
+        child
+            .stderr
+            .take()
+            .map(|p| Box::new(p) as Box<dyn Read + Send>),
+    );
+    let end = Instant::now() + limit;
+    let left = || end.saturating_duration_since(Instant::now());
+    let got = out
+        .recv_timeout(left())
+        .and_then(|out| Ok((out, errors.recv_timeout(left())?)));
+    if got.is_err() {
+        job.end();
+    }
+    drop(job);
+    let _ = child.wait();
+    got.ok()
+}
+
 /// Gives `keep` each line, until it says no. Bytes that are not UTF-8 are replaced, so one odd
 /// file name cannot stop the reading and leave the converter stuck on a full pipe.
 fn each_line(mut from: impl BufRead, mut keep: impl FnMut(String) -> bool) {

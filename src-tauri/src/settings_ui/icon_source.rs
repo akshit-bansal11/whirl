@@ -1,9 +1,11 @@
 //! The only door to the icon engines: what icons there are, and how new ones are made.
 //!
-//! The engines for own and automatic icons are not connected yet. Each function here says so
+//! The engine for automatic icons and for pictures is not connected yet. Those functions say so
 //! until it is.
 
 use whirl_core::editor;
+
+use crate::own_icons;
 
 /// What a function that waits for its engine answers.
 pub const NOT_YET: &str = "This kind of icon is not available yet.";
@@ -20,29 +22,35 @@ pub struct Icon {
 
 /// The icons that come with Whirl.
 pub fn builtin() -> Vec<Icon> {
-    editor::ICON_NAMES
-        .iter()
-        .map(|name| Icon {
-            name: (*name).to_owned(),
-            label: editor::icon_label(name),
-            words: String::new(),
+    editor::icon_choices()
+        .into_iter()
+        .map(|choice| Icon {
+            name: choice.name,
+            label: choice.label,
+            words: choice.words,
         })
         .collect()
 }
 
 /// The icons the user added.
 pub fn own() -> Vec<Icon> {
-    Vec::new()
+    own_icons::list()
+        .into_iter()
+        .map(|name| Icon {
+            label: editor::icon_label(&name),
+            words: String::new(),
+            name,
+        })
+        .collect()
 }
 
-/// Adds an SVG file or text as an own icon, and gives its name.
-pub fn import_svg(_bytes: &[u8]) -> Result<String, String> {
-    Err(NOT_YET.to_owned())
-}
-
-/// Adds a picture (PNG, JPG, ICO, WEBP) as an icon, and gives its name.
-pub fn import_picture(_bytes: &[u8]) -> Result<String, String> {
-    Err(NOT_YET.to_owned())
+/// Adds an SVG file or text, or a picture (PNG, JPG, ICO, WEBP), as an own icon. Returns at once;
+/// `done` gets the icon's name or a sentence, on any thread.
+pub fn import(bytes: Vec<u8>, svg: bool, done: Box<dyn FnOnce(Result<String, String>) + Send>) {
+    if !svg {
+        return done(Err(NOT_YET.to_owned()));
+    }
+    std::thread::spawn(move || done(own_icons::import(&bytes)));
 }
 
 /// Asks for the icon of the app, file, folder or website `what`. Returns at once; `done` gets the

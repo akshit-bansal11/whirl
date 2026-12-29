@@ -11,7 +11,7 @@ use crate::Error;
 const MAX_LETTERS: u64 = 20_000;
 
 /// The data of a gzip file, stopped at `limit` bytes whatever the file says about its size.
-fn unpack(file: &[u8], limit: usize) -> Result<Vec<u8>, Error> {
+pub(crate) fn unpack(file: &[u8], limit: usize) -> Result<Vec<u8>, Error> {
     let broken = || Error::new("This SVG cannot be read");
     let flags = *file.get(3).ok_or_else(broken)?;
     let mut at = 10;
@@ -88,6 +88,19 @@ fn letters<'a>(
     Ok(sum)
 }
 
+/// Refuses a picture with more letters than may be drawn.
+pub(crate) fn letters_within_limit(document: &usvg::roxmltree::Document) -> Result<(), Error> {
+    let ids = document
+        .descendants()
+        .filter_map(|n| Some((n.attribute("id")?, n)))
+        .collect();
+    let drawn = letters(document.root(), false, &ids, &mut HashMap::new(), 0)?;
+    if drawn > MAX_LETTERS {
+        return Err(too_much_text());
+    }
+    Ok(())
+}
+
 /// Draws the picture at its own size, at least `at_least` pixels on the long edge. The second
 /// value says that pictures inside it were left out.
 pub fn draw(
@@ -126,13 +139,7 @@ pub fn draw(
     // Reading the fonts of the PC takes a while, so only for a file with letters. A font that is
     // not there is replaced by another one.
     if elements().any(|n| n.tag_name().name() == "text") {
-        let ids = elements()
-            .filter_map(|n| Some((n.attribute("id")?, n)))
-            .collect();
-        let drawn = letters(document.root(), false, &ids, &mut HashMap::new(), 0)?;
-        if drawn > MAX_LETTERS {
-            return Err(too_much_text());
-        }
+        letters_within_limit(&document)?;
         options.fontdb_mut().load_system_fonts();
     }
     let tree = usvg::Tree::from_xmltree(&document, &options).map_err(|_| broken())?;

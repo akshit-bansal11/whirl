@@ -64,7 +64,9 @@ pub use commands::{before_dialog, follow_focus};
 #[cfg(test)]
 use commands::{chord, recorder};
 use commands::{command, run};
-use drag::{cancel_drag, drag_move, dropped, import_file, imported, point_of, release, rest};
+use drag::{
+    cancel_drag, drag_move, dropped, forget, import, import_file, point_of, release, rest,
+};
 pub use drag::{press_canvas, press_tile};
 use draw::{animate, colours, custom_draw, draw_wheel_again};
 pub use draw::{paint_canvas, paint_grid, scaled};
@@ -96,6 +98,7 @@ pub const APP_PRESS: u32 = 0x8008;
 pub const APP_GRID: u32 = 0x8009;
 /// Things dropped on the window.
 pub const APP_DROP: u32 = 0x800a;
+pub const APP_FORGET: u32 = 0x800b;
 
 // Control ids. 1 and 2 are what Enter and Escape send.
 const ID_ENTER: usize = 1;
@@ -138,6 +141,8 @@ enum Work {
     Apps(Vec<AppChoice>),
     Options(std::result::Result<Vec<Setting>, String>),
     Icon(String, String, std::result::Result<String, String>),
+    /// An own icon was made for the item with this id.
+    Imported(String, std::result::Result<String, String>),
 }
 
 struct Top {
@@ -676,6 +681,10 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
             edit_model(win, |model| {
                 canvas::key(model, wparam.0 as u32, lparam.0 != 0);
             });
+            LRESULT(0)
+        }
+        APP_FORGET => {
+            forget(win, HWND(lparam.0 as *mut c_void), wparam.0);
             LRESULT(0)
         }
         APP_GRID => {

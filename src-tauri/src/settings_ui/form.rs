@@ -573,6 +573,9 @@ fn icon_items(out: &mut Vec<Item>, model: &Model, tile: Option<Tile>, current: &
             selected: model.own.iter().position(|i| i.name == current),
             icons: model.own.clone(),
         });
+        out.push(Item::Hint(
+            "Delete or a right click removes one of yours.".to_owned(),
+        ));
     }
     out.push(button(Cmd::ChooseIcon, "Choose file..."));
     out.push(button(Cmd::PasteSvg, "Paste SVG"));

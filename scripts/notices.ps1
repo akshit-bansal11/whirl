@@ -73,7 +73,7 @@ if ($mpl.Count) {
 }
 $out += $rustText
 $out += $extra
-$out += New-Section 'Lucide icons' "$(Get-Vendored 'lucide.txt')`n`n$(Get-Vendored 'feather.txt')"
+$out += New-Section 'Lucide icons, also in library icons' "The built-in icons are from Lucide. Some of the library icons (stored as lib:name) are derived from Lucide drawings; the others are by the owner of Whirl, under its MIT licence.`n`n$(Get-Vendored 'lucide.txt')`n`n$(Get-Vendored 'feather.txt')"
 
 # Flick: the themes compiled into launcher-core are ports, listed in the same checkout.
 $launcher = @($packages | Where-Object name -eq 'launcher-core')[0]

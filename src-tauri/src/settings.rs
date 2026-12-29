@@ -37,11 +37,18 @@ pub trait App: Send + Sync {
     fn own_icons(&self) -> Vec<Icon> {
         icon_source::own()
     }
-    fn import_svg(&self, bytes: &[u8]) -> Result<String, String> {
-        icon_source::import_svg(bytes)
+    /// Makes an own icon of SVG or of a picture, as `icon_source::import` does.
+    fn import_icon(
+        &self,
+        bytes: Vec<u8>,
+        svg: bool,
+        done: Box<dyn FnOnce(Result<String, String>) + Send>,
+    ) {
+        icon_source::import(bytes, svg, done);
     }
-    fn import_picture(&self, bytes: &[u8]) -> Result<String, String> {
-        icon_source::import_picture(bytes)
+    /// Removes an own icon that the saved settings do not use.
+    fn remove_icon(&self, name: &str) -> Result<(), String> {
+        crate::own_icons::remove(name)
     }
     /// Returns at once; `done` gets the icon's name or a sentence, on any thread.
     fn request_icon(&self, what: &str, done: Box<dyn FnOnce(Result<String, String>) + Send>) {

@@ -293,30 +293,58 @@ pub(super) fn dropped(win: &Win, dropped: &system::Dropped) {
 
 /// Makes an own icon of a file and gives it to the selected item.
 pub(super) fn import_file(win: &Win, path: &str) {
-    let answer = std::fs::read(path)
-        .map_err(|_| "The file could not be read.".to_owned())
-        .and_then(|bytes| {
-            if path.to_lowercase().ends_with(".svg") {
-                win.app.import_svg(&bytes)
-            } else {
-                win.app.import_picture(&bytes)
-            }
-        });
-    imported(win, answer);
+    match std::fs::read(path) {
+        Ok(bytes) => import(win, bytes, path.to_lowercase().ends_with(".svg")),
+        Err(_) => edit_model(win, |model| {
+            model.message = Some("The file could not be read.".to_owned());
+        }),
+    }
 }
 
-pub(super) fn imported(win: &Win, answer: std::result::Result<String, String>) {
-    let own = win.app.own_icons();
-    edit_model(win, |model| {
-        model.own = own;
-        match answer {
-            Ok(name) => model.pick_icon(&name),
-            Err(error) => {
-                if let Some(id) = model.face().map(|f| f.id.to_owned()) {
-                    model.icon_errors.insert(id, error);
-                }
+/// Makes an own icon, off this thread, for the item selected now.
+pub(super) fn import(win: &Win, bytes: Vec<u8>, svg: bool) {
+    let Ok(state) = win.state.try_borrow() else {
+        return;
+    };
+    let Some(id) = state
+        .model
+        .as_ref()
+        .and_then(|m| m.face().map(|f| f.id.to_owned()))
+    else {
+        return;
+    };
+    let send = state.send.clone();
+    drop(state);
+    let window = win.window.0 as isize;
+    win.app.import_icon(
+        bytes,
+        svg,
+        Box::new(move |answer| {
+            if send.send(Work::Imported(id, answer)).is_ok() {
+                post(HWND(window as *mut c_void), APP_WORK, 0, 0);
             }
-        }
+        }),
+    );
+}
+
+/// Removes the own icon at `index` of the grid, unless an item has it or Undo could bring one back.
+pub(super) fn forget(win: &Win, list: HWND, index: usize) {
+    let Some(name) = grid::icon_at(list, index) else {
+        return;
+    };
+    if !name.starts_with("own:") {
+        return;
+    }
+    edit_model(win, |model| {
+        let used = model.editor.any(|c| crate::own_icons::used(c, &name));
+        model.message = Some(match used {
+            true => "An item uses this icon, or Undo can bring one back.".to_owned(),
+            false => match win.app.remove_icon(&name) {
+                Ok(()) => "The icon is removed.".to_owned(),
+                Err(e) => e,
+            },
+        });
+        model.own = win.app.own_icons();
     });
 }
 

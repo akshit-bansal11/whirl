@@ -377,12 +377,13 @@ pub(super) fn run(win: &Win, cmd: Cmd) {
         }
         Cmd::PasteSvg => {
             let text = system::clipboard_text(&win.look, win.window);
-            let answer = if text.contains("<svg") {
-                win.app.import_svg(text.as_bytes())
+            if text.contains("<svg") {
+                import(win, text.into_bytes(), true);
             } else {
-                Err("The clipboard holds no SVG.".to_owned())
-            };
-            imported(win, answer);
+                edit_model(win, |m| {
+                    m.message = Some("The clipboard holds no SVG.".to_owned());
+                });
+            }
         }
         Cmd::BrowseFile(step) | Cmd::BrowseFolder(step) => {
             if let Some(path) = system::pick(win.window, matches!(cmd, Cmd::BrowseFolder(_))) {
