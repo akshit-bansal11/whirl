@@ -98,7 +98,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { family: core, tests: 'run:: json::' }
+          - { family: core, tests: 'run:: json:: icon::' }
           - { family: pdf, tests: 'pdf::' }
           - { family: subtitles, tests: 'media::tests::subtitles media::ffmpeg' }
           - { family: docs, tests: 'docs:: --skip docs::pdf_out::' }
@@ -239,6 +239,13 @@ jobs:
       - name: Clippy
         if: matrix.part == 'app'
         run: cargo clippy --all-targets -- -D warnings
+
+      # The tests of own icons run the real converter.
+      # Optimised: unoptimised, reading the fonts of the PC can take longer than an import may.
+      - name: Build the converter
+        if: matrix.part == 'app'
+        shell: bash
+        run: cargo build --locked -p whirl-convert --config 'profile.dev.package."*".opt-level=2'
 
       - name: Tests
         env:
