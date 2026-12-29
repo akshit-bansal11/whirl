@@ -43,6 +43,13 @@ jobs:
       - name: Run smoke test
         run: node e2e/smoke.mjs
 
+      - name: Draw the moments of a ring opening and a page turning
+        shell: pwsh
+        run: |
+          cargo test --locked --release -p whirl --features e2e motion_pictures
+          New-Item -ItemType Directory -Force e2e/out | Out-Null
+          Copy-Item -Recurse -Force target/motion e2e/out/motion
+
       - name: Copy app log
         if: always()
         shell: pwsh

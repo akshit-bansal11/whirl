@@ -27,6 +27,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::BOOL;
 
+use crate::motion::{Clock, Lit, Motion, View, ease_out};
 use crate::paint::{Colours, Frame, Painter, Surface};
 use crate::wheel::{self, AppState};
 use crate::{uia, window};
@@ -35,18 +36,15 @@ const WM_MOUSELEAVE: u32 = 0x02A3;
 const WM_TABLET_QUERYSYSTEMGESTURESTATUS: u32 = 0x02CC;
 const TABLET_DISABLE_PRESSANDHOLD: isize = 1;
 
-const ANIMATE: usize = 1;
-const DWELL: usize = 2;
-const HOLD: usize = 3;
-const IDLE: usize = 4;
-const NOTE: usize = 5;
-const WARM: usize = 6;
+const DWELL: usize = 1;
+const HOLD: usize = 2;
+const IDLE: usize = 3;
+const NOTE: usize = 4;
+const WARM: usize = 5;
 
-const FRAME_MS: u32 = 10;
 const ENTER_MS: f32 = 90.0;
 /// How opaque the fade starts: the first frame alone has to be seen, and to take a drop.
 const FIRST_OPACITY: f32 = 0.6;
-const SPIN_MS: f32 = 110.0;
 const DWELL_MS: u32 = 70;
 /// A drag resting on a page mark turns to it: the mouse button is busy.
 const TURN_MS: u32 = 250;
@@ -69,8 +67,11 @@ struct Ui {
     session: Option<u32>,
     painted: Option<u32>,
     entered: Option<Instant>,
-    /// The way the last set turned in, and when.
-    spin: Option<(f32, Instant)>,
+    motion: Motion,
+    /// The way the last set turned in: 1 or -1.
+    way: f32,
+    /// Runs only while something moves.
+    clock: Option<Clock>,
     /// The slot or page mark the pointer rests on.
     dwell: Option<Hit>,
     ring_sent: (Option<u32>, bool),
@@ -184,24 +185,6 @@ fn colours() -> Colours {
     } else {
         Colours::slate()
     }
-}
-
-/// `cubic-bezier(0.23, 1, 0.32, 1)` at time `x`.
-fn ease_out(x: f32) -> f32 {
-    let curve = |a: f32, b: f32, t: f32| {
-        let u = 1.0 - t;
-        3.0 * u * u * t * a + 3.0 * u * t * t * b + t * t * t
-    };
-    let (mut low, mut high) = (0.0, 1.0);
-    for _ in 0..20 {
-        let mid = (low + high) / 2.0;
-        if curve(0.23, 0.32, mid) < x {
-            low = mid;
-        } else {
-            high = mid;
-        }
-    }
-    curve(1.0, 1.0, low)
 }
 
 /// The window's opacity when the fade is `eased` of the way, from 0 to 1.
@@ -369,16 +352,31 @@ impl Ui {
             Some(at) if moving => since(at, ENTER_MS),
             _ => 1.0,
         };
-        let spin = self.spin.and_then(|(way, at)| {
-            let done = since(at, SPIN_MS);
-            (moving && done < 1.0).then(|| (way, ease_out(done)))
-        });
+        let note = note_of(&self.state);
+        let plain = self.state.query.is_empty()
+            && note.is_none()
+            && self.state.model.as_ref().is_some_and(|m| !m.waiting);
+        let view = View {
+            set: self.state.set,
+            ring: self.state.ring,
+            lit: self
+                .state
+                .kid
+                .map(Lit::Child)
+                .or(self.state.on.map(Lit::Slot)),
+        };
+        let (pose, shifting) = self.motion.frame(
+            Instant::now(),
+            (moving && plain).then_some(session),
+            view,
+            self.way,
+        );
         // It fills even without animation effects: it is information.
         let hold = self.held_since.map_or(0.0, |at| since(at, HOLD_MS as f32));
         let eased = if enter < 1.0 { ease_out(enter) } else { 1.0 };
         let frame = Frame {
             enter: eased,
-            spin,
+            pose,
             hold,
             undo_focused: self.undo_focused,
             focused: self.focused,
@@ -404,7 +402,7 @@ impl Ui {
             // borrowed here.
             tracing::warn!("draw failed: {e}");
             self.surface = None;
-            stop(ANIMATE);
+            self.clock = None;
             if let Some(app) = app() {
                 app.post(|app| wheel::close(app, "draw"));
             }
@@ -413,11 +411,11 @@ impl Ui {
         if enter >= 1.0 {
             self.entered = None;
         }
-        let moves = enter < 1.0 || spin.is_some() || (self.held_since.is_some() && hold < 1.0);
-        if moves {
-            timer(ANIMATE, FRAME_MS);
-        } else {
-            stop(ANIMATE);
+        let moves = enter < 1.0 || shifting || (self.held_since.is_some() && hold < 1.0);
+        if !moves {
+            self.clock = None;
+        } else if self.clock.is_none() && window::handle().is_some() {
+            self.clock = Some(Clock::start(window::frame));
         }
         if self.painted != Some(session) {
             self.painted = Some(session);
@@ -557,14 +555,14 @@ impl Ui {
         self.state = next;
         let session = self.model_session();
         if new_model {
-            self.spin = None;
+            self.motion = Motion::default();
             // A new session fades and grows in. A change within one does not.
             if session != was || session != self.session {
                 self.entered = Some(Instant::now());
                 self.session = session;
             }
         } else if self.state.set != before && session.is_some() {
-            self.spin = Some((if back { -1.0 } else { 1.0 }, Instant::now()));
+            self.way = if back { -1.0 } else { 1.0 };
         }
         intent
     }
@@ -677,10 +675,13 @@ pub fn set_model(model: WheelModel) {
 pub fn close() {
     window::hide();
     let _ = with(|ui| {
-        for id in [ANIMATE, DWELL, HOLD, IDLE, NOTE] {
+        for id in [DWELL, HOLD, IDLE, NOTE] {
             stop(id);
         }
-        let painter = ui.painter.take();
+        let mut painter = ui.painter.take();
+        if let Some(painter) = painter.as_mut() {
+            painter.trim();
+        }
         *ui = Ui {
             painter,
             ..Ui::default()
@@ -827,9 +828,6 @@ fn point(lparam: LPARAM) -> (f64, f64) {
 
 fn tick(id: usize) {
     match id {
-        ANIMATE => {
-            let _ = with(Ui::draw);
-        }
         DWELL => {
             stop(DWELL);
             match with(|ui| ui.dwell).flatten() {
@@ -875,6 +873,14 @@ pub fn message(hwnd: isize, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
     let window = HWND(hwnd as *mut _);
     let _ = with(Ui::settle);
     match msg {
+        window::WM_FRAME => {
+            let _ = with(|ui| {
+                if let Some(clock) = &ui.clock {
+                    clock.taken();
+                }
+                ui.draw();
+            });
+        }
         WM_APP => {
             if let Some(app) = app() {
                 app.run_queued();
@@ -1104,6 +1110,14 @@ mod tests {
         // Any message but the fade's own timer.
         let _ = send(WM_MOUSEMOVE, 0, 0);
         assert_eq!(with(|ui| ui.entered.is_none()), Some(true));
+    }
+
+    #[test]
+    fn closing_in_mid_movement_stops_the_clock() {
+        let _app = open();
+        let _ = with(|ui| ui.clock = Some(Clock::start(|| true)));
+        close();
+        assert_eq!(with(|ui| ui.clock.is_none()), Some(true));
     }
 
     #[test]

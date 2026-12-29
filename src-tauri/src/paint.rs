@@ -43,6 +43,7 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::core::{BOOL, HSTRING, PCWSTR, Result, w};
 
+use crate::motion::{Lit, Pose};
 use crate::icons::{ICONS, Shape};
 use crate::svg::{self, Segment};
 
@@ -70,7 +71,6 @@ const NOTE_GAP: f32 = 12.0;
 const NOTE_FONT: f32 = 15.0;
 const NOTE_LINE: f32 = NOTE_FONT * 1.45;
 /// Degrees a new set turns in from.
-const SPIN_FROM: f32 = 40.0;
 
 /// The slate colours of `tokens.css`, or the system's in a contrast theme.
 #[derive(Clone, Copy)]
@@ -252,8 +252,8 @@ impl Drop for Surface {
 pub struct Frame {
     /// How far the opening fade and growth are. 1 is done.
     pub enter: f32,
-    /// A new set turning in: the way it turns, and how far it is.
-    pub spin: Option<(f32, f32)>,
+    /// The ring, the pages and the highlight in movement.
+    pub pose: Pose,
     /// How far the hold ring has filled.
     pub hold: f32,
     /// The Undo button has the keyboard.
@@ -266,7 +266,7 @@ impl Default for Frame {
     fn default() -> Self {
         Self {
             enter: 1.0,
-            spin: None,
+            pose: Pose::default(),
             hold: 0.0,
             undo_focused: false,
             focused: false,
@@ -299,6 +299,10 @@ pub struct Painter {
     wheel_font: PCWSTR,
     ui_font: PCWSTR,
     formats: HashMap<(bool, u32, bool), IDWriteTextFormat>,
+    /// Icon outlines by their path data, and measured labels: a frame of a movement would
+    /// otherwise make them all again. Kept while the wheel is open.
+    paths: HashMap<&'static str, ID2D1PathGeometry>,
+    labels: HashMap<(String, u32, bool), (IDWriteTextLayout, f32, f32)>,
 }
 
 /// The first family if it is installed, else the second.
@@ -425,10 +429,19 @@ impl Canvas<'_> {
         if text.is_empty() {
             return Ok(());
         }
-        let layout = self
-            .painter
-            .layout(&plain(text), false, font, medium, 1000.0)?;
-        let (width, baseline) = measure(&layout)?;
+        let key = (text.to_owned(), font.to_bits(), medium);
+        let (layout, width, baseline) = match self.painter.labels.get(&key) {
+            Some(label) => label.clone(),
+            None => {
+                let layout = self
+                    .painter
+                    .layout(&plain(text), false, font, medium, 1000.0)?;
+                let (width, baseline) = measure(&layout)?;
+                let label = (layout, width, baseline);
+                self.painter.labels.insert(key, label.clone());
+                label
+            }
+        };
         // SAFETY: drawing on our own target.
         unsafe {
             self.target.DrawTextLayout(
@@ -443,7 +456,7 @@ impl Canvas<'_> {
 
     /// The icon `name`, `side` wide, centred on `(x, y)`.
     fn icon(
-        &self,
+        &mut self,
         name: &str,
         (x, y): (f32, f32),
         side: f32,
@@ -460,7 +473,7 @@ impl Canvas<'_> {
             [k, 0.0, 0.0, k, x - side / 2.0, y - side / 2.0],
             local,
         ));
-        let round = &self.painter.round;
+        let round = self.painter.round.clone();
         for shape in *shapes {
             let brush = self.colour(colour, opacity);
             match *shape {
@@ -468,7 +481,7 @@ impl Canvas<'_> {
                     // SAFETY: drawing on our own target.
                     unsafe {
                         self.target
-                            .DrawEllipse(&circle(cx, cy, r), brush, 2.0, round)
+                            .DrawEllipse(&circle(cx, cy, r), brush, 2.0, &round)
                     };
                 }
                 Shape::Rect(left, top, width, height, corner) => {
@@ -483,14 +496,21 @@ impl Canvas<'_> {
                         radiusY: corner,
                     };
                     // SAFETY: drawing on our own target.
-                    unsafe { self.target.DrawRoundedRectangle(&rect, brush, 2.0, round) };
+                    unsafe { self.target.DrawRoundedRectangle(&rect, brush, 2.0, &round) };
                 }
                 Shape::Path(d) => {
-                    let path = self.path(|sink| trace(sink, &svg::parse(d)))?;
+                    let path = match self.painter.paths.get(d) {
+                        Some(path) => path.clone(),
+                        None => {
+                            let path = self.path(|sink| trace(sink, &svg::parse(d)))?;
+                            self.painter.paths.insert(d, path.clone());
+                            path
+                        }
+                    };
                     // SAFETY: drawing on our own target.
                     unsafe {
                         self.target
-                            .DrawGeometry(&path, self.colour(colour, opacity), 2.0, round)
+                            .DrawGeometry(&path, self.colour(colour, opacity), 2.0, &round)
                     };
                 }
             }
@@ -504,8 +524,10 @@ impl Canvas<'_> {
         drawn: &Drawn<'_>,
         colours: &Colours,
         opacity: f32,
-        local: Matrix,
+        lit: f32,
+        (local, upright): (Matrix, Matrix),
     ) -> Result<()> {
+        self.transform(local);
         let shape = sector(drawn.r.0, drawn.r.1, drawn.a.0, drawn.a.1, drawn.gap);
         let large = shape.outer.large;
         let body = self.path(|sink| {
@@ -536,15 +558,15 @@ impl Canvas<'_> {
             }
             return Ok(());
         };
-        let fill = match (drawn.selected, colours.contrast) {
-            (true, Some((highlight, _))) => highlight,
-            (true, None) => selected_fill(hue, colours.disc),
-            (false, _) => colours.disc,
-        };
-        let (edge, ink) = match (drawn.selected, colours.contrast) {
-            (true, Some((highlight, on))) => (highlight, on),
-            (true, None) => (hue, colours.text),
-            (false, _) => (hue, hue),
+        // A contrast theme changes at once; the other colours fade.
+        let (fill, edge, ink) = match (drawn.selected, colours.contrast) {
+            (true, Some((highlight, on))) => (highlight, highlight, on),
+            (false, Some(_)) => (colours.disc, hue, hue),
+            (_, None) => (
+                mix(colours.disc, selected_fill(hue, colours.disc), lit),
+                mix(hue, colours.text, lit),
+                mix(hue, colours.text, lit),
+            ),
         };
         let rim = self.path(|sink| {
             // SAFETY: as above.
@@ -554,7 +576,11 @@ impl Canvas<'_> {
                 sink.EndFigure(D2D1_FIGURE_END_OPEN);
             }
         })?;
-        let width = if drawn.selected { 5.0 } else { 2.0 };
+        let width = match colours.contrast {
+            Some(_) if drawn.selected => 5.0,
+            Some(_) => 2.0,
+            None => 2.0 + 3.0 * lit,
+        };
         // SAFETY: drawing on our own target.
         unsafe {
             self.target
@@ -568,13 +594,14 @@ impl Canvas<'_> {
                 .DrawGeometry(&rim, self.colour(edge, opacity), width, None);
         }
         let place = place_of(drawn, item);
+        self.transform(upright);
         self.icon(
             &item.icon,
             (place.x, place.icon_y),
             place.icon,
             ink,
             opacity,
-            local,
+            upright,
         )?;
         self.text(
             &place.label,
@@ -585,6 +612,107 @@ impl Canvas<'_> {
             opacity,
         )
     }
+}
+
+fn mix(from: D2D1_COLOR_F, to: D2D1_COLOR_F, by: f32) -> D2D1_COLOR_F {
+    let channel = |a: f32, b: f32| a + (b - a) * by;
+    D2D1_COLOR_F {
+        r: channel(from.r, to.r),
+        g: channel(from.g, to.g),
+        b: channel(from.b, to.b),
+        a: channel(from.a, to.a),
+    }
+}
+
+/// How far a sector is lit.
+fn lit(drawn: &Drawn<'_>, key: Lit, pose: &Pose) -> f32 {
+    let moving = pose.lit.iter().flatten().find(|l| l.0 == key);
+    let whole = if drawn.selected { 1.0 } else { 0.0 };
+    moving.map_or(whole, |l| l.1)
+}
+
+/// The pages and rings, from the oldest to the newest.
+fn menu(
+    canvas: &mut Canvas<'_>,
+    state: &State,
+    pose: &Pose,
+    colours: &Colours,
+) -> Result<()> {
+    let still = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+    for old in pose.old.iter().flatten() {
+        let Some(set) = state.model.as_ref().and_then(|m| m.sets.get(old.set)) else {
+            continue;
+        };
+        let items: Vec<_> = set.slots.iter().map(Option::as_ref).collect();
+        let local = about_centre(1.0, old.angle);
+        for drawn in slot_sectors(&items, old.ring, None) {
+            let lit = if drawn.selected { 1.0 } else { 0.0 };
+            canvas.sector(&drawn, colours, old.opacity, lit, (local, local))?;
+        }
+        if let Some(ring) = old.ring {
+            for drawn in ring_sectors(&items, ring, None) {
+                canvas.sector(&drawn, colours, old.opacity, 0.0, (local, local))?;
+            }
+        }
+    }
+    let (angle, opacity) = pose.page;
+    let local = about_centre(1.0, angle);
+    let (slots, kids) = sectors(state);
+    for (i, drawn) in slots.iter().enumerate() {
+        // The slot of an open ring stays lit whatever the highlight does.
+        let lit = if state.ring == Some(i) {
+            1.0
+        } else {
+            lit(drawn, Lit::Slot(i), pose)
+        };
+        canvas.sector(drawn, colours, opacity, lit, (local, local))?;
+    }
+    canvas.transform(local);
+    if colours.contrast.is_none() {
+        for i in 1..=8 {
+            let r = HUB + ((R - HUB) * f64::from(i)) / 9.0;
+            canvas.ring(r, 1.0, colours.groove, opacity);
+        }
+    }
+    let items: Vec<_> = shown(state).iter().map(|s| s.as_ref().map(|s| s.item)).collect();
+    if let Some((slot, out)) = pose.closing {
+        let going = ring_sectors(&items, slot, None);
+        fan(canvas, &going, (slot, items.len()), (out, out), None, colours)?;
+    }
+    if let Some(ring) = state.ring {
+        let seen = opacity * (0.35 + 0.65 * pose.ring);
+        fan(canvas, &kids, (ring, items.len()), (pose.ring, seen), Some(pose), colours)?;
+    }
+    canvas.transform(still);
+    Ok(())
+}
+
+/// A ring that is `out` of the way out of its slot: it turns about the middle of the wheel from
+/// the slot's angle and grows to its full radius. Icons and labels stay upright.
+fn fan(
+    canvas: &mut Canvas<'_>,
+    kids: &[Drawn<'_>],
+    (slot, count): (usize, usize),
+    (out, opacity): (f32, f32),
+    pose: Option<&Pose>,
+    colours: &Colours,
+) -> Result<()> {
+    let from = 360.0 / count.max(1) as f64 * slot as f64;
+    for (i, drawn) in kids.iter().enumerate() {
+        let mid = (drawn.a.0 + drawn.a.1) / 2.0;
+        let away = (from - mid + 180.0).rem_euclid(360.0) - 180.0;
+        let turned = away as f32 * 0.65 * (1.0 - out);
+        let local = about_centre(0.92 + 0.08 * out, turned);
+        let upright = drawn.item.map_or(local, |item| {
+            let place = place_of(drawn, item);
+            let (x, y) = (place.x, (place.icon_y + place.text_y) / 2.0);
+            let [a, b, c, d, e, f] = local;
+            [1.0, 0.0, 0.0, 1.0, a * x + c * y + e - x, b * x + d * y + f - y]
+        });
+        let lit = pose.map_or(0.0, |pose| lit(drawn, Lit::Child(i), pose));
+        canvas.sector(drawn, colours, opacity, lit, (local, upright))?;
+    }
+    Ok(())
 }
 
 /// Where a sector's icon and label go.
@@ -625,17 +753,33 @@ fn place_of(drawn: &Drawn<'_>, item: &ViewItem) -> Place {
 
 /// The sectors of the slots, and of the open ring.
 fn sectors(state: &State) -> (Vec<Drawn<'_>>, Vec<Drawn<'_>>) {
-    let items = shown(state);
+    let items: Vec<_> = shown(state).iter().map(|s| s.as_ref().map(|s| s.item)).collect();
+    let on = state.on.filter(|_| state.kid.is_none());
+    let slots = slot_sectors(&items, state.ring, on);
+    let kids = state
+        .ring
+        .map_or_else(Vec::new, |ring| ring_sectors(&items, ring, state.kid));
+    (slots, kids)
+}
+
+fn shave(n: usize) -> f64 {
+    if n > 1 { 0.0 } else { 0.05 }
+}
+
+fn slot_sectors<'a>(
+    items: &[Option<&'a ViewItem>],
+    ring: Option<usize>,
+    on: Option<usize>,
+) -> Vec<Drawn<'a>> {
     let count = items.len();
     let width = 360.0 / count as f64;
-    let shave = |n: usize| if n > 1 { 0.0 } else { 0.05 };
-    let slots = items
+    items
         .iter()
         .enumerate()
-        .map(|(i, entry)| Drawn {
-            item: entry.as_ref().map(|s| s.item),
+        .map(|(i, &item)| Drawn {
+            item,
             hue: i,
-            selected: Some(i) == state.ring || (Some(i) == state.on && state.kid.is_none()),
+            selected: Some(i) == ring || Some(i) == on,
             r: (HUB + 4.0, R),
             a: (
                 (i as f64 - 0.5) * width,
@@ -643,34 +787,39 @@ fn sectors(state: &State) -> (Vec<Drawn<'_>>, Vec<Drawn<'_>>) {
             ),
             gap: if count > 1 { 1.5 } else { 0.0 },
         })
-        .collect();
-    let children = state.ring.and_then(|ring| {
-        let item = items.get(ring)?.as_ref()?.item;
-        Some((ring, item.children.as_ref()?))
-    });
-    let kids = children.map_or_else(Vec::new, |(ring, children)| {
-        let n = children.len();
-        if n == 0 {
-            return Vec::new();
-        }
-        let fan = child_arc(ring, count, n);
-        children
-            .iter()
-            .enumerate()
-            .map(|(i, item)| Drawn {
-                item: Some(item),
-                hue: ring + i + 1,
-                selected: Some(i) == state.kid,
-                r: (geometry::G, OUTER),
-                a: (
-                    fan.start + (i as f64 - 0.5) * fan.width,
-                    fan.start + (i as f64 + 0.5) * fan.width - shave(n),
-                ),
-                gap: 5.0,
-            })
-            .collect()
-    });
-    (slots, kids)
+        .collect()
+}
+
+fn ring_sectors<'a>(
+    items: &[Option<&'a ViewItem>],
+    ring: usize,
+    kid: Option<usize>,
+) -> Vec<Drawn<'a>> {
+    let children = items
+        .get(ring)
+        .copied()
+        .flatten()
+        .and_then(|item| item.children.as_ref());
+    let Some(children) = children.filter(|c| !c.is_empty()) else {
+        return Vec::new();
+    };
+    let n = children.len();
+    let fan = child_arc(ring, items.len(), n);
+    children
+        .iter()
+        .enumerate()
+        .map(|(i, item)| Drawn {
+            item: Some(item),
+            hue: ring + i + 1,
+            selected: Some(i) == kid,
+            r: (geometry::G, OUTER),
+            a: (
+                fan.start + (i as f64 - 0.5) * fan.width,
+                fan.start + (i as f64 + 0.5) * fan.width - shave(n),
+            ),
+            gap: 5.0,
+        })
+        .collect()
 }
 
 /// Where each sector on screen puts its label, for the tests of this module and of the e2e
@@ -795,6 +944,8 @@ impl Painter {
                 wheel_font: family(&write, w!("Cascadia Mono"), w!("Consolas")),
                 ui_font: family(&write, w!("Segoe UI Variable Text"), w!("Segoe UI")),
                 formats: HashMap::new(),
+                paths: HashMap::new(),
+                labels: HashMap::new(),
                 d2d,
                 write,
                 round,
@@ -913,6 +1064,12 @@ impl Painter {
                 .SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
             Ok(surface)
         }
+    }
+
+    /// Frees what only an open wheel needs.
+    pub fn trim(&mut self) {
+        self.paths = HashMap::new();
+        self.labels = HashMap::new();
     }
 
     fn format(&mut self, ui: bool, font: f32, medium: bool) -> Result<IDWriteTextFormat> {
@@ -1042,7 +1199,7 @@ fn paint(canvas: &mut Canvas<'_>, state: &State, frame: Frame, colours: &Colours
     canvas.transform(still);
     // Barely there, but Windows gives the mouse to any pixel that is not fully clear: the gaps
     // between ring and slots belong to the wheel.
-    let reach = if state.ring.is_some() {
+    let reach = if state.ring.is_some() || frame.pose.closing.is_some() {
         OUTER + 2.0
     } else {
         R + 4.0
@@ -1059,27 +1216,7 @@ fn paint(canvas: &mut Canvas<'_>, state: &State, frame: Frame, colours: &Colours
     canvas.disc(R, colours.disc);
     let note = note_of(state);
     if !model.waiting && note.is_none() {
-        let (local, opacity) = match frame.spin {
-            Some((way, done)) => (
-                about_centre(1.0, way * SPIN_FROM * (1.0 - done)),
-                0.3 + 0.7 * done,
-            ),
-            None => (still, 1.0),
-        };
-        canvas.transform(local);
-        let (slots, kids) = sectors(state);
-        for drawn in &slots {
-            canvas.sector(drawn, colours, opacity, local)?;
-        }
-        if colours.contrast.is_none() {
-            for i in 1..=8 {
-                let r = HUB + ((R - HUB) * f64::from(i)) / 9.0;
-                canvas.ring(r, 1.0, colours.groove, opacity);
-            }
-        }
-        for drawn in &kids {
-            canvas.sector(drawn, colours, opacity, local)?;
-        }
+        menu(canvas, state, &frame.pose, colours)?;
         canvas.transform(still);
     }
     match colours.contrast {
@@ -1196,6 +1333,7 @@ mod tests {
     };
 
     use super::*;
+    use crate::motion::{Motion, View};
 
     /// The everyday wheel after `keys`.
     fn wheel(keys: &[Key]) -> State {
@@ -1362,12 +1500,12 @@ mod tests {
         pixels
     }
 
-    /// Writes the old picture and the new one next to each other, over mid grey.
-    fn write_pair(path: &Path, old: &[u8], new: &[u8]) {
-        let (width, height) = (1040u32, 520u32);
+    /// Writes pictures next to each other, over mid grey.
+    fn write_row(path: &Path, pictures: &[&[u8]]) {
+        let (width, height) = (520 * pictures.len() as u32, 520u32);
         let mut pixels = Vec::with_capacity((width * height * 4) as usize);
         for y in 0..520usize {
-            for picture in [old, new] {
+            for picture in pictures {
                 for pixel in picture[y * 520 * 4..(y + 1) * 520 * 4].as_chunks::<4>().0 {
                     let under = 255 - u16::from(pixel[3]);
                     for &channel in &pixel[..3] {
@@ -1407,6 +1545,43 @@ mod tests {
         }
     }
 
+    /// Six moments of a ring opening and of a page turning, for a person to look at.
+    #[test]
+    fn motion_pictures() {
+        let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/motion");
+        std::fs::create_dir_all(&out).expect("folder");
+        let mut painter = Painter::new().expect("painter");
+        let start = std::time::Instant::now();
+        for (name, keys, times) in [
+            ("ring", &[Key::Char('1')][..], [0, 20, 40, 65, 95, 130]),
+            ("page", &[Key::PageDown][..], [0, 25, 50, 75, 110, 150]),
+        ] {
+            let (before, after) = (wheel(&[]), wheel(keys));
+            let view = |s: &State| View {
+                set: s.set,
+                ring: s.ring,
+                lit: None,
+            };
+            let mut motion = Motion::default();
+            motion.frame(start, Some(1), view(&before), 1.0);
+            motion.frame(start, Some(1), view(&after), 1.0);
+            for ms in times {
+                let now = start + std::time::Duration::from_millis(ms);
+                let (pose, _) = motion.frame(now, Some(1), view(&after), 1.0);
+                let surface = painter.surface(520).expect("surface");
+                let frame = Frame {
+                    pose,
+                    ..Frame::default()
+                };
+                painter
+                    .draw(&surface, &after, frame, &Colours::slate())
+                    .expect("draw");
+                let picture = surface.pixels();
+                write_row(&out.join(format!("{name}-{ms:03}.png")), &[picture]);
+            }
+        }
+    }
+
     /// The pictures in `assets` were taken of the web wheel. Text is smoothed differently by the
     /// two, so a few pixels may differ.
     #[test]
@@ -1422,7 +1597,7 @@ mod tests {
         ] {
             let old = read(&root.join(PathBuf::from("assets").join(format!("{name}.png"))));
             let surface = render(&mut painter, &wheel(keys), 520);
-            write_pair(&out.join(format!("{name}.png")), &old, surface.pixels());
+            write_row(&out.join(format!("{name}.png")), &[&old, surface.pixels()]);
             let differences = old
                 .as_chunks::<4>()
                 .0
