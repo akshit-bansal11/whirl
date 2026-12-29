@@ -94,17 +94,6 @@ pub fn wake() {
     }
 }
 
-/// The message that asks the wheel to draw the next frame of a movement.
-pub const WM_FRAME: u32 = WM_APP + 1;
-
-/// Asks for a frame. From any thread. False when there is no window to ask.
-pub fn frame() -> bool {
-    // SAFETY: posting carries no pointers.
-    handle().is_some_and(|hwnd| {
-        unsafe { PostMessageW(Some(raw(hwnd)), WM_FRAME, WPARAM(0), LPARAM(0)) }.is_ok()
-    })
-}
-
 /// Bounds for a wheel at the cursor, inside the work area of the monitor under it.
 pub fn place() -> Option<Bounds> {
     let mut cursor = POINT::default();
