@@ -524,11 +524,15 @@ fn a_server_on_loopback_sees_no_connection() {
     marked.set_readonly(true);
     std::fs::set_permissions(at("folder"), marked).unwrap();
     std::os::windows::fs::symlink_dir(r"\\127.0.0.1\C$\Windows", at("linked")).unwrap();
-    let before = smb_servers();
-    assert!(
-        !before.contains("127.0.0.1"),
-        "the setup connected: {before:?}"
-    );
+    // Writing these connected. Windows drops an idle connection after a while.
+    let until = std::time::Instant::now() + Duration::from_secs(120);
+    while smb_servers().contains("127.0.0.1") {
+        assert!(
+            std::time::Instant::now() < until,
+            "the setup's connection stayed"
+        );
+        thread::sleep(Duration::from_secs(2));
+    }
 
     for refused in ["icon.lnk", "target.lnk"] {
         assert!(ask_app(&at(refused)).is_err(), "{refused}");
