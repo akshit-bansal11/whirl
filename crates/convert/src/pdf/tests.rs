@@ -193,7 +193,8 @@ fn saved(mut doc: Document) -> Vec<u8> {
 }
 
 fn two_pages() -> (Document, Vec<lopdf::ObjectId>) {
-    let doc = Document::load_mem(&pdf(&[page(96, 96), page(96, 96)], Paper::Fit, 0.0)).expect("PDF");
+    let doc =
+        Document::load_mem(&pdf(&[page(96, 96), page(96, 96)], Paper::Fit, 0.0)).expect("PDF");
     let ids = doc.get_pages().into_values().collect();
     (doc, ids)
 }
@@ -206,7 +207,9 @@ fn a_removed_page_leaves_nothing_behind() {
         b"BT (REMOVEDMARK) Tj ET".to_vec(),
     ));
     let second = ids[1];
-    doc.get_dictionary_mut(second).expect("page").set("Contents", secret);
+    doc.get_dictionary_mut(second)
+        .expect("page")
+        .set("Contents", secret);
     let link = doc.add_object(dictionary! {
         "Type" => "Annot", "Subtype" => "Link",
         "Rect" => vec![0.into(), 0.into(), 9.into(), 9.into()],
@@ -216,8 +219,12 @@ fn a_removed_page_leaves_nothing_behind() {
         "Type" => "Annot", "Subtype" => "Widget", "FT" => "Tx",
         "V" => lopdf::Object::string_literal("REMOVEDMARK"), "P" => second,
     });
-    doc.get_dictionary_mut(second).expect("page").set("Annots", vec![widget.into()]);
-    doc.get_dictionary_mut(ids[0]).expect("page").set("Annots", vec![link.into()]);
+    doc.get_dictionary_mut(second)
+        .expect("page")
+        .set("Annots", vec![widget.into()]);
+    doc.get_dictionary_mut(ids[0])
+        .expect("page")
+        .set("Annots", vec![link.into()]);
     let tree = doc.add_object(dictionary! { "Type" => "StructTreeRoot", "K" => second });
     let catalog = doc.catalog_mut().expect("catalog");
     catalog.set("StructTreeRoot", tree);
@@ -244,10 +251,16 @@ fn remove_info_reaches_pictures_and_indirect_names() {
     let action = doc.add_object(dictionary! {
         "S" => launch, "F" => lopdf::Object::string_literal("ACTIONMARK"),
     });
-    let file = doc.add_object(lopdf::Stream::new(lopdf::Dictionary::new(), b"FILEMARK".to_vec()));
+    let file = doc.add_object(lopdf::Stream::new(
+        lopdf::Dictionary::new(),
+        b"FILEMARK".to_vec(),
+    ));
     let spec = dictionary! { "Type" => "Filespec", "EF" => dictionary! { "F" => file } };
     let page = doc.get_dictionary_mut(ids[0]).expect("page");
-    page.set("Resources", dictionary! { "XObject" => dictionary! { "I" => image } });
+    page.set(
+        "Resources",
+        dictionary! { "XObject" => dictionary! { "I" => image } },
+    );
     page.set("Thumb", image);
     page.set("A", action);
     page.set("Spec", spec);
@@ -276,9 +289,10 @@ fn compress_leaves_masks_alone() {
     let mut picture = image("Indexed");
     picture.dict.set("SMask", mask);
     let picture = doc.add_object(picture);
-    doc.get_dictionary_mut(ids[0])
-        .expect("page")
-        .set("Resources", dictionary! { "XObject" => dictionary! { "I" => picture } });
+    doc.get_dictionary_mut(ids[0]).expect("page").set(
+        "Resources",
+        dictionary! { "XObject" => dictionary! { "I" => picture } },
+    );
     let mut touched = 0;
     super::edit::compress(&mut doc, &mut |_| {
         touched += 1;
@@ -299,7 +313,9 @@ fn highlights_turn_grey_and_stay_on_sheets() {
         "Rect" => vec![0.into(), 0.into(), 72.into(), 72.into()],
         "AP" => dictionary! { "N" => form },
     });
-    doc.get_dictionary_mut(ids[0]).expect("page").set("Annots", vec![note.into()]);
+    doc.get_dictionary_mut(ids[0])
+        .expect("page")
+        .set("Annots", vec![note.into()]);
     let file = saved(doc);
     for (to, option) in [("grey", "look"), ("sheet", "two")] {
         let bench = Bench::new(&[("a.pdf", &file)]);
@@ -314,6 +330,8 @@ fn a_page_that_unpacks_without_end_is_refused() {
     let mut bomb = lopdf::Stream::new(lopdf::Dictionary::new(), vec![b' '; 4096]);
     bomb.compress().expect("compress");
     let bomb = doc.add_object(bomb);
-    doc.get_dictionary_mut(ids[0]).expect("page").set("Contents", bomb);
+    doc.get_dictionary_mut(ids[0])
+        .expect("page")
+        .set("Contents", bomb);
     assert!(super::edit::content(&doc, ids[0], &mut 100).is_err());
 }

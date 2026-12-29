@@ -120,9 +120,7 @@ fn kept(marker: u8, segment: &[u8]) -> Option<Vec<u8>> {
             Some(out)
         }
         0xee => body.starts_with(b"Adobe").then(|| segment.to_vec()),
-        0xe2 => body
-            .starts_with(b"ICC_PROFILE\0")
-            .then(|| segment.to_vec()),
+        0xe2 => body.starts_with(b"ICC_PROFILE\0").then(|| segment.to_vec()),
         0xe1..=0xef | 0xfe => None,
         _ => Some(segment.to_vec()),
     }
@@ -143,10 +141,7 @@ pub fn strip_jpeg(file: &[u8]) -> Option<Vec<u8>> {
         out.extend(kept(marker, segment).unwrap_or_default());
     }
     // `rest` begins at a marker. Scans and the tables between them follow up to the end marker.
-    loop {
-        let [0xff, marker, ..] = *rest else {
-            break;
-        };
+    while let [0xff, marker, ..] = *rest {
         if marker == 0xd9 {
             break;
         }
@@ -198,7 +193,9 @@ pub fn strip_png(file: &[u8]) -> Option<Vec<u8>> {
 
 /// The same WEBP with only the chunks that are needed to draw it.
 pub fn strip_webp(file: &[u8]) -> Option<Vec<u8>> {
-    const KEEP: &[&[u8; 4]] = &[b"VP8 ", b"VP8L", b"VP8X", b"ALPH", b"ANIM", b"ANMF", b"ICCP"];
+    const KEEP: &[&[u8; 4]] = &[
+        b"VP8 ", b"VP8L", b"VP8X", b"ALPH", b"ANIM", b"ANMF", b"ICCP",
+    ];
     if !file.starts_with(b"RIFF") || file.get(8..12)? != b"WEBP" {
         return None;
     }
@@ -260,7 +257,10 @@ mod tests {
     #[test]
     fn nothing_survives_between_scans_or_after_the_end() {
         let mut f = vec![0xff, 0xd8];
-        f.extend(seg(0xe0, b"JFIF\0\x01\x02\0\0\x01\0\x01\x01\x01SECRET-thumb"));
+        f.extend(seg(
+            0xe0,
+            b"JFIF\0\x01\x02\0\0\x01\0\x01\x01\x01SECRET-thumb",
+        ));
         f.extend(seg(0xe0, b"JFXX\0SECRET"));
         f.extend(seg(0xc2, &[8, 0, 2, 0, 3, 3]));
         f.extend(seg(0xda, &[1, 2, 3]));

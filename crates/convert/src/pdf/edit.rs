@@ -138,7 +138,10 @@ fn forget(object: &mut Object, gone: &HashSet<ObjectId>, depth: u32) {
         Object::Reference(id) if gone.contains(id) => *object = Object::Null,
         Object::Array(a) => a.iter_mut().for_each(|o| forget(o, gone, depth + 1)),
         Object::Dictionary(d) => d.iter_mut().for_each(|(_, o)| forget(o, gone, depth + 1)),
-        Object::Stream(s) => s.dict.iter_mut().for_each(|(_, o)| forget(o, gone, depth + 1)),
+        Object::Stream(s) => s
+            .dict
+            .iter_mut()
+            .for_each(|(_, o)| forget(o, gone, depth + 1)),
         _ => {}
     }
 }
@@ -382,7 +385,9 @@ fn appearance(doc: &Document, annotation: &Dictionary) -> Option<(ObjectId, [f32
     let mut normal = shown.get(b"N").ok()?;
     let (mut id, mut object) = doc.dereference(normal).ok()?;
     if let Object::Dictionary(states) = object {
-        normal = states.get(annotation.get(b"AS").ok()?.as_name().ok()?).ok()?;
+        normal = states
+            .get(annotation.get(b"AS").ok()?.as_name().ok()?)
+            .ok()?;
         (id, object) = doc.dereference(normal).ok()?;
     }
     let form = &object.as_stream().ok()?.dict;
@@ -407,7 +412,12 @@ fn appearance(doc: &Document, annotation: &Dictionary) -> Option<(ObjectId, [f32
         return None;
     }
     let (sx, sy) = ((rx1 - rx0).abs() / w, (ry1 - ry0).abs() / h);
-    let matrix = [sx, sy, rx0.min(rx1) - low(xs) * sx, ry0.min(ry1) - low(ys) * sy];
+    let matrix = [
+        sx,
+        sy,
+        rx0.min(rx1) - low(xs) * sx,
+        ry0.min(ry1) - low(ys) * sy,
+    ];
     Some((id?, matrix))
 }
 
@@ -442,9 +452,8 @@ pub fn flatten(doc: &mut Document, budget: &mut usize) -> Result<(), Error> {
                 stream.dict.set("Subtype", "Form");
             }
             xobjects.set(format!("WhirlA{i}"), form);
-            page_content.extend(
-                format!("q {a:.4} 0 0 {d:.4} {e:.2} {f:.2} cm /WhirlA{i} Do Q\n").bytes(),
-            );
+            page_content
+                .extend(format!("q {a:.4} 0 0 {d:.4} {e:.2} {f:.2} cm /WhirlA{i} Do Q\n").bytes());
         }
         resources.set("XObject", xobjects);
         let stream = doc.add_object(Stream::new(Dictionary::new(), page_content));

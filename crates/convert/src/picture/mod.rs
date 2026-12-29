@@ -350,7 +350,9 @@ pub(crate) fn decode(source: &Path, ctx: &Ctx) -> Result<Picture, Error> {
     if kind.is_any(&["tiff", "heic", "heif", "avif"]) {
         let hint = |e| codec_hint(&kind).map_or(e, Error::new);
         let mut all = wic::pages(&file, max).map_err(hint)?.into_iter();
-        let (img, icc) = all.next().ok_or_else(|| Error::new("This picture is damaged"))?;
+        let (img, icc) = all
+            .next()
+            .ok_or_else(|| Error::new("This picture is damaged"))?;
         let mut picture = Picture::still(img, icc);
         picture
             .frames
@@ -850,7 +852,9 @@ pub fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
         // A tool that cannot keep the frames says so.
         let loses = job.to == "trim" || (job.to == "compress" && kind.ext() != "gif");
         if loses {
-            return Err(Error::new("This tool cannot keep the frames of an animation"));
+            return Err(Error::new(
+                "This tool cannot keep the frames of an animation",
+            ));
         }
         if STILL.contains(&job.to) {
             first_frame_only(&mut picture, &kind)?;

@@ -202,7 +202,7 @@ mod tests {
         // The stated size says one byte.
         file.extend([0, 0, 0, 0, 1, 0, 0, 0]);
         assert!(draw(&file, 1, 100_000, 1 << 20).is_ok());
-        let error = draw(&file, 1, 100_000, 50).err().expect("refused");
+        let error = draw(&file, 1, 100_000, 50).expect_err("refused");
         assert_eq!(error.0, "The picture is too large");
     }
 
