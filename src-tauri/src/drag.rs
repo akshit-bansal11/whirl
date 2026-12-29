@@ -7,9 +7,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use whirl_core::drag::{DragEffect, DragEvent, DragState, step};
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, VK_ESCAPE, VK_LBUTTON, VK_RBUTTON,
-};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
 use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_SWAPBUTTON};
 
 use crate::ui;
@@ -42,14 +40,6 @@ pub fn primary_button_down() -> bool {
     }
 }
 
-/// Whether Escape is down now, or was pressed since the last call. During a drag the keyboard
-/// stays with the source, so this is the only way to see it. The key is not swallowed: the source
-/// still cancels its own drag.
-fn escape_pressed() -> bool {
-    // SAFETY: only reads the keyboard state.
-    unsafe { GetAsyncKeyState(i32::from(VK_ESCAPE.0)) != 0 }
-}
-
 /// Whether the open wheel is a drag wheel.
 pub fn active() -> bool {
     lock(&ACTIVE).is_some()
@@ -75,40 +65,26 @@ pub fn watch(app: &AppState, session: u32) {
         opened: Instant::now(),
     });
     let app = app.clone();
-    // Forgets a press from before this drag.
-    escape_pressed();
     thread::spawn(move || {
         loop {
             thread::sleep(POLL);
-            // Read every time, so that "since the last call" stays recent.
-            let escape = escape_pressed();
-            if wheel::current(&app) != Some(session) {
-                return;
-            }
-            let down = primary_button_down();
-            let effect = match lock(&ACTIVE).as_mut().filter(|d| d.session == session) {
-                Some(drag) if drag.state != DragState::Done => {
-                    let now = u64::try_from(drag.opened.elapsed().as_millis()).unwrap_or(u64::MAX);
-                    // ButtonUp is ignored once released, so the grace period starts only once.
-                    if !down {
-                        drag.state = step(drag.state, DragEvent::ButtonUp(now)).0;
-                    }
-                    let (next, effect) = step(drag.state, DragEvent::Tick(now));
-                    drag.state = next;
-                    effect
+            let effect = {
+                let mut guard = lock(&ACTIVE);
+                let Some(drag) = guard.as_mut().filter(|d| d.session == session) else {
+                    return;
+                };
+                if drag.state == DragState::Done {
+                    return;
                 }
-                // A note of this drag may still be up, and the source still has the keyboard.
-                _ if down => DragEffect::None,
-                _ => return,
+                let now = u64::try_from(drag.opened.elapsed().as_millis()).unwrap_or(u64::MAX);
+                // ButtonUp is ignored once released, so the grace period starts only once.
+                if !primary_button_down() {
+                    drag.state = step(drag.state, DragEvent::ButtonUp(now)).0;
+                }
+                let (next, effect) = step(drag.state, DragEvent::Tick(now));
+                drag.state = next;
+                effect
             };
-            if escape {
-                app.post(move |app| {
-                    if wheel::current(app) == Some(session) {
-                        wheel::close(app, "esc");
-                    }
-                });
-                return;
-            }
             if effect == DragEffect::Close {
                 app.post(move |app| {
                     if lock(&ACTIVE).as_ref().is_some_and(|d| d.session == session) {

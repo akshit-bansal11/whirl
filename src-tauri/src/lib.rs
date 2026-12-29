@@ -11,6 +11,7 @@ mod context;
 pub mod converter;
 mod drag;
 mod drop_target;
+mod escape;
 mod icons;
 mod input;
 mod logfile;
