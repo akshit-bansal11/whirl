@@ -42,6 +42,8 @@ pub fn inert(value: &str) -> String {
     if value.starts_with(['=', '+', '-', '@', '\t', '\r']) && !plain_number(value) {
         out.push('\'');
     }
+    // Looked for once: a search from every sign would take quadratic time.
+    let last = value.rfind(['(', '!']);
     // The start of the cell is such a place too.
     let mut after = true;
     for (at, c) in value.char_indices() {
@@ -52,7 +54,7 @@ pub fn inert(value: &str) -> String {
             let formula = match c {
                 '=' | '@' => true,
                 // A signed formula does harm only with a call `(` or an outside reference `!`.
-                '+' | '-' => value[at..].contains(['(', '!']),
+                '+' | '-' => last.is_some_and(|i| i > at),
                 _ => false,
             };
             // The very first character is dealt with above.
@@ -177,5 +179,13 @@ mod tests {
         ] {
             assert_eq!(inert(same), same);
         }
+    }
+
+    #[test]
+    fn many_signs_take_no_longer() {
+        let cell = ";-".repeat(4 << 20);
+        let start = std::time::Instant::now();
+        assert_eq!(inert(&cell).len(), cell.len());
+        assert!(start.elapsed().as_secs_f32() < 2.0, "{:?}", start.elapsed());
     }
 }
