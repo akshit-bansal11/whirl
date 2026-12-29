@@ -380,8 +380,18 @@ fn arranged() -> Config {
     let mut c = crate::defaults::defaults();
     c.sets[0].id = "set-a".to_owned();
     c.sets[0].slots = vec![None; 8];
-    set_slot(&mut c, "set-a", 0, Some(a_slot("x", Body::Action(open("x")))));
-    set_slot(&mut c, "set-a", 1, Some(a_slot("y", Body::Action(open("y")))));
+    set_slot(
+        &mut c,
+        "set-a",
+        0,
+        Some(a_slot("x", Body::Action(open("x")))),
+    );
+    set_slot(
+        &mut c,
+        "set-a",
+        1,
+        Some(a_slot("y", Body::Action(open("y")))),
+    );
     let ring = Body::Ring(vec![child("a"), child("b")]);
     set_slot(&mut c, "set-a", 2, Some(a_slot("r", ring)));
     c
@@ -400,7 +410,12 @@ fn a_new_item_moves_the_others_along_to_the_next_empty_slot() {
     );
     assert_eq!(shape(&c), ["n", "x", "y", "r[a b]", "", "", "", ""]);
     // Past the last slot it goes on at the first.
-    set_slot(&mut c, "set-a", 7, Some(a_slot("z", Body::Action(open("z")))));
+    set_slot(
+        &mut c,
+        "set-a",
+        7,
+        Some(a_slot("z", Body::Action(open("z")))),
+    );
     insert(&mut c, "set-a", Spot::Slot(7), new_item()).expect("room");
     assert_eq!(shape(&c), ["z", "n", "x", "y", "r[a b]", "", "", "n"]);
 }
@@ -467,10 +482,7 @@ fn dragging_swaps_puts_inside_takes_out_and_reorders() {
 #[test]
 fn removing_and_duplicating_keep_ids_apart_and_submenus_valid() {
     let mut c = arranged();
-    assert_eq!(
-        duplicate(&mut c, "set-a", Spot::Slot(2)),
-        Ok(Spot::Slot(3))
-    );
+    assert_eq!(duplicate(&mut c, "set-a", Spot::Slot(2)), Ok(Spot::Slot(3)));
     assert_eq!(
         duplicate(&mut c, "set-a", Spot::Child(2, 0)),
         Ok(Spot::Child(2, 1))
