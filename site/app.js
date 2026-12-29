@@ -192,7 +192,7 @@
       svg.dataset.open = String(st.open);
       anchor.classList.toggle("is-closed", !st.open);
       sa(svg, "aria-hidden", !st.open); svg.tabIndex = st.open ? 0 : -1;
-      spinG = el("g", { class: "wheel-svg-spin" });
+      spinG = svg.appendChild(el("g", { class: "wheel-spin" }));
       spinG.appendChild(circ(C, C, R, COL.disc));
       const list = slots(st), cnt = list.length;
       if (cnt > 0) {
@@ -225,7 +225,7 @@
         if (st.mark === i) mG.appendChild(circ(mx, my, 8, 0, col, 1.5));
         hubG.appendChild(mG);
       });
-      svg.append(spinG, circ(C, C, R, 0, RIM), hubG);
+      svg.append(circ(C, C, R, 0, RIM), hubG);
       tween(spinG.querySelector(".wheel-ring"), "ring", st.ring === null ? null : `${st.set}:${st.ring}`, 130, { transform: "scale(.68) rotate(-8deg)", opacity: 0 });
       tween(spinG, "page", `${st.ttl}:${st.set}`, 150, { transform: "rotate(-30deg) scale(.96)", opacity: 0.2 });
       if (opts.onRender) opts.onRender(st);

@@ -88,12 +88,12 @@ function editorWheel(L) {
     return `<path d="${rim} L ${at(hub + 4, to)} A ${hub + 4} ${hub + 4} 0 0 0 ${at(hub + 4, from)} Z" fill="${i === 0 ? data.selectedHues[0] : facts.colors.disc}"/>` +
       `<path d="${rim}" fill="none" stroke="${hue}" stroke-width="${i === 0 ? 5 : 2}"/>` +
       `<g transform="translate(${x - 12} ${y - 22})" fill="none" stroke="${ink}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${(facts.icons[slot.icon] ?? []).map(shape).join("")}</g>` +
-      `<text x="${x}" y="${y + icon - 2}" fill="${ink}" font-size="15" text-anchor="middle">${esc(L(slot.labelKey))}</text>`;
+      `<text x="${x}" y="${y + icon - 2}" fill="${ink}" font-size="17" text-anchor="middle">${esc(L(slot.labelKey))}</text>`;
   }).join("");
   return `<g transform="translate(468 327) scale(1.14) translate(${-c} ${-c})"><circle cx="${c}" cy="${c}" r="${r}" fill="${facts.colors.disc}"/>${slots}` +
     `<circle cx="${c}" cy="${c}" r="${hub}" fill="${facts.colors.hub}" stroke="#3a3a3e"/>` +
-    `<text x="${c}" y="${c - 8}" fill="${facts.colors.sub}" font-size="14" text-anchor="middle">${esc(L("settingsDraw.hubTitle"))}</text>` +
-    `<text x="${c}" y="${c + 16}" fill="${facts.colors.text}" font-size="18" font-weight="600" text-anchor="middle">${esc(L("settingsDraw.hubItem"))}</text></g>`;
+    `<text x="${c}" y="${c - 8}" fill="${facts.colors.sub}" font-size="17" text-anchor="middle">${esc(L("settingsDraw.hubTitle"))}</text>` +
+    `<text x="${c}" y="${c + 16}" fill="${facts.colors.text}" font-size="20" font-weight="600" text-anchor="middle">${esc(L("settingsDraw.hubItem"))}</text></g>`;
 }
 
 const out = dir + "out/";
