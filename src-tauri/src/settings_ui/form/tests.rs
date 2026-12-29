@@ -163,11 +163,24 @@ fn a_typed_address_is_stored_only_once_it_is_one() {
         Some(Action::Open { target }) => target.clone(),
         _ => String::new(),
     };
-    for bad in ["file:///C:/x.exe", "calc.exe", "https://a:b@example.com", "https:/"] {
+    for bad in [
+        "file:///C:/x.exe",
+        "calc.exe",
+        "https://a:b@example.com",
+        "https:/",
+    ] {
         change(&mut model, Field::Value(None), Value::Text(bad.to_owned()));
         assert_eq!(target(&model), "https://example.com", "{bad}");
-        assert!(items(&model).iter().any(|i| *i == Item::Error(BAD_ADDRESS.to_owned())));
+        assert!(
+            items(&model)
+                .iter()
+                .any(|i| *i == Item::Error(BAD_ADDRESS.to_owned()))
+        );
     }
-    change(&mut model, Field::Value(None), Value::Text(" https://example.org ".to_owned()));
+    change(
+        &mut model,
+        Field::Value(None),
+        Value::Text(" https://example.org ".to_owned()),
+    );
     assert_eq!(target(&model), "https://example.org");
 }
