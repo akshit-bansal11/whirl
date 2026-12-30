@@ -21,6 +21,7 @@ fn item(label: &str) -> ViewItem {
         default_child: None,
         direct: false,
         detail: None,
+        off: None,
     }
 }
 
@@ -56,6 +57,7 @@ fn with_sets(sets: Vec<ViewSet>) -> WheelModel {
         sets,
         active_set: 0,
         note: None,
+        loading: None,
     }
 }
 
@@ -113,6 +115,7 @@ fn at(set: &str, slot: u8, child: Option<u8>) -> ItemRef {
         set: set.to_owned(),
         slot,
         child,
+        sub: None,
     }
 }
 
@@ -614,9 +617,13 @@ fn item_at<'a>(state: &'a State, item_ref: &ItemRef) -> Option<&'a ViewItem> {
     let sets = &state.model.as_ref()?.sets;
     let set = sets.iter().find(|set| set.id == item_ref.set)?;
     let item = set.slots.get(usize::from(item_ref.slot))?.as_ref()?;
-    match item_ref.child {
-        Some(child) => item.children.as_ref()?.get(usize::from(child)),
-        None => Some(item),
+    let Some(child) = item_ref.child else {
+        return Some(item);
+    };
+    let child = item.children.as_ref()?.get(usize::from(child))?;
+    match item_ref.sub {
+        Some(sub) => child.children.as_ref()?.get(usize::from(sub)),
+        None => Some(child),
     }
 }
 
@@ -844,4 +851,33 @@ fn letting_go_after_a_drop_in_the_middle_keeps_the_wheel_to_scroll_and_pick() {
     let (state, _) = run(state, [Event::Spin(1.0)]);
     assert_eq!(state.set, 1);
     assert_eq!(run(state, [key(Key::Enter)]).1, activate("tools", 0, None));
+}
+
+#[test]
+fn letting_go_picks_on_the_third_level_and_not_on_the_child_that_is_open() {
+    let format = parent("MP4", vec![item("Small"), item("Big")]);
+    let model = with_sets(vec![set(
+        "convert",
+        "Convert",
+        vec![Some(parent("Video", vec![format]))],
+    )]);
+    let open = [Event::Press(Hit::Slot(0)), Event::Press(Hit::Child(0))];
+    let (deep, _) = run(start(model), open);
+    assert!(deep.sub.is_some());
+    let (_, intent) = run(deep.clone(), [Event::Hover(Hit::Child(1)), Event::LetGo]);
+    assert!(
+        matches!(&intent, Intent::Activate(r) if r.child == Some(0) && r.sub == Some(0)),
+        "{intent:?}"
+    );
+    let anchor = [Event::Hover(Hit::Child(0))];
+    assert_eq!(let_go(deep, anchor), Intent::LetGo);
+}
+
+#[test]
+fn letting_go_leaves_a_wheel_that_is_loading() {
+    let loading = WheelModel {
+        loading: Some("Asking".to_owned()),
+        ..model()
+    };
+    assert_eq!(let_go(start(loading), []), Intent::None);
 }

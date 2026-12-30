@@ -33,6 +33,7 @@ fn item(label: &str, icon: &str, children: Option<Vec<ViewItem>>) -> ViewItem {
         default_child: None,
         direct: false,
         detail: None,
+        off: None,
     }
 }
 
@@ -84,6 +85,7 @@ pub fn picture_of(model: &Model, over: Option<Spot>) -> Wheel {
             }],
             active_set: 0,
             note: None,
+            loading: None,
         }),
         on,
         ring: model.ring,

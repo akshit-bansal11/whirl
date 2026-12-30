@@ -1,5 +1,6 @@
 //! The types every family is written against.
 
+use std::borrow::Cow;
 use std::cell::Cell;
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read};
@@ -54,11 +55,34 @@ impl Kind {
 /// A choice in the ring of an offer.
 #[derive(Clone, Debug, Serialize)]
 pub struct Choice {
-    pub id: &'static str,
-    pub label: &'static str,
+    /// What `--option` gets. A sub-option names its parent in it too where the run needs both.
+    pub id: Cow<'static, str>,
+    pub label: Cow<'static, str>,
     /// All inputs go into one job, not one job each.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub join: bool,
+    /// A third level, at most 8. A choice that has some is not run itself.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<Choice>,
+    /// Why it cannot be used, in a few words.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub off: Option<String>,
+    /// A short line about it, such as the size of the result.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+impl Choice {
+    pub fn new(id: impl Into<Cow<'static, str>>, label: impl Into<Cow<'static, str>>) -> Choice {
+        Choice {
+            id: id.into(),
+            label: label.into(),
+            join: false,
+            options: Vec::new(),
+            off: None,
+            note: None,
+        }
+    }
 }
 
 /// One slot of the wheel.
@@ -71,6 +95,9 @@ pub struct Offer {
     /// At most 8 are shown.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub options: Vec<Choice>,
+    /// Why the entry cannot be used, in a few words.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub off: Option<String>,
     /// A drop on the slot itself does nothing: one of the options has to be taken.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub choose: bool,
@@ -90,6 +117,7 @@ impl Offer {
             label,
             icon,
             options: Vec::new(),
+            off: None,
             choose: false,
             tool: false,
             join: false,
@@ -108,9 +136,8 @@ impl Offer {
         self.options = options
             .iter()
             .map(|&(id, label)| Choice {
-                id,
-                label,
                 join: self.join,
+                ..Choice::new(id, label)
             })
             .collect();
         self

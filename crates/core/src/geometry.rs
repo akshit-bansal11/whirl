@@ -106,6 +106,12 @@ pub fn child_arc(slot: usize, slot_count: usize, n: usize) -> ChildArc {
 }
 
 pub fn hit(x: f32, y: f32, slot_count: usize, ring: Option<Ring>) -> Hit {
+    let fan = ring.map(|r| (child_arc(r.slot, slot_count, r.count), r.count));
+    hit_fan(x, y, slot_count, fan)
+}
+
+/// [`hit`] for a ring that lies anywhere: its arc and how many it holds.
+pub fn hit_fan(x: f32, y: f32, slot_count: usize, fan: Option<(ChildArc, usize)>) -> Hit {
     let dx = f64::from(x) - C;
     let dy = f64::from(y) - C;
     let r = dx.hypot(dy);
@@ -117,13 +123,12 @@ pub fn hit(x: f32, y: f32, slot_count: usize, ring: Option<Ring>) -> Hit {
         let step = 360.0 / slot_count as f64;
         return Hit::Slot((((a + step / 2.0) % 360.0) / step).floor() as usize);
     }
-    if let Some(ring) = ring
+    if let Some((ChildArc { width, start }, count)) = fan
         && (R..=OUTER + 30.0).contains(&r)
     {
-        let ChildArc { width, start } = child_arc(ring.slot, slot_count, ring.count);
         let index = ((((a - start + width / 2.0) % 360.0) + 360.0) % 360.0 / width).floor();
         // False for the NaN of an empty wheel.
-        if index < ring.count as f64 {
+        if index < count as f64 {
             return Hit::Child(index as usize);
         }
     }

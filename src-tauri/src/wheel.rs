@@ -63,6 +63,8 @@ pub struct Shared {
     /// The session that took the keyboard after a drop with no ring: a blur leaves it open.
     kept: AtomicU32,
     job: Mutex<Option<converting::Job>>,
+    /// The session that is loading, and what tells its caller that the wheel has closed.
+    loading: Mutex<Option<(u32, Arc<AtomicBool>)>>,
     last: Mutex<Option<converting::Last>>,
     reader: context::Reader,
     /// An action is being carried out.
@@ -123,6 +125,7 @@ impl AppState {
             dropped: AtomicU32::new(0),
             kept: AtomicU32::new(0),
             job: Mutex::default(),
+            loading: Mutex::default(),
             last: Mutex::default(),
             reader: context::Reader::start(),
             running: Arc::default(),
@@ -303,6 +306,7 @@ fn toggle(state: &AppState, chord: Option<(u32, u16)>) {
                 sets: Vec::new(),
                 active_set: 0,
                 note: None,
+                loading: None,
             },
             actions: Default::default(),
             files: Vec::new(),
@@ -359,6 +363,7 @@ fn notify(app: &AppState, text: String) {
         sets: Vec::new(),
         active_set: 0,
         note: Some(Note { text, undo: false }),
+        loading: None,
     };
     *lock(&state.session) = Some(Session {
         model: model.clone(),
@@ -373,6 +378,10 @@ fn notify(app: &AppState, text: String) {
 fn finish(state: &AppState, reason: &str, restore_focus: bool) {
     lock(&state.hold).cancel();
     drag::end();
+    // Entries still on their way are no longer wanted.
+    if let Some((_, cancel)) = lock(&state.loading).take() {
+        cancel.store(true, Ordering::SeqCst);
+    }
     state.dropped.store(0, Ordering::Relaxed);
     if let Some(hwnd) = window::handle() {
         let had_focus = window::foreground() == hwnd;
@@ -609,6 +618,7 @@ mod tests {
             sets: Vec::new(),
             active_set: 0,
             note: None,
+            loading: None,
         };
         assert!(!is_notice(&model));
         model.note = Some(Note {
@@ -641,6 +651,7 @@ mod tests {
             set: "everyday".to_owned(),
             slot: 6,
             child: Some(1),
+            sub: None,
         };
         begin_hold(&app, 1, item.clone(), 0x0D).expect("held");
         std::thread::sleep(std::time::Duration::from_millis(1600));
@@ -657,6 +668,7 @@ mod tests {
             set: "everyday".to_owned(),
             slot: 99,
             child: None,
+            sub: None,
         };
         assert!(activate(&app, 1, &item).is_ok());
         lock(&app.session).take();
@@ -712,5 +724,22 @@ pub(crate) mod fake {
 
     pub fn is_open(app: &AppState) -> bool {
         lock(&app.session).is_some()
+    }
+
+    /// A menu three levels deep with things that cannot be used. No feature offers it.
+    pub fn three_levels() -> whirl_core::convert::Menu {
+        serde_json::from_str(
+            r#"{"pages":[{"title":"Formats","items":[
+            {"id":"up","label":"Upscale","icon":"Image","choose":true,"options":[
+                {"id":"2x","label":"2x","options":[{"id":"2x:a","label":"Photo"}]},
+                {"id":"4x","label":"4x","note":"8000 x 6000 px","options":[
+                    {"id":"4x:a","label":"Photo"},
+                    {"id":"4x:b","label":"Anime"},
+                    {"id":"4x:c","label":"Sharp","off":"Needs 8 GB"}]},
+                {"id":"8x","label":"8x","off":"Too large"}]},
+            {"id":"png","label":"PNG","icon":"Image"},
+            {"id":"crop","label":"Crop","icon":"Image","off":"One file only"}]}]}"#,
+        )
+        .expect("menu")
     }
 }

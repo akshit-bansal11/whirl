@@ -232,9 +232,9 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
             if offer.id == "pdf" {
                 for choice in &mut offer.options {
                     choice.label = if choice.join {
-                        "One PDF, first frames"
+                        "One PDF, first frames".into()
                     } else {
-                        "Separate, first frames"
+                        "Separate, first frames".into()
                     };
                 }
             }

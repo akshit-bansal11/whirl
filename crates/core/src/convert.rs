@@ -39,6 +39,9 @@ pub struct MenuItem {
     pub choose: bool,
     #[serde(default)]
     pub join: bool,
+    /// Why it cannot be used.
+    #[serde(default)]
+    pub off: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -47,6 +50,15 @@ pub struct MenuChoice {
     pub label: String,
     #[serde(default)]
     pub join: bool,
+    /// The third level. A choice that has some is not run itself.
+    #[serde(default)]
+    pub options: Vec<MenuChoice>,
+    /// Why it cannot be used.
+    #[serde(default)]
+    pub off: Option<String>,
+    /// A short line about it, such as the size of the result.
+    #[serde(default)]
+    pub note: Option<String>,
 }
 
 /// The arguments for `whirl-convert menu`. `extensions` are those of the files.
