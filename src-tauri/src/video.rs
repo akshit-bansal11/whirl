@@ -26,6 +26,8 @@ use crate::shell::move_new;
 const ASK_LIMIT: Duration = Duration::from_secs(60);
 /// The longest a run may say nothing. There is no limit on the whole download.
 const SILENT: Duration = Duration::from_secs(120);
+/// The start of the name of a folder made to ask in.
+const ASKED: &str = "whirl-ask-";
 const NO_ANSWER: &str = "The site did not answer in time";
 const STOPPED: &str = "The download stopped responding";
 pub const CANCELLED: &str = "Download cancelled";
@@ -88,6 +90,23 @@ fn changes_the_tool(name: &str) -> bool {
     .any(|prefix| name.starts_with(prefix))
 }
 
+fn system32() -> PathBuf {
+    let windows = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:/Windows".into());
+    PathBuf::from(windows).join("System32")
+}
+
+/// Removes what a quit left of the questions asked before.
+pub fn sweep_asks() {
+    let Ok(entries) = fs::read_dir(std::env::temp_dir()) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if entry.file_name().to_string_lossy().starts_with(ASKED) {
+            let _ = fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
 struct Ran {
     success: bool,
     errors: String,
@@ -101,6 +120,7 @@ enum Ended {
 
 /// Runs `program` in a job with `temp` as its temporary and working folder, and gives each line
 /// of its stdout to `on`.
+#[allow(clippy::too_many_arguments)]
 fn run(
     program: &Path,
     args: &[OsString],
@@ -108,6 +128,8 @@ fn run(
     cancelled: &AtomicBool,
     whole: Option<Duration>,
     silent: Duration,
+    cap: u64,
+    watch: Option<&Path>,
     on: &mut dyn FnMut(&str),
 ) -> Result<Ran, Ended> {
     let mut command: Command = converter::command(program);
@@ -120,6 +142,8 @@ fn run(
         .args(args)
         .env("TEMP", temp)
         .env("TMP", temp)
+        // Never a program of the user's own, such as another ffmpeg.
+        .env("PATH", system32())
         .env("NoDefaultCurrentDirectoryInExePath", "1")
         .current_dir(temp)
         .stdout(Stdio::piped())
@@ -143,7 +167,7 @@ fn run(
         if let Some(pipe) = pipe {
             // Never joined: nothing may make Cancel or Quit wait for a pipe.
             thread::spawn(move || {
-                converter::each_line(BufReader::new(pipe.take(MOST_JSON)), |line| {
+                converter::each_line(BufReader::new(pipe.take(cap)), |line| {
                     send.send((out, line)).is_ok()
                 });
             });
@@ -161,6 +185,7 @@ fn run(
     };
     let started = Instant::now();
     let mut stall = Stall::new(started);
+    let mut written = 0;
     let status = loop {
         if cancelled.load(Ordering::SeqCst) {
             job.end();
@@ -173,6 +198,13 @@ fn run(
             job.end();
             let _ = child.wait();
             return Err(Ended::TimedOut);
+        }
+        // A program may be busy with its file and say nothing.
+        if let Some(size) = watch.and_then(|file| fs::metadata(file).ok()) {
+            if size.len() > written {
+                written = size.len();
+                stall.event(Instant::now());
+            }
         }
         match lines.recv_timeout(Duration::from_millis(50)) {
             Ok(line) => {
@@ -207,7 +239,7 @@ impl Scratch {
     fn new() -> Option<Scratch> {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!("whirl-ask-{}-{n}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("{ASKED}{}-{n}", std::process::id()));
         fs::create_dir_all(&dir).ok()?;
         Some(Scratch(dir))
     }
@@ -241,6 +273,8 @@ pub fn ask(tools: &Tools, url: &str, cancelled: &AtomicBool) -> Result<Listing, 
         cancelled,
         Some(ASK_LIMIT),
         ASK_LIMIT,
+        MOST_JSON,
+        None,
         &mut |line| json.push_str(line),
     );
     match ran {
@@ -317,6 +351,8 @@ fn make(
             cancelled,
             None,
             tools.silent,
+            u64::MAX,
+            Some(&out),
             &mut |_| {},
         );
         match ran {
@@ -358,6 +394,8 @@ fn steps(
         cancelled,
         None,
         tools.silent,
+        u64::MAX,
+        None,
         &mut |line| {
             if let Some(path) = links::done_path(line) {
                 done.push(path.to_owned());

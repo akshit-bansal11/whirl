@@ -816,7 +816,7 @@ fn a_click_picks_at_once_and_letting_go_after_a_close_does_nothing() {
 }
 
 #[test]
-fn letting_go_before_a_drop_closes_and_after_it_leaves_the_wheel() {
+fn letting_go_leaves_a_drag_wheel_before_and_after_the_drop() {
     let drag = || {
         start(WheelModel {
             mode: Mode::Drag,
@@ -824,7 +824,15 @@ fn letting_go_before_a_drop_closes_and_after_it_leaves_the_wheel() {
         })
     };
     let over = [Event::Hover(Hit::Slot(1))];
-    assert_eq!(let_go(drag(), over), Intent::LetGo);
+    assert_eq!(let_go(drag(), over), Intent::None);
+    // Also between the opening and the drag coming over it.
+    let waiting = start(WheelModel {
+        mode: Mode::Drag,
+        waiting: true,
+        sets: Vec::new(),
+        ..model()
+    });
+    assert_eq!(let_go(waiting, []), Intent::None);
     let dropped = [Event::Drop(Hit::Slot(0))];
     assert_eq!(let_go(drag(), dropped), Intent::None);
 }
@@ -843,4 +851,33 @@ fn letting_go_after_a_drop_in_the_middle_keeps_the_wheel_to_scroll_and_pick() {
     let (state, _) = run(state, [Event::Spin(1.0)]);
     assert_eq!(state.set, 1);
     assert_eq!(run(state, [key(Key::Enter)]).1, activate("tools", 0, None));
+}
+
+#[test]
+fn letting_go_picks_on_the_third_level_and_not_on_the_child_that_is_open() {
+    let format = parent("MP4", vec![item("Small"), item("Big")]);
+    let model = with_sets(vec![set(
+        "convert",
+        "Convert",
+        vec![Some(parent("Video", vec![format]))],
+    )]);
+    let open = [Event::Press(Hit::Slot(0)), Event::Press(Hit::Child(0))];
+    let (deep, _) = run(start(model), open);
+    assert!(deep.sub.is_some());
+    let (_, intent) = run(deep.clone(), [Event::Hover(Hit::Child(1)), Event::LetGo]);
+    assert!(
+        matches!(&intent, Intent::Activate(r) if r.child == Some(0) && r.sub == Some(0)),
+        "{intent:?}"
+    );
+    let anchor = [Event::Hover(Hit::Child(0))];
+    assert_eq!(let_go(deep, anchor), Intent::LetGo);
+}
+
+#[test]
+fn letting_go_leaves_a_wheel_that_is_loading() {
+    let loading = WheelModel {
+        loading: Some("Asking".to_owned()),
+        ..model()
+    };
+    assert_eq!(let_go(start(loading), []), Intent::None);
 }

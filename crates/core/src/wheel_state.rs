@@ -64,10 +64,10 @@ pub enum Event {
     DwellChild(usize),
     Press(Hit),
     Release,
-    /// One level back: the right mouse button.
-    Back,
     /// Quick mode: the shortcut is no longer held.
     LetGo,
+    /// One level back: the right mouse button.
+    Back,
     Drop(Hit),
     Key {
         key: Key,
@@ -598,12 +598,18 @@ pub fn click_on(state: &State, hit: Hit) -> Click {
     }
 }
 
+/// Where the highlight is, as a click would name it.
+fn highlighted(state: &State) -> Option<Hit> {
+    match (state.kid, state.ring) {
+        (Some(kid), Some(_)) => Some(Hit::Child(kid)),
+        _ => state.on.map(Hit::Slot),
+    }
+}
+
 /// Keyboard pick of whatever is highlighted.
 fn pick(mut state: State) -> (State, Intent) {
-    let hit = match (state.kid, state.ring, state.on) {
-        (Some(kid), Some(_), _) => Hit::Child(kid),
-        (_, _, Some(on)) => Hit::Slot(on),
-        _ => return stay(state),
+    let Some(hit) = highlighted(&state) else {
+        return stay(state);
     };
     match click_on(&state, hit) {
         Click::Nothing => stay(state),
@@ -628,18 +634,20 @@ fn pick(mut state: State) -> (State, Intent) {
 }
 
 /// Letting go of the Quick shortcut picks the highlighted item, like a click. A submenu, an item
-/// that must be held and nothing at all only close. A run, a note and a dropped file stay.
+/// that must be held and nothing at all only close. A run, a note, a wheel still loading and the
+/// wheel of a drag or a drop stay.
 fn let_go(mut state: State) -> (State, Intent) {
-    if state.progress.is_some() || state.dropped || note_of(&state).is_some() {
+    let loading = state.model.as_ref().is_some_and(|m| m.loading.is_some());
+    if state.progress.is_some() || state.dropped || loading || note_of(&state).is_some() {
         return stay(state);
     }
     state.holding = None;
-    // Before the drop a file has not been let go, so nothing is picked.
+    // A file still carried: the wheel stays, or the file would land on what is behind it.
     if state.model.as_ref().is_some_and(|m| m.mode == Mode::Drag) {
-        return (state, Intent::LetGo);
+        return stay(state);
     }
-    match current(&state).map(Picked::from) {
-        Some(picked) if !picked.opens && !picked.hold => commit(state, false, picked.item_ref),
+    match highlighted(&state).map(|hit| click_on(&state, hit)) {
+        Some(Click::Picks(item_ref)) => commit(state, false, item_ref),
         _ => (state, Intent::LetGo),
     }
 }

@@ -30,11 +30,27 @@ pub enum Link {
 /// one http or https address and nothing else.
 pub fn dropped_link(offers: &[&str]) -> Option<Link> {
     let url = offers.iter().find_map(|text| web_address(text))?;
+    // Programs disagree on where the host of an address with a backslash ends, and yt-dlp reads
+    // instructions of its own out of the second mark.
+    if url.contains('\\') || url.to_ascii_lowercase().contains("__youtubedl_smuggle") {
+        return None;
+    }
     Some(if local(host(&url)) {
         Link::Local
     } else {
-        Link::Web(url)
+        Link::Web(rewritten(&url))
     })
+}
+
+/// The address put together again, with scheme and host in lower case.
+fn rewritten(url: &str) -> String {
+    let (scheme, rest) = url.split_once("://").unwrap_or(("https", url));
+    let (authority, tail) = rest.split_at(rest.find(['/', '?', '#']).unwrap_or(rest.len()));
+    format!(
+        "{}://{}{tail}",
+        scheme.to_ascii_lowercase(),
+        authority.to_ascii_lowercase()
+    )
 }
 
 /// The host of an address that `web_address` accepted.
@@ -80,11 +96,11 @@ fn local(host: &str) -> bool {
         Ok(IpAddr::V6(ip)) => return local_six(ip),
         Err(_) => {}
     }
-    // Percent signs and full-width forms are read back as other characters further on.
-    let odd = host.chars().any(|c| {
-        !(c.is_alphanumeric() || c == '-' || c == '.' || c == '_')
-            || ('\u{ff00}'..='\u{ffef}').contains(&c)
-    });
+    // Percent signs, and digits, letters and dots outside ASCII, are read back as other
+    // characters further on. Browsers hand over such names in their ASCII form.
+    let odd = !host
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || "-._".contains(c));
     // `127.1` and `0x7f.0.0.1` are addresses too.
     let last = host.rsplit('.').next().unwrap_or_default();
     let numeric = last.starts_with("0x") || last.chars().all(|c| c.is_ascii_digit());
@@ -792,6 +808,8 @@ fn common_args(qjs: &Path) -> Vec<OsString> {
         "--no-plugin-dirs",
         "--no-exec",
         "--no-remote-components",
+        "--fixup",
+        "never",
         "--no-playlist",
         "--playlist-items",
         "1",
@@ -857,21 +875,23 @@ pub fn fetch_args(qjs: &Path, url: &str, plan: &Plan, folder: &Path) -> Vec<OsSt
         );
     } else {
         // Never "+": joining that way needs ffmpeg.
-        let ids: Vec<&str> = plan
+        let formats: Vec<String> = plan
             .video
             .iter()
             .chain(&plan.audio)
-            .map(String::as_str)
+            .map(|id| format!("all[format_id='{id}']"))
             .collect();
         args.extend(
             [
                 "-f",
-                &ids.join(","),
+                &formats.join(","),
                 "-o",
                 "part.%(format_id)s.%(ext)s",
                 "--no-mtime",
                 "--no-simulate",
                 "--progress",
+                "--progress-delta",
+                "0.5",
                 "--progress-template",
                 PROGRESS,
                 "--print",
@@ -1000,9 +1020,6 @@ pub fn media_args(output: &Output, inputs: &[&Path], out: &Path) -> Vec<OsString
                 add(&["-map", "0:v:0", "-map", "0:a:0?"]);
             }
             add(&["-c", "copy"]);
-            if out.extension().is_some_and(|e| e == "mp4") {
-                add(&["-movflags", "+faststart"]);
-            }
         }
         Output::Sound(sound, rate) => {
             add(&["-vn", "-map", "0:a:0", "-c:a"]);

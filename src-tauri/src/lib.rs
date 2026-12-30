@@ -164,6 +164,7 @@ fn start() -> bool {
     }
     shell_hotkey::register(&hotkey);
     converter::sweep_leftovers();
+    video::sweep_asks();
     // What a download left when Whirl or the PC died.
     if let Some(dir) = addons::folder() {
         whirl_core::addons::sweep(&dir);

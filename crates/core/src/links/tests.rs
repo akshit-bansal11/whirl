@@ -66,7 +66,7 @@ fn addresses_of_this_pc_and_network_are_refused() {
         "example.com.",
         "8.8.8.8",
         "[2606:4700::1]",
-        "bücher.de",
+        "xn--bcher-kva.de",
     ] {
         let url = format!("https://{host}/x");
         assert_eq!(
@@ -277,7 +277,9 @@ fn the_command_line_is_fixed_and_ends_with_the_address() {
             assert!(!args.iter().any(|a| a == never), "{never}");
         }
     }
-    assert!(fetch.iter().any(|a| a == "313,140"));
+    assert!(fetch
+        .iter()
+        .any(|a| a == "all[format_id='313'],all[format_id='140']"));
 }
 
 #[test]
@@ -386,4 +388,26 @@ fn titles_become_safe_file_names() {
     assert_eq!(file_name("COM1.txt"), "_COM1.txt");
     assert_eq!(file_name("a\u{202e}gpj.\nexe"), "agpj. exe");
     assert_eq!(file_name(&"é".repeat(500)).chars().count(), 120);
+}
+
+#[test]
+fn addresses_that_programs_read_differently_are_refused() {
+    for url in [
+        "http://example.com\\@127.0.0.1/",
+        "https://example.com/a#__youtubedl_smuggle=x",
+        "https://example.com/\u{7}",
+    ] {
+        assert_eq!(dropped_link(&[url]), None, "{url}");
+    }
+    for url in [
+        "http://①②⑦.⓪.⓪.①/",
+        "http://example。com/",
+        "http://١٢٧.0.0.1/",
+    ] {
+        assert_eq!(dropped_link(&[url]), Some(Link::Local), "{url}");
+    }
+    assert_eq!(
+        dropped_link(&["HTTPS://Example.COM/A?b=C"]),
+        Some(Link::Web("https://example.com/A?b=C".to_owned()))
+    );
 }
