@@ -1,6 +1,7 @@
 // Joins template.html with i18n/<lang>.json and facts.json into out/. Node standard library only.
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const dir = fileURLToPath(new URL(".", import.meta.url));
@@ -74,7 +75,8 @@ const data = {
   icons: facts.icons,
 };
 
-const out = dir + "out/";
+// Another folder may be given, so that check.mjs can try a build without touching out/.
+const out = process.argv[2] ? resolve(process.argv[2]) + "/" : dir + "out/";
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out + "img", { recursive: true });
 
