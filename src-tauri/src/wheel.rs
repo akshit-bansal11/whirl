@@ -545,10 +545,7 @@ pub fn activate(app: &AppState, session: u32, item: &ItemRef) -> Result<(), Stri
     let types = matches!(
         action,
         SessionAction::Config(
-            Action::Paste { .. }
-                | Action::Keys { .. }
-                | Action::Text { .. }
-                | Action::Combo { .. }
+            Action::Paste { .. } | Action::Keys { .. } | Action::Text { .. } | Action::Combo { .. }
         )
     );
     let running = Running::claim(&state.running);
