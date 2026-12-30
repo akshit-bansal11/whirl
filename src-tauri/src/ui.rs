@@ -743,7 +743,7 @@ fn cursor() -> Option<(i32, i32)> {
 /// seen. A choice made by keys stays while the mouse rests.
 fn catch_up(at: (i32, i32)) {
     let moved = with(|ui| {
-        let new = std::mem::replace(&mut ui.mouse, Some(at)) != Some(at);
+        let new = ui.mouse.replace(at) != Some(at);
         let origin = ui.bounds.filter(|_| new)?;
         Some(ui.units(f64::from(at.0 - origin.x), f64::from(at.1 - origin.y)))
     })
