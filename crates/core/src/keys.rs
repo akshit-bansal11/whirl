@@ -89,6 +89,31 @@ fn key(name: &str) -> Option<u16> {
     })
 }
 
+/// The keys of a registered shortcut, each as the codes that count for it. Pause sends its
+/// release at once, so only its modifiers can be held.
+fn keys_of((mods, vk): (u32, u16)) -> impl Iterator<Item = [u16; 2]> {
+    [
+        (0x1, [0x12; 2]),
+        (0x2, [0x11; 2]),
+        (0x4, [0x10; 2]),
+        (0x8, [0x5B, 0x5C]),
+    ]
+    .into_iter()
+    .filter(move |&(flag, _)| mods & flag != 0)
+    .map(|(_, codes)| codes)
+    .chain((!matches!(vk, 0x13 | 0x03)).then_some([vk; 2]))
+}
+
+/// Whether the whole shortcut is held, by the key state `down` reads.
+pub fn all_down(chord: (u32, u16), down: impl Fn(u16) -> bool) -> bool {
+    keys_of(chord).all(|codes| codes.into_iter().any(&down))
+}
+
+/// Whether any key of the shortcut is still down.
+pub fn any_down(chord: (u32, u16), down: impl Fn(u16) -> bool) -> bool {
+    keys_of(chord).any(|codes| codes.into_iter().any(&down))
+}
+
 /// The config's shortcut, such as `Alt+KeyQ`: the modifier flags of `RegisterHotKey` and the
 /// virtual key code. Names are the ones the settings page records, and their short forms.
 pub fn accelerator(s: &str) -> Result<(u32, u16), String> {
@@ -220,6 +245,24 @@ mod tests {
             }
             Value::Array(items) => items.iter().for_each(|v| shortcuts(v, found)),
             _ => {}
+        }
+    }
+
+    #[test]
+    fn a_shortcut_is_let_go_when_one_of_its_keys_is_up() {
+        for (text, held) in [
+            ("Alt+KeyQ", &[0x12, 0x51][..]),
+            ("Ctrl+Shift+F5", &[0x11, 0x10, 0x74]),
+            ("Super+Space", &[0x5C, 0x20]),
+            ("Ctrl+Pause", &[0x11]),
+        ] {
+            let chord = accelerator(text).expect("a shortcut");
+            assert!(all_down(chord, |vk| held.contains(&vk)), "{text}");
+            for up in held {
+                let down = |vk| vk != *up && held.contains(&vk);
+                assert!(!all_down(chord, down), "{text} without {up}");
+            }
+            assert!(!any_down(chord, |_| false), "{text}");
         }
     }
 

@@ -31,6 +31,8 @@ const NOTICES: &str = "THIRD-PARTY-NOTICES.txt";
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Command {
     Open,
+    /// The global shortcut, apart from the other ways to open: its keys may still be held.
+    Hotkey,
     Settings,
     Cancel,
     Undo,

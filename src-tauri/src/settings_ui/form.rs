@@ -24,6 +24,7 @@ pub const GETTING: &str = "Getting the icon...";
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Field {
     Shortcut,
+    HowToPick,
     Autostart,
     WebIcons,
     WheelName,
@@ -100,7 +101,7 @@ pub enum Style {
     Tile(bool),
     /// The icon of the selected item, drawn by us.
     Icon,
-    /// At the right of a row's status line; not on screen when false.
+    /// At the right of a row's name line; not on screen when false.
     Row(bool),
 }
 

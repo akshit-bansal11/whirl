@@ -1,4 +1,4 @@
-<!-- source: sha256:2bbf43b844a1 -->
+<!-- source: sha256:7fe65adf8d53 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Windows için fare işaretçinizin olduğu yerde açılan yuvarlak menü: uygulama açın, komut çalıştırın, seçili metin üzerinde işlem yapın ve dosya dönüştürün.</p>
@@ -21,7 +21,7 @@
 
 ## Neden Whirl
 
-Sık kullandığınız şeyler, işaretçiniz nerede olursa olsun bir tuş ve bir hareket uzağınızdadır. **Alt+Q** tuşlarına basın, işaretçiyi yönlendirin ve seçin. Sürüklediğiniz dosyaları aynı çarkta, kendi bilgisayarınızda başka bir biçime dönüştürebilirsiniz.
+Sık kullandığınız şeyler, işaretçiniz nerede olursa olsun bir tuş ve bir hareket uzağınızdadır. **Alt+Q** tuşlarını basılı tutun, üzerine gelin ve bırakın. Sürüklediğiniz dosyaları aynı çarkta, kendi bilgisayarınızda başka bir biçime dönüştürebilirsiniz.
 
 ## Özellikler
 
@@ -70,19 +70,21 @@ gh attestation verify .\Whirl-<version>-x64-setup.exe --repo akshit-bansal11/whi
 
 ## Hızlı başlangıç
 
-1. **Alt+Q** tuşlarına basın. Çark işaretçinizin olduğu yerde açılır.
+1. **Alt+Q** tuşlarını basılı tutun. Çark işaretçinizin olduğu yerde açılır.
 2. Bir yuvaya gelin veya ok tuşlarına basın.
-3. Tıklayın ya da **Enter** tuşuna basın. Alt menüsü olan yuvalar ikinci bir halka açar.
-4. Çarkı kapatmak için **Escape** tuşuna basın.
-5. Biraz metin seçip tekrar **Alt+Q** tuşlarına basın. O metin için bir çark açılır.
+3. Seçmek için tuşları bırakın. Tıklamak ya da **Enter** de olur. Alt menüsü olan yuvalar ikinci bir halka açar.
+4. Çarkı kapatmak için tuşları ortada bırakın veya **Escape** tuşuna basın.
+5. Biraz metin seçip tekrar **Alt+Q** tuşlarını basılı tutun. O metin için bir çark açılır.
+
+Bu **Quick** modudur. Ayarlardaki **How to pick** altından seçilen **Manual** modunda **Alt+Q** tuşlarına bir kez basar, sonra tıklarsınız.
 
 Tüm tuşlar [kullanıcı kılavuzunda](../USER-GUIDE.md#keys) yer alır.
 
 ## Dönüştürmek için sürükleyin
 
 1. Dosya Gezgini'nde bir veya daha fazla dosyayı sürüklemeye başlayın. Fare düğmesini basılı tutun.
-2. **Alt+Q** tuşlarına basın. Çark, bu dosyaların hangi biçimlere dönüştürülebileceğini gösterir.
-3. Dosyaları bir biçimin üzerine bırakın.
+2. **Alt+Q** tuşlarını basılı tutun. Çark, bu dosyaların hangi biçimlere dönüştürülebileceğini gösterir.
+3. Dosyaları bir biçimin üzerine bırakın, sonra tuşları bırakın.
 
 Yeni dosyalar orijinallerin yanına kaydedilir. Orijinaller değiştirilmez ve hiçbir dosyanın üzerine yazılmaz. Görseller, PDF, video, ses, altyazı, belgeler, tablolar, veri, arşivler, e-kitaplar, yazı tipleri, 3D modeller, haritalar, kişiler ve çizimlerle çalışır. [Biçimlerin tam listesi](../USER-GUIDE.md#what-it-converts) ve sınırlamalar kullanıcı kılavuzundadır.
 

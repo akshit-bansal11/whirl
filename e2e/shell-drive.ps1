@@ -49,7 +49,7 @@ try {
 
   $from = (Read-Log $whirlLog).Length
   Send-Keys 'alt+q'
-  Assert-Line 'shortcut' $whirlLog $from 'event Open'
+  Assert-Line 'shortcut' $whirlLog $from 'event Hotkey'
 
   # The shortcut while another program holds a file drag.
   $sourceFrom = (Read-Log $sourceLog).Length
@@ -62,7 +62,7 @@ try {
   Assert-Line 'drag' $sourceLog $sourceFrom 'drag start'
   Move-Mouse 500 380
   Send-Keys 'alt+q'
-  Assert-Line 'shortcut during a drag' $whirlLog $from 'event Open'
+  Assert-Line 'shortcut during a drag' $whirlLog $from 'event Hotkey'
   Send-Keys 'esc'
   Set-Button $false
 

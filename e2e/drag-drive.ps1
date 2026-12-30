@@ -6,6 +6,10 @@
 #   D: a source that allows only a move gets no effect.
 #   E: a real File Explorer drag; the originals stay as they were.
 #   F: after a failed conversion left its note up, a new drag and the shortcut convert.
+# A to G run in Manual mode. In Quick mode:
+#   H: the shortcut let go before the drop closes the wheel.
+#   I: let go after the drop, the conversion goes on.
+#   J: dropped in the middle and let go, the wheel scrolls and picks.
 . (Join-Path $PSScriptRoot 'drag-lib.ps1')
 $pictures = Join-Path $PSScriptRoot 'out'
 . (Join-Path $PSScriptRoot 'convert-lib.ps1')
@@ -33,6 +37,7 @@ function Find-ExplorerItem($title, $name) {
   $null
 }
 
+Set-Pick 'manual'
 $whirl = $null
 $source = $null
 try {
@@ -195,6 +200,74 @@ try {
     Stop-Process -Id $source.Id
   }
   Assert-Equal 'F files' 'broken.json,good.json,good.yaml' (Get-Names $folder)
+
+  # Quick mode, the default: the shortcut is held while the file is carried.
+  Stop-Process -Id $whirl.Id
+  $whirl.WaitForExit()
+  Set-Pick 'quick'
+  $from = (Read-Log $whirlLog).Length
+  $whirl = Start-Process (Resolve-Path 'target/release/whirl.exe') -PassThru
+  if (-not (Wait-Line $whirlLog $from '\bready\b' 30000)) { throw 'whirl never logged ready' }
+  if (-not (Wait-Line $whirlLog $from 'drop target installed windows=[1-9]' 10000)) { throw 'whirl installed no drop target' }
+  Set-Content -LiteralPath (Join-Path $folder 'held.json') '{"a":1}' -NoNewline
+
+  # H: let go before the drop.
+  Start-Sleep -Seconds 2
+  $source = Start-Source (Join-Path $folder 'held.json')
+  $from = (Read-Log $whirlLog).Length
+  Start-FileDrag 'H' $from (Read-Log $sourceLog).Length -phase 'down'
+  Move-Mouse 400 390
+  Assert-Line 'H' $whirlLog $from 'menu pages=' 30000
+  Send-Keys 'alt+q' 'up'
+  Assert-Line 'H' $whirlLog $from 'close reason=release'
+  Set-Button $false
+  Start-Sleep -Seconds 1
+  Stop-Process -Id $source.Id
+
+  # I: drop, then let go. The conversion goes on in its wheel.
+  Start-Sleep -Seconds 2
+  $source = Start-Source (Join-Path $folder 'held.json')
+  $from = (Read-Log $whirlLog).Length
+  Start-FileDrag 'I' $from (Read-Log $sourceLog).Length -phase 'down'
+  Move-Mouse 400 390
+  Assert-Line 'I' $whirlLog $from 'menu pages=' 30000
+  Start-Sleep -Milliseconds 500
+  $at = Find-Label 'YAML'
+  Move-Mouse $at[0] $at[1]
+  Start-Sleep -Milliseconds 400
+  Set-Button $false
+  Assert-Line 'I' $whirlLog $from 'drag drop files=1'
+  Send-Keys 'alt+q' 'up'
+  Assert-Line 'I' $whirlLog $from 'convert done converted=1 failed=0' 30000
+  Assert-Line 'I' $whirlLog $from 'note=Some'
+  if ((Read-Log $whirlLog).Substring($from) -match 'close reason=release') { $failures.Add('I letting go after the drop closed the wheel') }
+  Stop-Process -Id $source.Id
+
+  # J: dropped in the middle and let go, the wheel waits: scrolled to another page, then picked.
+  Start-Sleep -Seconds 2
+  $paged = 'j1.json', 'j2.json' | ForEach-Object { Join-Path $folder $_ }
+  $paged | ForEach-Object { Set-Content -LiteralPath $_ '{"a":1}' -NoNewline }
+  $source = Start-Source $paged
+  $from = (Read-Log $whirlLog).Length
+  Start-FileDrag 'J' $from (Read-Log $sourceLog).Length -phase 'down'
+  Move-Mouse 400 390
+  Assert-Line 'J' $whirlLog $from 'menu pages=[2-9]' 30000
+  Start-Sleep -Milliseconds 500
+  Set-Button $false
+  Assert-Line 'J' $whirlLog $from 'drag drop files=2'
+  Send-Keys 'alt+q' 'up'
+  Start-Sleep -Milliseconds 700
+  $mark = (Read-Log $whirlLog).Length
+  & (Join-Path $PSScriptRoot 'mouse.ps1') -Turn -120
+  Assert-Line 'J' $whirlLog $mark 'state session='
+  Send-Keys 'right'
+  Send-Keys 'enter'
+  Start-Sleep -Milliseconds 300
+  # A second Enter takes the first choice of an entry that has a ring.
+  Send-Keys 'enter'
+  Assert-Line 'J' $whirlLog $from 'run kind=convert' 10000
+  if ((Read-Log $whirlLog).Substring($from) -match 'close reason=release') { $failures.Add('J letting go after the drop closed the wheel') }
+  Stop-Process -Id $source.Id
 } finally {
   Set-Button $false
   foreach ($process in $source, $whirl) {
@@ -211,4 +284,4 @@ if ($failures.Count -gt 0) {
   Write-Host "FAILED: $($failures -join '; ')"
   exit 1
 }
-Write-Host 'PASS: A, B, C, D, E, F, G'
+Write-Host 'PASS: A, B, C, D, E, F, G, H, I, J'

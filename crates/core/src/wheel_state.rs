@@ -27,6 +27,8 @@ pub struct State {
 pub enum Intent {
     None,
     Activate(ItemRef),
+    /// The shortcut was let go with nothing to pick.
+    LetGo,
     Hold(ItemRef),
     CancelHold,
     CancelConvert,
@@ -55,6 +57,8 @@ pub enum Event {
     Dwell(usize),
     Press(Hit),
     Release,
+    /// Quick mode: the shortcut is no longer held.
+    LetGo,
     Drop(Hit),
     Key {
         key: Key,
@@ -456,6 +460,23 @@ fn pick(mut state: State) -> (State, Intent) {
     commit(state, picked.hold, picked.item_ref)
 }
 
+/// Letting go of the Quick shortcut picks the highlighted item, like a click. A submenu, an item
+/// that must be held and nothing at all only close. A run, a note and a dropped file stay.
+fn let_go(mut state: State) -> (State, Intent) {
+    if state.progress.is_some() || state.dropped || note_of(&state).is_some() {
+        return stay(state);
+    }
+    state.holding = None;
+    // Before the drop a file has not been let go, so nothing is picked.
+    if state.model.as_ref().is_some_and(|m| m.mode == Mode::Drag) {
+        return (state, Intent::LetGo);
+    }
+    match current(&state).map(Picked::from) {
+        Some(picked) if !picked.opens && !picked.hold => commit(state, false, picked.item_ref),
+        _ => (state, Intent::LetGo),
+    }
+}
+
 fn press(mut state: State, hit: Hit) -> (State, Intent) {
     if state.progress.is_some() {
         return match hit {
@@ -762,6 +783,7 @@ pub fn step(mut state: State, event: Event) -> (State, Intent) {
                 stay(state)
             }
         }
+        Event::LetGo => let_go(state),
         Event::Drop(hit) => drop_on(state, hit),
         Event::Key { key, repeat } => press_key(state, key, repeat),
         Event::Keyup(key) => {
