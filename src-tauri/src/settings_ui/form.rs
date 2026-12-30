@@ -24,6 +24,7 @@ pub const GETTING: &str = "Getting the icon...";
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Field {
     Shortcut,
+    Pick,
     Autostart,
     WebIcons,
     WheelName,

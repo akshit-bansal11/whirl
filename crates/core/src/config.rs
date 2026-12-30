@@ -13,6 +13,31 @@ fn is_on(on: &bool) -> bool {
     *on
 }
 
+/// How an item is picked on a wheel the shortcut opened.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase", from = "String")]
+pub enum PickMode {
+    /// Hold the shortcut, point, let go.
+    #[default]
+    Quick,
+    /// Press the shortcut, then click.
+    Manual,
+}
+
+/// A word this build does not know reads as the default, so the rest of the file is kept.
+impl From<String> for PickMode {
+    fn from(word: String) -> Self {
+        match word.as_str() {
+            "manual" => Self::Manual,
+            _ => Self::Quick,
+        }
+    }
+}
+
+fn is_quick(pick: &PickMode) -> bool {
+    *pick == PickMode::Quick
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Config {
@@ -21,6 +46,8 @@ pub struct Config {
     pub sets: Vec<SetDef>,   // everyday wheel, 1..=8
     pub text: SetDef,        // text-selection wheel
     pub apps: Vec<AppWheel>, // per-app wheels, 0..=32
+    #[serde(default, skip_serializing_if = "is_quick")]
+    pub pick: PickMode,
     /// Whether a website item gets its icon from that website. Off means no network at all.
     #[serde(default = "on", skip_serializing_if = "is_on")]
     pub site_icons: bool,
@@ -126,6 +153,24 @@ pub enum ConvertSource {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_missing_or_unknown_way_to_pick_is_quick() {
+        let mut json = serde_json::to_value(crate::defaults::defaults()).unwrap();
+        let read = |json: &serde_json::Value| {
+            serde_json::from_value::<Config>(json.clone()).unwrap().pick
+        };
+        assert!(json.get("pick").is_none());
+        assert_eq!(read(&json), PickMode::Quick);
+        for (word, pick) in [
+            ("manual", PickMode::Manual),
+            ("quick", PickMode::Quick),
+            ("later", PickMode::Quick),
+        ] {
+            json["pick"] = word.into();
+            assert_eq!(read(&json), pick, "{word}");
+        }
+    }
 
     #[test]
     fn slot_json_matches_the_documented_shape() {

@@ -318,6 +318,7 @@ fn observe(state: &State, intent: &Intent) -> String {
         Intent::CancelHold => ("cancelHold", None),
         Intent::CancelConvert => ("cancelConvert", None),
         Intent::Close => ("close", None),
+        Intent::LetGo => ("letGo", None),
     };
     let items: Vec<String> = shown(state)
         .iter()

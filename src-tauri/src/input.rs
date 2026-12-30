@@ -8,7 +8,7 @@ use whirl_core::keys::{Chord, is_extended};
 use win::clipboard;
 use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
+    GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
     KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -20,6 +20,8 @@ use crate::window;
 
 const BLOCKED: &str = "Windows blocked the keystrokes. The app may be running as administrator.";
 pub const NO_RETURN: &str = "Could not return to your window";
+/// An unassigned key.
+const MASK: u16 = 0xE8;
 const BETWEEN_CHORDS: Duration = Duration::from_millis(30);
 
 /// Left and right Alt, Ctrl, Shift and Win. The user may still hold the wheel shortcut.
@@ -147,6 +149,21 @@ fn send(keys: &[Key]) -> Result<(), String> {
     send_batch(keys, send_input)
 }
 
+/// While Alt or Win is down, presses a key that does nothing, so that letting go of it next opens
+/// no menu: the user may still hold the wheel shortcut.
+pub fn mask() {
+    // SAFETY: only reads the keyboard state.
+    let down = |vk| unsafe { GetAsyncKeyState(vk) < 0 };
+    if [0x12, 0x5B, 0x5C].into_iter().any(down) {
+        let tap = events(&Chord {
+            mods: Vec::new(),
+            key: MASK,
+        });
+        // Refused only when the window in front takes no keys at all.
+        let _ = send(&tap);
+    }
+}
+
 /// Releases held modifiers, then presses the chords in order, looking at the window in front
 /// before each one. The release only lets keys up, so it is sent whatever is in front.
 fn type_chords(
@@ -167,6 +184,7 @@ fn type_chords(
 }
 
 pub fn send_chords(chords: &[Chord], expected: isize) -> Result<(), String> {
+    mask();
     type_chords(chords, expected, foreground, send)
 }
 
@@ -188,11 +206,13 @@ fn paste_with(
 
 pub fn paste(text: &str, expected: isize) -> Result<(), String> {
     let write = || clipboard::write_text(text).map_err(|_| "Could not copy it".to_owned());
+    mask();
     paste_with(expected, foreground, write, send)
 }
 
 /// A key Windows itself acts on, such as mute, so no window is expected.
 pub fn press_system_key(vk: u16) -> Result<(), String> {
+    mask();
     send(&released())?;
     send(&events(&Chord {
         mods: Vec::new(),
