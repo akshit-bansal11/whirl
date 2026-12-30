@@ -1,4 +1,4 @@
-<!-- source: sha256:a67ff680e9d9 -->
+<!-- source: sha256:7e655bb553c1 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Windows için fare işaretçinizin olduğu yerde açılan yuvarlak menü: uygulama açın, komut çalıştırın, seçili metin üzerinde işlem yapın ve dosya dönüştürün.</p>
@@ -45,7 +45,7 @@ Sık kullandığınız şeyler, işaretçiniz nerede olursa olsun bir tuş ve bi
 
 </details>
 
-GitHub'ın Windows makinelerinde `cb598a5` commit'inde ölçülmüştür: yükleyici 8.2 MB (8,172,540 bayt), kurulu boyut 29.3 MB (29,336,772 bayt), boştayken 5.3 MB özel bellek; çark 27.7 ms'de (ortanca) ve 55.2 ms'de (açılışların %95'i) açılır. Kendi bilgisayarınızda değerler farklı olabilir.
+GitHub'ın Windows makinelerinde `02d6440` commit'inde ölçülmüştür: yükleyici 8.3 MB (8,330,304 bayt), kurulu boyut 29.8 MB (29,846,424 bayt), boştayken 5.2 MB özel bellek; çark 22.8 ms'de (ortanca) ve 24.2 ms'de (açılışların %95'i) açılır. Kendi bilgisayarınızda değerler farklı olabilir.
 
 ## Kurulum
 

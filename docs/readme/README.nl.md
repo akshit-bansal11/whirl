@@ -1,4 +1,4 @@
-<!-- source: sha256:a67ff680e9d9 -->
+<!-- source: sha256:7e655bb553c1 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Een rond menu voor Windows dat bij je muisaanwijzer opent: open apps, voer opdrachten uit, werk met geselecteerde tekst en converteer bestanden.</p>
@@ -45,7 +45,7 @@ De dingen die je vaak gebruikt zijn één toetsaanslag en één beweging weg, wa
 
 </details>
 
-Gemeten op de Windows-machines van GitHub bij commit `cb598a5`: installatiebestand 8.2 MB (8,172,540 bytes), geïnstalleerd 29.3 MB (29,336,772 bytes), 5.3 MB privé-geheugen in rust, en het wiel opent in 27.7 ms (mediaan) en 55.2 ms (95 % van de gevallen). Op jouw pc kan dit afwijken.
+Gemeten op de Windows-machines van GitHub bij commit `02d6440`: installatiebestand 8.3 MB (8,330,304 bytes), geïnstalleerd 29.8 MB (29,846,424 bytes), 5.2 MB privé-geheugen in rust, en het wiel opent in 22.8 ms (mediaan) en 24.2 ms (95 % van de gevallen). Op jouw pc kan dit afwijken.
 
 ## Installeren
 

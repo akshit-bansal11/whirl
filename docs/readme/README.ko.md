@@ -1,4 +1,4 @@
-<!-- source: sha256:a67ff680e9d9 -->
+<!-- source: sha256:7e655bb553c1 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">마우스 포인터 위치에서 열리는 Windows용 원형 메뉴. 앱을 열고, 명령어를 실행하고, 선택한 텍스트를 다루고, 파일을 변환할 수 있습니다.</p>
@@ -45,7 +45,7 @@
 
 </details>
 
-커밋 `cb598a5`에서 GitHub의 Windows 머신으로 측정: 설치 파일 8.2 MB(8,172,540바이트), 설치 후 29.3 MB(29,336,772바이트), 대기 시 전용 메모리 5.3 MB, 휠이 열리는 시간 27.7 ms(중앙값) 및 55.2 ms(95%). 사용 중인 PC에 따라 다를 수 있습니다.
+커밋 `02d6440`에서 GitHub의 Windows 머신으로 측정: 설치 파일 8.3 MB(8,330,304바이트), 설치 후 29.8 MB(29,846,424바이트), 대기 시 전용 메모리 5.2 MB, 휠이 열리는 시간 22.8 ms(중앙값) 및 24.2 ms(95%). 사용 중인 PC에 따라 다를 수 있습니다.
 
 ## 설치
 

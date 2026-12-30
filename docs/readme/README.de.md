@@ -1,4 +1,4 @@
-<!-- source: sha256:a67ff680e9d9 -->
+<!-- source: sha256:7e655bb553c1 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Ein rundes Menü für Windows, das sich am Mauszeiger öffnet: Apps öffnen, Befehle ausführen, markierten Text bearbeiten und Dateien umwandeln.</p>
@@ -45,7 +45,7 @@ Die Dinge, die du oft brauchst, sind nur einen Tastendruck und eine Mausbewegung
 
 </details>
 
-Gemessen auf GitHubs Windows-Rechnern bei Commit `cb598a5`: Installationsprogramm 8.2 MB (8,172,540 Bytes), installiert 29.3 MB (29,336,772 Bytes), 5.3 MB privater Arbeitsspeicher im Leerlauf; das Rad öffnet sich in 27.7 ms (Median) und 55.2 ms (95 % der Öffnungen). Auf deinem PC können die Werte anders ausfallen.
+Gemessen auf GitHubs Windows-Rechnern bei Commit `02d6440`: Installationsprogramm 8.3 MB (8,330,304 Bytes), installiert 29.8 MB (29,846,424 Bytes), 5.2 MB privater Arbeitsspeicher im Leerlauf; das Rad öffnet sich in 22.8 ms (Median) und 24.2 ms (95 % der Öffnungen). Auf deinem PC können die Werte anders ausfallen.
 
 ## Installation
 

@@ -1,4 +1,4 @@
-<!-- source: sha256:a67ff680e9d9 -->
+<!-- source: sha256:7e655bb553c1 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Um menu redondo para Windows que abre no ponteiro do mouse: abra aplicativos, execute comandos, aja sobre texto selecionado e converta arquivos.</p>
@@ -45,7 +45,7 @@ As coisas que você usa com frequência ficam a uma tecla e um movimento de dist
 
 </details>
 
-Medido nas máquinas Windows do GitHub no commit `cb598a5`: instalador com 8.2 MB (8,172,540 bytes), instalado 29.3 MB (29,336,772 bytes), 5.3 MB de memória privada quando ocioso, a roda abre em 27.7 ms (mediana) e 55.2 ms (95 % das aberturas). No seu PC vai variar.
+Medido nas máquinas Windows do GitHub no commit `02d6440`: instalador com 8.3 MB (8,330,304 bytes), instalado 29.8 MB (29,846,424 bytes), 5.2 MB de memória privada quando ocioso, a roda abre em 22.8 ms (mediana) e 24.2 ms (95 % das aberturas). No seu PC vai variar.
 
 ## Instalação
 

@@ -1,4 +1,4 @@
-<!-- source: sha256:a67ff680e9d9 -->
+<!-- source: sha256:7e655bb553c1 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">マウスポインターの位置で開く Windows 用の円形メニュー。アプリを開いたり、コマンドを実行したり、選択したテキストを操作したり、ファイルを変換したりできます。</p>
@@ -45,7 +45,7 @@
 
 </details>
 
-コミット `cb598a5` 時点で GitHub の Windows マシンにて計測: インストーラー 8.2 MB（8,172,540 バイト）、インストール後 29.3 MB（29,336,772 バイト）、待機時のプライベートメモリ 5.3 MB、ホイールが開くまでの時間は 27.7 ms（中央値）、55.2 ms（95 % の場合）。お使いの PC 環境によって異なります。
+コミット `02d6440` 時点で GitHub の Windows マシンにて計測: インストーラー 8.3 MB（8,330,304 バイト）、インストール後 29.8 MB（29,846,424 バイト）、待機時のプライベートメモリ 5.2 MB、ホイールが開くまでの時間は 22.8 ms（中央値）、24.2 ms（95 % の場合）。お使いの PC 環境によって異なります。
 
 ## インストール
 

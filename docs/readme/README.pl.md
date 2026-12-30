@@ -1,4 +1,4 @@
-<!-- source: sha256:a67ff680e9d9 -->
+<!-- source: sha256:7e655bb553c1 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Okrągłe menu dla systemu Windows, które otwiera się przy kursorze myszy: otwieraj aplikacje, uruchamiaj polecenia, działaj na zaznaczonym tekście i konwertuj pliki.</p>
@@ -45,7 +45,7 @@ Dzieli Cię od rzeczy, których używasz często, tylko jedno naciśnięcie klaw
 
 </details>
 
-Zmierzono na maszynach Windows w serwisie GitHub przy commicie `cb598a5`: instalator 8.2 MB (8,172,540 bajtów), po instalacji 29.3 MB (29,336,772 bajtów), 5.3 MB pamięci prywatnej w spoczynku, koło otwiera się w 27.7 ms (mediana) i 55.2 ms (95 % otwarć). Na Twoim komputerze wyniki będą inne.
+Zmierzono na maszynach Windows w serwisie GitHub przy commicie `02d6440`: instalator 8.3 MB (8,330,304 bajty), po instalacji 29.8 MB (29,846,424 bajty), 5.2 MB pamięci prywatnej w spoczynku, koło otwiera się w 22.8 ms (mediana) i 24.2 ms (95 % otwarć). Na Twoim komputerze wyniki będą inne.
 
 ## Instalacja
 

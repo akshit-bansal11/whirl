@@ -1,4 +1,4 @@
-<!-- source: sha256:a67ff680e9d9 -->
+<!-- source: sha256:7e655bb553c1 -->
 <div dir="rtl">
 
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
@@ -47,7 +47,7 @@
 
 </details>
 
-مقاس على أجهزة Windows التابعة لـ GitHub عند الالتزام `cb598a5`: حجم ملف التثبيت 8.2 MB (8,172,540 بايت)، والحجم بعد التثبيت 29.3 MB (29,336,772 بايت)، وذاكرة خاصة مقدارها 5.3 MB عند الخمول، وتفتح العجلة خلال 27.7 ms (الوسيط) و55.2 ms (95 % من مرات الفتح). قد تختلف الأرقام على حاسوبك.
+مقاس على أجهزة Windows التابعة لـ GitHub عند الالتزام `02d6440`: حجم ملف التثبيت 8.3 MB (8,330,304 بايت)، والحجم بعد التثبيت 29.8 MB (29,846,424 بايت)، وذاكرة خاصة مقدارها 5.2 MB عند الخمول، وتفتح العجلة خلال 22.8 ms (الوسيط) و24.2 ms (95 % من مرات الفتح). قد تختلف الأرقام على حاسوبك.
 
 ## التثبيت
 

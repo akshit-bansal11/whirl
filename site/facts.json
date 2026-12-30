@@ -43,11 +43,11 @@
     ]
   },
   "metrics": {
-    "commit": "cb598a5",
-    "installer": { "value": "8.2 MB", "commit": "cb598a5" },
-    "installed": { "value": "29.3 MB", "commit": "cb598a5" },
-    "memory": { "value": "5.3 MB", "commit": "cb598a5" },
-    "openTime": { "value": "27.7 / 55.2 ms", "commit": "cb598a5" }
+    "commit": "02d6440",
+    "installer": { "value": "8.3 MB", "commit": "02d6440" },
+    "installed": { "value": "29.8 MB", "commit": "02d6440" },
+    "memory": { "value": "5.2 MB", "commit": "02d6440" },
+    "openTime": { "value": "22.8 / 24.2 ms", "commit": "02d6440" }
   },
   "icons": {
     "LayoutGrid": [

@@ -1,4 +1,4 @@
-<!-- source: sha256:a67ff680e9d9 -->
+<!-- source: sha256:7e655bb553c1 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">适用于 Windows 的圆形菜单，在鼠标指针处打开：启动应用、运行命令、处理选中文字和转换文件。</p>
@@ -45,7 +45,7 @@
 
 </details>
 
-在 GitHub 的 Windows 机器上于提交 `cb598a5` 时测得：安装包 8.2 MB（8,172,540 字节），安装后 29.3 MB（29,336,772 字节），空闲时专用内存 5.3 MB，转盘打开耗时中位数为 27.7 ms，95 % 的打开操作在 55.2 ms 内完成。你的电脑上结果会有所不同。
+在 GitHub 的 Windows 机器上于提交 `02d6440` 时测得：安装包 8.3 MB（8,330,304 字节），安装后 29.8 MB（29,846,424 字节），空闲时专用内存 5.2 MB，转盘打开耗时中位数为 22.8 ms，95 % 的打开操作在 24.2 ms 内完成。你的电脑上结果会有所不同。
 
 ## 安装
 

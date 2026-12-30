@@ -1,4 +1,4 @@
-<!-- source: sha256:a67ff680e9d9 -->
+<!-- source: sha256:7e655bb553c1 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Un menu rotondo per Windows che si apre al puntatore del mouse: apri app, esegui comandi, agisci sul testo selezionato e converti file.</p>
@@ -45,7 +45,7 @@ Le cose che usi più spesso sono a un tasto e un movimento di distanza, ovunque 
 
 </details>
 
-Misurato sulle macchine Windows di GitHub al commit `cb598a5`: programma di installazione 8.2 MB (8,172,540 byte), installato 29.3 MB (29,336,772 byte), 5.3 MB di memoria privata a riposo; la ruota si apre in 27.7 ms (mediana) e 55.2 ms (95 % delle aperture). Sul tuo PC i valori saranno diversi.
+Misurato sulle macchine Windows di GitHub al commit `02d6440`: programma di installazione 8.3 MB (8,330,304 byte), installato 29.8 MB (29,846,424 byte), 5.2 MB di memoria privata a riposo; la ruota si apre in 22.8 ms (mediana) e 24.2 ms (95 % delle aperture). Sul tuo PC i valori saranno diversi.
 
 ## Installazione
 

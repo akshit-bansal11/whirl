@@ -1,4 +1,4 @@
-<!-- source: sha256:a67ff680e9d9 -->
+<!-- source: sha256:7e655bb553c1 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Un menú circular para Windows que se abre en el puntero del ratón: abre aplicaciones, ejecuta comandos, actúa sobre texto seleccionado y convierte archivos.</p>
@@ -45,7 +45,7 @@ Las cosas que usas a menudo están a una tecla y un movimiento de distancia, est
 
 </details>
 
-Medido en las máquinas Windows de GitHub en el commit `cb598a5`: instalador de 8.2 MB (8,172,540 bytes), instalado 29.3 MB (29,336,772 bytes), 5.3 MB de memoria privada en reposo, la rueda se abre en 27.7 ms (mediana) y 55.2 ms (95 % de las aperturas). En tu PC variará.
+Medido en las máquinas Windows de GitHub en el commit `02d6440`: instalador de 8.3 MB (8,330,304 bytes), instalado 29.8 MB (29,846,424 bytes), 5.2 MB de memoria privada en reposo, la rueda se abre en 22.8 ms (mediana) y 24.2 ms (95 % de las aperturas). En tu PC variará.
 
 ## Instalación
 

@@ -43,7 +43,7 @@ The things you use often are one key press and one movement away, wherever your 
 
 </details>
 
-Measured on GitHub's Windows machines at commit `cb598a5`: installer 8.2 MB (8,172,540 bytes), installed 29.3 MB (29,336,772 bytes), 5.3 MB of private memory when idle, the wheel opens in 27.7 ms (median) and 55.2 ms (95 % of opens). Your PC will differ.
+Measured on GitHub's Windows machines at commit `02d6440`: installer 8.3 MB (8,330,304 bytes), installed 29.8 MB (29,846,424 bytes), 5.2 MB of private memory when idle, the wheel opens in 22.8 ms (median) and 24.2 ms (95 % of opens). Your PC will differ.
 
 ## Install
 

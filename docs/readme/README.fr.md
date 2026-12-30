@@ -1,4 +1,4 @@
-<!-- source: sha256:a67ff680e9d9 -->
+<!-- source: sha256:7e655bb553c1 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Un menu circulaire pour Windows qui s’ouvre sous le pointeur de votre souris : ouvrez des applis, lancez des commandes, agissez sur le texte sélectionné et convertissez des fichiers.</p>
@@ -45,7 +45,7 @@ Les choses que vous utilisez souvent sont à une touche et un geste de souris, o
 
 </details>
 
-Mesuré sur les machines Windows de GitHub au commit `cb598a5` : installateur 8.2 MB (8,172,540 octets), installé 29.3 MB (29,336,772 octets), 5.3 MB de mémoire privée au repos, la roue s’ouvre en 27.7 ms (médiane) et 55.2 ms (95 % des ouvertures). Les valeurs seront différentes sur votre PC.
+Mesuré sur les machines Windows de GitHub au commit `02d6440` : installateur 8.3 MB (8,330,304 octets), installé 29.8 MB (29,846,424 octets), 5.2 MB de mémoire privée au repos, la roue s’ouvre en 22.8 ms (médiane) et 24.2 ms (95 % des ouvertures). Les valeurs seront différentes sur votre PC.
 
 ## Installation
 
