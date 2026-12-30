@@ -28,6 +28,7 @@ jobs:
       core: ${{ steps.f.outputs.core }}
       shell: ${{ steps.f.outputs.shell }}
       convert: ${{ steps.f.outputs.convert }}
+      upscale: ${{ steps.f.outputs.upscale }}
       site: ${{ steps.f.outputs.site }}
       smoke: ${{ steps.f.outputs.smoke }}
       build: ${{ steps.f.outputs.build }}
@@ -310,6 +311,38 @@ jobs:
           name: shell-lite
           path: e2e/out/**
 
+  # The real engine, models and downloader, on a software graphics driver. Only for upscaling code.
+  upscale:
+    name: upscale (real engine)
+    needs: changes
+    if: needs.changes.outputs.upscale == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          shared-key: upscale
+          cache-on-failure: true
+
+      - name: Build the converter
+        run: cargo build --locked --release -p whirl-convert
+
+      - name: Upscale for real
+        shell: pwsh
+        run: ./e2e/upscale-real.ps1 -Exe target/release/whirl-convert.exe
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: upscale
+          path: e2e/out/
+
   site:
     needs: changes
     if: needs.changes.outputs.site == 'true'
@@ -377,7 +410,7 @@ jobs:
 
   ci-ok:
     if: always()
-    needs: [changes, secrets, core, ffmpeg, convert, convert-media, audit, shell, shell-lite, site, smoke, installer, release-scripts, readme-translations, pr-title]
+    needs: [changes, secrets, core, ffmpeg, convert, convert-media, audit, shell, shell-lite, site, smoke, installer, release-scripts, readme-translations, pr-title, upscale]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
