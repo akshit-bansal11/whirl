@@ -120,7 +120,11 @@ fn fails(list: &[AddOn], id: &str, why: &str) {
     let dir = folder();
     let error = get(list, id, dir.path(), Trust::Local, &mut |_, _| {}).expect_err("refused");
     assert_eq!(error.0, why);
-    assert_eq!(names(dir.path()), Vec::<String>::new(), "something was left");
+    assert_eq!(
+        names(dir.path()),
+        Vec::<String>::new(),
+        "something was left"
+    );
 }
 
 #[test]
@@ -135,7 +139,10 @@ fn a_right_file_is_installed_and_checked() {
     let total = FILE.len() as u64;
     assert_eq!(said.first(), Some(&(0, total)));
     assert_eq!(said.last(), Some(&(total, total)));
-    assert_eq!(names(dir.path()), [format!("m{RECORD}"), "m.bin".to_owned()]);
+    assert_eq!(
+        names(dir.path()),
+        [format!("m{RECORD}"), "m.bin".to_owned()]
+    );
     assert_eq!(fs::read(dir.path().join("m.bin")).expect("file"), FILE);
     check(&list, "m", dir.path()).expect("checked");
 }
@@ -241,7 +248,10 @@ fn a_changed_file_or_a_stranger_library_is_not_used() {
     let dir = folder();
     get(&list, "m", dir.path(), Trust::Local, &mut |_, _| {}).expect("installed");
     fs::write(dir.path().join("m.bin"), b"the bytes of a modeL").expect("changed");
-    assert_eq!(check(&list, "m", dir.path()).expect_err("changed").0, MISSING);
+    assert_eq!(
+        check(&list, "m", dir.path()).expect_err("changed").0,
+        MISSING
+    );
     fs::write(dir.path().join("m.bin"), FILE).expect("back");
     fs::write(dir.path().join("vcomp140.DLL"), b"x").expect("stranger");
     let error = check(&list, "m", dir.path()).expect_err("stranger");
@@ -306,7 +316,11 @@ fn hex_of(sum: [u8; 32]) -> String {
 }
 
 fn newest(sums_for: &[u8]) -> Vec<AddOn> {
-    let sums = format!("{}  other.exe\n{}  tool.exe\n", "0".repeat(64), hex_of(sum(sums_for)));
+    let sums = format!(
+        "{}  other.exe\n{}  tool.exe\n",
+        "0".repeat(64),
+        hex_of(sum(sums_for))
+    );
     let server = serve(vec![
         (
             "/r/latest/download/SHA2-256SUMS",

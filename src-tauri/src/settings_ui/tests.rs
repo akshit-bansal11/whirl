@@ -2185,10 +2185,28 @@ macro_rules! test_entry {
 
 const TEST_LIST: &[AddOn] = &[
     test_entry!("engine", Shared, "Engine", 2_000_000, None),
-    test_entry!("photo", Upscaling, "Photo (Real-ESRGAN)", 33_400_000, Some("engine")),
-    test_entry!("anime", Upscaling, "Drawings and anime", 9_000_000, Some("engine")),
+    test_entry!(
+        "photo",
+        Upscaling,
+        "Photo (Real-ESRGAN)",
+        33_400_000,
+        Some("engine")
+    ),
+    test_entry!(
+        "anime",
+        Upscaling,
+        "Drawings and anime",
+        9_000_000,
+        Some("engine")
+    ),
     test_entry!("fast", Upscaling, "Fast", 2_400_000, Some("engine")),
-    test_entry!("hifi", Upscaling, "High Fidelity", 33_000_000, Some("engine")),
+    test_entry!(
+        "hifi",
+        Upscaling,
+        "High Fidelity",
+        33_000_000,
+        Some("engine")
+    ),
     AddOn {
         id: "tools",
         group: Group::Video,
@@ -2334,7 +2352,10 @@ fn add_ons_are_downloaded_one_after_the_other_and_removed() {
     until("the progress", || named(window, "12 of 33 MB").is_some());
     let before = lock(&app.downloads).len();
     assert!(super::close());
-    assert_eq!(lock(&app.downloads).get(before).map(String::as_str), Some("cancelled"));
+    assert_eq!(
+        lock(&app.downloads).get(before).map(String::as_str),
+        Some("cancelled")
+    );
 }
 
 #[test]
@@ -2353,7 +2374,10 @@ fn pictures_of_the_add_ons_page() {
             sleep(Duration::from_millis(500));
             let percent = dpi * 100 / 96;
             let shot = |name: &str| {
-                picture(window, &format!("addons-{name}-{width}x{height}-{percent}.png"));
+                picture(
+                    window,
+                    &format!("addons-{name}-{width}x{height}-{percent}.png"),
+                );
             };
             shot("none");
             click(window, "Download Photo (Real-ESRGAN)");

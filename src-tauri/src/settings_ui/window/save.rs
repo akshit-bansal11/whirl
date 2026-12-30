@@ -23,7 +23,11 @@ pub(super) fn load(win: &Win) {
             let mut model = Model::new(view.config);
             model.page = page;
             model.addons = kept.unwrap_or_else(|| {
-                Addons::new(win.app.addons_page(), win.app.addon_list(), win.app.addon_dir())
+                Addons::new(
+                    win.app.addons_page(),
+                    win.app.addon_list(),
+                    win.app.addon_dir(),
+                )
             });
             model.addons.scan();
             model.autostart = win.app.autostart().unwrap_or(false);
@@ -227,7 +231,12 @@ pub(super) fn pump(win: &Win) {
         }
         return;
     }
-    let Some(addon) = model.addons.queue.first().and_then(|i| model.addons.list.get(*i)) else {
+    let Some(addon) = model
+        .addons
+        .queue
+        .first()
+        .and_then(|i| model.addons.list.get(*i))
+    else {
         return;
     };
     let id = addon.id;

@@ -471,7 +471,11 @@ impl Column {
             } = item
             {
                 // Update is left of Download, Cancel and Remove, which keep their place.
-                let slot = if matches!(cmd, Cmd::AddonUpdate(_)) { 2 } else { 1 };
+                let slot = if matches!(cmd, Cmd::AddonUpdate(_)) {
+                    2
+                } else {
+                    1
+                };
                 let left = pad + inner - slot * row_button - (slot - 1) * px(6);
                 places.push((window, left, line + px(5), row_button, px(30)));
                 // One that goes away does not keep the keyboard: the next one is its row's.

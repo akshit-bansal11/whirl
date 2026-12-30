@@ -423,8 +423,11 @@ fn place(fetched: &Fetched, dir: &Path) -> Result<(), Error> {
         _ => {}
     }
     for file in &fetched.record.files {
-        fs::rename(dir.join(format!("{}{PART}", file.name)), dir.join(&file.name))
-            .map_err(|_| Error::new(IN_USE))?;
+        fs::rename(
+            dir.join(format!("{}{PART}", file.name)),
+            dir.join(&file.name),
+        )
+        .map_err(|_| Error::new(IN_USE))?;
     }
     let text = serde_json::to_vec(&fetched.record).map_err(|_| Error::new(NOT_SAVED))?;
     let name = format!("{}{}", fetched.addon.id, whirl_core::addons::RECORD);
