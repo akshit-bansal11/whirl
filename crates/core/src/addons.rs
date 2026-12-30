@@ -214,7 +214,9 @@ pub fn present(dir: &Path, list: &[AddOn], id: &str) -> Option<String> {
         fs::symlink_metadata(dir.join(&file.name))
             .is_ok_and(|m| m.is_file() && m.len() == file.size)
     });
-    let needed = addon.needs.is_none_or(|id| present(dir, list, id).is_some());
+    let needed = addon
+        .needs
+        .is_none_or(|id| present(dir, list, id).is_some());
     (whole && needed).then_some(record.version)
 }
 
@@ -224,8 +226,8 @@ pub fn remove(dir: &Path, list: &[AddOn], id: &str, wanted: &[&str]) -> std::io:
         return Ok(());
     };
     // The record first: from here on the add-on counts as not installed.
-    for name in std::iter::once(format!("{id}{RECORD}"))
-        .chain(addon.names().into_iter().map(str::to_owned))
+    for name in
+        std::iter::once(format!("{id}{RECORD}")).chain(addon.names().into_iter().map(str::to_owned))
     {
         match fs::remove_file(dir.join(name)) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
@@ -303,9 +305,21 @@ mod tests {
     }
 
     const LIST: &[AddOn] = &[
-        entry("engine", None, &[pinned("https://github.com/e", "engine.exe")]),
-        entry("a", Some("engine"), &[pinned("https://github.com/a", "a.bin")]),
-        entry("b", Some("engine"), &[pinned("https://github.com/b", "b.bin")]),
+        entry(
+            "engine",
+            None,
+            &[pinned("https://github.com/e", "engine.exe")],
+        ),
+        entry(
+            "a",
+            Some("engine"),
+            &[pinned("https://github.com/a", "a.bin")],
+        ),
+        entry(
+            "b",
+            Some("engine"),
+            &[pinned("https://github.com/b", "b.bin")],
+        ),
     ];
 
     fn install(dir: &Path, id: &str) {
@@ -355,11 +369,16 @@ mod tests {
                     }
                     Source::Latest { releases, .. } => releases,
                 };
-                let host = url.strip_prefix("https://").and_then(|u| u.split('/').next());
+                let host = url
+                    .strip_prefix("https://")
+                    .and_then(|u| u.split('/').next());
                 assert!(host.is_some_and(|h| HOSTS.contains(&h)), "{url}");
             }
             for name in addon.names() {
-                assert!(!name.contains(['/', '\\', ':']) && !name.starts_with('.'), "{name}");
+                assert!(
+                    !name.contains(['/', '\\', ':']) && !name.starts_with('.'),
+                    "{name}"
+                );
                 assert!(!names.contains(&name), "{name} twice");
                 names.push(name);
                 // The uninstaller removes each file by its name.
@@ -387,7 +406,11 @@ mod tests {
             br#"{"version":"","files":[{"name":"a.bin","size":3,"sha256":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}]}"#,
         )
         .expect("record");
-        assert_eq!(present(dir, LIST, "a"), None, "a record of another checksum");
+        assert_eq!(
+            present(dir, LIST, "a"),
+            None,
+            "a record of another checksum"
+        );
     }
 
     #[test]
