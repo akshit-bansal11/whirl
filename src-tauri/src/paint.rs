@@ -55,6 +55,8 @@ use windows::Win32::System::Com::{
 };
 use windows::core::{BOOL, HSTRING, Interface, PCWSTR, Result, w};
 
+pub use whirl_app::frame::Frame;
+
 use crate::icons::{ICONS, Shape};
 use crate::motion::{Lit, Pose};
 use crate::svg::{self, Segment};
@@ -268,33 +270,6 @@ impl Drop for Surface {
             SelectObject(self.dc, self.old);
             let _ = DeleteObject(self.bitmap.into());
             let _ = DeleteDC(self.dc);
-        }
-    }
-}
-
-/// What changes a picture besides the wheel's state. All are 0..1.
-#[derive(Clone, Copy)]
-pub struct Frame {
-    /// How far the opening fade and growth are. 1 is done.
-    pub enter: f32,
-    /// The ring, the pages and the highlight in movement.
-    pub pose: Pose,
-    /// How far the hold ring has filled.
-    pub hold: f32,
-    /// The Undo button has the keyboard.
-    pub undo_focused: bool,
-    /// The wheel has the keyboard.
-    pub focused: bool,
-}
-
-impl Default for Frame {
-    fn default() -> Self {
-        Self {
-            enter: 1.0,
-            pose: Pose::default(),
-            hold: 0.0,
-            undo_focused: false,
-            focused: false,
         }
     }
 }

@@ -14,11 +14,8 @@ pub mod converter;
 mod drag;
 mod drop_target;
 mod escape;
-mod icons;
 mod input;
-mod library_icons;
 mod logfile;
-mod motion;
 pub mod own_icons;
 mod paint;
 mod run;
@@ -30,12 +27,13 @@ mod shell_hotkey;
 mod shell_instance;
 mod shell_tray;
 mod shell_window;
-mod svg;
 mod ui;
 mod uia;
 mod video;
 mod wheel;
 mod window;
+
+pub(crate) use whirl_app::{icons, library_icons, motion, svg};
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;

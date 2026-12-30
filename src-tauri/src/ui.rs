@@ -14,6 +14,7 @@ use whirl_core::wheel_state::{
     step,
 };
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyState, ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
@@ -35,6 +36,12 @@ use crate::motion::{Clock, Lit, Motion, View, ease_out};
 use crate::paint::{Colours, Frame, Painter, Surface};
 use crate::wheel::{self, AppState};
 use crate::{uia, window};
+
+/// Blocks until the compositor has shown a frame.
+fn screen_refreshed() -> bool {
+    // SAFETY: only waits for the compositor.
+    unsafe { DwmFlush() }.is_ok()
+}
 
 const WM_MOUSELEAVE: u32 = 0x02A3;
 const WM_TABLET_QUERYSYSTEMGESTURESTATUS: u32 = 0x02CC;
@@ -435,7 +442,7 @@ impl Ui {
         if !moves {
             self.clock = None;
         } else if self.clock.is_none() && window::handle().is_some() {
-            self.clock = Some(Clock::start(window::frame));
+            self.clock = Some(Clock::start(screen_refreshed, window::frame));
         }
         if self.painted != Some(session) {
             self.painted = Some(session);
@@ -1391,7 +1398,7 @@ mod tests {
     #[test]
     fn closing_in_mid_movement_stops_the_clock() {
         let _app = open();
-        let _ = with(|ui| ui.clock = Some(Clock::start(|| true)));
+        let _ = with(|ui| ui.clock = Some(Clock::start(screen_refreshed, || true)));
         close();
         assert_eq!(with(|ui| ui.clock.is_none()), Some(true));
     }
