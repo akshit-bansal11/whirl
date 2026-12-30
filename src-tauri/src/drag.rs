@@ -79,8 +79,7 @@ pub fn watch(app: &AppState, session: u32) {
         let mut back = false;
         loop {
             thread::sleep(POLL);
-            let mut unseen = false;
-            let effect = {
+            let (effect, unseen) = {
                 let mut guard = lock(&ACTIVE);
                 let Some(drag) = guard.as_mut().filter(|d| d.session == session) else {
                     return;
@@ -95,8 +94,10 @@ pub fn watch(app: &AppState, session: u32) {
                 }
                 let (next, effect) = step(drag.state, DragEvent::Tick(now));
                 drag.state = next;
-                unseen = matches!(next, DragState::Waiting { .. }) && now < NUDGE_MS;
-                effect
+                (
+                    effect,
+                    matches!(next, DragState::Waiting { .. }) && now < NUDGE_MS,
+                )
             };
             // Windows tells a drop target of a drag only when the pointer moves.
             if unseen {

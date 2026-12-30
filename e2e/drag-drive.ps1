@@ -332,9 +332,11 @@ try {
 
   # L
   $from = Start-Taken 'L' $auto 'down'
+  # The note of the wheel before this one closes within $from.
+  $mark = (Read-Log $whirlLog).Length
   Send-Keys 'alt+q' 'up'
   Start-Sleep -Milliseconds 700
-  Assert-Quiet 'L' $from 'close reason=|run kind=' 'letting go in the middle did something'
+  Assert-Quiet 'L' $mark 'close reason=|run kind=' 'letting go in the middle did something'
   Set-Button $false
   $at = Find-Label 'YAML'
   Move-Mouse $at[0] $at[1]
@@ -378,9 +380,15 @@ try {
 
   # O
   Start-Sleep -Seconds 2
+  # A folder of its own: a window that is opened comes to the front, one that is open may not.
+  $taken = Join-Path $env:TEMP "whirl-explorer-take-$PID"
+  New-Item -ItemType Directory -Force $taken | Out-Null
+  $files = 'o1.json', 'o2.json' | ForEach-Object { Join-Path $taken $_ }
+  $files | ForEach-Object { Set-Content -LiteralPath $_ "content of $_" }
+  $hashes = $files | ForEach-Object { (Get-FileHash -LiteralPath $_).Hash }
   $from = (Read-Log $whirlLog).Length
-  Start-Process explorer.exe (Join-Path $env:TEMP 'whirl-explorer-drag')
-  $item = Find-ExplorerItem 'whirl-explorer-drag' 'e1*'
+  Start-Process explorer.exe $taken
+  $item = Find-ExplorerItem 'whirl-explorer-take' 'o1*'
   if (-not $item) {
     $failures.Add('O no Explorer item')
   } else {
