@@ -101,7 +101,7 @@ pub enum Style {
     Tile(bool),
     /// The icon of the selected item, drawn by us.
     Icon,
-    /// At the right of a row's status line; not on screen when false.
+    /// At the right of a row's name line; not on screen when false.
     Row(bool),
 }
 
