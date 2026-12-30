@@ -246,7 +246,9 @@ pub fn shown(state: &State) -> Vec<Option<Shown<'_>>> {
                 None => add(item, &set.id, slot, None, None),
                 Some(children) => {
                     for (child, item) in (0u8..).zip(children) {
-                        match item.children.as_ref().filter(|_| item.off.is_none()) {
+                        // Only converter pages are three levels deep.
+                        let deep = item.off.is_none() && is_converter(&set.id);
+                        match item.children.as_ref().filter(|_| deep) {
                             None => add(item, &set.id, slot, Some(child), None),
                             Some(options) => {
                                 for (sub, item) in (0u8..).zip(options) {
