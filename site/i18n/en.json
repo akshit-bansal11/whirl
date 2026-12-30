@@ -217,6 +217,7 @@
     "ui": {
       "hubBrand": "Whirl",
       "setOf": "set {n} of {total}",
+      "pageOf": "{n} of {total}",
       "hold": "hold",
       "find": "Find",
       "noMatch": "No match",

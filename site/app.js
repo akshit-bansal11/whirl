@@ -78,7 +78,9 @@
     return o;
   }
 
-  const markCnt = (st) => (!st.q && st.sets.length > 1 && st.conv && st.sets.every((s) => s.id === "convert" || s.id === "more" || s.id === "tools") ? st.sets.length : 0);
+  const paged = (st) => st.sets.length > 1 && st.conv && st.sets.every((s) => s.id === "convert" || s.id === "more" || s.id === "tools");
+  // As in the app, only a file drag has page marks.
+  const markCnt = (st) => (st.dragging && !st.q && paged(st) ? st.sets.length : 0);
 
   function curItem(st) {
     const list = slots(st);
@@ -123,8 +125,8 @@
     if (!st.sets.length) return ["", t("ui.hubBrand"), ""];
     const set = st.sets[st.set], list = slots(st), picked = curItem(st), mc = markCnt(st);
     const top = st.q ? t("ui.find") : st.ttl || (set ? set.name : "");
-    const idle = st.q ? (list.length ? st.q : t("ui.noMatch")) : mc > 0 && set ? set.name : t("ui.hubBrand");
-    const low = picked && picked.hold ? t("ui.hold") : !picked && !st.q && st.sets.length > 1 && mc === 0 ? t("ui.setOf", { n: st.set + 1, total: st.sets.length }) : "";
+    const idle = st.q ? (list.length ? st.q : t("ui.noMatch")) : paged(st) && set ? set.name : t("ui.hubBrand");
+    const low = picked && picked.hold ? t("ui.hold") : !picked && !st.q && st.sets.length > 1 && mc === 0 ? t(paged(st) ? "ui.pageOf" : "ui.setOf", { n: st.set + 1, total: st.sets.length }) : "";
     return [clip(top, 14), clip(picked ? picked.label : idle, 11), low];
   }
 
@@ -423,8 +425,8 @@
   on(window, "pointermove", (e) => {
     if (!drag) return;
     if (!drag.on && M.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4) {
-      drag.on = true; ghost.textContent = drag.label; ghost.classList.remove("is-hidden"); cStage.classList.add("is-drop-ready");
-      if (curPre !== drag.preset) loadPreset(drag.preset, false);
+      drag.on = true; conv.state.dragging = true; ghost.textContent = drag.label; ghost.classList.remove("is-hidden"); cStage.classList.add("is-drop-ready");
+      if (curPre !== drag.preset) loadPreset(drag.preset, false); else conv.render();
     }
     if (!drag.on) return;
     ghost.style.left = e.clientX + "px"; ghost.style.top = e.clientY + "px";
@@ -438,6 +440,7 @@
     skipClk = true; setTimeout(() => { skipClk = false; }, 0);
     if (has(rect(cSvg), e.clientX, e.clientY)) {
       const hit = hitAt(conv.state, ...conv.svgCoords(e.clientX, e.clientY)), list = slots(conv.state);
+      conv.state.dragging = false; conv.render();
       if (hit.kind === "page") conv.switchSet(0, hit.index);
       else if (hit.kind === "slot" && list[hit.index]) {
         const it = list[hit.index]; conv.state.on = hit.index;
@@ -448,9 +451,12 @@
         const p = list[conv.state.ring], ch = p && p.children ? p.children[hit.index] : null;
         if (ch) { conv.state.kid = hit.index; conv.render(); showConv(ch); }
       }
-    } else if (has(rect(cStage), e.clientX, e.clientY)) loadPreset(cur.preset, true);
+    } else {
+      conv.state.dragging = false; conv.render();
+      if (has(rect(cStage), e.clientX, e.clientY)) loadPreset(cur.preset, true);
+    }
   });
-  on(window, "pointercancel", () => { if (drag) { drag = null; ghost.classList.add("is-hidden"); cStage.classList.remove("is-drop-ready"); conv.stopDwell(); } });
+  on(window, "pointercancel", () => { if (drag) { drag = null; ghost.classList.add("is-hidden"); cStage.classList.remove("is-drop-ready"); conv.state.dragging = false; conv.stopDwell(); conv.render(); } });
 
   const fIn = $("format-filter"), fRows = Array.from(D.querySelectorAll(".format-row")), fCnt = $("format-count"), fEmpty = $("format-empty");
   function applyFilter() {

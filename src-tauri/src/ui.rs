@@ -48,7 +48,7 @@ const ENTER_MS: f32 = 90.0;
 /// How opaque the fade starts: the first frame alone has to be seen, and to take a drop.
 const FIRST_OPACITY: f32 = 0.6;
 const DWELL_MS: u32 = 70;
-/// A drag resting on a page mark turns to it: the mouse button is busy.
+/// A drag resting on a page mark turns to it: the mouse wheel and the keys stay with the drag.
 const TURN_MS: u32 = 250;
 const HOLD_MS: u32 = 1600;
 const NOTE_MS: u32 = 5000;

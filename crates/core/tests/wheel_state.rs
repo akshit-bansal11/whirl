@@ -708,7 +708,39 @@ fn pages() -> State {
         set.id = id.to_owned();
     }
     model.sets.truncate(2);
+    model.mode = Mode::Drag;
     start(model)
+}
+
+#[test]
+fn a_converter_wheel_without_a_drag_has_no_dot_area_and_turns_by_wheel_and_page_keys() {
+    let mut model = pages().model.expect("model");
+    model.mode = Mode::Hotkey;
+    let clicked = start(model);
+    let (dropped, _) = drop_on(pages(), Hit::Page(1));
+    for state in [clicked.clone(), dropped] {
+        assert_eq!(whirl_core::wheel_state::marks(&state), 0);
+        for (x, y) in whirl_core::geometry::page_marks(2) {
+            assert_eq!(hit_at(&state, x as f32, y as f32), Hit::Hub);
+        }
+    }
+    assert_eq!(hub_text(&clicked)[2], "1 of 2");
+    for event in [
+        Event::Spin(1.0),
+        Event::Spin(-1.0),
+        Event::Key {
+            key: Key::PageDown,
+            repeat: false,
+        },
+        Event::Key {
+            key: Key::PageUp,
+            repeat: false,
+        },
+    ] {
+        let (turned, intent) = step(clicked.clone(), event);
+        assert_eq!((turned.set, intent), (1, Intent::None));
+        assert_eq!(hub_text(&turned)[2], "2 of 2");
+    }
 }
 
 #[test]

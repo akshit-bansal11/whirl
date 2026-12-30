@@ -263,7 +263,13 @@ fn ring_count(items: &[Option<Shown<'_>>], ring: usize) -> usize {
         .map_or(0, Vec::len)
 }
 
-/// How many page marks are on screen: the converter's pages, when there is more than one.
+/// Whether the wheel shows the converter's pages, when there is more than one.
+fn paged(model: &WheelModel) -> bool {
+    model.sets.len() > 1 && model.sets.iter().all(|s| is_converter(&s.id))
+}
+
+/// How many page marks are on screen. Only a file drag has them: the drag keeps the mouse wheel
+/// and the keys to itself, so resting on a mark is its one way to another page.
 pub fn marks(state: &State) -> usize {
     let Some(model) = state.model.as_ref() else {
         return 0;
@@ -272,8 +278,9 @@ pub fn marks(state: &State) -> usize {
         && state.progress.is_none()
         && !model.waiting
         && note_of(state).is_none()
-        && model.sets.len() > 1
-        && model.sets.iter().all(|s| is_converter(&s.id));
+        && model.mode == Mode::Drag
+        && !state.dropped
+        && paged(model);
     if shown { model.sets.len() } else { 0 }
 }
 
@@ -331,8 +338,7 @@ fn hub(state: &State) -> Hub {
     let found = if items.is_empty() { "No match" } else { query };
     let open = state.ring.and_then(|ring| at(&items, ring)).map(|s| s.item);
     let empty = open.is_some_and(|o| o.lazy && o.children.as_ref().is_some_and(|c| c.is_empty()));
-    let paged = set.filter(|_| marks(state) > 0);
-    let page = paged.map_or("Whirl", |s| &s.name);
+    let page = set.filter(|_| paged(model)).map_or("Whirl", |s| &s.name);
     let idle = if query.is_empty() { page } else { found };
     let middle = if empty {
         "No windows"
@@ -343,7 +349,8 @@ fn hub(state: &State) -> Hub {
     let hint = if picked.is_some_and(|p| p.hold) {
         "hold".to_owned()
     } else if picked.is_none() && pages {
-        format!("set {} of {}", state.set + 1, model.sets.len())
+        let word = if paged(model) { "" } else { "set " };
+        format!("{word}{} of {}", state.set + 1, model.sets.len())
     } else {
         String::new()
     };
@@ -507,8 +514,10 @@ fn drop_on(mut state: State, hit: Hit) -> (State, Intent) {
     }
     // Dropped on a mark: that page, and the wheel waits for the pick.
     if let Hit::Page(page) = hit {
+        // Turned first: after a drop there are no marks left to turn by.
+        let mut state = turn(state, page);
         state.dropped = true;
-        return stay(turn(state, page));
+        return stay(state);
     }
     let Some(picked) = target(&state, hit).map(Picked::from).filter(|p| !p.lazy) else {
         return close(state);
