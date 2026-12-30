@@ -60,7 +60,7 @@ function release() {
     version: r.tag_name.replace(/^v/, ""),
     name: exe.name,
     url: exe.browser_download_url,
-    size: `${(exe.size / 1048576).toFixed(1)} MB`,
+    size: `${(exe.size / 1e6).toFixed(1)} MB`,
     sha: exe.digest?.startsWith("sha256:") ? exe.digest.slice(7) : null,
   };
 }
