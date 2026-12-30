@@ -16,15 +16,13 @@ pub struct State {
     /// The child of the open ring whose options have taken the ring's place. The ring then
     /// holds that child, which stays where it was, and its options after it.
     pub sub: Option<usize>,
-    /// The page mark under the pointer.
-    pub mark: Option<usize>,
     pub query: String,
     pub holding: Option<ItemRef>,
     /// The note was closed and the sets behind it are showing.
     pub dismissed: bool,
     /// 0..1 while a conversion runs.
     pub progress: Option<f32>,
-    /// A file was dropped on a ring that needs a choice, and the wheel waits for it.
+    /// Files were dropped and the wheel waits for the pick.
     pub dropped: bool,
 }
 
@@ -60,8 +58,6 @@ pub enum Event {
     Dwell(usize),
     /// The pointer rested on a child that has options.
     DwellChild(usize),
-    /// A drag rested on a page mark.
-    Turn(usize),
     Press(Hit),
     Release,
     /// One level back: the right mouse button.
@@ -317,29 +313,8 @@ fn paged(model: &WheelModel) -> bool {
     model.sets.len() > 1 && model.sets.iter().all(|s| is_converter(&s.id))
 }
 
-/// How many page marks are on screen. Only a file drag has them: the drag keeps the mouse wheel
-/// and the keys to itself, so resting on a mark is its one way to another page.
-pub fn marks(state: &State) -> usize {
-    let Some(model) = state.model.as_ref() else {
-        return 0;
-    };
-    let shown = state.query.is_empty()
-        && state.progress.is_none()
-        && !model.waiting
-        && note_of(state).is_none()
-        && model.mode == Mode::Drag
-        && !state.dropped
-        && paged(model);
-    if shown { model.sets.len() } else { 0 }
-}
-
 /// What is under the point, in wheel units.
 pub fn hit_at(state: &State, x: f32, y: f32) -> Hit {
-    let marked = geometry::page_marks(marks(state))
-        .position(|(mx, my)| (f64::from(x) - mx).hypot(f64::from(y) - my) <= geometry::MARK);
-    if let Some(page) = marked {
-        return Hit::Page(page);
-    }
     let items: Vec<_> = shown(state)
         .iter()
         .map(|s| s.as_ref().map(|s| s.item))
@@ -400,21 +375,31 @@ fn hub(state: &State) -> Hub {
     let found = if items.is_empty() { "No match" } else { query };
     let open = state.ring.and_then(|ring| at(&items, ring)).map(|s| s.item);
     let empty = open.is_some_and(|o| o.lazy && o.children.as_ref().is_some_and(|c| c.is_empty()));
-    let page = set.filter(|_| paged(model)).map_or("Whirl", |s| &s.name);
-    let idle = if query.is_empty() { page } else { found };
+    let count = format!("{} of {}", state.set + 1, model.sets.len());
+    let idle = if !query.is_empty() {
+        found
+    } else if paged(model) {
+        &count
+    } else {
+        "Whirl"
+    };
     let middle = if empty {
         "No windows"
     } else {
         picked.map_or(idle, |p| &p.label)
     };
-    let pages = query.is_empty() && model.sets.len() > 1 && marks(state) == 0;
+    let pages = query.is_empty() && model.sets.len() > 1;
     let hint = if picked.is_some_and(|p| p.hold) {
         "hold".to_owned()
-    } else if picked.is_none() && pages {
-        let word = if paged(model) { "" } else { "set " };
-        format!("{word}{} of {}", state.set + 1, model.sets.len())
-    } else {
+    } else if picked.is_some() || !pages {
         String::new()
+    } else if !paged(model) {
+        format!("set {count}")
+    } else if model.mode == Mode::Drag && !state.dropped {
+        // A drag keeps the mouse wheel and the keys to itself: the drop comes first.
+        "Drop here for more".to_owned()
+    } else {
+        "Scroll for more".to_owned()
     };
     let detail = picked
         .and_then(|p| p.detail.clone())
@@ -469,9 +454,16 @@ pub fn announcement(state: &State) -> Option<String> {
         return Some(item_name(item));
     }
     let Hub { middle, detail, .. } = hub(state);
-    Some(match detail {
-        Some(detail) => format!("{middle}, {detail}"),
-        None => middle,
+    // The middle counts the converter's pages; a screen reader hears the name as well.
+    let page = state
+        .model
+        .as_ref()
+        .filter(|m| paged(m) && state.query.is_empty() && current(state).is_none())
+        .and_then(|m| m.sets.get(state.set));
+    Some(match (page, detail) {
+        (Some(page), _) => format!("{}, {middle}", page.name),
+        (None, Some(detail)) => format!("{middle}, {detail}"),
+        (None, None) => middle,
     })
 }
 
@@ -591,15 +583,6 @@ fn pick(mut state: State) -> (State, Intent) {
     commit(state, picked.hold, picked.item_ref)
 }
 
-fn turn(mut state: State, page: usize) -> State {
-    if page < marks(&state) && page != state.set {
-        state.set = page;
-        state.on = None;
-        drop_ring(&mut state);
-    }
-    state
-}
-
 fn press(mut state: State, hit: Hit) -> (State, Intent) {
     if state.progress.is_some() {
         return match hit {
@@ -614,7 +597,6 @@ fn press(mut state: State, hit: Hit) -> (State, Intent) {
         Hit::Hub if state.sub.is_some() => return back(state),
         Hit::Hub => return close_ring(state),
         Hit::Outside => return close(state),
-        Hit::Page(page) => return stay(turn(state, page)),
         _ => {}
     }
     let Some(picked) = target(&state, hit).map(Picked::from) else {
@@ -655,14 +637,12 @@ fn drop_on(mut state: State, hit: Hit) -> (State, Intent) {
         state.dropped = true;
         return stay(state);
     }
-    // Dropped on a mark: that page, and the wheel waits for the pick.
-    if let Hit::Page(page) = hit {
-        // Turned first: after a drop there are no marks left to turn by.
-        let mut state = turn(state, page);
-        state.dropped = true;
-        return stay(state);
-    }
     let Some(picked) = target(&state, hit).map(Picked::from).filter(|p| !p.lazy) else {
+        // In the middle, or on no entry, of a wheel with more pages: it waits for the pick.
+        if hit != Hit::Outside && state.model.as_ref().is_some_and(paged) {
+            state.dropped = true;
+            return stay(state);
+        }
         return close(state);
     };
     // Nothing is run and nothing closes: what cannot be used, and the child that is open.
@@ -745,10 +725,6 @@ fn hover(mut state: State, hit: Hit) -> (State, Intent) {
     };
     state.kid = match hit {
         Hit::Child(index) => Some(index),
-        _ => None,
-    };
-    state.mark = match hit {
-        Hit::Page(page) => Some(page),
         _ => None,
     };
     stay(state)
@@ -984,7 +960,6 @@ pub fn step(mut state: State, event: Event) -> (State, Intent) {
             }
         }
         Event::Drop(hit) => drop_on(state, hit),
-        Event::Turn(page) => stay(turn(state, page)),
         Event::Key { key, repeat } => press_key(state, key, repeat),
         Event::Keyup(key) => {
             if key == Key::Enter && state.holding.is_some() {
