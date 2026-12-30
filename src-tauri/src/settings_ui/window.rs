@@ -269,6 +269,8 @@ struct Win {
     modal: Cell<bool>,
     /// A close that waits for the dialog to be gone.
     closing: Cell<bool>,
+    /// A new DPI that waits for the dialog to be gone, or 0.
+    waiting_dpi: Cell<u32>,
 }
 
 fn win<'a>(window: HWND) -> Option<&'a Win> {
@@ -449,6 +451,7 @@ pub fn create(app: Arc<dyn App>, forced_dpi: Option<u32>, shared: Arc<Shared>) -
         drag: Cell::new(None),
         modal: Cell::new(false),
         closing: Cell::new(false),
+        waiting_dpi: Cell::new(0),
     });
     let pointer = Rc::into_raw(data);
     // SAFETY: freed at WM_NCDESTROY.
@@ -732,7 +735,12 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
             LRESULT(0)
         }
         WM_DPICHANGED => {
-            rescale(win, (wparam.0 & 0xffff) as u32);
+            // It makes the columns again, so not under a dialog: see `refresh`.
+            if win.modal.get() {
+                win.waiting_dpi.set((wparam.0 & 0xffff) as u32);
+            } else {
+                rescale(win, (wparam.0 & 0xffff) as u32);
+            }
             set_icons(window, (wparam.0 & 0xffff) as u32);
             // SAFETY: the pointer of this message is the suggested place.
             if let Some(rect) = unsafe { (lparam.0 as *const RECT).as_ref() } {

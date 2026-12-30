@@ -288,6 +288,11 @@ fn pick(win: &Win, folder: bool) -> Option<String> {
     win.modal.set(false);
     // What was left out while the dialog was open.
     post(window, APP_REFRESH, 0, 0);
+    // Posted: the click that opened the dialog is still being handled.
+    let dpi = win.waiting_dpi.replace(0);
+    if dpi != 0 {
+        post(window, WM_DPICHANGED, dpi as usize, 0);
+    }
     if win.closing.replace(false) {
         // SAFETY: our own timer.
         let _ = unsafe { KillTimer(Some(window), DIALOG_TIMER) };
