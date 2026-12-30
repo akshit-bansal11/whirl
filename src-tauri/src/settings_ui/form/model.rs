@@ -395,31 +395,36 @@ impl Model {
         Some(Spot::Child(slot, child))
     }
 
-    /// After Undo an item may be back in another ring: what was typed for it goes along, if
-    /// only one item of the wheel has its id.
+    /// An item may be in another ring than its key says: the key follows it, if only one item
+    /// of the wheel has its id.
+    fn followed(&self, mut key: ItemKey) -> ItemKey {
+        if self.locate(&key).is_some() {
+            return key;
+        }
+        let Some(wheel) = editor::find_wheel(self.config(), &key.wheel) else {
+            return key;
+        };
+        let mut found = Vec::new();
+        for slot in wheel.slots.iter().flatten() {
+            if slot.id == key.id {
+                found.push(None);
+            }
+            if let Body::Ring(children) = &slot.body
+                && children.iter().any(|c| c.id == key.id)
+            {
+                found.push(Some(slot.id.clone()));
+            }
+        }
+        if let [ring] = found.as_slice() {
+            key.ring.clone_from(ring);
+        }
+        key
+    }
+
+    /// After Undo an item may be back in another ring: what was typed for it goes along.
     fn follow_typed(&mut self) {
         for i in 0..self.typed.len() {
-            let key = self.typed[i].0.clone();
-            if self.locate(&key).is_some() {
-                continue;
-            }
-            let Some(wheel) = editor::find_wheel(self.config(), &key.wheel) else {
-                continue;
-            };
-            let mut found = Vec::new();
-            for slot in wheel.slots.iter().flatten() {
-                if slot.id == key.id {
-                    found.push(None);
-                }
-                if let Body::Ring(children) = &slot.body
-                    && children.iter().any(|c| c.id == key.id)
-                {
-                    found.push(Some(slot.id.clone()));
-                }
-            }
-            if let [ring] = found.as_slice() {
-                self.typed[i].0.ring.clone_from(ring);
-            }
+            self.typed[i].0 = self.followed(self.typed[i].0.clone());
         }
     }
 
@@ -597,6 +602,7 @@ impl Model {
 
     /// Gives an imported picture to the item it was made for, wherever the selection is now.
     pub fn give_icon(&mut self, key: &ItemKey, name: &str) -> bool {
+        let key = &self.followed(key.clone());
         if self.key().as_ref() == Some(key) {
             self.pick_icon(name);
             return true;
@@ -613,11 +619,12 @@ impl Model {
         true
     }
 
-    /// Forgets what was typed for the steps: their places or kinds changed.
-    pub(super) fn drop_typed_steps(&mut self) {
+    /// Forgets what was typed for one step, or for all of them: their places or kinds changed.
+    pub(super) fn drop_typed_steps(&mut self, only: Option<usize>) {
         let key = self.key();
-        self.typed
-            .retain(|(k, at, _)| Some(k) != key.as_ref() || at.is_none());
+        self.typed.retain(|(k, at, _)| {
+            Some(k) != key.as_ref() || at.is_none() || (only.is_some() && *at != only)
+        });
     }
 
     /// Changes the action of the selected item, or of one of its steps.
@@ -713,7 +720,6 @@ impl Model {
     }
 
     pub fn add_step(&mut self) {
-        self.drop_typed_steps();
         self.action(None, None, editor::add_step);
         if let Some(Action::Combo { steps }) = self.face().and_then(|f| f.action) {
             self.step = steps.len() - 1;
@@ -722,19 +728,24 @@ impl Model {
 
     pub fn remove_step(&mut self) {
         let step = self.step;
-        self.drop_typed_steps();
+        self.drop_typed_steps(None);
         self.action(None, None, |a| editor::remove_step(a, step));
         self.step = step.saturating_sub(1);
     }
 
     /// A step dragged, or moved with the keys, to another place.
     pub fn move_step(&mut self, from: usize, to: usize) {
-        self.drop_typed_steps();
+        let count = match self.face().and_then(|f| f.action) {
+            Some(Action::Combo { steps }) => steps.len(),
+            _ => 0,
+        };
+        // Ctrl+Down on the last step, say: nothing moves, so nothing is forgotten.
+        if from >= count || to >= count {
+            return;
+        }
+        self.drop_typed_steps(None);
         self.action(None, None, |action| {
-            if let Action::Combo { steps } = action
-                && from < steps.len()
-                && to < steps.len()
-            {
+            if let Action::Combo { steps } = action {
                 let step = steps.remove(from);
                 steps.insert(to, step);
             }

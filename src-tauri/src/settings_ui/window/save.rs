@@ -125,14 +125,17 @@ fn save(win: &Win, state: &mut State) {
     }
     match settings::save(&*win.app, &mut state.seen, model.config()) {
         Ok(warning) => {
-            // The question goes with the edit it was about, and a Quit that waits is called off.
-            if state.asking {
-                win.shared.kept.store(true, Ordering::SeqCst);
+            // The question goes with the edit it was about, and a Quit that waits is called off:
+            // unless something refused is still typed, which this save did not write.
+            if !model.has_typed() {
+                if state.asking {
+                    win.shared.kept.store(true, Ordering::SeqCst);
+                }
+                state.asking = false;
             }
             state.pending = false;
             // A shutdown must not write an older state over this one.
             state.valid = None;
-            state.asking = false;
             state.saved = true;
             state.problem = warning.map(str::to_owned);
             model.errors.clear();
@@ -195,6 +198,8 @@ pub(super) fn keep_editing(win: &Win) {
         // SAFETY: our own control.
         let _ = unsafe { SetFocus(Some(state.top.canvas)) };
     }
+    // Closing stopped the timer: what was waiting to be saved or asked for still is.
+    start_timer(win, TIMER, AUTOSAVE_MS);
     win.shared.kept.store(true, Ordering::SeqCst);
     post(win.window, APP_REFRESH, 0, 0);
 }

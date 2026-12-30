@@ -356,6 +356,46 @@ fn a_removed_step_takes_its_refused_text_with_it() {
     assert!(!model.has_typed());
 }
 
+/// A combo with two steps and a refused address typed in the first.
+fn refused_in_a_step() -> Model {
+    let mut model = model();
+    model.add(Tile::Steps, Spot::Slot(1));
+    model.add_step();
+    model.type_value(Some(0), "http:/".to_owned());
+    assert!(model.has_typed());
+    model
+}
+
+#[test]
+fn an_added_step_keeps_the_refused_text_of_another() {
+    let mut model = refused_in_a_step();
+    model.add_step();
+    assert_eq!(model.typed_at(Some(0)), Some("http:/"));
+}
+
+#[test]
+fn a_move_that_moves_nothing_keeps_the_refused_text() {
+    let mut model = refused_in_a_step();
+    model.move_step(1, 2);
+    assert_eq!(model.typed_at(Some(0)), Some("http:/"));
+    model.move_step(1, 0);
+    assert!(!model.has_typed());
+}
+
+#[test]
+fn a_late_picture_follows_its_item_out_of_a_submenu() {
+    let mut model = model();
+    model.add(Tile::App, Spot::Child(0, 5));
+    let key = model.key().expect("item");
+    crate::settings_ui::canvas::key(&mut model, 0x26, true);
+    assert!(matches!(model.sel, Spot::Slot(_)));
+    let at = model.sel;
+    model.select(Spot::Slot(2), false);
+    assert!(model.give_icon(&key, "pic:0123456789abcdef"));
+    let icon = model.face_at(at).map(|f| f.icon.to_owned());
+    assert_eq!(icon.as_deref(), Some("pic:0123456789abcdef"));
+}
+
 #[test]
 fn a_late_picture_goes_to_the_item_it_was_made_for() {
     let mut model = model();

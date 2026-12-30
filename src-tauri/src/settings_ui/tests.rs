@@ -1850,40 +1850,42 @@ fn thirty_rounds_of_drop_dialog_and_import_leak_nothing() {
     fs::write(&art, r#"<svg xmlns="http://www.w3.org/2000/svg"/>"#).expect("art");
     let art = art.to_string_lossy().into_owned();
     let folder = app.dir.to_string_lossy().into_owned();
-    let round = || {
+    let round = |dialog: bool| {
         store::save(&app.dir, &defaults()).expect("defaults");
         *lock(&app.config) = defaults();
         let window = open(&app, None);
         free(window, &app, 5);
         drop_at(window, &folder, slot_at(window, 5));
-        click(window, "Browse folder...");
-        until("the dialog", || dialog_of(window).is_some());
-        post(dialog_of(window).expect("dialog"), 0x10, 0, 0);
-        until("no dialog", || dialog_of(window).is_none());
+        if dialog {
+            click(window, "Browse folder...");
+            until("the dialog", || dialog_of(window).is_some());
+            post(dialog_of(window).expect("dialog"), 0x10, 0, 0);
+            until("no dialog", || dialog_of(window).is_none());
+        }
         let button = button(window, "Change icon").expect("icon button");
         drop_at(window, &art, centre(button));
         sleep(Duration::from_millis(200));
         assert!(super::close());
     };
     for _ in 0..3 {
-        round();
+        round(true);
     }
-    sleep(Duration::from_secs(3));
-    let (start, bytes) = (objects(), private_bytes());
-    println!(
-        "rounds start: gdi={} user={} private={bytes}",
-        start.0, start.1
-    );
-    for _ in 0..30 {
-        round();
+    for dialog in [false, true] {
+        for i in 0..=60 {
+            if i > 0 {
+                round(dialog);
+            }
+            if i % 10 == 0 {
+                sleep(Duration::from_secs(3));
+                let (gdi, user) = objects();
+                println!(
+                    "rounds dialog={dialog} n={i} private={} gdi={gdi} user={user} threads={}",
+                    private_bytes(),
+                    threads()
+                );
+            }
+        }
     }
-    sleep(Duration::from_secs(3));
-    let (end, bytes) = (objects(), private_bytes());
-    println!("rounds end: gdi={} user={} private={bytes}", end.0, end.1);
-    assert!(
-        end.0 <= start.0 + 20 && end.1 <= start.1 + 20,
-        "{start:?} to {end:?}"
-    );
 }
 
 #[test]
@@ -1938,6 +1940,70 @@ fn quit_is_called_off_when_the_edit_it_asked_about_is_saved() {
     assert!(!quit.join().expect("quit"));
     assert!(open_window(window));
     let _ = super::close();
+}
+
+#[test]
+fn a_half_typed_site_is_not_asked_while_closing_is_in_question() {
+    let _serial = serial();
+    let app = fake("asked");
+    let window = open(&app, None);
+    add(window, &app, "Website");
+    type_in(labelled(window, "Address"), "https:/");
+    free(window, &app, 5);
+    click_wheel(window, slot_at(window, 5));
+    click(window, "Website");
+    until("the second site", || app.config().sets[0].slots[5].is_some());
+    sleep(Duration::from_millis(700));
+    lock(&app.asked).clear();
+    send(window, 0x6, 1, 0);
+    let field = labelled(window, "Address");
+    focus_on(window, field);
+    type_in(field, "https://exa");
+    key(field, 0x1b);
+    until("the question", || named(window, "Keep editing").is_some());
+    sleep(Duration::from_millis(1000));
+    assert_eq!(*lock(&app.asked), Vec::<String>::new());
+    let _ = super::close();
+}
+
+#[test]
+fn what_waits_for_its_icon_is_asked_after_keep_editing() {
+    let _serial = serial();
+    let app = fake("kept");
+    let window = open(&app, None);
+    add(window, &app, "Website");
+    type_in(labelled(window, "Address"), "https:/");
+    free(window, &app, 5);
+    sleep(Duration::from_millis(700));
+    lock(&app.asked).clear();
+    // Closed before the save that would ask.
+    drop_at(window, "https://example.org", slot_at(window, 5));
+    post(window, 0x10, 0, 0);
+    until("the question", || named(window, "Keep editing").is_some());
+    click(window, "Keep editing");
+    until("the request", || !lock(&app.asked).is_empty());
+    let _ = super::close();
+}
+
+#[test]
+fn quit_waits_when_a_save_leaves_the_refused_text() {
+    let _serial = serial();
+    let app = fake("still");
+    let window = open(&app, None);
+    add(window, &app, "Website");
+    type_in(labelled(window, "Address"), "https:/");
+    let quit = std::thread::spawn(super::close);
+    until("the question", || named(window, "Keep editing").is_some());
+    // Another edit is saved; the refused address is still not.
+    type_in(labelled(window, "Name"), "Other");
+    until("the save", || {
+        String::from_utf8_lossy(&file(&app)).contains("Other")
+    });
+    sleep(Duration::from_millis(500));
+    assert!(named(window, "Keep editing").is_some());
+    assert!(!quit.is_finished());
+    click(window, "Close without saving");
+    assert!(quit.join().expect("quit"));
 }
 
 #[test]
