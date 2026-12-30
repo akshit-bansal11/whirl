@@ -277,9 +277,11 @@ fn the_command_line_is_fixed_and_ends_with_the_address() {
             assert!(!args.iter().any(|a| a == never), "{never}");
         }
     }
-    assert!(fetch
-        .iter()
-        .any(|a| a == "all[format_id='313'],all[format_id='140']"));
+    assert!(
+        fetch
+            .iter()
+            .any(|a| a == "all[format_id='313'],all[format_id='140']")
+    );
 }
 
 #[test]
