@@ -5,7 +5,7 @@ use whirl_core::convert::Menu;
 use whirl_core::geometry::{self, Hit};
 use whirl_core::view::{ItemRef, Mode, Session, SessionAction, WheelModel, convert_session};
 use whirl_core::wheel_state::{
-    Event, Intent, Key, State, announcement, hit_at, hub_text, ring_items, step,
+    Click, Event, Intent, Key, State, announcement, click_on, hit_at, hub_text, ring_items, step,
 };
 
 // Slot 0: three factors, each with models but the last, which is too large. Slot 1: a plain
@@ -242,4 +242,20 @@ fn a_loading_wheel_waits_is_filled_and_can_be_cancelled() {
     let (state, _) = run(state, [Event::Model(session().model)]);
     assert!(state.dropped, "the drop still waits for its pick");
     assert_eq!(hub_text(&state)[1], "Whirl");
+}
+
+#[test]
+fn a_click_is_told_apart_without_changing_anything() {
+    let state = third();
+    assert_eq!(
+        click_on(&state, Hit::Child(1)),
+        Click::Picks(at(0, 1, Some(0)))
+    );
+    // The child that is open, what cannot be used, and no item at all.
+    for hit in [Hit::Child(0), Hit::Child(3), Hit::Outside, Hit::Slot(5)] {
+        assert_eq!(click_on(&state, hit), Click::Nothing, "{hit:?}");
+    }
+    assert_eq!(click_on(&ringed(), Hit::Child(1)), Click::Opens);
+    assert_eq!(click_on(&open(), Hit::Slot(0)), Click::Opens);
+    assert_eq!(state, third());
 }

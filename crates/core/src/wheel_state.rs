@@ -561,28 +561,63 @@ fn commit(mut state: State, hold: bool, item_ref: ItemRef) -> (State, Intent) {
     (state, Intent::Activate(item_ref))
 }
 
+/// What a click on an item does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Click {
+    /// No item, one that cannot be used, or the child whose options are showing.
+    Nothing,
+    /// Opens a further ring.
+    Opens,
+    /// Runs the item.
+    Picks(ItemRef),
+    /// Runs the item once it has been held.
+    Holds(ItemRef),
+}
+
+/// What a click on `hit` would do to the item there. It changes nothing.
+pub fn click_on(state: &State, hit: Hit) -> Click {
+    let anchor = state.sub.is_some() && hit == Hit::Child(0);
+    match target(state, hit) {
+        Some(under) if !anchor && under.item.off.is_none() => {
+            if opens(under.item) {
+                Click::Opens
+            } else if under.item.hold {
+                Click::Holds(under.item_ref)
+            } else {
+                Click::Picks(under.item_ref)
+            }
+        }
+        _ => Click::Nothing,
+    }
+}
+
 /// Keyboard pick of whatever is highlighted.
 fn pick(mut state: State) -> (State, Intent) {
-    let Some(picked) = current(&state).map(Picked::from) else {
-        return stay(state);
+    let hit = match (state.kid, state.ring, state.on) {
+        (Some(kid), Some(_), _) => Hit::Child(kid),
+        (_, _, Some(on)) => Hit::Slot(on),
+        _ => return stay(state),
     };
-    // The child whose options are showing is open already.
-    if picked.off || on_anchor(&state) {
-        return stay(state);
-    }
-    if picked.opens {
-        if let (Some(kid), Some(_)) = (state.kid, state.ring) {
-            // The first option, after the child itself.
-            open_sub(&mut state, kid, Some(1));
-            return stay(state);
+    match click_on(&state, hit) {
+        Click::Nothing => stay(state),
+        Click::Opens => {
+            if let Hit::Child(kid) = hit {
+                // The first option, after the child itself.
+                open_sub(&mut state, kid, Some(1));
+            } else {
+                // A ring still loading has no list yet, so its first child is highlighted ahead
+                // of time.
+                let empty = current(&state)
+                    .is_some_and(|s| s.item.children.as_ref().is_some_and(Vec::is_empty));
+                state.ring = state.on;
+                state.sub = None;
+                state.kid = (!empty).then_some(0);
+            }
+            stay(state)
         }
-        // A ring still loading has no list yet, so its first child is highlighted ahead of time.
-        state.ring = state.on;
-        state.sub = None;
-        state.kid = (picked.children != Some(0)).then_some(0);
-        return stay(state);
+        Click::Picks(item_ref) => commit(state, false, item_ref),
+        Click::Holds(item_ref) => commit(state, true, item_ref),
     }
-    commit(state, picked.hold, picked.item_ref)
 }
 
 fn press(mut state: State, hit: Hit) -> (State, Intent) {
@@ -601,32 +636,35 @@ fn press(mut state: State, hit: Hit) -> (State, Intent) {
         Hit::Outside => return close(state),
         _ => {}
     }
-    let Some(picked) = target(&state, hit).map(Picked::from) else {
-        return stay(state);
-    };
-    if let Hit::Slot(index) = hit {
-        state.on = Some(index);
-        state.sub = None;
-        state.kid = None;
-        if picked.opens {
-            state.ring = Some(index);
-            return stay(state);
-        }
-    } else if let Hit::Child(index) = hit {
-        state.on = None;
-        state.kid = Some(index);
-        if state.sub.is_some() && index == 0 {
-            return stay(state);
-        }
-        if picked.opens {
-            open_sub(&mut state, index, Some(0));
-            return stay(state);
-        }
-    }
-    if picked.off {
+    if target(&state, hit).is_none() {
         return stay(state);
     }
-    commit(state, picked.hold, picked.item_ref)
+    let click = click_on(&state, hit);
+    match hit {
+        Hit::Slot(index) => {
+            state.on = Some(index);
+            state.sub = None;
+            state.kid = None;
+        }
+        Hit::Child(index) => {
+            state.on = None;
+            state.kid = Some(index);
+        }
+        _ => {}
+    }
+    match click {
+        Click::Nothing => stay(state),
+        Click::Opens => {
+            match hit {
+                Hit::Slot(index) => state.ring = Some(index),
+                Hit::Child(index) => open_sub(&mut state, index, Some(0)),
+                _ => {}
+            }
+            stay(state)
+        }
+        Click::Picks(item_ref) => commit(state, false, item_ref),
+        Click::Holds(item_ref) => commit(state, true, item_ref),
+    }
 }
 
 /// A file drop never guesses: a ring with no default child opens and waits.
