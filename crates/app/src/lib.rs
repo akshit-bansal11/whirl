@@ -6,9 +6,8 @@
     deny(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro)
 )]
 
+pub mod converter;
 pub mod frame;
-/// The file stays in the Windows app's folder: a test of the converter reads it from there.
-#[path = "../../../src-tauri/src/icons.rs"]
 pub mod icons;
 pub mod library_icons;
 pub mod motion;

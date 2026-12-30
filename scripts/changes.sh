@@ -19,7 +19,7 @@ has() {
 
 has core '^(crates/|Cargo\.|deny\.toml|rust-toolchain|scripts/changes|\.github/workflows/ci\.yml)'
 has shell '^(src-tauri/|crates/|installer/|e2e/(shell-drive|tap|drag)|\.cargo/|Cargo\.|rust-toolchain|\.github/workflows/ci\.yml)'
-has convert '^(crates/convert/|media-build/|src-tauri/src/icons\.rs|Cargo\.|rust-toolchain|\.github/workflows/(ci|media)\.yml)'
+has convert '^(crates/convert/|media-build/|crates/app/src/icons\.rs|Cargo\.|rust-toolchain|\.github/workflows/(ci|media)\.yml)'
 has upscale '^(crates/core/src/(addons|upscale)\.rs|crates/convert/src/(addon|picture/upscale)|e2e/upscale|\.github/workflows/ci\.yml)'
 has site '^(site/|assets/brand/|\.github/workflows/(ci|site|site-deploy)\.yml)'
 has smoke '^(src-tauri/|crates/|installer/|e2e/|\.cargo/|Cargo\.|rust-toolchain|\.github/workflows/(ci|smoke)\.yml)'
