@@ -90,8 +90,8 @@ fn probe(path: &Path) -> Probe {
         return Probe::Unknown;
     }
     let mut file = Vec::new();
-    let read = std::fs::File::open(path)
-        .and_then(|f| f.take(LIMITS.input + 1).read_to_end(&mut file));
+    let read =
+        std::fs::File::open(path).and_then(|f| f.take(LIMITS.input + 1).read_to_end(&mut file));
     if read.is_err() || file.len() as u64 > LIMITS.input {
         return Probe::Unknown;
     }

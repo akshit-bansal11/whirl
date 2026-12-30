@@ -8,7 +8,9 @@ use std::sync::atomic::AtomicBool;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
-use crate::{Choice, Ctx, Error, FAMILIES, Family, Input, Job, Kind, LIMITS, Offer, Setting, Settings};
+use crate::{
+    Choice, Ctx, Error, FAMILIES, Family, Input, Job, Kind, LIMITS, Offer, Setting, Settings,
+};
 
 const SLOTS: usize = 8;
 /// The most bytes of settings that are read.

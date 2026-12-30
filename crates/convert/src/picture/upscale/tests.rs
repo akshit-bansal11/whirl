@@ -26,8 +26,11 @@ impl Bench {
     fn new(script: &str) -> Bench {
         let dir = tempfile::tempdir().expect("folder");
         fs::create_dir(dir.path().join("out")).expect("out");
-        fs::write(dir.path().join("engine.cmd"), format!("@echo off\r\n{script}\r\n"))
-            .expect("engine");
+        fs::write(
+            dir.path().join("engine.cmd"),
+            format!("@echo off\r\n{script}\r\n"),
+        )
+        .expect("engine");
         picture(&dir.path().join("photo.png"), 8, 8);
         Bench { dir }
     }
@@ -88,7 +91,10 @@ fn every_amount_ends_at_its_size() {
         }
         let (result, said) = bench.run(amount, false);
         let out = result.expect("upscaled");
-        assert_eq!(out, [bench.at("out").join(format!("photo ({amount}x).png"))]);
+        assert_eq!(
+            out,
+            [bench.at("out").join(format!("photo ({amount}x).png"))]
+        );
         assert_eq!(size_of(&out[0]), (side, side));
         assert_eq!(said.last(), Some(&1.0));
         assert!(said.is_sorted(), "{amount}x: {said:?}");

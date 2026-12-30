@@ -141,7 +141,13 @@ pub fn percent(line: &str) -> Option<f32> {
 }
 
 /// The arguments of one pass. All paths are full ones.
-pub fn args(dir: &Path, input: &Path, out: &Path, model: &Model, size: (u64, u64)) -> Vec<OsString> {
+pub fn args(
+    dir: &Path,
+    input: &Path,
+    out: &Path,
+    model: &Model,
+    size: (u64, u64),
+) -> Vec<OsString> {
     // The engine takes a model folder only when its path holds "models". Windows resolves the
     // ".." by the text alone, so no such folder is needed.
     let models = dir.join("models").join("..");
@@ -233,13 +239,11 @@ mod tests {
         let small = list((100, 100));
         assert_eq!(
             small,
-            [
-                "-i", "i", "-o", "o", "-n", model.file, "-s", "4", "-m"
-            ]
-            .map(OsString::from)
-            .into_iter()
-            .chain([models.into(), "-f".into(), "png".into()])
-            .collect::<Vec<_>>()
+            ["-i", "i", "-o", "o", "-n", model.file, "-s", "4", "-m"]
+                .map(OsString::from)
+                .into_iter()
+                .chain([models.into(), "-f".into(), "png".into()])
+                .collect::<Vec<_>>()
         );
         assert_eq!(list((16_384, 16_384)).last(), Some(&"100".into()));
     }

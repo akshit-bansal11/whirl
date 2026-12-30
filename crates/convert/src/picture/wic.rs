@@ -125,11 +125,7 @@ pub fn dimensions(file: &[u8]) -> Result<(u32, u32, u32), Error> {
     };
     let (w, h) = size(&frame)?;
     let turned = (5..=8).contains(&orientation(&frame));
-    Ok(if turned {
-        (h, w, count)
-    } else {
-        (w, h, count)
-    })
+    Ok(if turned { (h, w, count) } else { (w, h, count) })
 }
 
 /// Every page of a file that has several, such as a scanned TIFF.

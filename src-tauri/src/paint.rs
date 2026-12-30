@@ -1930,9 +1930,8 @@ mod tests {
     #[test]
     fn the_upscale_rings_are_drawn() {
         let amount = |amount: &str, size: &str, off: Option<&str>| {
-            let models = ["Photo", "Drawings", "Fast", "High Fidelity"].map(|name| {
-                serde_json::json!({"id": format!("{amount}:{name}"), "label": name})
-            });
+            let models = ["Photo", "Drawings", "Fast", "High Fidelity"]
+                .map(|name| serde_json::json!({"id": format!("{amount}:{name}"), "label": name}));
             serde_json::json!({
                 "id": amount, "label": amount, "note": size, "off": off, "options": models
             })
