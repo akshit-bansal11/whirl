@@ -199,6 +199,9 @@ fn choice<T: PartialEq>(field: Field, options: &[(T, &str)], current: &T) -> Ite
     }
 }
 
+/// The address a new website item starts with.
+const PLACEHOLDER_SITE: &str = "https://example.com";
+
 /// The kinds of item the row under the wheel offers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tile {
@@ -274,7 +277,7 @@ impl Tile {
         let (label, action) = match self {
             Self::App => ("Notepad", open("notepad.exe")),
             Self::Folder => ("Downloads", open("shell:Downloads")),
-            Self::Website => ("Website", open("https://example.com")),
+            Self::Website => ("Website", open(PLACEHOLDER_SITE)),
             Self::Command => (
                 "Command",
                 Action::Run {

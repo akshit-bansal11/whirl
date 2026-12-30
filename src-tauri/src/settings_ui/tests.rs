@@ -1700,6 +1700,56 @@ fn a_site_is_asked_for_only_when_its_field_is_left() {
 }
 
 #[test]
+fn no_site_is_asked_while_the_save_is_refused() {
+    let _serial = serial();
+    let app = fake("unsaved");
+    let window = open(&app, None);
+    free(window, &app, 5);
+    lock(&app.asked).clear();
+    // The file changes outside, so the save is refused.
+    let mut outside = lock(&app.config).clone();
+    outside.sets[0].name = "Outside".to_owned();
+    store::save(&app.dir, &outside).expect("outside");
+    drop_at(window, "https://example.org", slot_at(window, 5));
+    until("the refusal", || named(window, "Not saved").is_some());
+    sleep(Duration::from_millis(700));
+    assert_eq!(*lock(&app.asked), Vec::<String>::new());
+    post(window, 0x10, 0, 0);
+    until("the question", || named(window, "Keep editing").is_some());
+    click(window, "Close without saving");
+    assert!(super::close());
+}
+
+#[test]
+fn a_second_escape_discards_a_refused_address() {
+    let _serial = serial();
+    let app = fake("refused");
+    let window = open(&app, None);
+    add(window, &app, "Website");
+    type_in(labelled(window, "Address"), "https:/");
+    key(labelled(window, "Address"), 0x1b);
+    until("the question", || named(window, "Keep editing").is_some());
+    key(focused(window), 0x1b);
+    until("the window to close", || !open_window(window));
+    assert!(super::close());
+}
+
+#[test]
+fn settings_asked_for_again_reads_a_file_changed_outside() {
+    let _serial = serial();
+    let app = fake("changed");
+    let window = open(&app, None);
+    let mut outside = lock(&app.config).clone();
+    if let Some(slot) = &mut outside.sets[0].slots[0] {
+        slot.label = "Outside".to_owned();
+    }
+    store::save(&app.dir, &outside).expect("outside");
+    open(&app, None);
+    until("the new name", || text(labelled(window, "Name")) == "Outside");
+    let _ = super::close();
+}
+
+#[test]
 fn settings_asked_for_again_keeps_what_can_be_undone() {
     let _serial = serial();
     let app = fake("again");
@@ -1807,12 +1857,18 @@ fn thirty_rounds_of_drop_dialog_and_import_leak_nothing() {
     }
     sleep(Duration::from_secs(3));
     let (start, bytes) = (objects(), private_bytes());
-    println!("rounds start: gdi={} user={} private={bytes}", start.0, start.1);
+    println!(
+        "rounds start: gdi={} user={} private={bytes}",
+        start.0, start.1
+    );
     for _ in 0..30 {
         round();
     }
     sleep(Duration::from_secs(3));
     let (end, bytes) = (objects(), private_bytes());
     println!("rounds end: gdi={} user={} private={bytes}", end.0, end.1);
-    assert!(end.0 <= start.0 + 20 && end.1 <= start.1 + 20, "{start:?} to {end:?}");
+    assert!(
+        end.0 <= start.0 + 20 && end.1 <= start.1 + 20,
+        "{start:?} to {end:?}"
+    );
 }

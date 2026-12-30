@@ -33,9 +33,9 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetCapture, GetFocus, GetKeyState, IsWindowEnabled, ReleaseCapture, SetCapture, SetFocus,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, IsWindow, GA_ROOT, GWLP_USERDATA, GetAncestor,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, GA_ROOT, GWLP_USERDATA, GetAncestor,
     GetCursorPos, GetNextDlgTabItem, GetParent, GetWindowLongPtrW, GetWindowRect, HWND_TOPMOST,
-    IDC_ARROW, IsChild, IsIconic, KillTimer, LoadCursorW, LoadIconW, MINMAXINFO, MSG,
+    IDC_ARROW, IsChild, IsIconic, IsWindow, KillTimer, LoadCursorW, LoadIconW, MINMAXINFO, MSG,
     PostQuitMessage, RegisterClassExW, SPI_GETCLIENTAREAANIMATION, SPI_GETWORKAREA, SW_RESTORE,
     SW_SHOW, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW,
     SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetForegroundWindow, SetTimer, SetWindowLongPtrW,

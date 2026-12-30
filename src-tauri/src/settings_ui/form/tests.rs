@@ -204,13 +204,30 @@ fn nothing_is_asked_while_an_address_is_typed() {
     }
     model.field_left();
     assert_eq!(model.wanted.len(), 1);
-    assert_eq!(model.wanted[0].0.request(), model.what().expect("site").request());
+    assert_eq!(
+        model.wanted[0].0.request(),
+        model.what().expect("site").request()
+    );
+}
+
+#[test]
+fn a_site_is_asked_for_a_drop_but_not_for_a_new_item() {
+    let mut model = model();
+    model.add(Tile::Website, Spot::Slot(1));
+    model.automatic();
+    assert!(model.wanted.is_empty());
+    model.delete(Spot::Slot(2));
+    let dropped = crate::settings_ui::system::item_for("https://example.org").expect("item");
+    model.add_item(dropped, Spot::Slot(2));
+    assert_eq!(model.wanted.len(), 1);
 }
 
 #[test]
 fn a_want_goes_with_its_item_or_the_switch() {
     let mut model = model();
     model.add(Tile::Website, Spot::Slot(1));
+    model.type_value(None, "https://example.org".to_owned());
+    model.field_left();
     assert_eq!(model.wanted.len(), 1);
     model.editor.apply(None, |c| c.site_icons = false);
     model.drop_stale_wants();

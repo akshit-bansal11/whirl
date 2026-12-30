@@ -278,7 +278,7 @@ impl Model {
         let id = item.id.clone();
         self.arrange(|c, wheel| editor::insert(c, wheel, at, item));
         if self.face().is_some_and(|f| f.id == id) {
-            self.want(&id);
+            self.want(false);
         }
     }
 
@@ -287,7 +287,7 @@ impl Model {
         let id = item.id.clone();
         self.arrange(|c, wheel| editor::insert(c, wheel, at, item));
         if self.face().is_some_and(|f| f.id == id) {
-            self.want(&id);
+            self.want(false);
         }
     }
 
@@ -329,6 +329,10 @@ impl Model {
 
     /// Asks for an icon later, once.
     fn ask(&mut self, entry: (What, String)) {
+        // The address a new item starts with is nobody's choice: its site is not asked.
+        if matches!(&entry.0, What::Site(address) if address == PLACEHOLDER_SITE) {
+            return;
+        }
         self.asked.retain(|e| *e != entry);
         if !self.wanted.contains(&entry) {
             self.wanted.push(entry);
@@ -428,8 +432,7 @@ impl Model {
     /// "Automatic" asks again, whatever the icon is now. The kind's own icon comes back first,
     /// as a step, so that Undo still finds the one that was picked.
     pub fn automatic(&mut self) {
-        let Some((Some(key), Some(action))) =
-            self.face().map(|f| (self.key(), f.action.cloned()))
+        let Some((Some(key), Some(action))) = self.face().map(|f| (self.key(), f.action.cloned()))
         else {
             return;
         };

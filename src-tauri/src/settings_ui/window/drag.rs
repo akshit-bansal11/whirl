@@ -303,7 +303,7 @@ pub(super) fn import_file(win: &Win, path: &str) {
 /// The most of a file that is taken for an icon.
 const ICON_BYTES: u64 = 8 * 1024 * 1024;
 
-fn read_icon(path: &str) -> Result<Vec<u8>, String> {
+fn read_icon(path: &str) -> std::result::Result<Vec<u8>, String> {
     let unread = |_| "The file could not be read.".to_owned();
     let mut bytes = Vec::new();
     std::fs::File::open(path)
@@ -324,7 +324,7 @@ pub(super) fn import(win: &Win, bytes: Vec<u8>, svg: bool) {
 
 fn import_from(
     win: &Win,
-    source: impl FnOnce() -> Result<Vec<u8>, String> + Send + 'static,
+    source: impl FnOnce() -> std::result::Result<Vec<u8>, String> + Send + 'static,
     svg: bool,
 ) {
     let Ok(state) = win.state.try_borrow() else {

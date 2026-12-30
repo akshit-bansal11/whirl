@@ -44,15 +44,10 @@ pub(super) fn draw_wheel_again(win: &Win, state: &State) {
     let kept = art.wheel.take().map(|(_, surface)| surface);
     let surface = match kept.filter(|s| s.size == side) {
         Some(surface) => surface,
-        None => {
-            let Some(painter) = painter(&mut art.painter) else {
-                return;
-            };
-            match painter.surface(side) {
-                Ok(surface) => surface,
-                Err(e) => return tracing::warn!("no picture of the wheel: {e}"),
-            }
-        }
+        None => match painter.surface(side) {
+            Ok(surface) => surface,
+            Err(e) => return tracing::warn!("no picture of the wheel: {e}"),
+        },
     };
     art.wheel = Some((picture, surface));
     match moved {
