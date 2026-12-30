@@ -49,9 +49,10 @@ function Start-Whirl {
   $process
 }
 
-function Start-Source($paths) {
+function Start-Source($paths, [switch]$behind) {
   $from = (Read-Log $sourceLog).Length
-  $process = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA', '-File', "`"$(Join-Path $PSScriptRoot 'drag-source.ps1')`"", '-Files', "`"$($paths -join ';')`""
+  $extra = @(if ($behind) { '-Behind' })
+  $process = Start-Process powershell -PassThru -ArgumentList $(@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA', '-File', "`"$(Join-Path $PSScriptRoot 'drag-source.ps1')`"", '-Files', "`"$($paths -join ';')`"") + $extra)
   if (-not (Wait-Line $sourceLog $from 'shown' 30000)) { throw 'the drag source never showed' }
   Start-Sleep -Milliseconds 500
   $process

@@ -343,6 +343,38 @@ async function pointAt(from, label, pattern, extra = []) {
   await waitForMatch(asked, pattern, 3000, `the pointer on ${label}`);
 }
 
+// A held shortcut repeats. A repeat neither closes the open wheel nor, once it is closed, opens
+// another, and a new press right after letting go still opens one.
+async function checkRepeat(label, reset) {
+  await sleep(DEBOUNCE_GAP_MS);
+  runPs1(MOUSE_PS1, ["-X", "512", "-Y", "384"]);
+  const from = readLog().length;
+  const repeat = (ms) =>
+    runPs1(TAP_PS1, ["alt+q", "-Phase", "down", "-Repeat", ms, ...(reset ? ["-Reset"] : [])]);
+  const count = (pattern) => readLog().slice(from).match(pattern)?.length ?? 0;
+  const expect = async (opens, closes, step) => {
+    await sleep(500);
+    if (count(/open mode=/g) !== opens || count(/close reason=/g) !== closes) {
+      throw new Error(`repeat ${label}: ${step}\n${readLog().slice(from)}`);
+    }
+  };
+
+  repeat("2000");
+  await expect(1, 0, "the held shortcut");
+  // The middle closes a wheel with no ring open.
+  runPs1(MOUSE_PS1, ["-X", "512", "-Y", "384", "-Click"]);
+  await expect(1, 1, "a click in the middle");
+  repeat("1000");
+  await expect(1, 1, "still held after the close");
+  console.log(`repeat ok: ${label}, repeats ignored=${count(/hotkey repeat ignored/g)}`);
+  keys("alt+q", "up");
+  keys("alt+q", "down");
+  await expect(2, 1, "pressed again at once");
+  runPs1(MOUSE_PS1, ["-X", "512", "-Y", "384", "-Click"]);
+  keys("alt+q", "up");
+  await waitForMatch(from, /close reason=[\s\S]*close reason=/, 3000, `the second close (${label})`);
+}
+
 // The wheel closed for `reason`, and Notepad was started `runs` times.
 async function expectPick(from, name, reason, runs, before) {
   const closed = await waitForMatch(from, CLOSE_RE, 3000, `close reason= (${name})`);
@@ -426,6 +458,9 @@ async function checkQuick() {
     await pointAt(from, "Notepad", /run kind=open/, ["-Click"]);
     keys("alt+q", "up");
     await expectPick(from, "a click while holding", "run", 1, before);
+
+    await checkRepeat("quick", false);
+    await checkRepeat("quick, with another key between", true);
   } catch (err) {
     console.log(readLog().slice(start).split("\n").slice(-20).join("\n"));
     throw err;
@@ -528,6 +563,7 @@ async function main() {
     await measureViews();
     await openNotepad(readLog().length);
     await measureSelection();
+    await checkRepeat("manual", true);
   } catch (err) {
     console.log(readLog().slice(initialOffset).split("\n").slice(-12).join("\n"));
     runPs1(SCREEN_PS1, [path.join(OUT_DIR, "desktop-failed.png")]);

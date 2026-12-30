@@ -10,6 +10,12 @@
 #   H: the shortcut let go before the drop, the wheel stays and takes the drop.
 #   I: let go after the drop, the conversion goes on.
 #   J: dropped in the middle and let go, the wheel scrolls and picks.
+# From K on the wheel takes the drag by itself, over a window that would record a wrong drop.
+#   K: Quick: held and repeating, then let go on a format.
+#   L: Quick: let go in the middle, the wheel stays and takes a click.
+#   M: Manual: the late release of the button picks nothing; a click does.
+#   N: a link.
+#   O: from File Explorer; the originals stay where they were.
 . (Join-Path $PSScriptRoot 'drag-lib.ps1')
 $pictures = Join-Path $PSScriptRoot 'out'
 . (Join-Path $PSScriptRoot 'convert-lib.ps1')
@@ -274,7 +280,128 @@ try {
   Assert-Line 'J' $whirlLog $from 'run kind=convert' 10000
   if ((Read-Log $whirlLog).Substring($from) -match 'close reason=release') { $failures.Add('J letting go after the drop closed the wheel') }
   Stop-Process -Id $source.Id
+
+  # The wheel takes the drag by itself from here on.
+  Remove-Item Env:WHIRL_E2E_BY_HAND
+  function Restart-Whirl($pick) {
+    Stop-Process -Id $script:whirl.Id
+    $script:whirl.WaitForExit()
+    Set-Pick $pick
+    $from = (Read-Log $whirlLog).Length
+    $script:whirl = Start-Process (Resolve-Path 'target/release/whirl.exe') -PassThru
+    if (-not (Wait-Line $whirlLog $from 'drop target installed windows=[1-9]' 30000)) { throw 'whirl installed no drop target' }
+    Start-Sleep -Seconds 1
+  }
+  function Assert-Quiet($scenario, $from, $pattern, $what) {
+    if ((Read-Log $whirlLog).Substring($from) -match $pattern) { $failures.Add("$scenario $what") }
+  }
+  # Starts a drag, taps or holds the shortcut and waits for the wheel to have taken the files.
+  function Start-Taken($scenario, $file, $phase) {
+    Start-Sleep -Seconds 2
+    $script:source = Start-Source $file -behind
+    $from = (Read-Log $whirlLog).Length
+    $sourceFrom = (Read-Log $sourceLog).Length
+    Start-FileDrag $scenario $from $sourceFrom -phase $phase
+    Assert-Line $scenario $whirlLog $from 'drag drop files=1' | Out-Host
+    Assert-Line $scenario $sourceLog $sourceFrom '(?m)^effect=Copy\r?$' | Out-Host
+    Assert-Line $scenario $whirlLog $from 'menu pages=' 30000 | Out-Host
+    Start-Sleep -Milliseconds 700
+    $from
+  }
+  $auto = Join-Path $folder 'auto.json'
+  Set-Content -LiteralPath $auto '{"a":1}' -NoNewline
+  $made = Join-Path $folder 'auto.yaml'
+  function Remove-Made { if (Test-Path -LiteralPath $made) { [IO.File]::Delete($made) } }
+
+  Restart-Whirl 'quick'
+  # K
+  $from = Start-Taken 'K' $auto 'down'
+  & (Join-Path $PSScriptRoot 'tap.ps1') 'alt+q' -Phase down -Repeat 2000 -Reset
+  Start-Sleep -Milliseconds 500
+  Assert-Quiet 'K' $from 'close reason=' 'the repeating shortcut closed the wheel'
+  if (([regex]::Matches((Read-Log $whirlLog).Substring($from), 'open mode=')).Count -ne 1) { $failures.Add('K the repeating shortcut opened another wheel') }
+  $at = Find-Label 'YAML'
+  Move-Mouse $at[0] $at[1]
+  Set-Button $false
+  Start-Sleep -Milliseconds 700
+  Assert-Quiet 'K' $from 'run kind=' 'the late release of the button picked'
+  Send-Keys 'alt+q' 'up'
+  Assert-Line 'K' $whirlLog $from 'convert done converted=1 failed=0' 30000
+  Stop-Process -Id $source.Id
+  Remove-Made
+
+  # L
+  $from = Start-Taken 'L' $auto 'down'
+  Send-Keys 'alt+q' 'up'
+  Start-Sleep -Milliseconds 700
+  Assert-Quiet 'L' $from 'close reason=|run kind=' 'letting go in the middle did something'
+  Set-Button $false
+  $at = Find-Label 'YAML'
+  Move-Mouse $at[0] $at[1]
+  Start-Sleep -Milliseconds 300
+  Set-Button $true
+  Set-Button $false
+  Assert-Line 'L' $whirlLog $from 'convert done converted=1 failed=0' 30000
+  Stop-Process -Id $source.Id
+  Remove-Made
+
+  Restart-Whirl 'manual'
+  # M
+  $from = Start-Taken 'M' $auto 'both'
+  $at = Find-Label 'YAML'
+  Move-Mouse $at[0] $at[1]
+  Start-Sleep -Milliseconds 300
+  Set-Button $false
+  Start-Sleep -Milliseconds 700
+  Assert-Quiet 'M' $from 'run kind=|close reason=' 'the late release of the button did something'
+  Set-Button $true
+  Set-Button $false
+  Assert-Line 'M' $whirlLog $from 'convert done converted=1 failed=0' 30000
+  Stop-Process -Id $source.Id
+  Remove-Made
+
+  # N
+  Start-Sleep -Seconds 2
+  $source = Start-Source $auto -behind
+  $from = (Read-Log $whirlLog).Length
+  $sourceFrom = (Read-Log $sourceLog).Length
+  Start-FileDrag 'N' $from $sourceFrom 100 440 'link start'
+  Assert-Line 'N' $whirlLog $from 'drag enter link'
+  Assert-Line 'N' $whirlLog $from 'drag drop link'
+  Assert-Line 'N' $sourceLog $sourceFrom '(?m)^link effect=(Copy|Link)\r?$'
+  Set-Button $false
+  Start-Sleep -Milliseconds 700
+  Send-Keys 'esc'
+  Assert-Line 'N' $whirlLog $from 'close reason=esc'
+  Stop-Process -Id $source.Id
+  if ((Read-Log $sourceLog) -match 'behind drop') { $failures.Add('K-N a drop reached the window behind') }
+
+  # O
+  Start-Sleep -Seconds 2
+  $from = (Read-Log $whirlLog).Length
+  Start-Process explorer.exe (Join-Path $env:TEMP 'whirl-explorer-drag')
+  $item = Find-ExplorerItem 'whirl-explorer-drag' 'e1*'
+  if (-not $item) {
+    $failures.Add('O no Explorer item')
+  } else {
+    $rect = $item.Current.BoundingRectangle
+    Move-Mouse ([int]($rect.X + [Math]::Min(20, $rect.Width / 2))) ([int]($rect.Y + $rect.Height / 2))
+    Set-Button $true
+    Start-Sleep -Milliseconds 200
+    Move-Mouse 500 420
+    Send-Keys 'alt+q'
+    Assert-Line 'O' $whirlLog $from 'drag drop files=1'
+    Set-Button $false
+    Start-Sleep -Seconds 2
+    Send-Keys 'esc'
+    foreach ($i in 0, 1) {
+      if (-not (Test-Path -LiteralPath $files[$i]) -or (Get-FileHash -LiteralPath $files[$i]).Hash -ne $hashes[$i]) {
+        $failures.Add("O changed or moved $(Split-Path $files[$i] -Leaf)")
+      }
+    }
+  }
 } finally {
+
   Set-Button $false
   foreach ($process in $source, $whirl) {
     if ($process) { Stop-Process -Id $process.Id -ErrorAction SilentlyContinue }
@@ -290,4 +417,4 @@ if ($failures.Count -gt 0) {
   Write-Host "FAILED: $($failures -join '; ')"
   exit 1
 }
-Write-Host 'PASS: A, B, C, D, E, F, G, H, I, J'
+Write-Host 'PASS: A, B, C, D, E, F, G, H, I, J, K, L, M, N, O'

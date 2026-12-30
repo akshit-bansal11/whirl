@@ -306,7 +306,7 @@ fn toggle(state: &AppState, chord: Option<(u32, u16)>) {
             model: WheelModel {
                 session: id,
                 mode: Mode::Drag,
-                title: "Waiting".to_owned(),
+                title: String::new(),
                 waiting: true,
                 sets: Vec::new(),
                 active_set: 0,
@@ -337,12 +337,37 @@ fn toggle(state: &AppState, chord: Option<(u32, u16)>) {
     if dragging {
         tracing::info!("open mode=drag session={id}");
         drag::watch(app, id);
+        drag::nudge(app, id);
     } else {
         tracing::info!("open mode=hotkey session={id}");
     }
     if let Some(chord) = chord.filter(|_| app.config().pick == PickMode::Quick) {
         quick::arm(app, id, chord);
     }
+}
+
+/// The wheel could not take the drag by itself: it now asks for the drop.
+pub fn ask_for_drop(app: &AppState, session: u32) {
+    let model = {
+        let mut open = lock(&app.session);
+        let Some(open) = open.as_mut().filter(|s| s.model.session == session) else {
+            return;
+        };
+        let mut changed = false;
+        if open.model.waiting && open.model.title.is_empty() {
+            open.model.title = "Waiting".to_owned();
+            changed = true;
+        }
+        if open.model.loading.as_deref() == Some("") {
+            open.model.loading = Some("Drop the link here".to_owned());
+            changed = true;
+        }
+        if !changed {
+            return;
+        }
+        open.model.clone()
+    };
+    ui::set_model(model);
 }
 
 /// Shows `text` in a wheel of its own, without taking focus. Main thread only.

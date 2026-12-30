@@ -838,6 +838,13 @@ pub fn dropped(x: f32, y: f32) {
     }
 }
 
+/// The wheel ended the drag itself, and has the files or the link.
+pub fn took() {
+    let _ = with(Ui::stop_dwell);
+    dispatch(Event::Took);
+    let _ = with(|ui| ui.restart_idle());
+}
+
 fn down(key: VIRTUAL_KEY) -> bool {
     // SAFETY: only reads the keyboard state.
     unsafe { GetKeyState(i32::from(key.0)) < 0 }

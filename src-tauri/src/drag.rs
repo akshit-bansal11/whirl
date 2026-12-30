@@ -10,15 +10,21 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, 
 use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_SWAPBUTTON};
 
 use crate::drop_target::Dragged;
-use crate::ui;
 use crate::wheel::{self, AppState};
+use crate::{input, ui, window};
 
 const POLL: Duration = Duration::from_millis(30);
+/// How long the drag, then the drop, get to arrive before the wheel asks for a drop by hand.
+const OWN_DROP: Duration = Duration::from_millis(300);
 
 struct Active {
     session: u32,
     state: DragState,
     opened: Instant,
+    /// The wheel has tried to end this drag itself.
+    tried: bool,
+    /// The button-up was sent: the drop that follows is ours.
+    sent: bool,
 }
 
 static ACTIVE: Mutex<Option<Active>> = Mutex::new(None);
@@ -63,6 +69,8 @@ pub fn watch(app: &AppState, session: u32) {
         session,
         state: DragState::Waiting { since: 0 },
         opened: Instant::now(),
+        tried: false,
+        sent: false,
     });
     let app = app.clone();
     thread::spawn(move || {
@@ -106,13 +114,83 @@ fn feed(event: DragEvent) -> Option<(u32, DragEffect)> {
     Some((drag.session, effect))
 }
 
+/// Whether the drag of `session` is still waiting for something.
+fn open(session: u32) -> bool {
+    lock(&ACTIVE)
+        .as_ref()
+        .is_some_and(|d| d.session == session && d.state != DragState::Done)
+}
+
+/// Runs `task` on the wheel's thread after [`OWN_DROP`], if the drag of `session` is still on.
+fn later(app: &AppState, session: u32, task: impl FnOnce(&AppState) + Send + 'static) {
+    let app = app.clone();
+    thread::spawn(move || {
+        thread::sleep(OWN_DROP);
+        app.post(move |app| {
+            if open(session) {
+                task(app);
+            }
+        });
+    });
+}
+
+/// Windows tells a drop target of a drag only when the pointer moves, so it is moved.
+pub fn nudge(app: &AppState, session: u32) {
+    if let Some(hwnd) = window::handle() {
+        input::nudge(hwnd);
+    }
+    later(app, session, move |app| {
+        if waiting() {
+            wheel::ask_for_drop(app, session);
+        }
+    });
+}
+
+/// Ends the accepted drag with a drop on our own wheel, so that the user does not have to.
+fn take(app: &AppState, session: u32) {
+    let armed = lock(&ACTIVE)
+        .as_ref()
+        .is_some_and(|d| d.session == session && d.state == DragState::Armed);
+    // Let go already: the drop is the user's own.
+    if !armed || !primary_button_down() {
+        return;
+    }
+    // The end-to-end tests of dropping by hand switch this off.
+    if cfg!(feature = "e2e") && std::env::var_os("WHIRL_E2E_BY_HAND").is_some() {
+        give_up(app, session);
+        return;
+    }
+    // The end-to-end tests of dropping by hand switch this off.
+    if cfg!(feature = "e2e") && std::env::var_os("WHIRL_E2E_BY_HAND").is_some() {
+        give_up(app, session);
+        return;
+    }
+    if let Some(d) = lock(&ACTIVE).as_mut() {
+        d.sent = true;
+    }
+    if !window::handle().is_some_and(input::release_drag_on) {
+        give_up(app, session);
+        return;
+    }
+    later(app, session, move |app| give_up(app, session));
+}
+
+/// The drop did not come about: it is left to the user.
+fn give_up(app: &AppState, session: u32) {
+    tracing::info!("drag not taken");
+    if let Some(d) = lock(&ACTIVE).as_mut() {
+        d.sent = false;
+    }
+    wheel::ask_for_drop(app, session);
+}
+
 /// A drag came over the wheel. True when taken.
 pub fn enter(app: &AppState, dragged: Dragged) -> bool {
     // Fed even for a refused drag: the wheel stays under it until the button is released.
     let Some((session, _)) = feed(DragEvent::Enter) else {
         return false;
     };
-    match dragged {
+    let taken = match dragged {
         Dragged::Files(paths) => {
             tracing::info!("drag enter files={}", paths.len());
             wheel::converting::drag_enter(app, session, paths)
@@ -123,9 +201,20 @@ pub fn enter(app: &AppState, dragged: Dragged) -> bool {
         }
         Dragged::Nothing => {
             tracing::info!("drag refused");
+            wheel::ask_for_drop(app, session);
             false
         }
+    };
+    let first = taken
+        && lock(&ACTIVE)
+            .as_mut()
+            .filter(|d| d.session == session)
+            .is_some_and(|d| !std::mem::replace(&mut d.tried, true));
+    if first {
+        // After the answer to this call: the source has to get it first.
+        app.post(move |app| take(app, session));
     }
+    taken
 }
 
 /// The drag moved over the wheel, in window pixels.
@@ -138,9 +227,10 @@ pub fn over(x: f64, y: f64) {
 /// What was dragged was released on the wheel. When it carries nothing the drop is ignored and
 /// the wheel closes; so does a drop before the formats are known. True when it was taken.
 pub fn dropped(app: &AppState, dragged: Dragged, at: Option<(f64, f64)>) -> bool {
-    if feed(DragEvent::Drop).is_none() {
+    let ours = lock(&ACTIVE).as_ref().is_some_and(|d| d.sent);
+    let Some((session, _)) = feed(DragEvent::Drop) else {
         return false;
-    }
+    };
     let at = at.and_then(|(x, y)| ui::units(x, y));
     let stays = match &dragged {
         Dragged::Files(paths) => {
@@ -160,9 +250,15 @@ pub fn dropped(app: &AppState, dragged: Dragged, at: Option<(f64, f64)>) -> bool
         Some((x, y)) if stays => {
             // The drag is over: the wheel now waits for the page to pick.
             end();
-            // From the drop on nothing has to be held.
-            wheel::quick::disarm(app);
-            ui::dropped(x, y);
+            if ours {
+                // Nothing is picked yet: a held Quick shortcut still picks when it is let go.
+                ui::took();
+                wheel::ring_opened(app, session);
+            } else {
+                // From the drop on nothing has to be held.
+                wheel::quick::disarm(app);
+                ui::dropped(x, y);
+            }
         }
         _ => wheel::close(app, "drop"),
     }

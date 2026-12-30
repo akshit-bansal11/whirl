@@ -1,6 +1,7 @@
 # A drag source holding two files, and a second window that accepts drops. Run with -STA.
 # -Files (separated by ';') replaces the two text files the source holds.
-param([string]$Files)
+# -Behind adds a source of a link, and a window where the wheel opens that records a drop on it.
+param([string]$Files, [switch]$Behind)
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing
 
 $out = Join-Path $PSScriptRoot 'out'
@@ -49,6 +50,22 @@ $mover.Add_MouseDown({
 })
 $other.Add_DragEnter({ $_.Effect = 'Copy' })
 $other.Add_DragDrop({ Write-Line 'other drop' })
-$src.Add_Shown({ $mover.Show(); $other.Show(); Write-Line 'shown' })
+$link = New-DragForm 20 380 160 120 ([System.Drawing.Color]::Goldenrod)
+$link.Add_MouseDown({
+  $data = New-Object System.Windows.Forms.DataObject
+  $data.SetData([System.Windows.Forms.DataFormats]::UnicodeText, 'https://example.com/video')
+  Write-Line 'link start'
+  $effect = $link.DoDragDrop($data, [System.Windows.Forms.DragDropEffects]'Copy,Link')
+  Write-Line "link effect=$effect"
+})
+$under = New-DragForm 330 330 140 100 ([System.Drawing.Color]::Gray)
+$under.AllowDrop = $true
+$under.Add_DragEnter({ $_.Effect = 'Copy' })
+$under.Add_DragDrop({ Write-Line 'behind drop' })
+$src.Add_Shown({
+  $mover.Show(); $other.Show()
+  if ($Behind) { $link.Show(); $under.Show() }
+  Write-Line 'shown'
+})
 
 [System.Windows.Forms.Application]::Run($src)

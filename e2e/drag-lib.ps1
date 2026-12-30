@@ -15,6 +15,10 @@ Add-Type -Namespace W -Name U -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool GetWindowRect(System.IntPtr hwnd, out RC r);
 '@
 
+# Most tests here drop by hand: the wheel then leaves the drag to the user, as it does when it
+# cannot take it by itself.
+$env:WHIRL_E2E_BY_HAND = '1'
+
 $out = Join-Path $PSScriptRoot 'out'
 New-Item -ItemType Directory -Force $out | Out-Null
 $whirlLog = Join-Path $env:APPDATA 'Whirl/logs/whirl.log'

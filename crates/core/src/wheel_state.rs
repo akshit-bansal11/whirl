@@ -26,6 +26,8 @@ pub struct State {
     pub amount: String,
     /// Files were dropped and the wheel waits for the pick.
     pub dropped: bool,
+    /// The wheel took a drag for itself: letting go of the Quick shortcut never closes it.
+    pub taken: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -69,6 +71,8 @@ pub enum Event {
     /// One level back: the right mouse button.
     Back,
     Drop(Hit),
+    /// The wheel ended the drag itself: nothing is picked by that.
+    Took,
     Key {
         key: Key,
         repeat: bool,
@@ -360,7 +364,12 @@ fn hub(state: &State) -> Hub {
         return plain(&model.title, &middle, &low);
     }
     if model.waiting {
-        return plain("", "Waiting", "for a file");
+        // No words while the wheel is still trying to take the drag by itself.
+        return if model.title.is_empty() {
+            plain("", "", "")
+        } else {
+            plain("", "Waiting", "for a file")
+        };
     }
     let set = model.sets.get(state.set);
     let picked = current(state).map(|s| s.item);
@@ -404,7 +413,7 @@ fn hub(state: &State) -> Hub {
         String::new()
     } else if !paged(model) {
         format!("set {count}")
-    } else if model.mode == Mode::Drag && !state.dropped {
+    } else if model.mode == Mode::Drag && !state.dropped && !state.taken {
         // A drag keeps the mouse wheel and the keys to itself: the drop comes first.
         "Drop here for more".to_owned()
     } else {
@@ -642,6 +651,13 @@ fn let_go(mut state: State) -> (State, Intent) {
         return stay(state);
     }
     state.holding = None;
+    // A file the wheel took by itself: only a choice is picked, and nothing closes.
+    if state.taken {
+        return match highlighted(&state).map(|hit| click_on(&state, hit)) {
+            Some(Click::Picks(item_ref)) => commit(state, false, item_ref),
+            _ => stay(state),
+        };
+    }
     // A file still carried: the wheel stays, or the file would land on what is behind it.
     if state.model.as_ref().is_some_and(|m| m.mode == Mode::Drag) {
         return stay(state);
@@ -971,10 +987,16 @@ pub fn step(mut state: State, event: Event) -> (State, Intent) {
                     .model
                     .as_ref()
                     .is_some_and(|m| m.loading.is_some() && m.session == model.session);
+            let taken = state.taken
+                && state
+                    .model
+                    .as_ref()
+                    .is_some_and(|m| m.session == model.session);
             return stay(State {
                 model: Some(model),
                 set,
                 dropped,
+                taken,
                 ..State::default()
             });
         }
@@ -1033,6 +1055,10 @@ pub fn step(mut state: State, event: Event) -> (State, Intent) {
         }
         Event::LetGo => let_go(state),
         Event::Drop(hit) => drop_on(state, hit),
+        Event::Took => stay(State {
+            taken: true,
+            ..state
+        }),
         Event::Key { key, repeat } => press_key(state, key, repeat),
         Event::Keyup(key) => {
             if key == Key::Enter && state.holding.is_some() {

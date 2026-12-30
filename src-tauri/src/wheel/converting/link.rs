@@ -27,7 +27,6 @@ pub struct Open {
     plans: Vec<Plan>,
 }
 
-const DROP_HERE: &str = "Drop the link here";
 const ASKING: &str = "Asking the site...";
 
 /// The language Windows is shown in, as "de". "en" if it cannot be said.
@@ -61,7 +60,8 @@ pub fn enter(app: &AppState, id: u32, link: Link) -> bool {
     }
     let host = links::host(&url).to_owned();
     let mut model = bare(id, Mode::Drag, host.clone(), false);
-    model.loading = Some(DROP_HERE.to_owned());
+    // Words only if the wheel cannot take the link by itself.
+    model.loading = Some(String::new());
     let next = Session {
         model,
         actions: Default::default(),
