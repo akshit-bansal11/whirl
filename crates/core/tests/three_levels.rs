@@ -77,7 +77,11 @@ fn ringed() -> State {
 
 /// The options of "4x", opened by pointing.
 fn third() -> State {
-    run(ringed(), [Event::Hover(Hit::Child(1)), Event::DwellChild(1)]).0
+    run(
+        ringed(),
+        [Event::Hover(Hit::Child(1)), Event::DwellChild(1)],
+    )
+    .0
 }
 
 #[test]
@@ -87,7 +91,10 @@ fn resting_on_a_child_puts_its_options_after_it() {
     let (x, y) = point(&before, 1);
     let state = third();
     assert_eq!(labels(&state), ["4x", "Photo", "Anime", "Sharp"]);
-    assert_eq!((state.ring, state.sub, state.kid), (Some(0), Some(1), Some(0)));
+    assert_eq!(
+        (state.ring, state.sub, state.kid),
+        (Some(0), Some(1), Some(0))
+    );
     // The child stays where it was, so nothing moves from under the pointer.
     assert_eq!(hit_at(&state, x, y), Hit::Child(0));
     let (state, intent) = run(state, [Event::Press(Hit::Child(0))]);
@@ -193,14 +200,23 @@ fn an_option_may_carry_a_note() {
 #[test]
 fn a_drop_on_a_child_with_options_waits_in_them() {
     let (state, intent) = run(ringed(), [Event::Drop(Hit::Child(1))]);
-    assert_eq!((state.sub, state.dropped, intent), (Some(1), true, Intent::None));
+    assert_eq!(
+        (state.sub, state.dropped, intent),
+        (Some(1), true, Intent::None)
+    );
     let (_, intent) = run(state, [Event::Press(Hit::Child(1))]);
     assert_eq!(intent, Intent::Activate(at(0, 1, Some(0))));
 }
 
 #[test]
 fn typing_finds_the_options() {
-    let (_, intent) = run(open(), "anime".chars().map(|c| key(Key::Char(c))).chain([key(Key::Enter)]));
+    let (_, intent) = run(
+        open(),
+        "anime"
+            .chars()
+            .map(|c| key(Key::Char(c)))
+            .chain([key(Key::Enter)]),
+    );
     assert_eq!(intent, Intent::Activate(at(0, 1, Some(1))));
 }
 

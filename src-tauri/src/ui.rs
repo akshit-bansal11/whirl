@@ -25,8 +25,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetTimer, SystemParametersInfoW, WA_INACTIVE, WM_ACTIVATE,
     WM_APP, WM_CAPTURECHANGED, WM_CHAR, WM_CLOSE, WM_DPICHANGED, WM_GETOBJECT, WM_KEYDOWN,
     WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONDOWN,
-    WM_SETTINGCHANGE,
-    WM_SYSCHAR, WM_SYSCOLORCHANGE, WM_SYSCOMMAND, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER,
+    WM_SETTINGCHANGE, WM_SYSCHAR, WM_SYSCOLORCHANGE, WM_SYSCOMMAND, WM_SYSKEYDOWN, WM_SYSKEYUP,
+    WM_TIMER,
 };
 use windows::core::BOOL;
 
@@ -258,7 +258,11 @@ impl Ui {
     /// A file was dropped and there is something to pick. While loading there is not, and the
     /// wheel does not close by itself.
     fn waits_for_a_pick(&self) -> bool {
-        let loaded = self.state.model.as_ref().is_some_and(|m| m.loading.is_none());
+        let loaded = self
+            .state
+            .model
+            .as_ref()
+            .is_some_and(|m| m.loading.is_none());
         loaded && self.state.dropped
     }
 
@@ -757,9 +761,7 @@ pub fn pointer(x: f32, y: f32) {
             // Its options take the ring's place, so it waits longer than a slot does.
             Hit::Child(i)
                 if ui.state.sub.is_none()
-                    && ring_items(&ui.state)
-                        .get(i)
-                        .is_some_and(|s| opens(s.item)) =>
+                    && ring_items(&ui.state).get(i).is_some_and(|s| opens(s.item)) =>
             {
                 ui.dwell = Some(under);
                 timer(DWELL, TURN_MS);
@@ -1187,9 +1189,8 @@ mod tests {
             });
         });
         dropped(260.0, 100.0);
-        let state = || {
-            with(|ui| (ui.state.dropped, ui.waits_for_a_pick(), ui.session)).expect("state")
-        };
+        let state =
+            || with(|ui| (ui.state.dropped, ui.waits_for_a_pick(), ui.session)).expect("state");
         assert!(fake::is_open(&app));
         // No idle timer while there is nothing to pick.
         let (let_go, waits, seen) = state();

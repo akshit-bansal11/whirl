@@ -42,9 +42,8 @@ use windows::Win32::Graphics::DirectWrite::{
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, COLOR_GRAYTEXT, COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT,
-    COLOR_WINDOW,
-    COLOR_WINDOWTEXT, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject,
-    GdiFlush, GetSysColor, HBITMAP, HDC, HGDIOBJ, SYS_COLOR_INDEX, SelectObject,
+    COLOR_WINDOW, COLOR_WINDOWTEXT, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC,
+    DeleteObject, GdiFlush, GetSysColor, HBITMAP, HDC, HGDIOBJ, SYS_COLOR_INDEX, SelectObject,
 };
 use windows::Win32::Graphics::Imaging::{
     CLSID_WICImagingFactory, GUID_ContainerFormatPng, GUID_WICPixelFormat32bppPBGRA,
@@ -810,7 +809,11 @@ impl Canvas<'_> {
             (place.x, place.icon_y),
             place.icon,
             ink,
-            if item.icon.contains(':') { faded } else { opacity },
+            if item.icon.contains(':') {
+                faded
+            } else {
+                opacity
+            },
             upright,
         )?;
         self.text(
@@ -912,14 +915,7 @@ fn menu(canvas: &mut Canvas<'_>, state: &State, pose: &Pose, colours: &Colours) 
         let seen = opacity * (0.35 + 0.65 * pose.ring);
         for &part in parts {
             canvas.part = part;
-            fan(
-                canvas,
-                &kids,
-                from,
-                (pose.ring, seen),
-                Some(pose),
-                colours,
-            )?;
+            fan(canvas, &kids, from, (pose.ring, seen), Some(pose), colours)?;
         }
         canvas.part = ALL;
     }
@@ -1891,7 +1887,10 @@ mod tests {
             ["4x", "Photo", "Anime", "Sharp"]
         );
         // The child stays where it was.
-        assert_eq!((after[0].x, after[0].icon_y), (before[1].x, before[1].icon_y));
+        assert_eq!(
+            (after[0].x, after[0].icon_y),
+            (before[1].x, before[1].icon_y)
+        );
 
         let mut loading = three_levels(&[]);
         if let Some(model) = loading.model.as_mut() {

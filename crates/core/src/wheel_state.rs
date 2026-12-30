@@ -340,7 +340,10 @@ pub fn hit_at(state: &State, x: f32, y: f32) -> Hit {
     if let Some(page) = marked {
         return Hit::Page(page);
     }
-    let items: Vec<_> = shown(state).iter().map(|s| s.as_ref().map(|s| s.item)).collect();
+    let items: Vec<_> = shown(state)
+        .iter()
+        .map(|s| s.as_ref().map(|s| s.item))
+        .collect();
     let fan = state
         .ring
         .and_then(|ring| fan_of(&items, ring, state.sub))
@@ -953,9 +956,7 @@ pub fn step(mut state: State, event: Event) -> (State, Intent) {
             if state.holding.is_none()
                 && state.progress.is_none()
                 && state.sub.is_none()
-                && ring_items(&state)
-                    .get(index)
-                    .is_some_and(|s| opens(s.item))
+                && ring_items(&state).get(index).is_some_and(|s| opens(s.item))
             {
                 open_sub(&mut state, index, Some(0));
             }
