@@ -2,8 +2,10 @@
 //! child of this program, so the job that holds this program holds it too.
 
 use std::io::{Read, Seek, SeekFrom};
+use std::os::windows::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
@@ -14,7 +16,10 @@ use whirl_core::upscale::{
 };
 
 use super::img::Img;
-use super::{decode, jxl, svg, wic};
+use super::{decode, wic};
+use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+use windows::core::HSTRING;
+
 use crate::{Choice, Ctx, Error, Job, Kind, LIMITS, Offer};
 
 const GET_ONE: &str = "Download an upscaling model on the Add-ons page first";
@@ -24,8 +29,9 @@ const STUCK: &str = "The graphics card stopped responding";
 /// A slow graphics chip may need minutes for one tile, and says nothing meanwhile. Only an engine
 /// that says nothing for this long is taken for stuck.
 const QUIET: Duration = Duration::from_secs(30 * 60);
-/// The most time the sizes of the files may take, while the wheel waits.
-const PROBE: Duration = Duration::from_secs(3);
+/// The most time the sizes of all files together may take, while the wheel waits.
+const PROBE: Duration = Duration::from_secs(1);
+const FULL: &str = "The disk is full.";
 
 /// The add-ons folder, as whirl.exe has it.
 fn folder() -> Option<PathBuf> {
@@ -76,6 +82,7 @@ pub(super) fn offer() -> Offer {
 }
 
 /// What the header of a picture says about it.
+#[derive(Clone, Copy)]
 enum Probe {
     Size(u32, u32),
     /// Animated, or of several pages: not offered.
@@ -83,35 +90,30 @@ enum Probe {
     Unknown,
 }
 
+/// FILE_ATTRIBUTE_OFFLINE and FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS: opening such a file would
+/// fetch it.
+const AWAY: u32 = 0x1000 | 0x40_0000;
+
+fn away(attributes: u32) -> bool {
+    attributes & AWAY != 0
+}
+
+/// Only headers are read. What cannot be told that way (SVG, JXL, ICNS, the rarer formats) is
+/// judged by the run.
 fn probe(path: &Path) -> Probe {
     let kind = Kind::of(path);
-    // Reading these needs a second program; the run judges them.
-    if kind.is_any(super::RARE) {
+    if kind.is_any(super::RARE) || kind.is_any(&["svg", "svgz", "jxl", "icns"]) {
         return Probe::Unknown;
     }
-    let mut file = Vec::new();
-    let read =
-        std::fs::File::open(path).and_then(|f| f.take(LIMITS.input + 1).read_to_end(&mut file));
-    if read.is_err() || file.len() as u64 > LIMITS.input {
+    let there = std::fs::metadata(path).is_ok_and(|m| m.is_file() && !away(m.file_attributes()));
+    if !there {
         return Probe::Unknown;
     }
-    let size = |img: &Img| Probe::Size(img.w, img.h);
-    if kind.is_any(&["svg", "svgz"]) {
-        return svg::draw(&file, 1024, LIMITS.pixels, LIMITS.unpacked)
-            .map_or(Probe::Unknown, |(img, _)| size(&img));
-    }
-    if kind.ext() == "jxl" {
-        return match jxl::decode(&file, LIMITS.pixels) {
-            Ok((frames, _)) if frames.len() > 1 => Probe::Several,
-            Ok((frames, _)) => frames.first().map_or(Probe::Unknown, |f| size(&f.img)),
-            Err(_) => Probe::Unknown,
-        };
-    }
-    if animated(&file) {
+    if std::fs::File::open(path).is_ok_and(animated) {
         return Probe::Several;
     }
-    let icon = kind.is_any(&["ico", "cur", "icns"]);
-    match wic::dimensions(&file) {
+    let icon = kind.is_any(&["ico", "cur"]);
+    match wic::dimensions(path) {
         Ok((w, h, frames)) if frames == 1 || icon => Probe::Size(w, h),
         Ok(_) => Probe::Several,
         Err(_) => Probe::Unknown,
@@ -119,22 +121,73 @@ fn probe(path: &Path) -> Probe {
 }
 
 /// An APNG or an animated WEBP, which Windows may read as one still picture.
-fn animated(file: &[u8]) -> bool {
-    if file.starts_with(b"\x89PNG") {
-        // The chunk that makes it one comes before the first of the pixels.
-        let mut at = 8;
-        while let Some(head) = file.get(at..at + 8) {
-            match &head[4..] {
-                b"acTL" => return true,
-                b"IDAT" => return false,
-                _ => {}
-            }
-            let length = u32::from_be_bytes([head[0], head[1], head[2], head[3]]);
-            at += 12 + length as usize;
-        }
+fn animated(mut file: impl Read + Seek) -> bool {
+    let mut head = [0; 21];
+    if file.read_exact(&mut head).is_err() {
         return false;
     }
-    image_webp::WebPDecoder::new(std::io::Cursor::new(file)).is_ok_and(|d| d.is_animated())
+    if head.starts_with(b"RIFF") && &head[8..16] == b"WEBPVP8X" {
+        // The animation bit of the extended header.
+        return head[20] & 2 != 0;
+    }
+    if !head.starts_with(b"\x89PNG") || file.seek(SeekFrom::Start(8)).is_err() {
+        return false;
+    }
+    // The chunk that makes it one comes before the first of the pixels.
+    let mut chunk = [0; 8];
+    for _ in 0..1000 {
+        if file.read_exact(&mut chunk).is_err() {
+            break;
+        }
+        match &chunk[4..] {
+            b"acTL" => return true,
+            b"IDAT" => break,
+            _ => {}
+        }
+        let length = u32::from_be_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
+        if file.seek(SeekFrom::Current(i64::from(length) + 4)).is_err() {
+            break;
+        }
+    }
+    false
+}
+
+/// The largest size among the files. Looked at on a thread of its own, so a slow or stuck file
+/// cannot hold up the menu: after `budget` the size is unknown. That thread ends with the
+/// program. `None` when a file is not offered.
+fn largest(
+    files: &[PathBuf],
+    budget: Duration,
+    look: impl Fn(&Path) -> Probe + Send + 'static,
+) -> Option<Option<(u32, u32)>> {
+    let (send, probes) = mpsc::channel();
+    let files = files.to_vec();
+    let count = files.len();
+    std::thread::spawn(move || {
+        for file in &files {
+            if send.send(look(file)).is_err() {
+                break;
+            }
+        }
+    });
+    let began = Instant::now();
+    let mut largest: Option<(u32, u32)> = None;
+    for _ in 0..count {
+        let left = budget.saturating_sub(began.elapsed());
+        match probes.recv_timeout(left) {
+            Ok(Probe::Size(w, h)) => {
+                let area = |(w, h): (u32, u32)| u64::from(w) * u64::from(h);
+                if largest.is_none_or(|l| area((w, h)) > area(l)) {
+                    largest = Some((w, h));
+                }
+            }
+            Ok(Probe::Several) => return None,
+            Ok(Probe::Unknown) => {}
+            // Too slow, or the reader of one of them crashed.
+            Err(_) => return Some(None),
+        }
+    }
+    Some(largest)
 }
 
 fn has_vulkan() -> bool {
@@ -170,27 +223,12 @@ pub(crate) fn size_up(offers: &mut Vec<Offer>, files: &[PathBuf]) {
     if offers[at].options.is_empty() {
         return;
     }
-    let began = Instant::now();
-    let mut largest: Option<(u32, u32)> = None;
-    for file in files {
-        if began.elapsed() > PROBE {
-            break;
-        }
-        match probe(file) {
-            Probe::Size(w, h) => {
-                let area = |(w, h): (u32, u32)| u64::from(w) * u64::from(h);
-                if largest.is_none_or(|l| area((w, h)) > area(l)) {
-                    largest = Some((w, h));
-                }
-            }
-            Probe::Several => {
-                offers.remove(at);
-                return;
-            }
-            Probe::Unknown => {}
+    match largest(files, PROBE, probe) {
+        Some(size) => annotate(&mut offers[at], size, has_vulkan()),
+        None => {
+            offers.remove(at);
         }
     }
-    annotate(&mut offers[at], largest, has_vulkan());
 }
 
 pub(super) fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
@@ -235,10 +273,14 @@ fn upscale(
     check(w, h, amount).map_err(Error::new)?;
     let icc = std::mem::take(&mut picture.icc);
 
-    let work = Work(ctx.out.join(".upscale"));
+    // Its own for each file: one that cannot be removed does not stop the next.
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let work = Work(ctx.out.join(format!(".upscale-{n}")));
     std::fs::create_dir(&work.0)?;
     let mut input = work.0.join("in.png");
-    write_png(&input, &img)?;
+    let raw = u64::from(w) * u64::from(h) * 4;
+    write_png(&input, &img).map_err(|e| or_full(ctx.out, raw, e))?;
     drop(img);
 
     let sizes = passes(w, h, amount);
@@ -256,10 +298,12 @@ fn upscale(
                     .args(args(dir, &input, &made, model, size))
                     .current_dir(dir);
                 // The last few percent are for what comes after the engine.
+                let bytes = size.0 * size.1 * 4;
                 one_pass(command, ctx, &|p| {
                     ctx.progress(overall(&sizes, pass, p) * 0.95);
-                })?;
-                verify(&made, size)?;
+                })
+                .and_then(|()| verify(&made, size))
+                .map_err(|e| or_full(ctx.out, bytes, e))?;
                 pass += 1;
             }
             Step::Half => {
@@ -269,7 +313,8 @@ fn upscale(
                 let small = big.resize(big.w / 2, big.h / 2);
                 drop(big);
                 made = work.0.join(format!("{i}.png"));
-                write_png(&made, &small)?;
+                let bytes = u64::from(small.w) * u64::from(small.h) * 4;
+                write_png(&made, &small).map_err(|e| or_full(ctx.out, bytes, e))?;
             }
         }
         // What the last step read is not needed any more.
@@ -285,10 +330,26 @@ fn upscale(
         std::fs::rename(&made, &path)?;
     } else {
         let file = std::fs::read(&made)?;
-        std::fs::write(&path, with_profile(&file, &icc)?)?;
+        let need = file.len() as u64 + icc.len() as u64;
+        std::fs::write(&path, with_profile(&file, &icc)?)
+            .map_err(|e| or_full(ctx.out, need, e.into()))?;
     }
     ctx.progress(1.0);
     Ok(vec![path])
+}
+
+/// `error`, unless there was no room for the `need` bytes of the step that failed: the engine
+/// says nothing of a full disk, it leaves no picture.
+fn or_full(dir: &Path, need: u64, error: Error) -> Error {
+    let mut free = 0;
+    // SAFETY: a folder's path and one plain out value.
+    let asked =
+        unsafe { GetDiskFreeSpaceExW(&HSTRING::from(dir), Some(&mut free), None, None) };
+    if asked.is_ok() && free < need {
+        Error::new(FULL)
+    } else {
+        error
+    }
 }
 
 /// RGB when nothing is clear, which saves the engine a quarter of its memory.

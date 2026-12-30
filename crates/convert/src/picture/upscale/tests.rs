@@ -184,8 +184,12 @@ fn the_largest_file_counts_and_an_animation_takes_the_entry_away() {
     apng.extend([0, 0, 0, 0]);
     apng.extend(b"acTL");
     apng.extend([0, 0, 0, 0]);
-    assert!(animated(&apng));
-    assert!(!animated(&fs::read(at("small.png")).expect("png")));
+    apng.extend([0; 8]);
+    assert!(animated(std::io::Cursor::new(&apng)));
+    let mut webp = b"RIFF\0\0\0\0WEBPVP8X\x0a\0\0\0".to_vec();
+    webp.push(2);
+    assert!(animated(std::io::Cursor::new(&webp)));
+    assert!(!animated(fs::File::open(at("small.png")).expect("png")));
     fs::write(at("moving.png"), apng).expect("apng");
     size_up(&mut offers, &[at("moving.png")]);
     assert!(offers.is_empty());
@@ -207,4 +211,33 @@ fn the_colour_profile_goes_in_and_the_pixels_stay() {
     reader.next_frame(&mut pixels).expect("pixels");
     assert_eq!(pixels[..3], [10, 20, 30]);
     assert!(with_profile(&plain[..20], &profile).is_err());
+}
+
+#[test]
+fn a_file_that_blocks_leaves_the_size_unknown_and_the_menu_on_time() {
+    let files = [PathBuf::from("fine"), PathBuf::from("stuck")];
+    let began = Instant::now();
+    let size = largest(&files, Duration::from_millis(200), |path| {
+        if path.ends_with("stuck") {
+            std::thread::sleep(Duration::from_secs(60));
+        }
+        Probe::Size(10, 10)
+    });
+    assert_eq!(size, Some(None));
+    assert!(began.elapsed() < Duration::from_secs(10));
+}
+
+#[test]
+fn a_file_that_is_only_in_the_cloud_is_not_opened() {
+    assert!(away(0x40_0000) && away(0x1000));
+    // Read-only, archive, normal.
+    assert!(!away(0x1) && !away(0x20) && !away(0x80));
+}
+
+#[test]
+fn a_full_disk_is_said() {
+    let dir = tempfile::tempdir().expect("folder");
+    let said = |need| or_full(dir.path(), need, Error::new(NO_PICTURE)).0;
+    assert_eq!(said(u64::MAX), FULL);
+    assert_eq!(said(0), NO_PICTURE);
 }

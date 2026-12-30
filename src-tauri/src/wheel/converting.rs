@@ -120,7 +120,6 @@ fn build(app: &AppState, state: &AppState, id: u32, mode: Mode) -> bool {
             return false;
         }
     };
-    let count = files.len();
     let Some(exe) = converter::find() else {
         drag::end();
         show_in(state, id, converter::MISSING.to_owned(), false);

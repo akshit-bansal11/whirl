@@ -6,8 +6,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- A downloader for optional add-ons, which checks every file before it is used, and its Settings page, **Add-ons**.
-- AI upscaling of pictures, 2x to 16x, with models you download: **Upscale** on the page Tools. It needs a graphics card with Vulkan.
 - A choice of **How to pick** on the General page: **Quick** or **Manual**.
 
 ### Changed
@@ -18,6 +16,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- A downloader for optional add-ons, which checks every file before it is used, and its Settings page, **Add-ons**.
+- AI upscaling of pictures, 2x to 16x, with models you download: **Upscale** on the page Tools. It needs a graphics card with Vulkan.
 - A round menu that opens at the mouse pointer with Alt+Q, used by mouse or keyboard, with search by typing. The shortcut can be changed, also with the Windows key.
 - Submenus, wheel sets, a wheel for selected text and wheels for single apps, with one for VS Code.
 - Actions for apps, files, folders, websites, commands, shortcuts, open windows, clipboard history and the system. Restart, Shut down and clearing the clipboard history are held to confirm.
