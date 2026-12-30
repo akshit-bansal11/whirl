@@ -1745,7 +1745,9 @@ fn settings_asked_for_again_reads_a_file_changed_outside() {
     }
     store::save(&app.dir, &outside).expect("outside");
     open(&app, None);
-    until("the new name", || text(labelled(window, "Name")) == "Outside");
+    until("the new name", || {
+        text(labelled(window, "Name")) == "Outside"
+    });
     let _ = super::close();
 }
 

@@ -83,8 +83,8 @@ pub fn between(old: &Wheel, now: &Shift, new: &Wheel) -> Shift {
 
 #[cfg(test)]
 mod tests {
-    use whirl_core::view::{ViewItem, ViewSet, WheelModel};
-    use whirl_core::wheel_state::{Event, Mode, step};
+    use whirl_core::view::{Mode, ViewItem, ViewSet, WheelModel};
+    use whirl_core::wheel_state::{Event, step};
 
     use super::*;
 
@@ -115,6 +115,7 @@ mod tests {
                 slots,
             }],
             active_set: 0,
+            note: None,
         };
         step(Wheel::default(), Event::Model(model)).0
     }
