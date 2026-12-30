@@ -300,6 +300,112 @@ async function checkSettings() {
   }
 }
 
+// How an item is picked, written into the config before Whirl starts. The first start writes it.
+async function setPick(pick) {
+  if (!fs.existsSync(CONFIG_PATH)) {
+    const from = readLog().length;
+    const first = spawn(EXE, [], { stdio: "ignore" });
+    try {
+      await waitForMatch(from, READY_RE, 30000, "ready (first start)");
+    } finally {
+      stopChild(first);
+    }
+    await sleep(2000);
+  }
+  const config = JSON.parse(fs.readFileSync(CONFIG_PATH, "utf8"));
+  fs.writeFileSync(CONFIG_PATH, JSON.stringify({ ...config, pick }));
+}
+
+function keys(combo, phase = "both") {
+  runPs1(TAP_PS1, [combo, "-Phase", phase]);
+}
+
+// Presses and holds the shortcut with the pointer in the middle of where the wheel opens.
+async function holdWheel(label) {
+  await sleep(DEBOUNCE_GAP_MS);
+  runPs1(MOUSE_PS1, ["-X", "512", "-Y", "384"]);
+  const from = readLog().length;
+  keys("alt+q", "down");
+  await waitForMatch(from, PAINTED_RE, 3000, `painted session= (${label})`);
+  return from;
+}
+
+async function pointAt(from, label, pattern, extra = []) {
+  const found = await waitForMatch(from, new RegExp(`state .*${label}@(-?\\d+),(-?\\d+);`), 3000, label);
+  const asked = readLog().length;
+  runPs1(MOUSE_PS1, ["-X", found.match[1], "-Y", found.match[2], ...extra]);
+  await waitForMatch(asked, pattern, 3000, `the pointer on ${label}`);
+}
+
+// The wheel closed for `reason`, and Notepad was started `runs` times.
+async function expectPick(from, name, reason, runs, before) {
+  const closed = await waitForMatch(from, CLOSE_RE, 3000, `close reason= (${name})`);
+  await sleep(1500);
+  const log = readLog().slice(from);
+  const ran = log.match(/run kind=/g)?.length ?? 0;
+  if (closed.match[1] !== reason || ran !== runs) {
+    throw new Error(`${name}: close reason=${closed.match[1]}, ran ${ran} times\n${log}`);
+  }
+  const started = notepadIds().filter((id) => !before.has(id));
+  if (runs > 0 && started.length !== 1) {
+    throw new Error(`${name}: ${started.length} Notepads started`);
+  }
+  for (const id of started) {
+    process.kill(id);
+  }
+  console.log(`quick ok: ${name}`);
+}
+
+// Quick mode, the default: the shortcut is held, and letting go picks.
+async function checkQuick() {
+  await setPick("quick");
+  const start = readLog().length;
+  const child = spawn(EXE, [], { stdio: "ignore" });
+  const none = () => new Set(notepadIds());
+  try {
+    await waitForMatch(start, READY_RE, 30000, "ready (quick)");
+
+    let from = readLog().length;
+    keys("alt+q");
+    await expectPick(from, "a quick tap", "release", 0, none());
+
+    from = await holdWheel("middle");
+    keys("alt+q", "up");
+    await expectPick(from, "let go in the middle", "release", 0, none());
+
+    // Point at Apps, then at Notepad in its ring. Q alone is let go first.
+    let before = none();
+    from = await holdWheel("point");
+    await pointAt(from, "Apps", /state .*ring=Some\(0\)/);
+    await pointAt(from, "Notepad", /state .*kid=Some\(0\)/);
+    keys("q", "up");
+    keys("alt", "up");
+    await expectPick(from, "let go on an item", "run", 1, before);
+
+    // A number typed with Alt down, then Alt let go first.
+    before = none();
+    from = await holdWheel("keys");
+    keys("1");
+    await waitForMatch(from, /state .*ring=Some\(0\) on=\S+ kid=Some\(0\)/, 3000, "the ring by key");
+    keys("alt", "up");
+    keys("q", "up");
+    await expectPick(from, "an item chosen by keys", "run", 1, before);
+
+    before = none();
+    from = await holdWheel("click");
+    await pointAt(from, "Apps", /state .*ring=Some\(0\)/);
+    await pointAt(from, "Notepad", /run kind=open/, ["-Click"]);
+    keys("alt+q", "up");
+    await expectPick(from, "a click while holding", "run", 1, before);
+  } catch (err) {
+    console.log(readLog().slice(start).split("\n").slice(-20).join("\n"));
+    throw err;
+  } finally {
+    keys("alt+q", "up");
+    stopChild(child);
+  }
+}
+
 function median(sorted) {
   const mid = Math.floor(sorted.length / 2);
   if (sorted.length % 2 === 1) {
@@ -341,6 +447,8 @@ function stopChild(child) {
 
 async function main() {
   fs.mkdirSync(OUT_DIR, { recursive: true });
+  // The runs below tap the shortcut and go on, so the wheel has to stay.
+  await setPick("manual");
   const initialOffset = readLog().length;
   const child = spawn(EXE, [], { stdio: "ignore" });
   const samples = [];
@@ -403,6 +511,8 @@ async function main() {
   // The single-instance lock and the debugging port free up once the first run is gone.
   await sleep(2000);
   await checkSettings();
+  await sleep(2000);
+  await checkQuick();
 }
 
 main().catch((err) => {

@@ -4,8 +4,19 @@ Whirl is a round menu for 64-bit Windows 10 and 11. How to install it is in the 
 
 ## Open and close the wheel
 
-- Press **Alt+Q**, or click the Whirl icon in the tray (next to the clock).
-- Press **Alt+Q** again, or **Escape**, to close it.
+There are two ways to pick, chosen under **How to pick** in Settings. A change takes effect the next time the wheel opens.
+
+**Quick** (the default): hold **Alt+Q**, point at an item and let go.
+
+- Letting go of any one key of the shortcut picks the item the pointer is on, or the one you chose with the keys.
+- Letting go in the middle, outside the wheel, on a submenu or with nothing chosen only closes the wheel. So does a quick tap.
+- A click or **Enter** while you hold picks at once.
+- **Restart**, **Shut down** and clearing the clipboard history never run by letting go. Hold the mouse button or **Enter** on them.
+- While you drag files, letting go before the drop closes the wheel. From the drop on, nothing has to be held. The same is true of files you copy or pick.
+
+**Manual**: press **Alt+Q** once. The wheel stays open. Pick with a click or the keys, and press **Alt+Q** again, or **Escape**, to close it.
+
+A click on the Whirl icon in the tray (next to the clock) opens a wheel that stays open in both.
 
 The wheel opens at your mouse pointer. You can change the shortcut in Settings.
 
@@ -29,7 +40,7 @@ The first set has Apps, Folders, Run, Convert, Snip, Windows (your open windows)
 
 ## Selected text
 
-Select text in another program and press **Alt+Q**. You get another wheel:
+Select text in another program and open the wheel with **Alt+Q**. You get another wheel:
 
 - **Search** opens Google in your browser with the text.
 - **Copy** puts the text on the clipboard.
@@ -92,8 +103,8 @@ The page **Converter** has **Save new files** (next to the original, in Download
 ## Drag to convert
 
 1. Start dragging files in File Explorer and keep the mouse button down.
-2. Press **Alt+Q**.
-3. Drop the files on a format.
+2. Hold **Alt+Q** (in **Manual** mode, press it once).
+3. Drop the files on a format. Then you can let go of the keys.
 
 When there are more formats than fit, the converter has further pages. The middle of the wheel shows which page you are on, such as **1 of 3**. Turn the pages with the mouse wheel or Page Up and Page Down. While you drag, those stay with File Explorer, so first drop the files in the middle of the wheel: it stays open and nothing is converted until you pick.
 

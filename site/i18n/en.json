@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Whirl: A round menu for Windows 10 and 11",
-    "description": "Press Alt+Q to open Whirl at your pointer on Windows 10 and 11. Open apps, run commands, act on selected text, and drag files onto the wheel to convert them locally.",
+    "description": "Hold Alt+Q to open Whirl at your pointer on Windows 10 and 11. Open apps, run commands, act on selected text, and drag files onto the wheel to convert them locally.",
     "ogTitle": "Whirl: A round menu that opens at your pointer",
     "ogDescription": "A lightweight native Windows radial menu for apps, commands, selected text, and local drag-to-convert.",
     "ogImageAlt": "The Whirl name, the words A round menu that opens at your pointer, and the Whirl icon",
@@ -24,7 +24,7 @@
   },
   "hero": {
     "h1": "A round menu that opens at your pointer.",
-    "subtitle": "Press Alt+Q on Windows 10 or 11 to open apps, run commands, act on selected text, and convert files you drag onto it.",
+    "subtitle": "Hold Alt+Q on Windows 10 or 11 to open apps, run commands, act on selected text, and convert files you drag onto it.",
     "viewGithub": "View on GitHub",
     "stageLabel": "Interactive Whirl wheel demo stage. Click anywhere in the stage to open the wheel at your pointer, or press Alt+Q.",
     "wheelAriaLabel": "Interactive Whirl wheel",
@@ -42,7 +42,7 @@
   },
   "drag": {
     "heading": "Drag to convert",
-    "lead": "Drag a file from File Explorer, press Alt+Q, and drop it onto a format. Nothing is uploaded, here on this page or in the app.",
+    "lead": "Drag a file from File Explorer, hold Alt+Q, and drop it onto a format. Nothing is uploaded, here on this page or in the app.",
     "privacyNote": "Files are read locally on your PC, and new files are saved next to the originals, or in a folder you choose, without overwriting anything.",
     "chipsLabel": "Sample files to drag or tap",
     "stageLabel": "Converter wheel drop stage",
@@ -205,7 +205,7 @@
   "llms": {
     "summary": "Whirl is a lightweight, native round radial menu for Windows 10 and 11 written in Rust using Windows Direct2D and Win32 with no web engine.",
     "sectionWheel": "Wheel & Triggers",
-    "sectionWheelBody": "Press Alt+Q (configurable, including Win key) to open an 8-slot wheel at the mouse pointer. Supports nested submenus (rings up to 8 items), up to 8 wheel sets, up to 32 per-app wheels (VS Code included), and an automatic Selected text wheel via Windows UI Automation.",
+    "sectionWheelBody": "Hold Alt+Q (configurable, including Win key) to open an 8-slot wheel at the mouse pointer, point at an item and let go. That is Quick mode; in Manual mode you press Alt+Q once, then click. Supports nested submenus (rings up to 8 items), up to 8 wheel sets, up to 32 per-app wheels (VS Code included), and an automatic Selected text wheel via Windows UI Automation.",
     "sectionConvert": "Built-in Local Converter",
     "sectionConvertBody": "Drag files from File Explorer onto the wheel (or pick Last file, Copied or Pick file) to convert locally without overwriting originals: pictures, PDF, video, audio, subtitles, documents, slides, sheets, structured data, archives, e-books (no DRM), fonts, 3D models, maps, contacts/calendars, and text DXF drawings.",
     "sectionNumbers": "Measured Footprint",
