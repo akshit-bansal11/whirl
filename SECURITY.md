@@ -23,7 +23,7 @@ Whirl has no account, no telemetry and no updater.
 
 **Search** on selected text opens your browser on Google with the text. **Website** items open in your browser.
 
-Whirl itself fetches two things: the icon of a website you put on the wheel, and an add-on when you press its **Download** or **Update** button.
+Whirl itself fetches three things: the icon of a website you put on the wheel, an add-on when you press its **Download** or **Update** button, and what a link you drop on the wheel offers.
 
 ### Website icons
 
@@ -57,6 +57,14 @@ Add-ons are optional tools on the **Add-ons** page of Settings. Nothing is fetch
 - The files are kept in `%LOCALAPPDATA%\Whirl\addons` and checked again before their first use after Whirl starts. A program or library there that is not part of an add-on stops their use.
 - Not covered: another program running as you can change these files, or Whirl itself, after the check.
 
+### Links
+
+- Nothing is asked while you drag. A drop sends the address to `yt-dlp.exe`, which you downloaded on the **Add-ons** page, and it asks that site and whatever the site's page leads it to: its media hosts, and the hosts it redirects to. A pick asks again and downloads. yt-dlp runs the site's JavaScript in QuickJS-NG when a site needs it.
+- Only one `http` or `https` address is taken. Typed addresses of this PC or the local network are refused. **A site's redirects, and what a name resolves to, cannot be checked**, so a public link can still make yt-dlp ask a local address.
+- yt-dlp is given no configuration, plugins, cookies, logins or outside programs, fetches no code of its own, and uses the proxy settings it finds. It runs without a shell, in a Windows job with a memory limit that ends its children with it. It is not a sandbox: it runs with your rights.
+- What it answers is untrusted: it is limited in size, only plain format ids go back to it, and only a file in the folder made for the download is taken. The file is marked as from the internet, as a browser marks one.
+- Addresses, titles and file names are not logged.
+
 ## What it never does
 
 - Your files are never uploaded. The converter opens them read-only and writes new files.
@@ -67,7 +75,7 @@ Add-ons are optional tools on the **Add-ons** page of Settings. Nothing is fetch
 
 - The installer is not code-signed.
 - `config.json` holds commands that run when you pick them. Anyone who can write to it can make Whirl run what they like, as you.
-- The converter reads files that may come from strangers. It is a separate program, started only by its full path from Whirl's own folder, inside a Windows job with a memory limit. It is not a sandbox: it runs with your rights. It converts without any network. Fetching a website's icon and downloading an add-on are the only things it does online.
+- The converter reads files that may come from strangers. It is a separate program, started only by its full path from Whirl's own folder, inside a Windows job with a memory limit. It is not a sandbox: it runs with your rights. It converts without any network. It never goes online while converting.
 - Only one Whirl runs per user session. A second start sends the first a message with no data, which opens the wheel.
 
 ## Check a download

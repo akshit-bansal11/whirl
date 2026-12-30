@@ -23,7 +23,8 @@ whirl.exe  --starts-->  whirl-convert.exe  --starts-->  whirl-media.exe
 
 - `whirl.exe` runs once per user session, held by a named mutex. A second start sends the first a message with no data, which opens the wheel.
 - `whirl-convert.exe` is started only when files are to be converted, its options are read or an icon is made, and only from Whirl's own folder. Its commands are `menu`, `settings`, `icon`, `item-icon` (an app's or a website's icon), `run`, `addon-get` and `addon-check`. Only `item-icon` and `addon-get` go online.
-- `whirl-media.exe` is started by the converter, from the same folder, for video, audio and the pictures Windows cannot read or write. It may open local files only.
+- `whirl-media.exe` is started by the converter, from the same folder, for video, audio and the pictures Windows cannot read or write, and by `whirl.exe` to join or re-encode what a link download fetched. It may open local files only.
+- A dragged link: `crates/core/src/links.rs` holds the pure part (address rules, the listing, the wheel, command lines, progress, messages), `src-tauri/src/video.rs` runs `yt-dlp.exe` (with `qjs.exe`) and `whirl-media.exe` in jobs, and `src-tauri/src/wheel/converting/link.rs` ties them to the wheel.
 
 `whirl.exe` puts the converter in a Windows job before it sends the settings on stdin, and the converter starts nothing until it has read them. The job holds every encoder too. Closing it ends them all.
 
@@ -59,7 +60,7 @@ Downloaded add-ons are in `%LOCALAPPDATA%\Whirl\addons`, each with a record of i
 
 Converted files are written beside the originals or to the folder chosen in Settings. Originals are opened read-only. Nothing is overwritten.
 
-Whirl has no updater and no telemetry. Search opens the browser with the selected text. The icon of a website on the wheel is fetched from that website, unless that is switched off. An add-on is downloaded when you ask for it (see [SECURITY.md](../SECURITY.md)).
+Whirl has no updater and no telemetry. Search opens the browser with the selected text. The icon of a website on the wheel is fetched from that website, unless that is switched off. An add-on is downloaded when you ask for it, and a link dropped on the wheel is asked for with yt-dlp (see [SECURITY.md](../SECURITY.md)).
 
 ## What the tests cover
 
