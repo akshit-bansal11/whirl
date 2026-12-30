@@ -360,3 +360,53 @@ fn an_update_replaces_the_file() {
     get(&list, "m", dir.path(), Trust::Local, &mut |_, _| {}).expect("installed");
     assert_eq!(fs::read(dir.path().join("m.bin")).expect("file"), FILE);
 }
+
+#[test]
+fn an_update_that_meets_a_locked_file_changes_nothing() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let server = serve(vec![("/a", ok(FILE)), ("/b", ok(FILE))]);
+    let list = [entry(
+        "m",
+        None,
+        vec![
+            pinned(format!("{server}/a"), FILE, "a.bin"),
+            pinned(format!("{server}/b"), FILE, "b.bin"),
+        ],
+    )];
+    let dir = folder();
+    for name in ["a.bin", "b.bin", "m.addon.json"] {
+        fs::write(dir.path().join(name), b"old").expect("file");
+    }
+    // Shared with nobody: the second file cannot be moved, after the first one was.
+    let held = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(dir.path().join("b.bin"))
+        .expect("open");
+    let error = get(&list, "m", dir.path(), Trust::Local, &mut |_, _| {}).expect_err("locked");
+    assert_eq!(error.0, IN_USE);
+    drop(held);
+    assert_eq!(names(dir.path()), ["a.bin", "b.bin", "m.addon.json"]);
+    for name in ["a.bin", "b.bin", "m.addon.json"] {
+        assert_eq!(fs::read(dir.path().join(name)).expect("file"), b"old");
+    }
+}
+
+#[test]
+fn nothing_is_installed_through_a_junction() {
+    let list = one(ok(FILE), FILE);
+    let dir = folder();
+    let real = dir.path().join("real");
+    let link = dir.path().join("addons");
+    fs::create_dir(&real).expect("folder");
+    let made = std::process::Command::new("cmd")
+        .args(["/c", "mklink", "/J"])
+        .args([&link, &real])
+        .output()
+        .expect("mklink");
+    assert!(made.status.success(), "no junction");
+    let error = get(&list, "m", &link, Trust::Local, &mut |_, _| {}).expect_err("a link");
+    assert_eq!(error.0, LINKED);
+    assert!(names(&real).is_empty());
+}

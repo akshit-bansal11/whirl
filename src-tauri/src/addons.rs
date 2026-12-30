@@ -1,7 +1,7 @@
 //! The add-ons as the rest of Whirl sees them. `whirl-convert.exe` downloads them and checks
 //! them, held in a job as for a conversion. Nothing here logs a path.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
@@ -10,7 +10,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError, mpsc};
 use std::thread;
 use std::time::Duration;
 
-use whirl_core::addons::{ADDONS, AddOn, Line, present, sweep};
+use whirl_core::addons::{ADDONS, AddOn, Line, find, present, stray, sweep};
 
 use crate::converter::{self, Job};
 
@@ -19,6 +19,10 @@ const MEMORY: u64 = 512 << 20;
 /// The most time reading every file of an add-on to check it may take.
 const CHECK_LIMIT: Duration = Duration::from_secs(60);
 pub const CANCELLED: &str = "Download cancelled";
+pub const IN_USE: &str = "In use. Try again when it has finished.";
+const UPDATING: &str = "It is being updated or removed. Try again when that has finished.";
+const NOT_THERE: &str = "The add-on is not installed. Download it on the Add-ons page.";
+const UNCHECKED: &str = "The add-on could not be checked. Remove it and download it again.";
 const BROKEN: &str = "The download failed. Try again.";
 
 /// `%LOCALAPPDATA%\Whirl\addons`. The uninstaller removes it.
@@ -34,32 +38,144 @@ fn checked() -> MutexGuard<'static, Option<HashSet<(PathBuf, &'static str)>>> {
     CHECKED.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Why the last use of each add-on was refused, by folder and id, for its row on the page.
+static FAULTS: Mutex<BTreeMap<(PathBuf, String), String>> = Mutex::new(BTreeMap::new());
+
+fn faults() -> MutexGuard<'static, BTreeMap<(PathBuf, String), String>> {
+    FAULTS.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub(crate) fn fault(dir: &Path, id: &str) -> Option<String> {
+    faults().get(&(dir.to_owned(), id.to_owned())).cloned()
+}
+
+/// Forgets why the last use was refused: something is being done about it.
+pub(crate) fn forget_fault(dir: &Path, id: &str) {
+    faults().remove(&(dir.to_owned(), id.to_owned()));
+}
+
 /// Has the next use check every add-on again, after a download or a removal.
 pub(crate) fn forget() {
     *checked() = None;
 }
 
-/// Where the add-on `id` is, if it is installed and complete. The first time after a start this
-/// reads all of its files and compares their checksums, so it is not for the main thread or a
-/// window's. Ask again before each use: a removal is seen at once.
-pub fn installed(id: &str) -> Option<PathBuf> {
-    installed_in(&converter::find()?, &folder()?, ADDONS, id)
+/// What is in use: by how many, or `None` while one download or removal changes it.
+static LOCKS: Mutex<BTreeMap<String, Option<usize>>> = Mutex::new(BTreeMap::new());
+
+fn locks() -> MutexGuard<'static, BTreeMap<String, Option<usize>>> {
+    LOCKS.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn installed_in(exe: &Path, dir: &Path, list: &[AddOn], id: &str) -> Option<PathBuf> {
-    let addon = whirl_core::addons::find(list, id)?;
-    present(dir, list, id)?;
+/// A use of add-ons. While it lives they are not updated or removed.
+pub(crate) struct Use(Vec<String>);
+
+/// Claims `ids` for a use, all of them or none.
+pub(crate) fn claim_use(ids: &[&str]) -> Result<Use, String> {
+    let mut locks = locks();
+    if ids.iter().any(|id| locks.get(*id) == Some(&None)) {
+        return Err(UPDATING.to_owned());
+    }
+    for id in ids {
+        if let Some(users) = locks.entry((*id).to_owned()).or_insert(Some(0)) {
+            *users += 1;
+        }
+    }
+    Ok(Use(ids.iter().map(|id| (*id).to_owned()).collect()))
+}
+
+impl Drop for Use {
+    fn drop(&mut self) {
+        let mut locks = locks();
+        for id in &self.0 {
+            if let Some(Some(users)) = locks.get_mut(id) {
+                *users -= 1;
+                if *users == 0 {
+                    locks.remove(id);
+                }
+            }
+        }
+    }
+}
+
+/// The right to update or remove one add-on.
+pub(crate) struct Change(String);
+
+pub(crate) fn claim_change(id: &str) -> Result<Change, String> {
+    let mut locks = locks();
+    if locks.contains_key(id) {
+        return Err(IN_USE.to_owned());
+    }
+    locks.insert(id.to_owned(), None);
+    Ok(Change(id.to_owned()))
+}
+
+impl Drop for Change {
+    fn drop(&mut self) {
+        locks().remove(&self.0);
+    }
+}
+
+/// An add-on that is being used.
+pub struct Held {
+    /// Where its files are.
+    pub dir: PathBuf,
+    _use: Use,
+}
+
+/// What a feature calls before it runs a tool, and keeps until the tool has ended: the add-on
+/// `id` checked as [`installed`] does, and held, with what it needs, against Update and Remove.
+pub fn hold(id: &str) -> Result<Held, String> {
+    let needs = find(ADDONS, id).and_then(|addon| addon.needs);
+    let ids: Vec<&str> = std::iter::once(id).chain(needs).collect();
+    // Claimed first, so that nothing changes it after the check.
+    let used = claim_use(&ids)?;
+    Ok(Held {
+        dir: installed(id)?,
+        _use: used,
+    })
+}
+
+/// Where the add-on `id` is, if it is installed and complete, or why it cannot be used. The
+/// first time after a start this reads all of its files and compares their checksums, so it is
+/// not for the main thread or a window's. To run a tool, use [`hold`].
+pub fn installed(id: &str) -> Result<PathBuf, String> {
+    let exe = converter::find().ok_or(converter::MISSING)?;
+    let dir = folder().ok_or(NOT_THERE)?;
+    installed_in(&exe, &dir, ADDONS, id)
+}
+
+fn installed_in(exe: &Path, dir: &Path, list: &[AddOn], id: &str) -> Result<PathBuf, String> {
+    let addon = find(list, id).ok_or(NOT_THERE)?;
+    present(dir, list, id).ok_or(NOT_THERE)?;
+    let result = verify(exe, dir, list, addon);
+    let key = (dir.to_owned(), id.to_owned());
+    match &result {
+        Ok(()) => faults().remove(&key),
+        Err(why) => faults().insert(key, why.clone()),
+    };
+    result.map(|()| dir.to_owned())
+}
+
+fn verify(exe: &Path, dir: &Path, list: &[AddOn], addon: &AddOn) -> Result<(), String> {
+    // Each time: a file can arrive after the checksums were compared.
+    if let Some(why) = stray(dir, list) {
+        return Err(why);
+    }
     let key = (dir.to_owned(), addon.id);
     if checked().get_or_insert_default().contains(&key) {
-        return Some(dir.to_owned());
+        return Ok(());
     }
     let mut ask = converter::command(exe);
-    ask.args(["addon-check", "--id", id, "--dir"]).arg(dir);
-    if converter::answer(ask, CHECK_LIMIT).ok()?.trim() != "ok" {
-        return None;
+    ask.args(["addon-check", "--id", addon.id, "--dir"]).arg(dir);
+    let said = converter::answer(ask, CHECK_LIMIT)?;
+    match said.trim() {
+        "ok" => {
+            checked().get_or_insert_default().insert(key);
+            Ok(())
+        }
+        "" => Err(UNCHECKED.to_owned()),
+        why => Err(why.to_owned()),
     }
-    checked().get_or_insert_default().insert(key);
-    Some(dir.to_owned())
 }
 
 /// Downloads the add-on `id` into `dir` with `exe`. Waits until it is done. Setting `cancelled`
@@ -186,8 +302,67 @@ mod tests {
     fn an_add_on_that_is_not_there_is_not_installed() {
         let dir = Temp::new("addon-none");
         let exe = fake(&dir, "echo ok");
-        assert_eq!(installed_in(&exe, dir.path(), ADDONS, "x"), None);
+        let none = Err(NOT_THERE.to_owned());
+        assert_eq!(installed_in(&exe, dir.path(), ADDONS, "x"), none);
         fs::write(dir.path().join("x.addon.json"), b"{}").expect("record");
-        assert_eq!(installed_in(&exe, dir.path(), ADDONS, "x"), None);
+        assert_eq!(installed_in(&exe, dir.path(), ADDONS, "x"), none);
+    }
+
+    /// A TEST ENTRY of one empty file.
+    const ONE: &[AddOn] = &[AddOn {
+        id: "one",
+        group: whirl_core::addons::Group::Video,
+        name: "one",
+        help: "",
+        credit: "",
+        needs: None,
+        files: &[whirl_core::addons::Download {
+            source: whirl_core::addons::Source::Pinned {
+                url: "https://github.com/test-only",
+                size: 0,
+                sha256: [0; 32],
+            },
+            keep: whirl_core::addons::Keep::File("one"),
+        }],
+    }];
+
+    #[test]
+    fn why_an_add_on_cannot_be_used_is_said_and_kept() {
+        let dir = Temp::new("addon-why");
+        let exe = fake(&dir, "echo The file is not right.");
+        let folder = dir.path().join("addons");
+        fs::create_dir_all(&folder).expect("folder");
+        fs::write(folder.join("one"), b"").expect("file");
+        let record = whirl_core::addons::Record {
+            version: String::new(),
+            files: vec![whirl_core::addons::Installed {
+                name: "one".to_owned(),
+                size: 0,
+                sha256: [0; 32],
+            }],
+        };
+        let text = serde_json::to_vec(&record).expect("json");
+        fs::write(folder.join("one.addon.json"), text).expect("record");
+        let why = "The file is not right.".to_owned();
+        assert_eq!(installed_in(&exe, &folder, ONE, "one"), Err(why.clone()));
+        assert_eq!(fault(&folder, "one"), Some(why));
+        fs::write(folder.join("odd.dll"), b"x").expect("stranger");
+        let said = installed_in(&exe, &folder, ONE, "one").expect_err("stranger");
+        assert!(said.contains("odd.dll"), "{said}");
+    }
+
+    #[test]
+    fn what_is_in_use_is_not_changed_and_the_other_way_round() {
+        let used = claim_use(&["lock-test", "lock-engine"]).expect("use");
+        let again = claim_use(&["lock-test"]).expect("a second use");
+        assert_eq!(claim_change("lock-test").err(), Some(IN_USE.to_owned()));
+        assert_eq!(claim_change("lock-engine").err(), Some(IN_USE.to_owned()));
+        drop(used);
+        assert!(claim_change("lock-test").is_err(), "still used once");
+        drop(again);
+        let change = claim_change("lock-test").expect("free");
+        assert_eq!(claim_use(&["lock-test"]).err(), Some(UPDATING.to_owned()));
+        drop(change);
+        assert!(claim_use(&["lock-test"]).is_ok());
     }
 }

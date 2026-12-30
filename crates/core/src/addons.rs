@@ -17,11 +17,18 @@ pub const HOSTS: &[&str] = &[
     "release-assets.githubusercontent.com",
 ];
 
-/// Every add-on Whirl offers.
+/// Every add-on Whirl offers. A file name that a later version takes out must be added to
+/// `sweep` and to the uninstaller: an old program or library left in the folder stops the use of
+/// every add-on.
 pub const ADDONS: &[AddOn] = &[];
 
 /// The end of a file that is still being downloaded.
 pub const PART: &str = ".whirl-part";
+/// The end of an installed file while it is being replaced or removed.
+pub const OLD: &str = ".whirl-old";
+/// Said when the folder, or a folder in it, only points elsewhere.
+pub const LINKED: &str =
+    "The add-ons folder is a link to another place. Delete the link and try again.";
 /// The end of the record of an installed add-on, after its id.
 pub const RECORD: &str = ".addon.json";
 
@@ -220,39 +227,151 @@ pub fn present(dir: &Path, list: &[AddOn], id: &str) -> Option<String> {
     (whole && needed).then_some(record.version)
 }
 
+/// Whether `path` is a reparse point: a junction or a link to somewhere else.
+fn is_link(path: &Path) -> bool {
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return false;
+    };
+    // FILE_ATTRIBUTE_REPARSE_POINT
+    #[cfg(windows)]
+    let link = std::os::windows::fs::MetadataExt::file_attributes(&meta) & 0x400 != 0;
+    #[cfg(not(windows))]
+    let link = meta.is_symlink();
+    link
+}
+
+/// Whether the folder, or a folder in it, is a link. Nothing is written or removed through one:
+/// files of the same names could be anyone's.
+pub fn linked(dir: &Path) -> bool {
+    is_link(dir)
+        || fs::read_dir(dir).is_ok_and(|entries| {
+            entries.flatten().any(|e| {
+                // A junction is not a folder to `file_type`, so ask for both.
+                let path = e.path();
+                is_link(&path) && path.is_dir()
+            })
+        })
+}
+
+/// Why nothing in the folder is used: it is a link, or it holds a program or library that is not
+/// one of an add-on. A library beside a program is loaded by it.
+pub fn stray(dir: &Path, list: &[AddOn]) -> Option<String> {
+    if linked(dir) {
+        return Some(LINKED.to_owned());
+    }
+    let known: Vec<&str> = list.iter().flat_map(AddOn::names).collect();
+    fs::read_dir(dir).ok()?.flatten().find_map(|entry| {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let code = [".exe", ".dll", ".com", ".bat", ".cmd"]
+            .iter()
+            .any(|end| name.to_ascii_lowercase().ends_with(end));
+        (code && !known.iter().any(|k| k.eq_ignore_ascii_case(&name))).then(|| {
+            format!("The add-ons folder holds a file Whirl did not put there: {name}. Delete it.")
+        })
+    })
+}
+
+/// Changes of files that happen together. Unless they are kept, each is undone.
+pub struct Swap {
+    dir: PathBuf,
+    /// Where each file is now, and where it was.
+    moved: Vec<(PathBuf, PathBuf)>,
+}
+
+impl Swap {
+    pub fn new(dir: &Path) -> Self {
+        Self {
+            dir: dir.to_owned(),
+            moved: Vec::new(),
+        }
+    }
+
+    fn step(&mut self, from: PathBuf, to: PathBuf) -> std::io::Result<()> {
+        fs::rename(&from, &to)?;
+        self.moved.push((to, from));
+        Ok(())
+    }
+
+    /// Moves `name` out of the way, if it is there.
+    pub fn aside(&mut self, name: &str) -> std::io::Result<()> {
+        let path = self.dir.join(name);
+        if fs::symlink_metadata(&path).is_err() {
+            return Ok(());
+        }
+        let old = self.dir.join(format!("{name}{OLD}"));
+        let _ = fs::remove_file(&old);
+        self.step(path, old)
+    }
+
+    /// Gives the downloaded file of `name` its name.
+    pub fn put(&mut self, name: &str) -> std::io::Result<()> {
+        let part = self.dir.join(format!("{name}{PART}"));
+        let path = self.dir.join(name);
+        self.step(part, path)
+    }
+
+    /// The changes stay, and what was moved out of the way goes.
+    pub fn keep(mut self) {
+        for (now, _) in self.moved.drain(..) {
+            if now.to_string_lossy().ends_with(OLD) {
+                // One that cannot go now is swept later.
+                let _ = fs::remove_file(now);
+            }
+        }
+    }
+}
+
+impl Drop for Swap {
+    fn drop(&mut self) {
+        for (now, was) in self.moved.drain(..).rev() {
+            let _ = fs::rename(now, was);
+        }
+    }
+}
+
 /// Removes an add-on, and the shared one it needs when nothing installed or in `wanted` needs it.
+/// All of it or, when a file cannot be moved, nothing.
 pub fn remove(dir: &Path, list: &[AddOn], id: &str, wanted: &[&str]) -> std::io::Result<()> {
     let Some(addon) = find(list, id) else {
         return Ok(());
     };
-    // The record first: from here on the add-on counts as not installed.
-    for name in
-        std::iter::once(format!("{id}{RECORD}")).chain(addon.names().into_iter().map(str::to_owned))
-    {
-        match fs::remove_file(dir.join(name)) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
-            _ => {}
-        }
+    if linked(dir) {
+        return Err(std::io::Error::other(LINKED));
     }
-    if let Some(needed) = addon.needs {
+    let mut names = addon.names();
+    let mut records = vec![format!("{id}{RECORD}")];
+    if let Some(needed) = addon.needs.and_then(|needed| find(list, needed)) {
         let used = list.iter().any(|other| {
-            other.needs == Some(needed)
+            other.id != id
+                && other.needs == Some(needed.id)
                 && (wanted.contains(&other.id) || record_path(dir, other.id).exists())
         });
         if !used {
-            remove(dir, list, needed, wanted)?;
+            names.extend(needed.names());
+            records.push(format!("{}{RECORD}", needed.id));
         }
     }
+    let mut swap = Swap::new(dir);
+    // The records last.
+    for name in names.into_iter().chain(records.iter().map(String::as_str)) {
+        swap.aside(name)?;
+    }
+    swap.keep();
     Ok(())
 }
 
-/// Removes what a download that never ended left behind.
+/// Removes what a download or a removal that never ended left behind.
 pub fn sweep(dir: &Path) {
+    if linked(dir) {
+        return;
+    }
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
     for entry in entries.flatten() {
-        if entry.file_name().to_string_lossy().ends_with(PART) {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.ends_with(PART) || name.ends_with(OLD) {
             // One that cannot go now goes the next time.
             let _ = fs::remove_file(entry.path());
         }
@@ -447,5 +566,91 @@ mod tests {
         assert_eq!(megabytes(2_400_000), "2.4");
         assert_eq!(megabytes(33_400_000), "33");
         assert_eq!(megabytes(0), "0.0");
+    }
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    use super::*;
+
+    const fn pinned(name: &'static str) -> Download {
+        Download {
+            source: Source::Pinned {
+                url: "https://github.com/test-only",
+                size: 1,
+                sha256: [0; 32],
+            },
+            keep: Keep::File(name),
+        }
+    }
+
+    /// TEST ENTRIES: one add-on of two files.
+    const LIST: &[AddOn] = &[AddOn {
+        id: "two",
+        group: Group::Video,
+        name: "two",
+        help: "",
+        credit: "",
+        needs: None,
+        files: &[pinned("first"), pinned("second")],
+    }];
+
+    fn files(dir: &Path) {
+        for name in ["first", "second", "two.addon.json"] {
+            fs::write(dir.join(name), b"x").expect("file");
+        }
+    }
+
+    fn names(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(dir)
+            .expect("folder")
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn a_locked_file_stops_the_removal_and_all_stays() {
+        let dir = tempfile::tempdir().expect("folder");
+        let dir = dir.path();
+        files(dir);
+        // Shared with nobody, as a tool that must not be touched.
+        let held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(dir.join("second"))
+            .expect("open");
+        assert!(remove(dir, LIST, "two", &[]).is_err());
+        drop(held);
+        assert_eq!(names(dir), ["first", "second", "two.addon.json"]);
+        remove(dir, LIST, "two", &[]).expect("removed");
+        assert!(names(dir).is_empty());
+    }
+
+    #[test]
+    fn nothing_is_removed_or_swept_through_a_junction() {
+        let dir = tempfile::tempdir().expect("folder");
+        let real = dir.path().join("real");
+        let link = dir.path().join("addons");
+        fs::create_dir(&real).expect("folder");
+        files(&real);
+        fs::write(real.join(format!("third{PART}")), b"x").expect("file");
+        let made = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .args([&link, &real])
+            .output()
+            .expect("mklink");
+        assert!(made.status.success(), "no junction");
+        assert!(linked(&link));
+        assert!(remove(&link, LIST, "two", &[]).is_err());
+        sweep(&link);
+        assert_eq!(names(&real).len(), 4);
+        // And a junction inside the folder.
+        assert!(linked(dir.path()));
+        assert!(!linked(&real));
     }
 }

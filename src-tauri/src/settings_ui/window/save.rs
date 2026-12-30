@@ -251,8 +251,11 @@ pub(super) fn pump(win: &Win) {
                 post(HWND(window as *mut c_void), APP_WORK, 0, 0);
             }
         };
-        let result = app.download_addon(id, &flag, &mut |done, total| {
-            tell(Work::Progress(done, total));
+        // Not while a feature uses it.
+        let result = crate::addons::claim_change(id).and_then(|_change| {
+            app.download_addon(id, &flag, &mut |done, total| {
+                tell(Work::Progress(done, total));
+            })
         });
         tell(Work::Downloaded(result));
     });

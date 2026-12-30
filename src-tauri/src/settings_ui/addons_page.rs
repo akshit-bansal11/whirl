@@ -4,7 +4,9 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use whirl_core::addons::{AddOn, Group, megabytes, present, remove};
+use whirl_core::addons::{AddOn, Group, megabytes, present, remove, stray};
+
+use crate::addons::{claim_change, fault, forget_fault};
 
 use super::form::{Cmd, Item, Style, button};
 
@@ -21,6 +23,8 @@ pub struct Addons {
     pub dir: Option<PathBuf>,
     /// The version of each installed one, by id.
     installed: HashMap<&'static str, String>,
+    /// Why nothing in the folder can be used.
+    stray: Option<String>,
     /// Places in the list, to be downloaded. The first is being downloaded.
     pub queue: Vec<usize>,
     /// Bytes so far and in all, of the first.
@@ -54,6 +58,20 @@ impl Addons {
             .iter()
             .filter_map(|a| Some((a.id, present(dir, self.list, a.id)?)))
             .collect();
+        self.stray = stray(dir, self.list);
+    }
+
+    fn forget_fault(&self, i: usize) {
+        if let (Some(dir), Some(addon)) = (&self.dir, self.list.get(i)) {
+            forget_fault(dir, addon.id);
+        }
+    }
+
+    /// Why an installed one cannot be used, as far as that is known.
+    fn unusable(&self, addon: &AddOn) -> Option<String> {
+        self.stray
+            .clone()
+            .or_else(|| fault(self.dir.as_deref()?, addon.id))
     }
 
     /// Downloads or updates, after what is waiting already.
@@ -65,6 +83,7 @@ impl Addons {
             return;
         }
         self.errors.remove(&i);
+        self.forget_fault(i);
         if !self.queue.is_empty() {
             self.said = format!("{}: waiting", addon.name);
         } else {
@@ -93,6 +112,18 @@ impl Addons {
     }
 
     fn remove(&mut self, i: usize) {
+        let Some(addon) = self.list.get(i) else {
+            return;
+        };
+        let _change = match claim_change(addon.id) {
+            Ok(change) => change,
+            Err(why) => {
+                self.said = format!("{}: {why}", addon.name);
+                self.errors.insert(i, why);
+                return;
+            }
+        };
+        self.forget_fault(i);
         let (Some(dir), Some(addon)) = (&self.dir, self.list.get(i)) else {
             return;
         };
@@ -149,8 +180,11 @@ impl Addons {
             Some(_) => ("Waiting".to_owned(), false),
             None => match (self.errors.get(&i), self.installed.get(addon.id)) {
                 (Some(error), _) => (error.clone(), true),
-                (None, Some(version)) if version.is_empty() => ("Installed".to_owned(), false),
-                (None, Some(version)) => (format!("Installed, version {version}"), false),
+                (None, Some(version)) => match self.unusable(addon) {
+                    Some(why) => (why, true),
+                    None if version.is_empty() => ("Installed".to_owned(), false),
+                    None => (format!("Installed, version {version}"), false),
+                },
                 (None, None) => (String::new(), false),
             },
         }
@@ -159,11 +193,11 @@ impl Addons {
     fn row(&self, out: &mut Vec<Item>, i: usize, addon: &AddOn) {
         let name = addon.name;
         let size = megabytes(addon.size());
-        out.push(Item::Label(format!("{name}, {size} MB").into()));
-        out.push(Item::Hint(format!("{} {}", addon.help, addon.credit)));
-        let (text, error) = self.status(i, addon);
-        out.push(Item::Status { text, error });
-        // The buttons are named in full; only the first word is drawn.
+        out.push(Item::Title {
+            name: name.to_owned(),
+            size: format!("{size} MB"),
+        });
+        // The buttons are on the line of the name, above all that changes. They are named in full; only the first word is drawn.
         let queued = self.queue.contains(&i);
         if addon.updates() {
             let mut update = button(Cmd::AddonUpdate(i), format!("Update {name}"));
@@ -185,6 +219,9 @@ impl Addons {
             *enabled = !(self.stopping && self.queue.first() == Some(&i));
         }
         out.push(main);
+        out.push(Item::Hint(format!("{} {}", addon.help, addon.credit)));
+        let (text, error) = self.status(i, addon);
+        out.push(Item::Status { text, error });
         // Names the bar for screen readers.
         out.push(Item::Label(format!("Progress of {name}").into()));
         let loading = self.queue.first() == Some(&i);

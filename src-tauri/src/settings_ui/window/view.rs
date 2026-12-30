@@ -102,7 +102,8 @@ fn sync_top(state: &mut State) {
     let top = &state.top;
     let model = state.model.as_ref();
     set_text(top.title, &model.map_or_else(String::new, title));
-    show(top.undo, model.is_some());
+    // There is nothing to undo on a page that changes no setting.
+    show(top.undo, model.is_some_and(|m| m.page != Page::Addons));
     let errors = model.map_or(&[][..], |m| &m.errors);
     let typed = model.is_some_and(Model::has_typed);
     let status = if !errors.is_empty() || typed {

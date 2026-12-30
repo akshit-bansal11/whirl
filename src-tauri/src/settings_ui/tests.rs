@@ -2296,20 +2296,20 @@ fn add_ons_are_downloaded_one_after_the_other_and_removed() {
     let window = add_ons(&app, None);
     assert!(lock(&app.downloads).is_empty(), "nothing before a button");
     assert_eq!(unreached(window), Vec::<String>::new(), "Add-ons");
-    let below = top_of(window, "Video download");
+    let pressed = top_of(window, "Download Photo (Real-ESRGAN)");
 
     click(window, "Download Photo (Real-ESRGAN)");
     until("the progress", || named(window, "12 of 33 MB").is_some());
     click(window, "Download Fast");
     until("the queue", || named(window, "Waiting").is_some());
-    assert_eq!(top_of(window, "Video download"), below, "the rows moved");
+    assert_eq!(top_of(window, "Cancel Photo (Real-ESRGAN)"), pressed, "it moved");
     click(window, "Cancel Fast");
     until("no more waiting", || named(window, "Waiting").is_none());
     click(window, "Download Fast");
     app.download.store(WORKS, Ordering::SeqCst);
     until("both installed", || count(window, "Installed") == 2);
     assert_eq!(*lock(&app.downloads), ["photo", "fast"]);
-    assert_eq!(top_of(window, "Video download"), below, "the rows moved");
+    assert_eq!(top_of(window, "Remove Photo (Real-ESRGAN)"), pressed, "it moved");
     until("it to be said", || {
         lock(&window::SAID)
             .iter()
@@ -2394,4 +2394,44 @@ fn pictures_of_the_add_ons_page() {
             let _ = super::close();
         }
     }
+}
+
+#[test]
+fn a_stranger_library_is_said_in_the_row() {
+    let _serial = serial();
+    let app = fake("stray");
+    app.addons.store(true, Ordering::SeqCst);
+    let dir = app.dir.join("addons");
+    install(&dir, "photo");
+    fs::write(dir.join("odd.dll"), b"x").expect("stranger");
+    let window = add_ons(&app, None);
+    let why = "The add-ons folder holds a file Whirl did not put there: odd.dll. Delete it.";
+    // The engine is not a row: only the photo model says it.
+    assert_eq!(count(window, why), 1);
+    assert!(named(window, "Remove Photo (Real-ESRGAN)").is_some());
+    let _ = super::close();
+}
+
+#[test]
+fn an_add_on_in_use_is_neither_removed_nor_updated() {
+    let _serial = serial();
+    let app = fake("held");
+    app.addons.store(true, Ordering::SeqCst);
+    let dir = app.dir.join("addons");
+    install(&dir, "photo");
+    install(&dir, "tools");
+    let window = add_ons(&app, None);
+    let used = crate::addons::claim_use(&["photo", "engine", "tools"]).expect("use");
+    click(window, "Remove Photo (Real-ESRGAN)");
+    until("the refusal", || count(window, crate::addons::IN_USE) == 1);
+    assert!(dir.join("photo").exists() && dir.join("engine").exists());
+    click(window, "Update Download tools");
+    until("the second refusal", || {
+        count(window, crate::addons::IN_USE) == 2
+    });
+    assert!(lock(&app.downloads).is_empty(), "nothing was downloaded");
+    drop(used);
+    click(window, "Remove Photo (Real-ESRGAN)");
+    until("the removal", || !dir.join("photo").exists());
+    let _ = super::close();
 }

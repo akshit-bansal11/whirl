@@ -148,12 +148,17 @@ pub enum Item {
     },
     Hint(String),
     Error(String),
-    /// A line that changes in place and keeps its height.
+    /// The name of a row, and its size beside it.
+    Title {
+        name: String,
+        size: String,
+    },
+    /// A line that changes in place; no room when empty.
     Status {
         text: String,
         error: bool,
     },
-    /// A bar that keeps its room while it is not on screen.
+    /// A bar, with room only while it is on screen.
     Progress {
         permille: u16,
         shown: bool,
@@ -176,6 +181,7 @@ impl Item {
             Self::Grid { field, .. } => (9, Some(*field), None),
             Self::Status { .. } => (10, None, None),
             Self::Progress { .. } => (11, None, None),
+            Self::Title { .. } => (12, None, None),
         }
     }
 }

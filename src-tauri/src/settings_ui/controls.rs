@@ -12,10 +12,10 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     EnableWindow, GetFocus, IsWindowEnabled, SetFocus,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallWindowProcW, CreateWindowExW, DestroyWindow, GWLP_USERDATA, GWLP_WNDPROC, GetClassNameW,
+    CallWindowProcW, CreateWindowExW, DestroyWindow, GWL_EXSTYLE, GWLP_USERDATA, GWLP_WNDPROC, GetClassNameW,
     GetClientRect, GetWindowLongPtrW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW, HMENU,
     IsChild, MoveWindow, PostMessageW, SB_VERT, SCROLLINFO, SIF_PAGE, SIF_POS, SIF_RANGE, SW_HIDE,
-    SW_SHOW, SendMessageW, SetWindowLongPtrW, SetWindowTextW, ShowWindow, WINDOW_EX_STYLE,
+    SW_SHOW, SWP_FRAMECHANGED, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SendMessageW, SetWindowPos, SetWindowLongPtrW, SetWindowTextW, ShowWindow, WINDOW_EX_STYLE,
     WINDOW_STYLE, WNDPROC,
 };
 use windows::core::{HSTRING, PCWSTR, Result, w};
@@ -368,6 +368,7 @@ impl Column {
     }
 
     fn destroy(&mut self) {
+        self.height = 0;
         for control in self.controls.drain(..) {
             faces::forget(control.window);
             // SAFETY: our own controls.
@@ -477,7 +478,7 @@ impl Column {
                     1
                 };
                 let left = pad + inner - slot * row_button - (slot - 1) * px(6);
-                places.push((window, left, line + px(5), row_button, px(30)));
+                places.push((window, left, line, row_button, px(30)));
                 // One that goes away does not keep the keyboard: the next one is its row's.
                 // SAFETY: plain queries and a focus change on our own controls.
                 unsafe {
@@ -552,7 +553,9 @@ impl Column {
                 Item::Hint(value) | Item::Error(value) => {
                     let h = measure(self.panel, fonts.body, value, inner).1;
                     places.push((window, pad, y, inner, h));
-                    y += h + px(8);
+                    // A row's state is close under its help.
+                    let close = matches!(items.get(at + 1), Some(Item::Status { .. }));
+                    y += h + px(if close { 3 } else { 8 });
                 }
                 Item::Edit { lines, .. } => {
                     // The frame around it is drawn by the panel; the field sits inside.
@@ -614,20 +617,43 @@ impl Column {
                     y += h + px(10);
                 }
                 Item::Button { .. } => {}
-                Item::Status { .. } => {
+                Item::Title { name, size } => {
+                    y += px(6);
                     line = y;
-                    let w = inner - 2 * (row_button + px(6));
-                    places.push((window, pad, y, w, px(40)));
-                    y += px(42);
+                    let (w, h) = measure(self.panel, fonts.body, name, 0);
+                    let top = y + (px(30) - h) / 2;
+                    places.push((window, pad, top, w + px(2), h));
+                    if let Some(beside) = control.text {
+                        let w_size = measure(self.panel, fonts.body, size, 0).0 + px(2);
+                        places.push((beside, pad + w + px(10), top, w_size, h));
+                    }
+                    y += px(32);
+                }
+                Item::Status { text, .. } => {
+                    let h = if text.is_empty() {
+                        0
+                    } else {
+                        measure(self.panel, fonts.body, text, inner).1
+                    };
+                    places.push((window, pad, y, inner, h));
+                    y += if h == 0 { 0 } else { h + px(4) };
                 }
                 Item::Progress { shown, .. } => {
-                    places.push((window, pad, y, inner, px(6)));
+                    places.push((window, pad, y + px(2), inner, px(4)));
                     show(window, *shown);
-                    y += px(18);
+                    y += if *shown { px(10) } else { 0 };
                 }
             }
         }
-        self.height = y + row + pad;
+        let height = y + row + pad;
+        // On the Add-ons page it does not shrink while the controls stay: a shorter end would
+        // pull a button from under the pointer.
+        let rows = items.iter().any(|item| matches!(item, Item::Title { .. }));
+        self.height = if rows {
+            height.max(self.height)
+        } else {
+            height
+        };
         self.scroll = self.scroll.min(self.height - visible).max(0);
         scroll_bar(self.panel, self.height, visible, self.scroll);
         for (window, x, y, w, h) in places {
@@ -839,10 +865,30 @@ fn create(look: &Look, panel: HWND, item: &Item, id: usize) -> Result<Control> {
         }
         Item::Grid { .. } => super::grid::create(look, panel, id)?,
         Item::Status { text, .. } => label(look, panel, text, PLAIN, id)?,
+        Item::Title { name, size } => {
+            let window = label(look, panel, name, PLAIN, id)?;
+            text = Some(label(look, panel, size, HINT, id + CHECK_TEXT)?);
+            window
+        }
         Item::Progress { .. } => {
-            let window = child(look, panel, w!("msctls_progress32"), "", 0, id, 0)?;
+            // PBS_SMOOTH
+            let window = child(look, panel, w!("msctls_progress32"), "", 1, id, 0)?;
             send(window, PBM_SETRANGE32, 0, 1000);
             if !look.contrast {
+                // Without the light edge it gets by itself.
+                // SAFETY: our own control.
+                unsafe {
+                    SetWindowLongPtrW(window, GWL_EXSTYLE, 0);
+                    let _ = SetWindowPos(
+                        window,
+                        None,
+                        0,
+                        0,
+                        0,
+                        0,
+                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED,
+                    );
+                }
                 // The colours are only taken without the visual style.
                 // SAFETY: our own control.
                 let _ = unsafe { SetWindowTheme(window, w!(""), w!("")) };
@@ -907,6 +953,12 @@ fn update(item: &Item, control: &Control) {
             if was != kind {
                 // SAFETY: our own control.
                 let _ = unsafe { InvalidateRect(Some(window), None, true) };
+            }
+        }
+        Item::Title { name, size } => {
+            set_text(window, name);
+            if let Some(beside) = control.text {
+                set_text(beside, size);
             }
         }
         Item::Progress { permille, .. } => {

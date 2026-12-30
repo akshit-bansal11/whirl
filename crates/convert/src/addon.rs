@@ -10,7 +10,8 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 use whirl_core::addons::{
-    AddOn, HOSTS, Installed, Keep, PART, Record, Source, find, record_path, sweep,
+    AddOn, HOSTS, Installed, Keep, LINKED, PART, RECORD, Record, Source, Swap, find, linked,
+    stray, sweep,
 };
 use windows::Win32::Networking::WinHttp::*;
 use windows::Win32::Security::Cryptography::{
@@ -415,26 +416,26 @@ fn fetch<'a>(
     Ok(Fetched { addon, record })
 }
 
-/// Moves the checked files to their names. The record comes last.
-fn place(fetched: &Fetched, dir: &Path) -> Result<(), Error> {
-    let record = record_path(dir, fetched.addon.id);
-    match fs::remove_file(&record) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(Error::new(IN_USE)),
-        _ => {}
+/// Moves the checked files to their names, the old ones out of the way first. The records come
+/// last. If one cannot be moved, everything stays as it was.
+fn place(fetched: &[Fetched], dir: &Path) -> Result<(), Error> {
+    let mut records = Vec::new();
+    for f in fetched {
+        let text = serde_json::to_vec(&f.record).map_err(|_| Error::new(NOT_SAVED))?;
+        let name = format!("{}{RECORD}", f.addon.id);
+        let (_, mut file) = part(dir, &name)?;
+        file.write_all(&text).map_err(not_saved)?;
+        records.push(name);
     }
-    for file in &fetched.record.files {
-        fs::rename(
-            dir.join(format!("{}{PART}", file.name)),
-            dir.join(&file.name),
-        )
-        .map_err(|_| Error::new(IN_USE))?;
+    let mut swap = Swap::new(dir);
+    let files = fetched.iter().flat_map(|f| &f.record.files);
+    for name in files.map(|f| &f.name).chain(&records) {
+        swap.aside(name)
+            .and_then(|()| swap.put(name))
+            .map_err(|_| Error::new(IN_USE))?;
     }
-    let text = serde_json::to_vec(&fetched.record).map_err(|_| Error::new(NOT_SAVED))?;
-    let name = format!("{}{}", fetched.addon.id, whirl_core::addons::RECORD);
-    let (path, mut file) = part(dir, &name)?;
-    file.write_all(&text).map_err(not_saved)?;
-    drop(file);
-    fs::rename(path, record).map_err(not_saved)
+    swap.keep();
+    Ok(())
 }
 
 /// Downloads the add-on `id`, with the shared one it needs if that is not whole. `on` gets the
@@ -454,6 +455,9 @@ pub fn get(
         wanted.push(find(list, needed).ok_or_else(|| Error::new(UNKNOWN))?);
     }
     wanted.push(addon);
+    if linked(dir) {
+        return Err(Error::new(LINKED));
+    }
     let total: u64 = wanted.iter().map(|a| a.size()).sum();
     fs::create_dir_all(dir).map_err(not_saved)?;
     sweep(dir);
@@ -472,7 +476,7 @@ pub fn get(
             })?);
             before += addon.size();
         }
-        fetched.iter().try_for_each(|f| place(f, dir))
+        place(&fetched, dir)
     };
     let done = all();
     sweep(dir);
@@ -484,18 +488,8 @@ pub fn get(
 pub fn check(list: &[AddOn], id: &str, dir: &Path) -> Result<(), Error> {
     let addon = find(list, id).ok_or_else(|| Error::new(UNKNOWN))?;
     let missing = || Error::new(MISSING);
-    // A library beside a program is loaded by it, so a stranger's is not let in.
-    let known: Vec<&str> = list.iter().flat_map(AddOn::names).collect();
-    for entry in fs::read_dir(dir).map_err(|_| missing())?.flatten() {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        let code = [".exe", ".dll", ".com", ".bat", ".cmd"]
-            .iter()
-            .any(|end| name.to_ascii_lowercase().ends_with(end));
-        if code && !known.iter().any(|k| k.eq_ignore_ascii_case(&name)) {
-            return Err(Error::new(format!(
-                "The add-ons folder holds a file Whirl did not put there: {name}. Delete it."
-            )));
-        }
+    if let Some(why) = stray(dir, list) {
+        return Err(Error::new(why));
     }
     let record = addon.record(dir).ok_or_else(missing)?;
     for installed in &record.files {

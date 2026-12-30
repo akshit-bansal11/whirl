@@ -85,8 +85,11 @@ fn command(args: &[OsString]) -> Result<(), Error> {
         Some("addon-check") => {
             let id = text("--id").ok_or_else(usage)?;
             let dir = PathBuf::from(flag("--dir").ok_or_else(usage)?);
-            addon::check(ADDONS, id, &dir)?;
-            out("ok".to_owned())
+            // On stdout either way: "ok", or why not.
+            out(match addon::check(ADDONS, id, &dir) {
+                Ok(()) => "ok".to_owned(),
+                Err(error) => error.0,
+            })
         }
         Some("run") => {
             let files: Vec<PathBuf> = files.iter().skip(1).map(PathBuf::from).collect();
