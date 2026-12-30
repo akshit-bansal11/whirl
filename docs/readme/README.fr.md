@@ -1,4 +1,4 @@
-<!-- source: sha256:b6723a03b1e6 -->
+<!-- source: sha256:f0bf3705994e -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Un menu circulaire pour Windows qui s’ouvre sous le pointeur de votre souris : ouvrez des applis, lancez des commandes, agissez sur le texte sélectionné et convertissez des fichiers.</p>
@@ -88,6 +88,14 @@ Toutes les touches sont décrites dans le [guide d’utilisation](../USER-GUIDE.
 
 Les nouveaux fichiers sont enregistrés à côté des originaux. Les originaux ne sont pas modifiés et rien n’est écrasé. Cela fonctionne avec les images, les PDF, les vidéos, l’audio, les sous-titres, les documents, les feuilles de calcul, les données, les archives, les livres numériques, les polices, les modèles 3D, les cartes, les contacts et les dessins. La [liste complète des formats](../USER-GUIDE.md#what-it-converts) et les limites se trouvent dans le guide d’utilisation.
 
+## Agrandir des images
+
+Rendez une image 2, 4, 8 ou 16 fois plus large et plus haute avec un modèle d’IA qui s’exécute sur votre PC. Téléchargez un modèle dans les paramètres, page **Add-ons** (Extensions), puis choisissez **Upscale** (Agrandir) sur la page **Tools** (Outils) de la roue de conversion. Il faut une carte graphique compatible avec Vulkan, et le résultat fait au plus 268 mégapixels.
+
+## Télécharger depuis un lien
+
+Faites glisser un lien, appuyez sur **Alt+Q** et déposez-le sur la roue. Enregistrez la vidéo en MP4, WEBM ou MKV, dans les qualités proposées par le lien, ou seulement l’audio en MP3, M4A ou Opus, ou ses sous-titres. Cela utilise yt-dlp, que vous téléchargez dans les paramètres, page **Add-ons**. Ne téléchargez que ce que vous avez le droit de télécharger ; beaucoup de sites l’interdisent dans leurs conditions.
+
 ## Paramètres
 
 Faites un clic droit sur l’icône dans la zone de notification et choisissez **Settings** (Paramètres). Vous faites glisser une tuile, comme App, Website ou Submenu (sous-menu), sur un emplacement de la roue, vous déplacez les emplacements par glisser-déposer et vous en déposez un sur **Bin** (Corbeille) pour le retirer. Les fichiers, programmes et liens web peuvent aussi être déposés sur un emplacement. Vous pouvez également changer le raccourci, activer **Start with Windows** (Démarrer avec Windows) et définir comment les fichiers convertis sont enregistrés. Les modifications s’enregistrent automatiquement, et **Undo** (Annuler) annule les changements apportés à vos roues un par un.
@@ -103,9 +111,10 @@ Au premier lancement de Whirl, les applis présentes sur la roue qui ont l’ic�
 
 ## Sécurité et confidentialité
 
-- Pas de compte, pas de suivi et pas de programme de mise à jour.
-- Vos fichiers sont convertis sur votre PC. Ils ne sont pas envoyés en ligne.
+- Pas de compte et pas de suivi. Whirl ne se met pas à jour tout seul ; les outils de téléchargement ont un bouton **Update** (Mettre à jour).
+- Vos fichiers sont convertis et agrandis sur votre PC. Ils ne sont pas envoyés en ligne.
 - Whirl se connecte de lui-même à Internet pour une seule chose : demander l’icône d’un site web que vous placez sur la roue, directement auprès de ce site. Vous pouvez désactiver cela.
+- Une extension n’est récupérée que lorsque vous appuyez sur **Download** (Télécharger) ou **Update**. Un lien n’est interrogé qu’une fois que vous l’avez déposé sur la roue.
 - **Search** (Rechercher) sur du texte sélectionné ouvre votre navigateur sur Google avec ce texte.
 - `config.json` contient des commandes qui s’exécutent quand vous les choisissez. N’utilisez pas un fichier provenant d’une personne en qui vous n’avez pas confiance.
 
@@ -144,5 +153,6 @@ Une étoile, un signalement de bug ou en parler autour de vous aide tout autant.
 - Icônes de [Lucide](https://lucide.dev) (ISC). Certaines parties proviennent de [Feather](https://github.com/feathericons/feather) (MIT).
 - Le convertisseur utilise [FFmpeg](https://ffmpeg.org), sans modification, sous la licence GNU Lesser General Public License, version 2.1 ou ultérieure. Son code source est [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz), et chaque version inclut les sources dans `Whirl-<version>-media-sources.zip`.
 - FFmpeg est fourni avec LAME, libopus, libvorbis, libogg, libvpx, libwebp, dav1d, zlib et l’environnement d’exécution mingw-w64, chacun sous sa propre licence.
+- Les extensions ne font pas partie de l’installateur ; vous les téléchargez dans les paramètres. Il s’agit de yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), des modèles Real-ESRGAN (BSD-3-Clause) et de 4xHFA2k par Philip Hofmann (CC BY 4.0, converti en ncnn).
 - Toutes les autres licences se trouvent dans `THIRD-PARTY-NOTICES.txt`, installé avec Whirl. L’élément **Licences** du menu de la zone de notification permet de l’ouvrir.
 - Whirl s’inspire de Kando et d’Arc. Il n’est affilié ni approuvé par aucun des deux, ni par Microsoft. Windows est une marque déposée de Microsoft.

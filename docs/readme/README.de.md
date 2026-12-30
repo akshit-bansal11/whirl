@@ -1,4 +1,4 @@
-<!-- source: sha256:b6723a03b1e6 -->
+<!-- source: sha256:f0bf3705994e -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Ein rundes Menü für Windows, das sich am Mauszeiger öffnet: Apps öffnen, Befehle ausführen, markierten Text bearbeiten und Dateien umwandeln.</p>
@@ -88,6 +88,14 @@ Alle Tasten stehen im [Benutzerhandbuch](../USER-GUIDE.md#keys).
 
 Die neuen Dateien werden neben den Originalen gespeichert. Die Originale bleiben unverändert und nichts wird überschrieben. Das funktioniert mit Bildern, PDF, Video, Audio, Untertiteln, Dokumenten, Tabellen, Daten, Archiven, E-Books, Schriftarten, 3D-Modellen, Karten, Kontakten und Zeichnungen. Die [vollständige Formatliste](../USER-GUIDE.md#what-it-converts) und die Einschränkungen findest du im Benutzerhandbuch.
 
+## Bilder hochskalieren
+
+Mach ein Bild mit einem KI-Modell, das auf deinem PC läuft, 2-, 4-, 8- oder 16-mal so breit und hoch. Lade ein Modell in den Einstellungen auf der Seite **Add-ons** (Erweiterungen) herunter und wähle dann **Upscale** (Hochskalieren) auf der Seite **Tools** (Werkzeuge) des Konverter-Rads. Dafür wird eine Grafikkarte mit Vulkan gebraucht, und das Ergebnis hat höchstens 268 Megapixel.
+
+## Aus einem Link herunterladen
+
+Ziehe einen Link, drücke **Alt+Q** und lass ihn auf dem Rad los. Speichere das Video als MP4, WEBM oder MKV in den Qualitäten, die der Link bietet, oder nur den Ton als MP3, M4A oder Opus, oder die Untertitel. Das nutzt yt-dlp, das du in den Einstellungen auf der Seite **Add-ons** herunterlädst. Lade nur herunter, wozu du das Recht hast; viele Websites verbieten es in ihren Nutzungsbedingungen.
+
 ## Einstellungen
 
 Klicke mit der rechten Maustaste auf das Symbol im Infobereich und wähle **Settings** (Einstellungen). Du ziehst eine Kachel wie App, Website oder Submenu (Untermenü) auf einen Platz auf dem Rad, ziehst Plätze zum Verschieben umher und lässt einen Platz auf **Bin** (Papierkorb) los, um ihn zu entfernen. Dateien, Programme und Weblinks lassen sich ebenfalls auf einen Platz ziehen. Du kannst auch die Tastenkombination ändern, **Start with Windows** (Mit Windows starten) einschalten und festlegen, wie umgewandelte Dateien gespeichert werden. Änderungen werden automatisch gespeichert, und **Undo** (Rückgängig) nimmt Änderungen an deinen Rädern Schritt für Schritt zurück.
@@ -103,9 +111,10 @@ Beim ersten Start von Whirl bekommen Apps auf dem Rad, die das Standardsymbol od
 
 ## Sicherheit und Datenschutz
 
-- Kein Konto, kein Tracking und kein Updater.
-- Deine Dateien werden auf deinem PC umgewandelt. Sie werden nicht hochgeladen.
+- Kein Konto und kein Tracking. Whirl aktualisiert sich nicht selbst; die Download-Werkzeuge haben eine Schaltfläche **Update** (Aktualisieren).
+- Deine Dateien werden auf deinem PC umgewandelt und hochskaliert. Sie werden nicht hochgeladen.
 - Whirl geht von sich aus nur für eine einzige Sache online: um das Symbol einer Website, die du auf das Rad gelegt hast, von dieser Website abzurufen. Das kannst du abschalten.
+- Eine Erweiterung wird erst abgerufen, wenn du auf **Download** (Herunterladen) oder **Update** drückst. Ein Link wird erst nachgeschlagen, nachdem du ihn auf dem Rad losgelassen hast.
 - **Search** (Suchen) auf markiertem Text öffnet deinen Browser mit diesem Text bei Google.
 - `config.json` enthält Befehle, die ausgeführt werden, wenn du sie auswählst. Verwende keine Datei von jemandem, dem du nicht vertraust.
 
@@ -144,5 +153,6 @@ Ein Stern, ein Fehlerbericht oder eine Weiterempfehlung hilft genauso sehr.
 - Symbole von [Lucide](https://lucide.dev) (ISC). Teile davon stammen von [Feather](https://github.com/feathericons/feather) (MIT).
 - Der Konverter nutzt [FFmpeg](https://ffmpeg.org) unverändert unter der GNU Lesser General Public License, Version 2.1 oder neuer. Der Quellcode liegt unter [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz), und jedes Release enthält die Quellen in `Whirl-<version>-media-sources.zip`.
 - FFmpeg bringt LAME, libopus, libvorbis, libogg, libvpx, libwebp, dav1d, zlib und die mingw-w64-Laufzeitbibliothek mit, jeweils unter eigener Lizenz.
+- Die Erweiterungen sind nicht Teil des Installationsprogramms; du lädst sie in den Einstellungen herunter. Es sind yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), die Real-ESRGAN-Modelle (BSD-3-Clause) und 4xHFA2k von Philip Hofmann (CC BY 4.0, in ncnn umgewandelt).
 - Alle weiteren Lizenzen stehen in `THIRD-PARTY-NOTICES.txt`, die zusammen mit Whirl installiert wird. Der Menüeintrag **Licences** (Lizenzen) im Infobereich öffnet die Datei.
 - Whirl ist von Kando und Arc inspiriert. Es steht in keiner Verbindung zu einem der beiden oder zu Microsoft und wird von keinem von ihnen unterstützt. Windows ist eine Marke von Microsoft.

@@ -1,4 +1,4 @@
-<!-- source: sha256:b6723a03b1e6 -->
+<!-- source: sha256:f0bf3705994e -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">マウスポインターの位置で開く Windows 用の円形メニュー。アプリを開いたり、コマンドを実行したり、選択したテキストを操作したり、ファイルを変換したりできます。</p>
@@ -88,6 +88,14 @@ gh attestation verify .\Whirl-<version>-x64-setup.exe --repo akshit-bansal11/whi
 
 新しいファイルは元のファイルと同じ場所に保存されます。元のファイルは変更されず、何も上書きされません。画像、PDF、動画、音声、字幕、文書、表計算、データ、アーカイブ、電子書籍、フォント、3D モデル、地図、連絡先、図面に対応しています。[対応形式の一覧](../USER-GUIDE.md#what-it-converts)と制限事項はユーザーガイドにあります。
 
+## 画像をアップスケールする
+
+PC 上で動く AI モデルで、画像の幅と高さを 2、4、8、16 倍にします。設定の **Add-ons**（アドオン）ページでモデルをダウンロードし、変換ホイールの **Tools**（ツール）ページで **Upscale**（アップスケール）を選びます。Vulkan 対応のグラフィックカードが必要で、結果は最大 268 メガピクセルです。
+
+## リンクからダウンロードする
+
+リンクをドラッグし、**Alt+Q** を押してホイールにドロップします。動画は、リンクにある画質で MP4、WEBM、MKV として保存できます。音声だけを MP3、M4A、Opus として保存したり、字幕を保存したりもできます。これには yt-dlp を使います。設定の **Add-ons** ページでダウンロードします。ダウンロードする権利があるものだけをダウンロードしてください。多くのサイトは利用規約でダウンロードを禁止しています。
+
 ## 設定
 
 トレイアイコンを右クリックして **Settings**（設定）を選びます。アプリ、ウェブサイト、サブメニューなどのタイルをホイール上の場所にドラッグして配置し、場所同士をドラッグして移動し、**Bin**（ごみ箱）にドロップして削除します。ファイル、プログラム、ウェブのリンクも直接ドロップできます。ショートカットキーの変更、**Start with Windows**（Windows と一緒に起動）のオン・オフ、変換後のファイルの保存方法の設定も可能です。変更は自動で保存され、**Undo**（元に戻す）でホイールへの変更を 1 つずつ取り消せます。
@@ -103,9 +111,10 @@ gh attestation verify .\Whirl-<version>-x64-setup.exe --repo akshit-bansal11/whi
 
 ## セキュリティとプライバシー
 
-- アカウント不要、トラッキングなし、自動更新機能なし。
-- ファイルはあなたの PC 上で変換されます。アップロードされることはありません。
+- アカウント不要、トラッキングなし。Whirl は自分自身を更新しません。ダウンロードツールには **Update**（更新）ボタンがあります。
+- ファイルはあなたの PC 上で変換、アップスケールされます。アップロードされることはありません。
 - Whirl が自動でインターネットに接続するのは 1 つの目的だけです。ホイールに登録したウェブサイトのアイコンを、そのウェブサイト自身から取得するときです。この機能はオフにできます。
+- アドオンが取得されるのは、**Download**（ダウンロード）か **Update** を押したときだけです。リンクの情報は、ホイールにドロップした後にだけ問い合わせます。
 - 選択したテキストで **Search**（検索）を選ぶと、ブラウザーでそのテキストの Google 検索が開きます。
 - `config.json` には、選択したときに実行されるコマンドが含まれます。信頼できない人からもらったファイルは使わないでください。
 
@@ -144,5 +153,6 @@ Whirl は無料です。役に立ったと感じて金銭的に応援したい�
 - アイコンは [Lucide](https://lucide.dev)（ISC）を使用しています。一部は [Feather](https://github.com/feathericons/feather)（MIT）に由来します。
 - 変換機能では、無改変の [FFmpeg](https://ffmpeg.org) を GNU Lesser General Public License バージョン 2.1 以降のもとで使用しています。ソースコードは [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz) にあり、各リリースにも `Whirl-<version>-media-sources.zip` としてソースコードが含まれています。
 - FFmpeg には LAME、libopus、libvorbis、libogg、libvpx、libwebp、dav1d、zlib、および mingw-w64 ランタイムが含まれており、それぞれ独自のライセンスが適用されます。
+- アドオンはインストーラーに含まれていません。設定からダウンロードします。内訳は yt-dlp（GPL-3.0-or-later）、QuickJS-NG（MIT）、Real-ESRGAN-ncnn-vulkan（MIT）、Real-ESRGAN のモデル（BSD-3-Clause）、Philip Hofmann の 4xHFA2k（CC BY 4.0、ncnn に変換）です。
 - その他のライセンスは、Whirl と一緒にインストールされる `THIRD-PARTY-NOTICES.txt` に記載されています。トレイメニューの **Licences**（ライセンス）から開けます。
 - Whirl は Kando と Arc から着想を得ています。これら 2 つおよび Microsoft とは一切提携しておらず、推奨も受けていません。Windows は Microsoft の商標です。

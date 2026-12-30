@@ -1,4 +1,4 @@
-<!-- source: sha256:b6723a03b1e6 -->
+<!-- source: sha256:f0bf3705994e -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Um menu redondo para Windows que abre no ponteiro do mouse: abra aplicativos, execute comandos, aja sobre texto selecionado e converta arquivos.</p>
@@ -88,6 +88,14 @@ Todas as teclas estão no [guia do usuário](../USER-GUIDE.md#keys).
 
 Os novos arquivos são salvos ao lado dos originais. Os originais não são alterados e nada é sobrescrito. Funciona com imagens, PDF, vídeo, áudio, legendas, documentos, planilhas, dados, arquivos compactados, e-books, fontes, modelos 3D, mapas, contatos e desenhos. A [lista completa de formatos](../USER-GUIDE.md#what-it-converts) e os limites estão no guia do usuário.
 
+## Ampliar imagens
+
+Deixe uma imagem 2, 4, 8 ou 16 vezes mais larga e alta com um modelo de IA que roda no seu PC. Baixe um modelo nas Configurações, página **Add-ons** (Complementos), e depois escolha **Upscale** (Ampliar) na página **Tools** (Ferramentas) da roda do conversor. É preciso uma placa de vídeo com Vulkan, e o resultado tem no máximo 268 megapixels.
+
+## Baixar de um link
+
+Arraste um link, pressione **Alt+Q** e solte-o na roda. Salve o vídeo como MP4, WEBM ou MKV, nas qualidades que o link oferece, ou só o som como MP3, M4A ou Opus, ou as legendas. Isso usa o yt-dlp, que você baixa nas Configurações, página **Add-ons**. Baixe apenas o que você tem direito de baixar; muitos sites proíbem isso em seus termos.
+
 ## Configurações
 
 Clique com o botão direito no ícone da bandeja e escolha **Settings** (Configurações). Você arrasta um bloco, como aplicativo, site ou submenu, para um espaço da roda, arrasta espaços para movê-los e solta um no **Bin** (Lixeira) para removê-lo. Arquivos, programas e links da web também podem ser soltos em um espaço. Você também pode mudar o atalho, ativar **Start with Windows** (Iniciar com o Windows) e definir como os arquivos convertidos são salvos. As alterações são salvas sozinhas e **Undo** (Desfazer) desfaz as mudanças nas suas rodas uma de cada vez.
@@ -103,9 +111,10 @@ Na primeira vez que o Whirl é executado, os aplicativos da roda que têm o íco
 
 ## Segurança e privacidade
 
-- Sem conta, sem rastreamento e sem atualizador.
-- Seus arquivos são convertidos no seu PC. Eles não são enviados para lugar nenhum.
+- Sem conta e sem rastreamento. O Whirl não se atualiza sozinho; as ferramentas de download têm um botão **Update** (Atualizar).
+- Seus arquivos são convertidos e ampliados no seu PC. Eles não são enviados para lugar nenhum.
 - O Whirl acessa a internet por conta própria por um único motivo: o ícone de um site que você colocou na roda, solicitado diretamente desse site. Você pode desligar isso.
+- Um complemento só é obtido quando você pressiona **Download** (Baixar) ou **Update**. Um link só é consultado depois que você o solta na roda.
 - **Search** (Pesquisar) no texto selecionado abre o navegador no Google com esse texto.
 - `config.json` contém comandos que são executados quando você os escolhe. Não use um arquivo de alguém em quem você não confia.
 
@@ -144,5 +153,6 @@ Uma estrela, um relato de erro ou recomendar a alguém ajuda tanto quanto.
 - Ícones de [Lucide](https://lucide.dev) (ISC). Partes deles vêm de [Feather](https://github.com/feathericons/feather) (MIT).
 - O conversor usa [FFmpeg](https://ffmpeg.org), sem modificações, sob a GNU Lesser General Public License, versão 2.1 ou posterior. O código-fonte é [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz), e cada versão traz o código-fonte em `Whirl-<version>-media-sources.zip`.
 - O FFmpeg vem com LAME, libopus, libvorbis, libogg, libvpx, libwebp, dav1d, zlib e o runtime mingw-w64, cada um sob sua própria licença.
+- Os complementos não fazem parte do instalador; você os baixa nas Configurações. Eles são yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), os modelos Real-ESRGAN (BSD-3-Clause) e 4xHFA2k de Philip Hofmann (CC BY 4.0, convertido para ncnn).
 - Todas as outras licenças estão em `THIRD-PARTY-NOTICES.txt`, que é instalado com o Whirl. O item **Licences** (Licenças) do menu da bandeja abre esse arquivo.
 - O Whirl é inspirado no Kando e no Arc. Não é afiliado nem endossado por nenhum dos dois, nem pela Microsoft. Windows é uma marca registrada da Microsoft.
