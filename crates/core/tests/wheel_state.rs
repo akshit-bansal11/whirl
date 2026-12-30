@@ -7,8 +7,8 @@ use whirl_core::view::{
     Context, ItemRef, Mode, Note, ViewItem, ViewSet, WheelModel, config_session,
 };
 use whirl_core::wheel_state::{
-    Event, Intent, Key, State, announcement, clip, current, hit_at, item_name, label_width, opens,
-    shown, step,
+    Event, Intent, Key, State, announcement, clip, current, hit_at, hub_text, item_name,
+    label_width, opens, shown, step,
 };
 
 fn item(label: &str) -> ViewItem {
