@@ -236,6 +236,10 @@ jobs:
     if: needs.changes.outputs.shell == 'true'
     runs-on: windows-latest
     timeout-minutes: 60
+    # Names in the stacks of a crash dump, for the part that has shown a crash.
+    env:
+      CARGO_PROFILE_DEV_DEBUG: ${{ matrix.part == 'settings' && 'line-tables-only' || '0' }}
+      CARGO_PROFILE_TEST_DEBUG: ${{ matrix.part == 'settings' && 'line-tables-only' || '0' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -262,11 +266,33 @@ jobs:
         shell: bash
         run: cargo build --locked -p whirl-convert --config 'profile.dev.package."*".opt-level=2'
 
+      - name: Keep crash dumps
+        if: matrix.part == 'settings'
+        shell: pwsh
+        run: |
+          $k = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps'
+          New-Item $k -Force | Out-Null
+          New-ItemProperty $k DumpFolder -PropertyType ExpandString -Value "$env:RUNNER_TEMP\dumps" -Force | Out-Null
+          New-ItemProperty $k DumpType -PropertyType DWord -Value 2 -Force | Out-Null
+
       - name: Tests
         env:
           WHIRL_SHOTS: ${{ github.workspace }}/shots
           WHIRL_CONVERT: ${{ matrix.part == 'app' && format('{0}/target/debug/whirl-convert.exe', github.workspace) || '' }}
         run: cargo test --workspace --exclude whirl-convert -- --nocapture ${{ matrix.tests }}
+
+      # Stacks only: a dump holds the runner's memory and is not uploaded.
+      - name: Stacks of a crash
+        if: failure() && matrix.part == 'settings'
+        shell: pwsh
+        run: |
+          $cdb = "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe"
+          $pdbs = (Get-ChildItem target\debug -Recurse -Filter *.pdb | ForEach-Object DirectoryName | Sort-Object -Unique) -join ';'
+          $sym = "$pdbs;srv*$env:RUNNER_TEMP\sym*https://msdl.microsoft.com/download/symbols"
+          foreach ($d in Get-ChildItem "$env:RUNNER_TEMP\dumps" -Filter *.dmp -ErrorAction Ignore) {
+            Write-Host "dump $($d.Name)"
+            & $cdb -y $sym -z $d.FullName -c '.lines -e; .exr -1; .ecxr; k 80; ~*k 30; q'
+          }
 
       # Pictures of the drawn wheel, taken by its tests.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
