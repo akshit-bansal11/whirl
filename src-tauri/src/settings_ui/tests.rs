@@ -1842,6 +1842,8 @@ fn an_own_icon_is_removed_with_nothing_borrowed() {
     let _ = super::close();
 }
 
+/// GDI and USER handles stay flat. Private bytes may grow: the heap and the folder dialog keep what
+/// they loaded, and measured over 60 rounds the growth levels off. 30 rounds grew by 1 to 4 MB.
 #[test]
 fn thirty_rounds_of_drop_dialog_and_import_leak_nothing() {
     let _serial = serial();
@@ -1850,45 +1852,44 @@ fn thirty_rounds_of_drop_dialog_and_import_leak_nothing() {
     fs::write(&art, r#"<svg xmlns="http://www.w3.org/2000/svg"/>"#).expect("art");
     let art = art.to_string_lossy().into_owned();
     let folder = app.dir.to_string_lossy().into_owned();
-    let round = |dialog: bool| {
+    let round = || {
         store::save(&app.dir, &defaults()).expect("defaults");
         *lock(&app.config) = defaults();
         let window = open(&app, None);
         free(window, &app, 5);
         drop_at(window, &folder, slot_at(window, 5));
-        if dialog {
-            click(window, "Browse folder...");
-            until("the dialog", || dialog_of(window).is_some());
-            post(dialog_of(window).expect("dialog"), 0x10, 0, 0);
-            until("no dialog", || dialog_of(window).is_none());
-        }
-        until("the icon button", || {
-            button(window, "Change icon").is_some()
-        });
+        click(window, "Browse folder...");
+        until("the dialog", || dialog_of(window).is_some());
+        post(dialog_of(window).expect("dialog"), 0x10, 0, 0);
+        until("no dialog", || dialog_of(window).is_none());
         let button = button(window, "Change icon").expect("icon button");
         drop_at(window, &art, centre(button));
         sleep(Duration::from_millis(200));
         assert!(super::close());
     };
     for _ in 0..3 {
-        round(true);
+        round();
     }
-    for dialog in [false, true] {
-        for i in 0..=60 {
-            if i > 0 {
-                round(dialog);
-            }
-            if i % 10 == 0 {
-                sleep(Duration::from_secs(3));
-                let (gdi, user) = objects();
-                println!(
-                    "rounds dialog={dialog} n={i} private={} gdi={gdi} user={user} threads={}",
-                    private_bytes(),
-                    threads()
-                );
-            }
-        }
+    sleep(Duration::from_secs(3));
+    let (start, bytes) = (objects(), private_bytes());
+    println!(
+        "rounds start: gdi={} user={} private={bytes}",
+        start.0, start.1
+    );
+    for _ in 0..30 {
+        round();
     }
+    sleep(Duration::from_secs(3));
+    let (end, after) = (objects(), private_bytes());
+    println!("rounds end: gdi={} user={} private={after}", end.0, end.1);
+    assert!(
+        after <= bytes + 10_000_000,
+        "private bytes {bytes} -> {after}"
+    );
+    assert!(
+        end.0 <= start.0 + 20 && end.1 <= start.1 + 20,
+        "{start:?} to {end:?}"
+    );
 }
 
 #[test]
