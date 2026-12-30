@@ -30,7 +30,7 @@ struct Target {
     rates: Option<(u64, u64)>,
     speed: f64,
     mute: bool,
-    /// The stored rotation to write, counter-clockwise. The streams are then only copied.
+    /// The stored rotation to write, counter-clockwise. None leaves it to the source.
     rotation: Option<i32>,
 }
 
@@ -208,7 +208,8 @@ fn command(
         .ok_or_else(|| Error::new("There is no picture in the file"))?;
     let mut all = args(["-fflags", "+genpts"]);
     if let Some(rotation) = target.rotation {
-        // An input option: it replaces the stored rotation.
+        // An input option: it replaces the stored rotation. Copied, the file keeps the new one;
+        // encoded, FFmpeg turns the pixels by it.
         let option = format!("-display_rotation:{}", video.index);
         push(&mut all, [&option, &rotation.to_string()]);
     }
@@ -238,8 +239,8 @@ fn command(
         for (n, stream) in info.audio().enumerate() {
             push(&mut all, ["-map", &format!("0:{}", stream.index)]);
             let codec = format!("-c:a:{n}");
-            // A turn stays in its container, so all sound can stay as it is.
-            let copy = target.rotation.is_some()
+            // A turn that copies the picture stays in its container, so all sound can stay.
+            let copy = (copy_video && target.rotation.is_some())
                 || (target.speed == 0.0
                     && target.rates.is_none()
                     && keeps(ext, "Audio", &stream.codec));
@@ -347,7 +348,7 @@ fn encode(
     let too_large = target.height > 0 && video.width.min(video.height) > target.height;
     let turn = target.rotation.is_some();
     let copy =
-        turn || (!target.recompress && !too_large && keeps(target.ext, "Video", &video.codec));
+        !target.recompress && !too_large && (turn || keeps(target.ext, "Video", &video.codec));
     if copy {
         let all = command(ctx, source, info, target, true, false)?;
         match write_checked(ctx, all, out, duration, claim) {
@@ -793,7 +794,13 @@ pub(super) fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
             let out = ctx.output(source, target.ext);
             return encode(ctx, source, &info, &target, &out).map(|p| vec![p]);
         }
-        "rotate" => target.rotation = Some(turned(info.rotation, option)),
+        "rotate" => {
+            target.rotation = Some(turned(info.rotation, option));
+            (target.height, target.fps) = (0, 0);
+            // Only these containers store a rotation; the others get new pixels.
+            let stored = crate::Kind::of(source).is_any(&["mp4", "m4v", "mov", "mkv"]);
+            target.recompress = !stored;
+        }
         "compress" => {
             (target.ext, target.codec) = ("mp4", "h264");
             target.recompress = true;
@@ -832,4 +839,60 @@ pub(super) fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
         ));
     }
     Ok(vec![path])
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::AtomicBool;
+
+    use super::*;
+    use crate::LIMITS;
+    use crate::media::ffmpeg::parse;
+
+    #[test]
+    fn adds_the_turn_to_the_stored_rotation() {
+        for (stored, right, left, half) in [
+            (0, 270, 90, 180),
+            (90, 0, 180, 270),
+            (180, 90, 270, 0),
+            (270, 180, 0, 90),
+        ] {
+            let got = ["right", "left", "turn"].map(|option| turned(stored, option));
+            assert_eq!(got, [right, left, half], "stored {stored}");
+        }
+    }
+
+    #[test]
+    fn a_turn_is_an_input_option_and_copies_the_streams() {
+        let info = parse(
+            "  Stream #0:0: Video: h264, yuv420p, 320x240\n  Stream #0:1: Audio: pcm_s24le, 48000 Hz\n",
+        );
+        let target = Target {
+            ext: "mov",
+            codec: "h264",
+            rotation: Some(270),
+            ..Target::default()
+        };
+        let cancel = AtomicBool::new(false);
+        let ctx = Ctx {
+            out: Path::new("."),
+            limits: LIMITS,
+            cancel: &cancel,
+            report: &|_| {},
+            alive: &|| {},
+            beaten: &Default::default(),
+            note: &|_| {},
+        };
+        let all = command(&ctx, Path::new("a.mov"), &info, &target, true, false).expect("command");
+        let line = all
+            .iter()
+            .map(|a| a.to_string_lossy())
+            .collect::<Vec<_>>()
+            .join(" ");
+        let turn = line.find("-display_rotation:0 270 ").expect("turn");
+        assert!(turn < line.find("-i file:").expect("input"), "{line}");
+        assert!(line.contains("-c:v copy"), "{line}");
+        assert!(line.contains("-c:a:0 copy"), "{line}");
+        assert!(line.contains("-map_metadata 0"), "{line}");
+    }
 }

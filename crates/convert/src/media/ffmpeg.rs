@@ -115,7 +115,8 @@ pub(super) fn parse(log: &str) -> Info {
     }
     // FFmpeg turns the picture upright when it recompresses, so the sides swap.
     if info.rotation % 180 == 90
-        && let Some(video) = info.streams.iter_mut().find(|s| s.kind == "Video") {
+        && let Some(video) = info.streams.iter_mut().find(|s| s.kind == "Video")
+    {
         std::mem::swap(&mut video.width, &mut video.height);
     }
     info
@@ -264,6 +265,21 @@ pub(super) fn write_checked(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_the_turn() {
+        for (line, angle) in [
+            ("      displaymatrix: rotation of -90.00 degrees", Some(270)),
+            ("      Display Matrix: rotation of 90.00 degrees", Some(90)),
+            ("      displaymatrix: rotation of -180.00 degrees", Some(180)),
+            (
+                "    title           : displaymatrix: rotation of 90.00 degrees",
+                None,
+            ),
+        ] {
+            assert_eq!(rotation(line), angle, "{line}");
+        }
+    }
 
     #[test]
     fn reads_the_log() {
