@@ -18,6 +18,7 @@ pub mod picture_icon;
 pub mod store;
 pub mod text;
 pub mod undo;
+pub mod upscale;
 pub mod validate;
 pub mod view;
 pub mod wheel_state;
