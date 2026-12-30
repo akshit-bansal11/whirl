@@ -31,7 +31,8 @@ const STOPPED: &str = "The download stopped responding";
 pub const CANCELLED: &str = "Download cancelled";
 const NOT_MADE: &str = "The downloaded file could not be converted";
 const NO_SUBTITLES: &str = "The site has no subtitles that can be saved as SRT";
-const NOT_STARTED: &str = "The download tools did not start. Remove them in Settings and download them again";
+const NOT_STARTED: &str =
+    "The download tools did not start. Remove them in Settings and download them again";
 
 /// The programs of a run. While it lives the add-on is not updated or removed.
 pub struct Tools {
@@ -72,7 +73,16 @@ pub fn tools() -> Result<Tools, Unready> {
 fn changes_the_tool(name: &str) -> bool {
     let name = name.to_ascii_uppercase();
     [
-        "PYTHON", "YTDL", "YT_DLP", "SSL", "REQUESTS_", "CURL_", "_PYI", "_MEI", "XDG_", "QJS",
+        "PYTHON",
+        "YTDL",
+        "YT_DLP",
+        "SSL",
+        "REQUESTS_",
+        "CURL_",
+        "_PYI",
+        "_MEI",
+        "XDG_",
+        "QJS",
     ]
     .iter()
     .any(|prefix| name.starts_with(prefix))
@@ -157,7 +167,8 @@ fn run(
             let _ = child.wait();
             return Err(Ended::Cancelled);
         }
-        if whole.is_some_and(|limit| started.elapsed() > limit) || stall.over(Instant::now(), silent)
+        if whole.is_some_and(|limit| started.elapsed() > limit)
+            || stall.over(Instant::now(), silent)
         {
             job.end();
             let _ = child.wait();

@@ -32,8 +32,8 @@ mod shell_tray;
 mod shell_window;
 mod svg;
 mod ui;
-mod video;
 mod uia;
+mod video;
 mod wheel;
 mod window;
 

@@ -2302,14 +2302,22 @@ fn add_ons_are_downloaded_one_after_the_other_and_removed() {
     until("the progress", || named(window, "12 of 33 MB").is_some());
     click(window, "Download Fast");
     until("the queue", || named(window, "Waiting").is_some());
-    assert_eq!(top_of(window, "Cancel Photo (Real-ESRGAN)"), pressed, "it moved");
+    assert_eq!(
+        top_of(window, "Cancel Photo (Real-ESRGAN)"),
+        pressed,
+        "it moved"
+    );
     click(window, "Cancel Fast");
     until("no more waiting", || named(window, "Waiting").is_none());
     click(window, "Download Fast");
     app.download.store(WORKS, Ordering::SeqCst);
     until("both installed", || count(window, "Installed") == 2);
     assert_eq!(*lock(&app.downloads), ["photo", "fast"]);
-    assert_eq!(top_of(window, "Remove Photo (Real-ESRGAN)"), pressed, "it moved");
+    assert_eq!(
+        top_of(window, "Remove Photo (Real-ESRGAN)"),
+        pressed,
+        "it moved"
+    );
     until("it to be said", || {
         lock(&window::SAID)
             .iter()

@@ -453,10 +453,7 @@ fn better(a: &Format, b: &Format) -> std::cmp::Ordering {
 }
 
 fn sounds(listing: &Listing) -> impl Iterator<Item = &Format> {
-    listing
-        .formats
-        .iter()
-        .filter(|f| f.video == Track::Absent)
+    listing.formats.iter().filter(|f| f.video == Track::Absent)
 }
 
 /// The best separate sound that goes into `container`.
@@ -1034,31 +1031,70 @@ pub fn message(errors: &str) -> &'static str {
     let has = |all: &[&str]| all.iter().any(|s| lower.contains(s));
     if has(&["drm"]) {
         DRM
-    } else if has(&["live event", "is live", "live stream", "livestream", "premieres in"])
-        || has(&["m3u8 download detected but ffmpeg"])
+    } else if has(&[
+        "live event",
+        "is live",
+        "live stream",
+        "livestream",
+        "premieres in",
+    ]) || has(&["m3u8 download detected but ffmpeg"])
     {
         LIVE
-    } else if has(&["not a bot", "captcha", "error 429", "too many requests", "error 403"]) {
+    } else if has(&[
+        "not a bot",
+        "captcha",
+        "error 429",
+        "too many requests",
+        "error 403",
+    ]) {
         "The site refused. Try again later, or update the download tools in Settings"
-    } else if has(&["sign in", "log in", "login", "private video", "members-only", "error 401"])
-        || has(&["confirm your age", "age-restricted", "--cookies"])
+    } else if has(&[
+        "sign in",
+        "log in",
+        "login",
+        "private video",
+        "members-only",
+        "error 401",
+    ]) || has(&["confirm your age", "age-restricted", "--cookies"])
     {
         "The site asks for a login, which Whirl does not do"
-    } else if has(&["error 404", "error 410", "video unavailable", "has been removed"])
-        || has(&["video is not available", "does not exist"])
+    } else if has(&[
+        "error 404",
+        "error 410",
+        "video unavailable",
+        "has been removed",
+    ]) || has(&["video is not available", "does not exist"])
     {
         "The video is gone or not available here"
     } else if has(&["unsupported url"]) {
         "Whirl cannot download from this site"
-    } else if has(&["no space left", "errno 28", "disk is full", "not enough space"]) {
+    } else if has(&[
+        "no space left",
+        "errno 28",
+        "disk is full",
+        "not enough space",
+    ]) {
         FULL
-    } else if has(&["getaddrinfo", "failed to resolve", "connection", "timed out"])
-        || has(&["network is unreachable", "errno 10054", "errno 10060", "errno 10061"])
-    {
+    } else if has(&[
+        "getaddrinfo",
+        "failed to resolve",
+        "connection",
+        "timed out",
+    ]) || has(&[
+        "network is unreachable",
+        "errno 10054",
+        "errno 10060",
+        "errno 10061",
+    ]) {
         "No connection. Check the internet and try again"
     } else if has(&["requested format is not available"]) {
         "That quality is not there any more. Drop the link again"
-    } else if has(&["unable to extract", "please report this issue", "nsig", "signature"]) {
+    } else if has(&[
+        "unable to extract",
+        "please report this issue",
+        "nsig",
+        "signature",
+    ]) {
         "The download tools may be out of date. Update them in Settings"
     } else {
         FAILED
@@ -1081,11 +1117,18 @@ pub fn file_name(title: &str) -> String {
     let joined = kept.split_whitespace().collect::<Vec<_>>().join(" ");
     let cut: String = joined.chars().take(120).collect();
     let name = cut.trim_matches([' ', '.']);
-    let stem = name.split('.').next().unwrap_or_default().trim_end().to_uppercase();
-    let device = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
-        || (stem.chars().count() == 4
-            && (stem.starts_with("COM") || stem.starts_with("LPT"))
-            && stem.ends_with(|c: char| c.is_ascii_digit() || "¹²³".contains(c)));
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .trim_end()
+        .to_uppercase();
+    let device = matches!(
+        stem.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) || (stem.chars().count() == 4
+        && (stem.starts_with("COM") || stem.starts_with("LPT"))
+        && stem.ends_with(|c: char| c.is_ascii_digit() || "¹²³".contains(c)));
     match name {
         "" => "video".to_owned(),
         name if device => format!("_{name}"),

@@ -216,10 +216,18 @@ fn run(
         Ok(dest) => dest,
         Err(why) => return failed(why),
     };
-    video::fetch(&tools, url, title, plan, &dest, cancel, &mut |fraction, amount| {
-        if current(app) == Some(id) {
-            progress(app, fraction);
-            app.post(move |_| ui::amount(amount));
-        }
-    })
+    video::fetch(
+        &tools,
+        url,
+        title,
+        plan,
+        &dest,
+        cancel,
+        &mut |fraction, amount| {
+            if current(app) == Some(id) {
+                progress(app, fraction);
+                app.post(move |_| ui::amount(amount));
+            }
+        },
+    )
 }

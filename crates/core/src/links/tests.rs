@@ -10,9 +10,15 @@ fn only_one_whole_web_address_is_a_link() {
     let web = |url: &str| Some(Link::Web(url.to_owned()));
     let url = "https://example.com/watch?v=abc";
     assert_eq!(dropped_link(&[url]), web(url));
-    assert_eq!(dropped_link(&[" \thttps://example.com/a \r\n"]), web("https://example.com/a"));
+    assert_eq!(
+        dropped_link(&[" \thttps://example.com/a \r\n"]),
+        web("https://example.com/a")
+    );
     // A browser's second form, address and title on two lines, is not one address.
-    assert_eq!(dropped_link(&["https://example.com/a\nTitle", url]), web(url));
+    assert_eq!(
+        dropped_link(&["https://example.com/a\nTitle", url]),
+        web(url)
+    );
     for text in [
         "see https://example.com",
         "https://a.com https://b.com",
@@ -55,9 +61,19 @@ fn addresses_of_this_pc_and_network_are_refused() {
         let url = format!("http://{host}:8080/x");
         assert_eq!(dropped_link(&[&url]), Some(Link::Local), "{host}");
     }
-    for host in ["example.com", "example.com.", "8.8.8.8", "[2606:4700::1]", "bücher.de"] {
+    for host in [
+        "example.com",
+        "example.com.",
+        "8.8.8.8",
+        "[2606:4700::1]",
+        "bücher.de",
+    ] {
         let url = format!("https://{host}/x");
-        assert_eq!(dropped_link(&[&url]), Some(Link::Web(url.clone())), "{host}");
+        assert_eq!(
+            dropped_link(&[&url]),
+            Some(Link::Web(url.clone())),
+            "{host}"
+        );
     }
 }
 
@@ -108,7 +124,10 @@ fn a_large_site_is_offered_by_container_height_rate_and_language() {
 
     let video = &items[1].options;
     assert_eq!(labels(video), ["MP4", "WEBM", "MKV"]);
-    assert_eq!(labels(&video[0].options), ["2160p", "1080p", "720p", "360p"]);
+    assert_eq!(
+        labels(&video[0].options),
+        ["2160p", "1080p", "720p", "360p"]
+    );
     // H.264 before VP9 at the same height, and AAC with it.
     let full = &video[0].options[1];
     assert_eq!(ids(plan_of(&plans, full)), (Some("137"), Some("140")));
@@ -117,15 +136,30 @@ fn a_large_site_is_offered_by_container_height_rate_and_language() {
     let webm = &video[1].options[1];
     assert_eq!(ids(plan_of(&plans, webm)), (Some("303"), Some("251")));
     assert_eq!(webm.note.as_deref(), Some("58 MB VP9 60fps"));
-    assert_eq!(ids(plan_of(&plans, &video[2].options[3])), (Some("18"), None));
+    assert_eq!(
+        ids(plan_of(&plans, &video[2].options[3])),
+        (Some("18"), None)
+    );
 
     let audio = &items[2].options;
     assert_eq!(labels(audio), ["MP3", "M4A", "OPUS"]);
     // The best source is 135 kbps: the next step is 160.
-    assert_eq!(labels(&audio[0].options), ["96 kbps", "128 kbps", "160 kbps"]);
-    assert_eq!(labels(&audio[1].options), ["Original", "96 kbps", "128 kbps", "160 kbps"]);
-    assert_eq!(ids(plan_of(&plans, &audio[1].options[0])), (None, Some("140")));
-    assert_eq!(ids(plan_of(&plans, &audio[2].options[0])), (None, Some("251")));
+    assert_eq!(
+        labels(&audio[0].options),
+        ["96 kbps", "128 kbps", "160 kbps"]
+    );
+    assert_eq!(
+        labels(&audio[1].options),
+        ["Original", "96 kbps", "128 kbps", "160 kbps"]
+    );
+    assert_eq!(
+        ids(plan_of(&plans, &audio[1].options[0])),
+        (None, Some("140"))
+    );
+    assert_eq!(
+        ids(plan_of(&plans, &audio[2].options[0])),
+        (None, Some("251"))
+    );
     assert_eq!(
         plan_of(&plans, &audio[0].options[1]).output,
         Output::Sound(Sound::Mp3, Some(128))
@@ -166,7 +200,10 @@ fn streamed_lists_and_plain_files_work_without_codecs() {
     let (menu, plans) = menu(&listing, "en");
     assert_eq!(ids(&plans[0]), (Some("600"), Some("a-English")));
     let items = &menu.pages[0].items;
-    assert_eq!(labels(&items[2].options[0].options), ["128 kbps", "192 kbps"]);
+    assert_eq!(
+        labels(&items[2].options[0].options),
+        ["128 kbps", "192 kbps"]
+    );
     assert_eq!(items[3].options[0].note.as_deref(), Some("auto"));
 
     let plain = r#"{"title":"direct","formats":[{"format_id":"mp4","protocol":"http","video_ext":"mp4","audio_ext":"none"}]}"#;
@@ -174,7 +211,11 @@ fn streamed_lists_and_plain_files_work_without_codecs() {
     let (menu, plans) = super::menu(&listing, "en");
     assert_eq!(ids(&plans[0]), (Some("mp4"), None));
     assert_eq!(plans[0].output, Output::Auto);
-    let labels: Vec<_> = menu.pages[0].items.iter().map(|i| i.label.as_str()).collect();
+    let labels: Vec<_> = menu.pages[0]
+        .items
+        .iter()
+        .map(|i| i.label.as_str())
+        .collect();
     assert_eq!(labels, ["Best quality", "Audio"]);
 }
 
@@ -187,7 +228,10 @@ fn hostile_and_useless_answers_are_refused_not_trusted() {
     let odd = r#"{"title":5,"formats":[null,{"format_id":7},{"format_id":"x","height":"tall","fps":-1}]}"#;
     let listing = parse_listing(odd).expect("one format is left");
     assert_eq!(listing.formats.len(), 1);
-    assert_eq!((listing.title.as_str(), listing.formats[0].height), ("", None));
+    assert_eq!(
+        (listing.title.as_str(), listing.formats[0].height),
+        ("", None)
+    );
     assert_eq!(parse_listing(r#"{"is_live":true,"formats":[]}"#), Err(LIVE));
     assert_eq!(parse_listing(r#"{"live_status":"is_upcoming"}"#), Err(LIVE));
     let drm = r#"{"formats":[{"format_id":"1","has_drm":true}]}"#;
@@ -195,7 +239,9 @@ fn hostile_and_useless_answers_are_refused_not_trusted() {
 }
 
 fn strings(args: &[OsString]) -> Vec<String> {
-    args.iter().map(|a| a.to_string_lossy().into_owned()).collect()
+    args.iter()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect()
 }
 
 #[test]
@@ -220,7 +266,14 @@ fn the_command_line_is_fixed_and_ends_with_the_address() {
             assert!(args.iter().any(|a| a == wanted), "{wanted}");
         }
         assert_eq!(args[args.len() - 2..], ["--", "https://example.com/-x"]);
-        for never in ["--exec", "--netrc-cmd", "--cookies", "--enable-file-urls", "--write-link", "--downloader"] {
+        for never in [
+            "--exec",
+            "--netrc-cmd",
+            "--cookies",
+            "--enable-file-urls",
+            "--write-link",
+            "--downloader",
+        ] {
             assert!(!args.iter().any(|a| a == never), "{never}");
         }
     }
@@ -242,8 +295,12 @@ fn progress_is_one_number_over_both_files() {
         .expect("line");
     assert!((f - 12.0 / 240.0 * FETCHED).abs() < 1e-9, "{f}");
     assert_eq!(text, "12 of 240 MB");
-    let (f, _) = progress.line("WP|v|finished|230000000|230000000|NA|NA|NA").expect("line");
-    let (g, _) = progress.line("WP|a|finished|10000000|10000000|NA|NA|NA").expect("line");
+    let (f, _) = progress
+        .line("WP|v|finished|230000000|230000000|NA|NA|NA")
+        .expect("line");
+    let (g, _) = progress
+        .line("WP|a|finished|10000000|10000000|NA|NA|NA")
+        .expect("line");
     assert!(f < g && (g - FETCHED).abs() < 1e-9);
 
     // No sizes: the pieces count, and the bar never goes back.
@@ -253,29 +310,66 @@ fn progress_is_one_number_over_both_files() {
         ..plan
     };
     let mut progress = Progress::new(&plan);
-    let (f, _) = progress.line("WP|v|downloading|1024|NA|2000.0|3|6").expect("line");
+    let (f, _) = progress
+        .line("WP|v|downloading|1024|NA|2000.0|3|6")
+        .expect("line");
     assert!((f - 0.5 * FETCHED).abs() < 1e-9);
-    let (g, _) = progress.line("WP|v|downloading|2048|NA|9000.0|1|6").expect("line");
+    let (g, _) = progress
+        .line("WP|v|downloading|2048|NA|9000.0|1|6")
+        .expect("line");
     assert_eq!(f, g);
 }
 
 #[test]
 fn every_failure_has_plain_words() {
     for (said, start) in [
-        ("ERROR: [x] This video is DRM protected", "This video is copy"),
-        ("ERROR: This live event will begin in 2 hours", "This is a live"),
-        ("ERROR: m3u8 download detected but ffmpeg could not be found", "This is a live"),
-        ("ERROR: Sign in to confirm you're not a bot", "The site refused"),
-        ("ERROR: HTTP Error 429: Too Many Requests", "The site refused"),
-        ("ERROR: HTTP Error 401: Unauthorized", "The site asks for a login"),
+        (
+            "ERROR: [x] This video is DRM protected",
+            "This video is copy",
+        ),
+        (
+            "ERROR: This live event will begin in 2 hours",
+            "This is a live",
+        ),
+        (
+            "ERROR: m3u8 download detected but ffmpeg could not be found",
+            "This is a live",
+        ),
+        (
+            "ERROR: Sign in to confirm you're not a bot",
+            "The site refused",
+        ),
+        (
+            "ERROR: HTTP Error 429: Too Many Requests",
+            "The site refused",
+        ),
+        (
+            "ERROR: HTTP Error 401: Unauthorized",
+            "The site asks for a login",
+        ),
         ("ERROR: Private video. Sign in", "The site asks for a login"),
         ("ERROR: HTTP Error 410: Gone", "The video is gone"),
         ("ERROR: Unsupported URL: https://x", "Whirl cannot download"),
-        ("ERROR: [Errno 28] No space left on device", "The disk is full"),
-        ("ERROR: Failed to resolve 'x' ([Errno 11001] getaddrinfo failed)", "No connection"),
-        ("ERROR: [WinError 10061] actively refused (connection)", "No connection"),
-        ("ERROR: Unable to extract data; please report this issue", "The download tools may"),
-        ("WARNING: sign in\nERROR: something new", "The download failed"),
+        (
+            "ERROR: [Errno 28] No space left on device",
+            "The disk is full",
+        ),
+        (
+            "ERROR: Failed to resolve 'x' ([Errno 11001] getaddrinfo failed)",
+            "No connection",
+        ),
+        (
+            "ERROR: [WinError 10061] actively refused (connection)",
+            "No connection",
+        ),
+        (
+            "ERROR: Unable to extract data; please report this issue",
+            "The download tools may",
+        ),
+        (
+            "WARNING: sign in\nERROR: something new",
+            "The download failed",
+        ),
     ] {
         let text = message(said);
         assert!(text.starts_with(start), "{said}: {text}");

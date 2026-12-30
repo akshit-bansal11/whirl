@@ -54,7 +54,15 @@ fn download(tools: &Tools, dest: &Path, cancel_after: Option<u64>) -> Outcome {
             });
         }
         let url = "https://example.com/x";
-        fetch(tools, url, "a title", &plan(), dest, &cancelled, &mut |_, _| {})
+        fetch(
+            tools,
+            url,
+            "a title",
+            &plan(),
+            dest,
+            &cancelled,
+            &mut |_, _| {},
+        )
     })
 }
 
@@ -88,7 +96,10 @@ fn a_failure_is_said_in_plain_words() {
     let dir = Temp::new("video-gone");
     let tools = fake(&dir, "echo ERROR: HTTP Error 410: Gone 1>&2\r\nexit /b 1");
     let outcome = download(&tools, &downloads(&dir), None);
-    assert_eq!(outcome.said.as_deref(), Some("The video is gone or not available here"));
+    assert_eq!(
+        outcome.said.as_deref(),
+        Some("The video is gone or not available here")
+    );
     assert_eq!(outcome.failed, 1);
 }
 
@@ -113,7 +124,13 @@ fn an_answer_that_is_not_a_listing_is_refused() {
 
 #[test]
 fn variables_that_steer_python_or_the_tool_are_taken_away() {
-    for name in ["PYTHONPATH", "pythonhome", "SSLKEYLOGFILE", "YTDLP_X", "_MEIPASS2"] {
+    for name in [
+        "PYTHONPATH",
+        "pythonhome",
+        "SSLKEYLOGFILE",
+        "YTDLP_X",
+        "_MEIPASS2",
+    ] {
         assert!(changes_the_tool(name), "{name}");
     }
     for name in ["PATH", "HTTPS_PROXY", "SystemRoot"] {
@@ -194,7 +211,11 @@ fn the_real_tools_against_a_local_server() {
                 wanted.push(item.id.clone());
                 get(&url, &title, &plans[at]);
                 if let Some(last) = group.options.last().filter(|_| item.id == "audio") {
-                    get(&url, &title, &plans[last.id.parse::<usize>().expect("place")]);
+                    get(
+                        &url,
+                        &title,
+                        &plans[last.id.parse::<usize>().expect("place")],
+                    );
                 }
             }
         }
@@ -210,7 +231,11 @@ fn the_real_tools_against_a_local_server() {
 
     // Each sound format of a streamed list is what it says.
     let listing = ask(&tools, &format!("{site}/dash-vp9/index.mpd"), &cancelled).expect("list");
-    for (sound, codec) in [(Sound::Mp3, "mp3"), (Sound::M4a, "aac"), (Sound::Opus, "opus")] {
+    for (sound, codec) in [
+        (Sound::Mp3, "mp3"),
+        (Sound::M4a, "aac"),
+        (Sound::Opus, "opus"),
+    ] {
         let (_, plans) = menu(&listing, "en");
         let plan = plans
             .iter()
@@ -223,7 +248,10 @@ fn the_real_tools_against_a_local_server() {
     let live = ask(&tools, &format!("{site}/muxed/live.m3u8"), &cancelled);
     assert_eq!(live, Err(links::LIVE.to_owned()));
     let gone = ask(&tools, &format!("{site}/gone/video"), &cancelled);
-    assert_eq!(gone, Err("The video is gone or not available here".to_owned()));
+    assert_eq!(
+        gone,
+        Err("The video is gone or not available here".to_owned())
+    );
 
     // Cancel in the middle of a slow file.
     let url = format!("{site}/slow/big.mp4");
@@ -236,7 +264,15 @@ fn the_real_tools_against_a_local_server() {
             thread::sleep(Duration::from_secs(6));
             stop.store(true, Ordering::SeqCst);
         });
-        fetch(&tools, &url, "slow", &plans[0], &dest, &stop, &mut |_, _| {})
+        fetch(
+            &tools,
+            &url,
+            "slow",
+            &plans[0],
+            &dest,
+            &stop,
+            &mut |_, _| {},
+        )
     });
     assert_eq!(outcome.said.as_deref(), Some(CANCELLED));
     assert_eq!(outcome.leftover, None);
