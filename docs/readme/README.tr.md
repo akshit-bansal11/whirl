@@ -36,7 +36,7 @@ Sık kullandığınız şeyler, işaretçiniz nerede olursa olsun bir tuş ve bi
 <summary><b>Özellikler hakkında daha fazlası</b></summary>
 
 - Fareyle ya da klavyeyle kullanın. Aramak için yazın.
-- Page Up ve Page Down ile geçiş yapabileceğiniz günlük kullanım için en fazla 8 çark ve tek tek uygulamalar için en fazla 32 çark. VS Code için bir çark dahildir.
+- Günlük kullanım için, Page Up ve Page Down ile geçiş yapabileceğiniz en fazla 8 çark ve tek tek uygulamalar için en fazla 32 çark. VS Code için bir çark dahildir.
 - Restart (Yeniden başlat) gibi geri alınması zor eylemler yalnızca basılı tuttuğunuzda çalışır.
 - Windows kontrast temalarına uyum sağlar.
 - İlk sete ek olarak seçebileceğiniz 143 simge daha vardır.
