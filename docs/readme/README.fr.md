@@ -1,4 +1,4 @@
-<!-- source: sha256:2bbf43b844a1 -->
+<!-- source: sha256:7fe65adf8d53 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Un menu circulaire pour Windows qui s’ouvre sous le pointeur de votre souris : ouvrez des applis, lancez des commandes, agissez sur le texte sélectionné et convertissez des fichiers.</p>
@@ -21,7 +21,7 @@
 
 ## Pourquoi Whirl
 
-Les choses que vous utilisez souvent sont à une touche et un geste de souris, où que se trouve votre pointeur. Appuyez sur **Alt+Q**, pointez et choisissez. Les fichiers que vous faites glisser peuvent être convertis dans un autre format sur la même roue, directement sur votre propre PC.
+Les choses que vous utilisez souvent sont à une touche et un geste de souris, où que se trouve votre pointeur. Maintenez **Alt+Q**, pointez et relâchez. Les fichiers que vous faites glisser peuvent être convertis dans un autre format sur la même roue, directement sur votre propre PC.
 
 ## Fonctionnalités
 
@@ -70,19 +70,21 @@ gh attestation verify .\Whirl-<version>-x64-setup.exe --repo akshit-bansal11/whi
 
 ## Démarrage rapide
 
-1. Appuyez sur **Alt+Q**. La roue s’ouvre à l’emplacement du pointeur.
+1. Maintenez **Alt+Q**. La roue s’ouvre à l’emplacement du pointeur.
 2. Pointez sur un emplacement ou utilisez les flèches du clavier.
-3. Cliquez ou appuyez sur **Enter**. Les emplacements avec un sous-menu ouvrent un deuxième anneau.
-4. Appuyez sur **Escape** pour fermer la roue.
-5. Sélectionnez du texte et appuyez de nouveau sur **Alt+Q**. Vous obtenez une roue dédiée à ce texte.
+3. Relâchez pour le choisir. Un clic ou **Enter** fonctionne aussi. Les emplacements avec un sous-menu ouvrent un deuxième anneau.
+4. Relâchez au centre, ou appuyez sur **Escape**, pour fermer la roue.
+5. Sélectionnez du texte et maintenez de nouveau **Alt+Q**. Vous obtenez une roue dédiée à ce texte.
+
+C’est le mode **Quick**. En mode **Manual**, à choisir sous **How to pick** dans les paramètres, vous appuyez une fois sur **Alt+Q**, puis vous cliquez.
 
 Toutes les touches sont décrites dans le [guide d’utilisation](../USER-GUIDE.md#keys).
 
 ## Glisser pour convertir
 
 1. Commencez à faire glisser un ou plusieurs fichiers dans l’Explorateur de fichiers. Gardez le bouton de la souris enfoncé.
-2. Appuyez sur **Alt+Q**. La roue affiche les formats vers lesquels ces fichiers peuvent être convertis.
-3. Déposez les fichiers sur un format.
+2. Maintenez **Alt+Q**. La roue affiche les formats vers lesquels ces fichiers peuvent être convertis.
+3. Déposez les fichiers sur un format, puis relâchez les touches.
 
 Les nouveaux fichiers sont enregistrés à côté des originaux. Les originaux ne sont pas modifiés et rien n’est écrasé. Cela fonctionne avec les images, les PDF, les vidéos, l’audio, les sous-titres, les documents, les feuilles de calcul, les données, les archives, les livres numériques, les polices, les modèles 3D, les cartes, les contacts et les dessins. La [liste complète des formats](../USER-GUIDE.md#what-it-converts) et les limites se trouvent dans le guide d’utilisation.
 

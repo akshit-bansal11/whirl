@@ -14,7 +14,8 @@ Only the latest release receives security fixes.
 - It reads the clipboard for **Copied** files and for **Paste SVG** in Settings. It writes the clipboard for **Copy**, for the **Case** changes and for pasting a text item, and then presses Ctrl+V where needed.
 - It presses keys for shortcut actions.
 - Its actions can open programs, run commands, switch windows, lock, sleep, restart or shut down the PC, change dark mode, sound and Wi-Fi, and clear the clipboard history. They run when you pick them.
-- While files are dragged it watches the mouse button, and while a wheel is shown without the keyboard it watches the Escape key.
+- While files are dragged it watches the mouse button, and while a wheel is shown without the keyboard it watches the Escape key. While the shortcut holds a wheel open (Quick mode) it checks whether the keys of the shortcut, and the Windows keys, are still down. It installs no keyboard hook.
+- Before it sends keys, and when such a wheel closes with Alt or Win still down, it presses an unused key so that no menu opens.
 
 ## What leaves your PC
 

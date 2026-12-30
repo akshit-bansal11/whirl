@@ -4,6 +4,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- A choice of **How to pick** on the General page: **Quick** or **Manual**.
+
+### Changed
+
+- **Quick** is the default: the wheel stays open only while the shortcut is held, and letting go picks the item the pointer is on. A click or Enter while holding still works. **Manual** is how Whirl worked before: press once, then click.
+
 ## [0.1.0] - 2026-12-29
 
 ### Added
