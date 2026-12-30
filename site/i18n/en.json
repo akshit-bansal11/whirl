@@ -181,7 +181,7 @@
     "q4q": "Where are settings and logs kept, and how do I uninstall?",
     "q4a": "Settings live in %APPDATA%\\Whirl\\config.json and logs in %APPDATA%\\Whirl\\logs\\whirl.log. Treat config.json like a script because it can hold commands. Uninstall Whirl from Windows Settings > Apps > Installed apps; your config stays unless you delete %APPDATA%\\Whirl.",
     "q5q": "Has version 0.1.0 been tested on a real PC?",
-    "q5a": "Not yet by hand on a real PC. Every automated check runs on GitHub Actions Windows runners across unit tests, shell tests, wheel timing, drag-and-drop, conversions, and installer checks.",
+    "q5a": "Partly. The author has used it by hand on one Windows 11 PC to open the wheel, pick items, and drag files onto it and convert them. Downloading from real video sites, upscaling speed on a graphics card and Windows 10 itself have not been checked by hand. Automated checks run on GitHub Actions Windows runners across unit tests, shell tests, wheel timing, drag-and-drop, conversions and installer checks.",
     "q6q": "Can I use the Windows key in shortcuts?",
     "q6a": "Yes. Shortcuts with the Windows key (shown as Win in Settings) work alongside Ctrl, Alt, and Shift. Standard editing keys such as Ctrl+C or Shift alone are refused so typing still works everywhere."
   },
