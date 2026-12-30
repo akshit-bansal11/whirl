@@ -99,6 +99,12 @@ Section "Uninstall"
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\THIRD-PARTY-NOTICES.txt"
   Delete "$INSTDIR\uninstall.exe"
+  ; The add-ons: each file Whirl downloads by its name (a test of the list checks this), its own
+  ; records and half files. An upgrade leaves them all.
+  Delete "$INSTDIR\addons\yt-dlp.exe"
+  Delete "$INSTDIR\addons\*.addon.json"
+  Delete "$INSTDIR\addons\*.whirl-part"
+  RMDir "$INSTDIR\addons"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\Whirl.lnk"
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Whirl"
