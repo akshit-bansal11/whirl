@@ -52,7 +52,7 @@ Misurato sulle macchine Windows di GitHub al commit `cb598a5`: programma di inst
 Whirl richiede Windows 10 o 11 a 64 bit.
 
 1. Scarica `Whirl-<version>-x64-setup.exe` dalla [pagina delle release](https://github.com/akshit-bansal11/whirl/releases/latest).
-2. Avvialo. Il programma di installazione non è firmato digitalmente (code-signed), quindi Windows potrebbe mostrare **Windows ha protetto il PC**. Significa che Windows non conosce l'autore. Se ti fidi del file, scegli **Ulteriori informazioni** e poi **Esegui comunque**.
+2. Avvialo. Il programma di installazione non è firmato digitalmente (code-signed), quindi Windows potrebbe mostrare **Windows ha protetto il PC**. Significa che Windows non conosce l'editore. Se ti fidi del file, scegli **Ulteriori informazioni** e poi **Esegui comunque**.
 
 Si installa solo per il tuo utente e non richiede i privilegi di amministratore. Whirl compare poi nell'area di notifica, accanto all'orologio. Fai clic sulla sua icona per aprire la ruota oppure fai clic con il tasto destro per il menu. Se è in esecuzione una versione precedente di Whirl, chiudila da quel menu prima di installare.
 

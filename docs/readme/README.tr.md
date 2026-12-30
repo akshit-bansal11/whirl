@@ -95,7 +95,7 @@ Whirl ilk kez çalıştığında çarkta standart simgesi veya düz daire olan u
 ## Belgeler
 
 - [Kullanıcı kılavuzu](../USER-GUIDE.md): yapabileceğiniz her şey.
-- [Mimari](../ARCHITECTURE.md): Whirl'ün nasıl kurulduğu.
+- [Mimari](../ARCHITECTURE.md): Whirl'ün nasıl yapılandırıldığı.
 - [Geliştirme](../DEVELOPING.md): derleme, test ve sürüm yayınlama.
 - [Değişiklik günlüğü](../../CHANGELOG.md): her sürümde neler olduğu.
 

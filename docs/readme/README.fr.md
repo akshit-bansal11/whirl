@@ -25,7 +25,7 @@ Les choses que vous utilisez souvent sont à une touche et un geste de souris, o
 
 ## Fonctionnalités
 
-- Ouvrir des applis, des fichiers, des dossiers et des sites web, exécuter des commandes et envoyer des raccourcis.
+- Ouvrir des applis, des fichiers, des dossiers et des sites web, exécuter des commandes et actionner des raccourcis clavier.
 - Sous-menus : un emplacement de la roue peut en contenir jusqu’à huit autres.
 - Une roue différente pour le texte sélectionné, et une pour chaque appli de votre choix.
 - Un convertisseur intégré : faites glisser des fichiers sur un format.
