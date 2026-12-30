@@ -16,6 +16,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Actions for apps, files, folders, websites, commands, shortcuts, open windows, clipboard history and the system. Restart, Shut down and clearing the clipboard history are held to confirm.
 - One press of Escape closes the wheel from anywhere, also while files are dragged and after a drop. Escape also closes the settings window. After Escape during a conversion, its result shows again only if something failed.
 - A built-in converter for dragged, copied or picked files, with progress, cancel and undo: pictures, PDF, video, audio, subtitles, documents, slides, sheets, data, archives, e-books, fonts, 3D models, maps, contacts and DXF drawings.
+- **Rotate** for videos: **Right**, **Left** or **Upside down**. MP4, M4V, MOV and MKV are turned without loss; other videos are encoded again.
 - A settings window in which the wheel itself is the editor, with undo, and pages for general and converter settings. You can click, drag and drop or use the keyboard, and drop files, programs and web links onto a place.
 - Built-in icons, and your own from SVG files, pasted SVG code and pictures.
 - Apps show their own icon and websites their favicon. Website icons can be switched off.

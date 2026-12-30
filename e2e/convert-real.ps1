@@ -87,6 +87,38 @@ function New-Video($path, $seconds, $size) {
   if ($LASTEXITCODE -ne 0) { throw "no sample video $path" }
 }
 
+# A blue 320x240 video with a red top left corner.
+function New-Corner($path, [string[]]$codec) {
+  & $media -hide_banner -nostdin -loglevel error -y -filter_complex 'color=c=blue:s=320x240:r=25:d=1[b];color=c=red:s=80x60:r=25:d=1[r];[b][r]overlay=0:0,format=yuv420p[v];sine=r=48000:d=1[a]' -map '[v]' -map '[a]' @codec $path
+  if ($LASTEXITCODE -ne 0) { throw "no sample video $path" }
+}
+
+# Turns a video and looks at the first picture as a player shows it: its size and the red corner.
+function Test-Rotate($source, $option, $size, $corner) {
+  $what = "rotate $option $(Split-Path $source -Leaf)"
+  Write-Host "--- $what"
+  $folder = New-Case "turn-$([guid]::NewGuid())"
+  # The settings line, from a file: a pipe of PowerShell 5 may put a byte order mark before it.
+  $settings = Join-Path $folder '..\settings.json'
+  [System.IO.File]::WriteAllText($settings, "{}`n")
+  $run = Start-Process (Resolve-Path 'target/release/whirl-convert.exe').Path -NoNewWindow -Wait -PassThru -RedirectStandardInput $settings -ArgumentList "run --to rotate --option $option --out `"$folder`" -- `"$source`""
+  Assert-Equal "$what exit" 0 $run.ExitCode
+  $made = @(Get-ChildItem -LiteralPath $folder -File)
+  if ($made.Count -ne 1) { Assert-Equal "$what new files" 1 $made.Count; return }
+  $png = Join-Path $folder 'first.png'
+  & $media -hide_banner -nostdin -loglevel error -y -i $made[0].FullName -frames:v 1 -update 1 $png
+  $bitmap = [System.Drawing.Bitmap]::new($png)
+  Assert-Equal "$what size" $size "$($bitmap.Width)x$($bitmap.Height)"
+  $red = foreach ($x in 10, ($bitmap.Width - 11)) {
+    foreach ($y in 10, ($bitmap.Height - 11)) {
+      $pixel = $bitmap.GetPixel($x, $y)
+      if ($pixel.R -gt 150 -and $pixel.B -lt 100) { "$(if ($x -eq 10) { 'left' } else { 'right' }) $(if ($y -eq 10) { 'top' } else { 'bottom' })" }
+    }
+  }
+  $bitmap.Dispose()
+  Assert-Equal "$what red corner" $corner ($red -join ', ')
+}
+
 # Every file under a folder, with its hash.
 function Get-Tree($folder) {
   (Get-ChildItem -LiteralPath $folder -Recurse -Force | Sort-Object FullName | ForEach-Object {
@@ -247,6 +279,23 @@ try {
     New-Video (Join-Path $mid 'mid.mp4') 60 '1280x720'
     $long = New-Case 'long'
     New-Video (Join-Path $long 'long.mp4') 600 '1280x720'
+
+    $turn = New-Case 'turn'
+    $plain = Join-Path $turn 'plain.mp4'
+    New-Corner $plain '-c:v', 'mpeg4', '-c:a', 'aac'
+    # Stored as a phone stores it: turned a quarter to the left when shown.
+    $phone = Join-Path $turn 'phone.mp4'
+    & $media -hide_banner -nostdin -loglevel error -y -display_rotation 90 -i $plain -c copy $phone
+    $mkv = Join-Path $turn 'plain.mkv'
+    New-Corner $mkv '-c:v', 'mpeg4', '-c:a', 'aac'
+    $webm = Join-Path $turn 'plain.webm'
+    New-Corner $webm '-c:v', 'libvpx-vp9', '-c:a', 'libopus'
+    foreach ($video in $plain, $mkv, $webm) {
+      Test-Rotate $video 'right' '240x320' 'right top'
+      Test-Rotate $video 'left' '240x320' 'left bottom'
+    }
+    Test-Rotate $phone 'right' '320x240' 'left top'
+    Test-Rotate $phone 'left' '320x240' 'right bottom'
 
     $whirl = Start-Whirl
     Test-Conversion 'mp4-gif' $mp4 @(Join-Path $mp4 'clip.mp4') 'GIF' 'clip.gif' { param($m) Test-Start $m[0] 'GIF89a' } -pages

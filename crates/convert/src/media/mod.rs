@@ -242,6 +242,11 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
                 ("480", "480p"),
             ]),
         ));
+        offers.push(tool("rotate", "Rotate", "RefreshCw").options(&[
+            ("right", "Right"),
+            ("left", "Left"),
+            ("turn", "Upside down"),
+        ]));
         offers.push(tool("mute", "Mute", "VolumeX"));
         if count > 1 {
             offers.push(joining(tool("join", "Join", "Files")));
