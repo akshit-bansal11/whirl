@@ -14,6 +14,7 @@ New-Item -ItemType Directory -Force $work | Out-Null
 $media = (Resolve-Path 'target/release/whirl-media.exe').Path
 $config = Join-Path $env:APPDATA 'Whirl/config.json'
 . (Join-Path $PSScriptRoot 'convert-lib.ps1')
+Set-Pick 'manual'
 
 function New-Case($name) {
   $folder = Join-Path $work $name

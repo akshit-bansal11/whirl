@@ -69,16 +69,32 @@ function Set-Button([bool]$down) {
   [W.U]::mouse_event($flag, 0, 0, 0, [UIntPtr]::Zero)
 }
 
-function Send-Keys($keys) { & (Join-Path $PSScriptRoot 'tap.ps1') $keys }
+function Send-Keys($keys, $phase = 'both') { & (Join-Path $PSScriptRoot 'tap.ps1') $keys -Phase $phase }
+
+# Writes how an item is picked into the config, before Whirl starts: Quick closes the wheel as
+# soon as the shortcut is let go, so a script that taps it and goes on needs Manual.
+function Set-Pick($pick) {
+  $config = Join-Path $env:APPDATA 'Whirl/config.json'
+  if (-not (Test-Path -LiteralPath $config)) {
+    $from = (Read-Log $whirlLog).Length
+    $first = Start-Process (Resolve-Path 'target/release/whirl.exe') -PassThru
+    if (-not (Wait-Line $whirlLog $from '\bready\b' 30000)) { throw 'whirl never logged ready' }
+    Stop-Process -Id $first.Id
+    $first.WaitForExit()
+  }
+  $json = Get-Content -LiteralPath $config -Raw | ConvertFrom-Json
+  $json | Add-Member -Force NoteProperty pick $pick
+  [IO.File]::WriteAllText($config, (ConvertTo-Json $json -Depth 20))
+}
 
 # Presses at a source, carries what it holds to the middle of the screen and taps Alt+Q.
-function Start-FileDrag($scenario, $whirlFrom, $sourceFrom, $x = 100, $y = 80, $startLine = 'drag start', $before = '') {
+function Start-FileDrag($scenario, $whirlFrom, $sourceFrom, $x = 100, $y = 80, $startLine = 'drag start', $before = '', $phase = 'both') {
   Move-Mouse $x $y
   Set-Button $true
   Assert-Line $scenario $sourceLog $sourceFrom $startLine
   Move-Mouse 400 380
   if ($before) { & (Join-Path $PSScriptRoot 'screen.ps1') -Out $before }
-  Send-Keys 'alt+q'
+  Send-Keys 'alt+q' $phase
   Assert-Line $scenario $whirlLog $whirlFrom 'open mode=drag'
   Start-Sleep -Milliseconds 500
 }
