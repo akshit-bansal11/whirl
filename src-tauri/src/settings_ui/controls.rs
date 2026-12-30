@@ -2,12 +2,13 @@
 
 use std::ffi::c_void;
 
-use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    DT_CALCRECT, DT_NOPREFIX, DT_SINGLELINE, DT_WORDBREAK, DrawTextW, GetDC, HFONT, InvalidateRect,
-    MapWindowPoints, ReleaseDC, SelectObject,
+    BeginPaint, CreateSolidBrush, DT_CALCRECT, DT_NOPREFIX, DT_SINGLELINE, DT_WORDBREAK,
+    DeleteObject, DrawTextW, EndPaint, FillRect, GetDC, HFONT, InvalidateRect, MapWindowPoints,
+    PAINTSTRUCT, ReleaseDC, SelectObject,
 };
-use windows::Win32::UI::Controls::{SetScrollInfo, SetWindowTheme};
+use windows::Win32::UI::Controls::SetScrollInfo;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     EnableWindow, GetFocus, IsWindowEnabled, SetFocus,
 };
@@ -75,8 +76,7 @@ pub const LB_SETITEMHEIGHT: u32 = 0x1a0;
 
 const PBM_SETPOS: u32 = 0x402;
 const PBM_SETRANGE32: u32 = 0x406;
-const PBM_SETBARCOLOR: u32 = 0x409;
-const PBM_SETBKCOLOR: u32 = 0x2001;
+const PBM_GETPOS: u32 = 0x408;
 
 // Kinds of static text, kept in the control.
 pub const PLAIN: isize = 0;
@@ -553,6 +553,10 @@ impl Column {
                 }
                 Item::Hint(value) | Item::Error(value) => {
                     let h = measure(self.panel, fonts.body, value, inner).1;
+                    // What is said of a whole group stands apart from its last row.
+                    if at > 0 && matches!(items[at - 1], Item::Progress { .. }) {
+                        y += px(10);
+                    }
                     places.push((window, pad, y, inner, h));
                     // A row's state is close under its help.
                     let close = matches!(items.get(at + 1), Some(Item::Status { .. }));
@@ -876,7 +880,8 @@ fn create(look: &Look, panel: HWND, item: &Item, id: usize) -> Result<Control> {
             let window = child(look, panel, w!("msctls_progress32"), "", 1, id, 0)?;
             send(window, PBM_SETRANGE32, 0, 1000);
             if !look.contrast {
-                // Without the light edge it gets by itself.
+                // Drawn by us: Windows' own has a light edge that no style takes away whole.
+                // It stays a progress bar, so a screen reader reads its value.
                 // SAFETY: our own control.
                 unsafe {
                     SetWindowLongPtrW(window, GWL_EXSTYLE, 0);
@@ -890,11 +895,7 @@ fn create(look: &Look, panel: HWND, item: &Item, id: usize) -> Result<Control> {
                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED,
                     );
                 }
-                // The colours are only taken without the visual style.
-                // SAFETY: our own control.
-                let _ = unsafe { SetWindowTheme(window, w!(""), w!("")) };
-                send(window, PBM_SETBARCOLOR, 0, colour(0xf0b429).0 as isize);
-                send(window, PBM_SETBKCOLOR, 0, colour(0x3a3a41).0 as isize);
+                subclass(window, bar_procedure);
             }
             window
         }
@@ -904,6 +905,40 @@ fn create(look: &Look, panel: HWND, item: &Item, id: usize) -> Result<Control> {
         window,
         text,
     })
+}
+
+/// The bar of a download: a quiet track, and the part done in the accent colour.
+unsafe extern "system" fn bar_procedure(
+    window: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    match message {
+        // WM_ERASEBKGND: all of it is painted below.
+        0x14 => LRESULT(1),
+        // WM_PAINT
+        0xf => {
+            let done = i32::try_from(send(window, PBM_GETPOS, 0, 0)).unwrap_or(0);
+            let track = client(window);
+            let mut part = track;
+            part.right = track.right * done / 1000;
+            let mut paint = PAINTSTRUCT::default();
+            // SAFETY: between BeginPaint and EndPaint of our own control; the brushes are made
+            // and deleted here.
+            unsafe {
+                let dc = BeginPaint(window, &mut paint);
+                for (area, rgb) in [(track, 0x3a3a41), (part, 0xf0b429)] {
+                    let brush = CreateSolidBrush(colour(rgb));
+                    FillRect(dc, &area, brush);
+                    let _ = DeleteObject(brush.into());
+                }
+                let _ = EndPaint(window, &paint);
+            }
+            LRESULT(0)
+        }
+        _ => own_procedure(window, message, wparam, lparam),
+    }
 }
 
 fn update(item: &Item, control: &Control) {
