@@ -202,7 +202,7 @@ fn annotate(offer: &mut Offer, largest: Option<(u32, u32)>, vulkan: bool) {
         if let Some((w, h)) = largest {
             let times = u64::from(amount);
             choice.note = Some(format!(
-                "{} x {} px",
+                "{} x {}",
                 u64::from(w) * times,
                 u64::from(h) * times
             ));

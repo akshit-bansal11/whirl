@@ -16,7 +16,7 @@ use super::{
 use crate::converter::Outcome;
 use crate::video::{self, Unready};
 use crate::wheel::{AppState, close, current, lock};
-use crate::{drag, settings_ui, shell, ui, window};
+use crate::{drag, shell, ui, window};
 
 /// The link of the open wheel.
 pub struct Open {
@@ -152,8 +152,7 @@ pub(super) fn start(app: &AppState, id: u32, op: &ConvertOp) -> Option<Result<()
     };
     if op.to == GET_TOOLS {
         close(app, "run");
-        settings_ui::want_addons();
-        app.host.open_settings();
+        app.host.open_addons();
         return Some(Ok(()));
     }
     let Some(plan) = plan else {

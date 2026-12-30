@@ -1930,7 +1930,7 @@ mod tests {
     #[test]
     fn the_upscale_rings_are_drawn() {
         let amount = |amount: &str, size: &str, off: Option<&str>| {
-            let models = ["Photo", "Drawings", "Fast", "High Fidelity"]
+            let models = ["Photo", "Drawings", "Fast", "Fidelity"]
                 .map(|name| serde_json::json!({"id": format!("{amount}:{name}"), "label": name}));
             serde_json::json!({
                 "id": amount, "label": amount, "note": size, "off": off, "options": models
@@ -1940,10 +1940,10 @@ mod tests {
         let menu = serde_json::json!({"pages": [{"title": "Tools", "items": [{
             "id": "upscale", "label": "Upscale", "icon": "Sparkles", "choose": true,
             "options": [
-                amount("2x", "8000 x 6000 px", None),
-                amount("4x", "16000 x 12000 px", None),
-                amount("8x", "32000 x 24000 px", too_large),
-                amount("16x", "64000 x 48000 px", too_large),
+                amount("2x", "8000 x 6000", None),
+                amount("4x", "16000 x 12000", None),
+                amount("8x", "32000 x 24000", too_large),
+                amount("16x", "64000 x 48000", too_large),
             ]
         }]}]});
         let menu: whirl_core::convert::Menu = serde_json::from_value(menu).expect("menu");

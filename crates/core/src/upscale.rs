@@ -43,7 +43,7 @@ pub const MODELS: &[Model] = &[
         "Drawings",
     ),
     model("fast", "upscale-fast", "RealESRGAN_General_x4_v3", "Fast"),
-    model("fidelity", "upscale-hifi", "4xHFA2k", "High Fidelity"),
+    model("fidelity", "upscale-hifi", "4xHFA2k", "Fidelity"),
 ];
 
 pub const AMOUNTS: [u32; 4] = [2, 4, 8, 16];

@@ -9,7 +9,9 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use whirl_core::links::{Link, dropped_link};
+use whirl_core::links::{Link, dropped_link, host};
+use whirl_core::text::web_address;
+use windows::Win32::Globalization::IdnToAscii;
 use windows::Win32::Foundation::{HWND, POINT, POINTL};
 use windows::Win32::Graphics::Gdi::ScreenToClient;
 use windows::Win32::System::Com::{
@@ -113,7 +115,28 @@ fn read_link(data: &IDataObject) -> Option<Link> {
     // The address, then the title on a line of its own.
     let moz = named(w!("text/x-moz-url"));
     let text = dropped_text(data, CF_UNICODETEXT.0).unwrap_or_default();
-    dropped_link(&[&url, moz.lines().next().unwrap_or_default(), &text])
+    let offers = [&url, moz.lines().next().unwrap_or_default(), &text].map(ascii_host);
+    dropped_link(&offers.each_ref().map(String::as_str))
+}
+
+/// An address whose host has letters outside ASCII gets the `xn--` name Windows makes of it, so
+/// that the checks see the host that would be asked.
+fn ascii_host(text: &str) -> String {
+    let Some(url) = web_address(text) else {
+        return text.to_owned();
+    };
+    let host = host(&url);
+    if host.is_ascii() {
+        return url;
+    }
+    let wide: Vec<u16> = host.encode_utf16().collect();
+    let mut ascii = [0u16; 256];
+    // SAFETY: both buffers are given with their lengths.
+    let length = unsafe { IdnToAscii(0, &wide, Some(&mut ascii)) };
+    match usize::try_from(length).ok().filter(|n| *n > 0) {
+        Some(n) => url.replacen(host, &String::from_utf16_lossy(&ascii[..n]), 1),
+        None => url,
+    }
 }
 
 /// Writes the answer: nothing until `body`, told whether the source allows a copy, accepts and
@@ -296,5 +319,21 @@ impl IDropTarget_Impl for Target_Impl {
             drag::dropped(&self.app, dragged, self.client(pt)).then_some(link)
         });
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_international_name_is_checked_and_asked_in_ascii() {
+        assert_eq!(
+            ascii_host("https://bücher.de/a"),
+            "https://xn--bcher-kva.de/a"
+        );
+        // Circled digits are an address of this PC in another dress.
+        let local = ascii_host("http://①②⑦.⓪.⓪.①/");
+        assert!(dropped_link(&[&local]) == Some(Link::Local), "{local}");
     }
 }

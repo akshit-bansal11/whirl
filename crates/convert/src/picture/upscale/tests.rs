@@ -152,7 +152,7 @@ fn the_entry_has_a_model_ring_only_for_several_models() {
         .iter()
         .map(|c| c.label.as_ref())
         .collect();
-    assert_eq!(labels, ["Photo", "Drawings", "Fast", "High Fidelity"]);
+    assert_eq!(labels, ["Photo", "Drawings", "Fast", "Fidelity"]);
     assert_eq!(several.options[1].options[2].id, "4x:fast");
 }
 
@@ -160,7 +160,7 @@ fn the_entry_has_a_model_ring_only_for_several_models() {
 fn the_middle_says_the_size_and_what_is_too_large_is_grey() {
     let mut offer = entry(&[&MODELS[2]]);
     annotate(&mut offer, Some((2000, 1500)), true);
-    assert_eq!(offer.options[1].note.as_deref(), Some("8000 x 6000 px"));
+    assert_eq!(offer.options[1].note.as_deref(), Some("8000 x 6000"));
     let off: Vec<_> = offer.options.iter().map(|c| c.off.as_deref()).collect();
     // 8x of 3 megapixels is 192, which still fits.
     assert_eq!(off, [None, None, None, Some(TOO_LARGE)]);
@@ -179,7 +179,7 @@ fn the_largest_file_counts_and_an_animation_takes_the_entry_away() {
     picture(&at("large.png"), 40, 30);
     let mut offers = vec![entry(&[&MODELS[2]])];
     size_up(&mut offers, &[at("small.png"), at("large.png")]);
-    assert_eq!(offers[0].options[0].note.as_deref(), Some("80 x 60 px"));
+    assert_eq!(offers[0].options[0].note.as_deref(), Some("80 x 60"));
 
     let mut apng = b"\x89PNG\r\n\x1a\n".to_vec();
     apng.extend([0, 0, 0, 0]);
