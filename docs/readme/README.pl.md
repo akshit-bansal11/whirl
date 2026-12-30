@@ -1,4 +1,4 @@
-<!-- source: sha256:2bbf43b844a1 -->
+<!-- source: sha256:7fe65adf8d53 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Okrągłe menu dla systemu Windows, które otwiera się przy kursorze myszy: otwieraj aplikacje, uruchamiaj polecenia, działaj na zaznaczonym tekście i konwertuj pliki.</p>
@@ -21,7 +21,7 @@
 
 ## Dlaczego Whirl
 
-Dzieli Cię od rzeczy, których używasz często, tylko jedno naciśnięcie klawisza i jeden ruch myszy, niezależnie od tego, gdzie jest kursor. Naciśnij **Alt+Q**, wskaż i wybierz. Przeciągane pliki możesz zmienić na inny format na tym samym kole, na własnym komputerze.
+Dzieli Cię od rzeczy, których używasz często, tylko jedno naciśnięcie klawisza i jeden ruch myszy, niezależnie od tego, gdzie jest kursor. Przytrzymaj **Alt+Q**, wskaż i puść. Przeciągane pliki możesz zmienić na inny format na tym samym kole, na własnym komputerze.
 
 ## Funkcje
 
@@ -70,19 +70,21 @@ gh attestation verify .\Whirl-<version>-x64-setup.exe --repo akshit-bansal11/whi
 
 ## Szybki start
 
-1. Naciśnij **Alt+Q**. Koło otworzy się przy kursorze.
+1. Przytrzymaj **Alt+Q**. Koło otworzy się przy kursorze.
 2. Wskaż miejsce kursorem albo użyj klawiszy strzałek.
-3. Kliknij albo naciśnij **Enter**. Miejsca z podmenu otwierają drugi pierścień.
-4. Naciśnij **Escape**, aby zamknąć koło.
-5. Zaznacz jakiś tekst i znów naciśnij **Alt+Q**. Zobaczysz koło dla tego tekstu.
+3. Puść klawisze, aby je wybrać. Działa też kliknięcie lub **Enter**. Miejsca z podmenu otwierają drugi pierścień.
+4. Puść klawisze na środku albo naciśnij **Escape**, aby zamknąć koło.
+5. Zaznacz jakiś tekst i znów przytrzymaj **Alt+Q**. Zobaczysz koło dla tego tekstu.
+
+To tryb **Quick**. W trybie **Manual**, wybieranym w **How to pick** w ustawieniach, naciskasz **Alt+Q** raz, a potem klikasz.
 
 Wszystkie klawisze znajdziesz w [podręczniku użytkownika](../USER-GUIDE.md#keys).
 
 ## Przeciągnij, aby przekonwertować
 
 1. Zacznij przeciągać jeden lub więcej plików w Eksploratorze plików. Trzymaj wciśnięty przycisk myszy.
-2. Naciśnij **Alt+Q**. Koło pokaże, na co można zamienić te pliki.
-3. Upuść pliki na wybrany format.
+2. Przytrzymaj **Alt+Q**. Koło pokaże, na co można zamienić te pliki.
+3. Upuść pliki na wybrany format, a potem puść klawisze.
 
 Nowe pliki zapisują się obok oryginałów. Oryginały nie są zmieniane i nic nie jest nadpisywane. Działa z obrazkami, PDF, wideo, audio, napisami, dokumentami, arkuszami, danymi, archiwami, e-bookami, czcionkami, modelami 3D, mapami, kontaktami i rysunkami. [Pełna lista formatów](../USER-GUIDE.md#what-it-converts) i ograniczenia są w podręczniku użytkownika.
 

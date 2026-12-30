@@ -125,6 +125,7 @@ fn on_command(command: Command) {
     };
     match command {
         Command::Open => wheel::open(state),
+        Command::Hotkey => wheel::press(state),
         Command::Settings => settings::open(state),
         Command::Cancel => wheel::converting::cancel(state),
         Command::Undo => wheel::converting::undo(state),

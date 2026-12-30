@@ -760,3 +760,87 @@ fn a_converter_wheel_without_a_drag_has_no_dot_area_and_turns_by_wheel_and_page_
         }
     }
 }
+
+// Quick mode: the shortcut is let go.
+
+fn let_go(state: State, before: impl IntoIterator<Item = Event>) -> Intent {
+    let (state, _) = run(state, before);
+    step(state, Event::LetGo).1
+}
+
+#[test]
+fn letting_go_picks_the_item_pointed_at_or_chosen_by_keys() {
+    let hover = [Event::Hover(Hit::Slot(1))];
+    assert_eq!(let_go(open(), hover), activate("a", 1, None));
+    assert_eq!(
+        let_go(open(), keys([Key::Right, Key::Right])),
+        activate("a", 1, None)
+    );
+    // A child of an open ring, by key.
+    assert_eq!(let_go(open(), [key(Key::Enter)]), activate("a", 0, Some(0)));
+    let child = [
+        Event::Hover(Hit::Slot(0)),
+        Event::Dwell(0),
+        Event::Hover(Hit::Child(1)),
+    ];
+    assert_eq!(let_go(open(), child), activate("a", 0, Some(1)));
+}
+
+#[test]
+fn letting_go_of_nothing_a_submenu_or_a_hold_item_only_closes() {
+    for before in [
+        // A quick tap: nothing moved.
+        vec![],
+        vec![Event::Hover(Hit::Hub)],
+        vec![Event::Hover(Hit::Outside)],
+        vec![Event::Hover(Hit::Slot(1)), Event::Hover(Hit::Outside)],
+        vec![Event::Hover(Hit::Slot(2))],
+        // A submenu, and one whose ring has opened.
+        vec![Event::Hover(Hit::Slot(0))],
+        vec![Event::Hover(Hit::Slot(4)), Event::Dwell(4)],
+        // An item that must be held, pointed at, typed and being held.
+        vec![Event::Hover(Hit::Slot(3))],
+        vec![typed('4')],
+        vec![Event::Press(Hit::Slot(3))],
+    ] {
+        assert_eq!(let_go(open(), before.clone()), Intent::LetGo, "{before:?}");
+    }
+}
+
+#[test]
+fn a_click_picks_at_once_and_letting_go_after_a_close_does_nothing() {
+    let (state, intent) = run(open(), [Event::Press(Hit::Slot(1))]);
+    assert_eq!(intent, activate("a", 1, None));
+    // The wheel is then closed by the program that ran it.
+    assert_eq!(let_go(state, [Event::Closed]), Intent::None);
+}
+
+#[test]
+fn letting_go_before_a_drop_closes_and_after_it_leaves_the_wheel() {
+    let drag = || {
+        start(WheelModel {
+            mode: Mode::Drag,
+            ..model()
+        })
+    };
+    let over = [Event::Hover(Hit::Slot(1))];
+    assert_eq!(let_go(drag(), over), Intent::LetGo);
+    let dropped = [Event::Drop(Hit::Slot(0))];
+    assert_eq!(let_go(drag(), dropped), Intent::None);
+}
+
+#[test]
+fn letting_go_leaves_a_run_and_a_note() {
+    assert_eq!(let_go(open(), [Event::Progress(0.5)]), Intent::None);
+    assert_eq!(let_go(note(false, model().sets), []), Intent::None);
+}
+
+#[test]
+fn letting_go_after_a_drop_in_the_middle_keeps_the_wheel_to_scroll_and_pick() {
+    let (state, _) = drop_on(pages(), Hit::Hub);
+    let (state, intent) = step(state, Event::LetGo);
+    assert_eq!(intent, Intent::None);
+    let (state, _) = run(state, [Event::Spin(1.0)]);
+    assert_eq!(state.set, 1);
+    assert_eq!(run(state, [key(Key::Enter)]).1, activate("tools", 0, None));
+}

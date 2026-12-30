@@ -87,6 +87,8 @@ struct Ui {
     note: Option<(u32, bool, bool)>,
     held_since: Option<Instant>,
     undo_focused: bool,
+    /// The key press was taken by its code, so the text that follows it is not typed.
+    swallow: bool,
     undo_pressed: bool,
     tracking: bool,
     /// Where the mouse was last, on the screen.
@@ -622,6 +624,7 @@ fn dispatch(event: Event) -> Intent {
                 };
                 let _ = wheel::begin_hold(&app, session, item, by);
             }
+            Intent::LetGo => wheel::close(&app, "release"),
             Intent::CancelHold => wheel::cancel_hold(&app),
             Intent::CancelConvert => wheel::converting::cancel(&app),
             Intent::Close => wheel::close_wheel(&app, session, false),
@@ -730,6 +733,12 @@ pub fn close() {
     });
 }
 
+/// The Quick shortcut was let go.
+pub fn let_go() {
+    let _ = with(Ui::stop_dwell);
+    dispatch(Event::LetGo);
+}
+
 pub fn progress(fraction: f32) {
     let _ = with(Ui::stop_dwell);
     dispatch(Event::Progress(fraction));
@@ -805,10 +814,56 @@ fn down(key: VIRTUAL_KEY) -> bool {
     unsafe { GetKeyState(i32::from(key.0)) < 0 }
 }
 
+/// The Quick shortcut holding the wheel open: its modifiers do not count as held.
+fn quick() -> Option<(u32, u16)> {
+    app().and_then(|app| wheel::quick::chord(&app))
+}
+
 fn modified() -> bool {
-    [VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN]
-        .into_iter()
-        .any(down)
+    let held = quick().map_or(0, |chord| chord.0);
+    [
+        (VK_MENU, 0x1),
+        (VK_CONTROL, 0x2),
+        (VK_LWIN, 0x8),
+        (VK_RWIN, 0x8),
+    ]
+    .into_iter()
+    .any(|(key, flag)| held & flag == 0 && down(key))
+}
+
+/// A digit, or with Ctrl a letter: with such keys held Windows types other text or none.
+fn by_code(code: u16, mods: u32) -> Option<char> {
+    let byte = u8::try_from(code).ok()?;
+    match byte {
+        b'0'..=b'9' => Some(char::from(byte)),
+        // The number pad.
+        0x60..=0x69 => Some(char::from(byte - 0x30)),
+        b'A'..=b'Z' if mods & 0x2 != 0 => Some(char::from(byte.to_ascii_lowercase())),
+        _ => None,
+    }
+}
+
+fn key_down(code: u16, repeat: bool) {
+    let _ = with(|ui| ui.swallow = false);
+    if let Some((mods, vk)) = quick() {
+        // The shortcut's own key repeats for as long as it is held.
+        if repeat && code == vk {
+            return;
+        }
+        if let Some(c) = by_code(code, mods)
+            && !modified()
+        {
+            let _ = with(|ui| ui.swallow = true);
+            key(Key::Char(c), repeat);
+            return;
+        }
+    }
+    if let Some(name) = named(code)
+        // Escape closes even while Ctrl or Shift is down.
+        && (name == Key::Escape || !modified())
+    {
+        key(name, repeat);
+    }
 }
 
 fn named(code: u16) -> Option<Key> {
@@ -851,6 +906,9 @@ fn key(key: Key, repeat: bool) {
 
 /// One UTF-16 unit of typed text. A character outside the first plane comes as two.
 fn typed(unit: u16, repeat: bool) {
+    if with(|ui| std::mem::take(&mut ui.swallow)) == Some(true) || (repeat && quick().is_some()) {
+        return;
+    }
     let Some(high) = with(|ui| std::mem::replace(&mut ui.surrogate, 0)) else {
         return;
     };
@@ -1013,26 +1071,32 @@ pub fn message(hwnd: isize, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
             let _ = with(Ui::asked);
             dispatch(Event::Spin(-f32::from(delta)));
         }
-        WM_KEYDOWN => {
-            if let Some(name) = named(wparam.0 as u16)
-                // Escape closes even while Ctrl or Shift is down.
-                && (name == Key::Escape || !modified())
-            {
-                key(name, repeat);
-            }
-        }
+        WM_KEYDOWN => key_down(wparam.0 as u16, repeat),
         // With Alt down a release is a system one.
         WM_KEYUP | WM_SYSKEYUP => {
             if let Some(name) = named(wparam.0 as u16) {
                 dispatch(Event::Keyup(name));
             }
+            if let Some(app) = app() {
+                wheel::quick::key_up(&app);
+            }
         }
         WM_CHAR => typed(wparam.0 as u16, repeat),
         // The wheel opens while Alt may still be down: no menu loop, no beep. Alt+F4 still closes.
+        // With the shortcut held, Alt keys are the wheel's keys.
         WM_SYSKEYDOWN => {
-            return (VIRTUAL_KEY(wparam.0 as u16) != VK_F4).then_some(LRESULT(0));
+            if VIRTUAL_KEY(wparam.0 as u16) == VK_F4 {
+                return None;
+            }
+            if quick().is_some() {
+                key_down(wparam.0 as u16, repeat);
+            }
         }
-        WM_SYSCHAR => {}
+        WM_SYSCHAR => {
+            if quick().is_some() {
+                typed(wparam.0 as u16, repeat);
+            }
+        }
         WM_SYSCOMMAND if wparam.0 & 0xFFF0 == SC_KEYMENU as usize => {}
         WM_ACTIVATE => {
             let active = wparam.0 as u16 != WA_INACTIVE as u16;

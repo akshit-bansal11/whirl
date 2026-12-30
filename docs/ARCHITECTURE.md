@@ -42,6 +42,7 @@ whirl.exe  --starts-->  whirl-convert.exe  --starts-->  whirl-media.exe
 - One thread asks UI Automation for the selected text and the app in front.
 - While files are dragged, a poll thread watches the mouse button and the time limits.
 - The settings window has a thread of its own, which exists only while the window is open.
+- While the shortcut holds a wheel open (Quick mode), a thread polls the keys of the shortcut; it ends with the wheel. It only reads them. There is no keyboard hook.
 - While a wheel or note is on screen without the keyboard, a thread polls the Escape key. It only reads the key.
 - While something on the wheel moves, a clock thread waits for each screen refresh.
 - Conversions, their menu, undo and other blocking work run on short-lived threads.

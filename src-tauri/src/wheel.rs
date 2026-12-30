@@ -5,7 +5,8 @@ use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU16, AtomicU32, Ordering}
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
-use whirl_core::config::{Action, Config};
+use whirl_core::config::{Action, Config, PickMode};
+use whirl_core::keys::accelerator;
 use whirl_core::store::Loaded;
 use whirl_core::view::{
     Context, Hold, ItemRef, Mode, Note, Session, SessionAction, ViewItem, WheelModel, add_windows,
@@ -16,9 +17,10 @@ use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
 use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_SWAPBUTTON};
 
-use crate::{context, drag, drop_target, run, ui, window};
+use crate::{context, drag, drop_target, input, run, shell_hotkey, ui, window};
 
 pub mod converting;
+pub mod quick;
 
 pub use converting::open_for;
 
@@ -50,6 +52,8 @@ pub struct Shared {
     problem: Mutex<Option<String>>,
     session: Mutex<Option<Session>>,
     hold: Mutex<Hold>,
+    /// Set while the Quick shortcut holds a wheel open.
+    quick: Mutex<Option<quick::Quick>>,
     next: AtomicU32,
     previous: AtomicIsize,
     /// The key or mouse button that started the hold.
@@ -114,6 +118,7 @@ impl AppState {
             problem: Mutex::new(loaded.problem),
             session: Mutex::default(),
             hold: Mutex::default(),
+            quick: Mutex::default(),
             next: AtomicU32::new(0),
             held_by: AtomicU16::default(),
             previous: AtomicIsize::new(0),
@@ -248,11 +253,19 @@ pub fn opened_at(app: &AppState, id: u32) -> Option<Instant> {
 /// Opens the wheel at the cursor, or closes it when it is already open. From any thread.
 pub fn open(app: &impl Handle) {
     if let Some(app) = app.state() {
-        app.post(toggle);
+        app.post(|app| toggle(app, None));
     }
 }
 
-fn toggle(state: &AppState) {
+/// [`open`] by the shortcut, which is then held down.
+pub fn press(app: &impl Handle) {
+    if let Some(app) = app.state() {
+        let chord = shell_hotkey::registered().and_then(|text| accelerator(&text).ok());
+        app.post(move |app| toggle(app, chord));
+    }
+}
+
+fn toggle(state: &AppState, chord: Option<(u32, u16)>) {
     let app = state;
     if current(state).is_some() {
         // A drag wheel stays: the shortcut may repeat while the file is still held.
@@ -324,6 +337,9 @@ fn toggle(state: &AppState) {
     } else {
         tracing::info!("open mode=hotkey session={id}");
     }
+    if let Some(chord) = chord.filter(|_| app.config().pick == PickMode::Quick) {
+        quick::arm(app, id, chord);
+    }
 }
 
 /// Shows `text` in a wheel of its own, without taking focus. Main thread only.
@@ -376,6 +392,11 @@ fn finish(state: &AppState, reason: &str, restore_focus: bool) {
         if restore_focus && had_focus && previous != 0 {
             window::set_foreground(previous);
         }
+    }
+    // After the focus: the program that gets it must not take a release of Alt for its menu.
+    let quick = lock(&state.quick).take();
+    if quick.is_some() {
+        input::mask();
     }
     tracing::info!("close reason={reason}");
 }
@@ -525,6 +546,7 @@ pub fn activate(app: &AppState, session: u32, item: &ItemRef) -> Result<(), Stri
         }
         _ => {}
     }
+    let chord = quick::chord(app);
     // A release that never reached the window.
     if !still_held(app) {
         cancel_hold(app);
@@ -550,6 +572,10 @@ pub fn activate(app: &AppState, session: u32, item: &ItemRef) -> Result<(), Stri
     tracing::info!("run kind={kind}");
     let app = app.clone();
     std::thread::spawn(move || {
+        // Keys sent or a program started with the shortcut still down would come out wrong.
+        if let Some(chord) = chord {
+            quick::wait_up(chord);
+        }
         let note = run::run(&app, action, taken, previous).unwrap_or_else(|text| {
             tracing::warn!("run failed kind={kind}");
             Some(text)
@@ -642,7 +668,7 @@ mod tests {
         };
         assert!(activate(&app, 1, &item).is_ok());
         lock(&app.session).take();
-        toggle(&app);
+        toggle(&app, None);
         assert!(!fake::is_open(&app));
         app.set_quitting(false);
         assert!(activate(&app, 1, &item).is_err());

@@ -1,4 +1,4 @@
-<!-- source: sha256:2bbf43b844a1 -->
+<!-- source: sha256:7fe65adf8d53 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Een rond menu voor Windows dat bij je muisaanwijzer opent: open apps, voer opdrachten uit, werk met geselecteerde tekst en converteer bestanden.</p>
@@ -21,7 +21,7 @@
 
 ## Waarom Whirl
 
-De dingen die je vaak gebruikt zijn één toetsaanslag en één beweging weg, waar je muisaanwijzer ook staat. Druk op **Alt+Q**, wijs aan en kies. Bestanden die je sleept kun je op hetzelfde wiel omzetten naar een ander formaat, gewoon op je eigen pc.
+De dingen die je vaak gebruikt zijn één toetsaanslag en één beweging weg, waar je muisaanwijzer ook staat. Houd **Alt+Q** ingedrukt, wijs en laat los. Bestanden die je sleept kun je op hetzelfde wiel omzetten naar een ander formaat, gewoon op je eigen pc.
 
 ## Functies
 
@@ -70,19 +70,21 @@ gh attestation verify .\Whirl-<version>-x64-setup.exe --repo akshit-bansal11/whi
 
 ## Snel starten
 
-1. Druk op **Alt+Q**. Het wiel opent bij je muisaanwijzer.
+1. Houd **Alt+Q** ingedrukt. Het wiel opent bij je muisaanwijzer.
 2. Wijs naar een plek of gebruik de pijltjestoetsen.
-3. Klik, of druk op **Enter**. Plekken met een submenu openen een tweede ring.
-4. Druk op **Escape** om het wiel te sluiten.
-5. Selecteer wat tekst en druk opnieuw op **Alt+Q**. Je krijgt een wiel voor die tekst.
+3. Laat los om die te kiezen. Klikken of **Enter** kan ook. Plekken met een submenu openen een tweede ring.
+4. Laat in het midden los, of druk op **Escape**, om het wiel te sluiten.
+5. Selecteer wat tekst en houd opnieuw **Alt+Q** ingedrukt. Je krijgt een wiel voor die tekst.
+
+Dat is de modus **Quick**. In de modus **Manual**, in te stellen bij **How to pick** in de instellingen, druk je één keer op **Alt+Q** en klik je daarna.
 
 Alle toetsen staan in de [gebruikershandleiding](../USER-GUIDE.md#keys).
 
 ## Slepen om te converteren
 
 1. Begin één of meer bestanden te slepen in Verkenner. Houd de muisknop ingedrukt.
-2. Druk op **Alt+Q**. Het wiel laat zien wat deze bestanden kunnen worden.
-3. Laat de bestanden los op een formaat.
+2. Houd **Alt+Q** ingedrukt. Het wiel laat zien wat deze bestanden kunnen worden.
+3. Laat de bestanden los op een formaat en daarna de toetsen.
 
 De nieuwe bestanden worden naast de originelen opgeslagen. De originelen worden niet gewijzigd en er wordt niets overschreven. Het werkt met afbeeldingen, PDF, video, audio, ondertitels, documenten, spreadsheets, data, archieven, e-books, lettertypen, 3D-modellen, kaarten, contacten en tekeningen. De [volledige lijst met formaten](../USER-GUIDE.md#what-it-converts) en de beperkingen staan in de gebruikershandleiding.
 
