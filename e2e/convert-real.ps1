@@ -98,8 +98,11 @@ function Test-Rotate($source, $option, $size, $corner) {
   $what = "rotate $option $(Split-Path $source -Leaf)"
   Write-Host "--- $what"
   $folder = New-Case "turn-$([guid]::NewGuid())"
-  '{}' | & (Resolve-Path 'target/release/whirl-convert.exe').Path run --to rotate --option $option --out $folder -- $source
-  Assert-Equal "$what exit" 0 $LASTEXITCODE
+  # The settings line, from a file: a pipe of PowerShell 5 may put a byte order mark before it.
+  $settings = Join-Path $folder '..\settings.json'
+  [System.IO.File]::WriteAllText($settings, "{}`n")
+  $run = Start-Process (Resolve-Path 'target/release/whirl-convert.exe').Path -NoNewWindow -Wait -PassThru -RedirectStandardInput $settings -ArgumentList "run --to rotate --option $option --out `"$folder`" -- `"$source`""
+  Assert-Equal "$what exit" 0 $run.ExitCode
   $made = @(Get-ChildItem -LiteralPath $folder -File)
   if ($made.Count -ne 1) { Assert-Equal "$what new files" 1 $made.Count; return }
   $png = Join-Path $folder 'first.png'
