@@ -1,7 +1,7 @@
 <!-- source: sha256:2bbf43b844a1 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
-<p align="center">Windows için fare işaretçinizin yanında açılan yuvarlak menü: uygulama açın, komut çalıştırın, seçili metin üzerinde işlem yapın ve dosya dönüştürün.</p>
+<p align="center">Windows için fare işaretçinizin olduğu yerde açılan yuvarlak menü: uygulama açın, komut çalıştırın, seçili metin üzerinde işlem yapın ve dosya dönüştürün.</p>
 
 <p align="center">
 <a href="https://github.com/akshit-bansal11/whirl/actions/workflows/ci.yml"><img src="https://github.com/akshit-bansal11/whirl/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -21,7 +21,7 @@
 
 ## Neden Whirl
 
-Sık kullandığınız şeyler, işaretçiniz nerede olursa olsun bir tuş ve bir hareket uzağınızdadır. **Alt+Q** tuşlarına basın, gösterin ve seçin. Sürüklediğiniz dosyaları aynı çarkta, kendi bilgisayarınızda başka bir biçime dönüştürebilirsiniz.
+Sık kullandığınız şeyler, işaretçiniz nerede olursa olsun bir tuş ve bir hareket uzağınızdadır. **Alt+Q** tuşlarına basın, işaretçiyi yönlendirin ve seçin. Sürüklediğiniz dosyaları aynı çarkta, kendi bilgisayarınızda başka bir biçime dönüştürebilirsiniz.
 
 ## Özellikler
 
@@ -36,9 +36,9 @@ Sık kullandığınız şeyler, işaretçiniz nerede olursa olsun bir tuş ve bi
 <summary><b>Özellikler hakkında daha fazlası</b></summary>
 
 - Fareyle ya da klavyeyle kullanın. Aramak için yazın.
-- Page Up ve Page Down ile geçiş yapabileceğiniz en fazla 8 günlük çark ve tek tek uygulamalar için en fazla 32 çark. VS Code için bir çark dahildir.
+- Page Up ve Page Down ile geçiş yapabileceğiniz günlük kullanım için en fazla 8 çark ve tek tek uygulamalar için en fazla 32 çark. VS Code için bir çark dahildir.
 - Restart (Yeniden başlat) gibi geri alınması zor eylemler yalnızca basılı tuttuğunuzda çalışır.
-- Windows karşıtlık temalarına uyum sağlar.
+- Windows kontrast temalarına uyum sağlar.
 - İlk sete ek olarak seçebileceğiniz 143 simge daha vardır.
 - Kendi simgeleriniz bir SVG dosyasından, yapıştırılmış SVG kodundan ya da bir görselden gelebilir.
 - Rust ile yazılmıştır. Doğrudan Windows ile çizim yapar, içinde web motoru yoktur.
@@ -70,7 +70,7 @@ gh attestation verify .\Whirl-<version>-x64-setup.exe --repo akshit-bansal11/whi
 
 ## Hızlı başlangıç
 
-1. **Alt+Q** tuşlarına basın. Çark işaretçinizin yanında açılır.
+1. **Alt+Q** tuşlarına basın. Çark işaretçinizin olduğu yerde açılır.
 2. Bir yuvaya gelin veya ok tuşlarına basın.
 3. Tıklayın ya da **Enter** tuşuna basın. Alt menüsü olan yuvalar ikinci bir halka açar.
 4. Çarkı kapatmak için **Escape** tuşuna basın.
@@ -95,14 +95,14 @@ Whirl ilk kez çalıştığında çarkta standart simgesi veya düz daire olan u
 ## Belgeler
 
 - [Kullanıcı kılavuzu](../USER-GUIDE.md): yapabileceğiniz her şey.
-- [Mimari](../ARCHITECTURE.md): Whirl'ün nasıl yapılandırıldığı.
+- [Mimari](../ARCHITECTURE.md): Whirl'ün nasıl oluşturulduğu.
 - [Geliştirme](../DEVELOPING.md): derleme, test ve sürüm yayınlama.
 - [Değişiklik günlüğü](../../CHANGELOG.md): her sürümde neler olduğu.
 
 ## Güvenlik ve gizlilik
 
 - Hesap yok, izleme yok ve otomatik güncelleyici yok.
-- Dosyalarınız kendi bilgisayarınızda dönüştürülür. Yüklenmezler.
+- Dosyalarınız kendi bilgisayarınızda dönüştürülür. Hiçbir yere yüklenmezler.
 - Whirl kendi başına tek bir şey için internete bağlanır: çarka eklediğiniz bir web sitesinin simgesini o siteden ister. Bunu kapatabilirsiniz.
 - Seçili metin üzerinde **Search** (Ara), o metinle tarayıcınızda Google'ı açar.
 - `config.json`, seçtiğinizde çalışan komutlar içerir. Güvenmediğiniz birinden gelen dosyayı kullanmayın.
