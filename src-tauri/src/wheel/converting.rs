@@ -17,6 +17,10 @@ use whirl_core::view::{Mode, Note, Session, WheelModel, convert_session};
 use super::{AppState, Handle, current, lock, notify, show};
 use crate::{converter, drag, shell, ui, window};
 
+mod link;
+
+pub use link::{Open, dropped as link_dropped, enter as link_enter};
+
 const MAX_FILES: usize = 200;
 const NO_FORMAT: &str = "No shared format";
 
@@ -197,7 +201,6 @@ pub fn mark_dropped(state: &AppState, paths: &[PathBuf]) -> bool {
 /// Shows `text` in the middle of the open wheel `id` while its entries are being fetched. The
 /// flag goes up if the wheel closes first. `None` when that wheel is gone. The wheel's thread
 /// only, as `loaded` and `load_failed` are.
-#[cfg_attr(not(test), expect(dead_code, reason = "no feature loads entries yet"))]
 pub fn loading(state: &AppState, id: u32, text: &str) -> Option<Arc<AtomicBool>> {
     let (mode, title) = lock(&state.session)
         .as_ref()
@@ -226,7 +229,6 @@ fn end_loading(state: &AppState, id: u32) -> bool {
 
 /// Puts the entries of `menu` in the loading wheel `id`, in the window it has. False when it
 /// was closed meanwhile.
-#[cfg_attr(not(test), expect(dead_code, reason = "no feature loads entries yet"))]
 pub fn loaded(state: &AppState, id: u32, menu: &Menu) -> bool {
     // The mode is the session's: a drop in the meantime has changed it.
     let Some((mode, title)) = lock(&state.session)
@@ -241,7 +243,6 @@ pub fn loaded(state: &AppState, id: u32, menu: &Menu) -> bool {
 
 /// Says why there is nothing to pick, and closes as a result does. False when the wheel was
 /// closed meanwhile.
-#[cfg_attr(not(test), expect(dead_code, reason = "no feature loads entries yet"))]
 pub fn load_failed(state: &AppState, id: u32, text: String) -> bool {
     if !end_loading(state, id) {
         return false;
@@ -327,6 +328,9 @@ pub fn from_source(app: &AppState, source: ConvertSource) {
 
 /// Starts the conversion of session `id`. The wheel stays and shows its progress.
 pub fn start(app: &AppState, state: &AppState, id: u32, op: ConvertOp) -> Result<(), String> {
+    if let Some(started) = link::start(state, id, &op) {
+        return started;
+    }
     let mut job = lock(&state.job);
     if job.is_some() {
         drop(job);
@@ -443,7 +447,9 @@ fn done(app: &AppState, outcome: Option<converter::Outcome>, sources: Vec<PathBu
                 .map(|name| name.to_string_lossy().into_owned())
                 .collect();
             let cancelled = job.cancel.load(Ordering::SeqCst);
-            let mut text = note_text(failed, outcome.error.as_deref(), &saved, cancelled);
+            let mut text = outcome
+                .said
+                .unwrap_or_else(|| note_text(failed, outcome.error.as_deref(), &saved, cancelled));
             if let Some(note) = outcome.note {
                 text = format!("{text}. {note}");
             }
@@ -713,6 +719,7 @@ mod tests {
             note: None,
             created: Vec::new(),
             leftover: None,
+            said: None,
         }
     }
 

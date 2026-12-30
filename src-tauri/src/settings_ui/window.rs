@@ -479,6 +479,9 @@ pub fn create(app: Arc<dyn App>, forced_dpi: Option<u32>, shared: Arc<Shared>) -
     }
     load(win);
     refresh(win);
+    if super::wanted_addons() {
+        commands::run(win, Cmd::Addons);
+    }
     // SAFETY: our own window and control.
     unsafe {
         let _ = ShowWindow(window, SW_SHOW);
@@ -855,6 +858,9 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
             if stale {
                 load(win);
                 refresh(win);
+            }
+            if super::wanted_addons() {
+                commands::run(win, Cmd::Addons);
             }
             LRESULT(0)
         }

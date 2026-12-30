@@ -68,6 +68,8 @@ pub struct Outcome {
     pub note: Option<String>,
     /// Every new file or folder, for undo.
     pub created: Vec<Created>,
+    /// What to say instead of the usual summary.
+    pub said: Option<String>,
     /// Names every staging folder that still holds something.
     pub leftover: Option<String>,
 }
@@ -103,11 +105,11 @@ pub fn settings_list(exe: &Path) -> Result<String, String> {
 }
 
 /// Half of this PC's memory, at least 2 GB and at most 4 GB, for the converter and all it starts.
-fn memory_limit(physical: u64) -> u64 {
+pub(crate) fn memory_limit(physical: u64) -> u64 {
     (physical / 2).clamp(2 << 30, 4 << 30)
 }
 
-fn physical_memory() -> u64 {
+pub(crate) fn physical_memory() -> u64 {
     let mut status = MEMORYSTATUSEX {
         dwLength: size_of::<MEMORYSTATUSEX>() as u32,
         ..Default::default()
@@ -392,25 +394,25 @@ impl Watch {
 }
 
 /// Since when nothing has come from the converter, not counting time the PC slept.
-struct Stall {
+pub(crate) struct Stall {
     seen: Instant,
     looked: Instant,
 }
 
 impl Stall {
-    fn new(now: Instant) -> Stall {
+    pub(crate) fn new(now: Instant) -> Stall {
         Stall {
             seen: now,
             looked: now,
         }
     }
 
-    fn event(&mut self, now: Instant) {
+    pub(crate) fn event(&mut self, now: Instant) {
         self.seen = now;
     }
 
     /// Asked many times a second, so a long gap since the last time is the PC having slept.
-    fn over(&mut self, now: Instant, limit: Duration) -> bool {
+    pub(crate) fn over(&mut self, now: Instant, limit: Duration) -> bool {
         let gap = now.saturating_duration_since(self.looked);
         if gap > Duration::from_secs(60) {
             // A line may have come since the PC woke, so never later than now.
@@ -601,7 +603,7 @@ fn records() -> Option<PathBuf> {
 }
 
 /// A new staging folder in `dest`, and the record of it, which is written first.
-fn create_staging(dest: &Path) -> Result<(PathBuf, PathBuf), String> {
+pub(crate) fn create_staging(dest: &Path) -> Result<(PathBuf, PathBuf), String> {
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
     let name = format!("{}-{n}", std::process::id());

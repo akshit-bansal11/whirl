@@ -730,6 +730,11 @@ pub fn close() {
     });
 }
 
+/// What stands under "Working", as "12 of 240 MB".
+pub fn amount(text: String) {
+    dispatch(Event::Amount(text));
+}
+
 pub fn progress(fraction: f32) {
     let _ = with(Ui::stop_dwell);
     dispatch(Event::Progress(fraction));

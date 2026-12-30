@@ -22,6 +22,8 @@ pub struct State {
     pub dismissed: bool,
     /// 0..1 while a conversion runs.
     pub progress: Option<f32>,
+    /// How much of a download is there, shown while it runs.
+    pub amount: String,
     /// Files were dropped and the wheel waits for the pick.
     pub dropped: bool,
 }
@@ -70,6 +72,7 @@ pub enum Event {
     Keyup(Key),
     Spin(f32),
     Progress(f32),
+    Amount(String),
     /// What a lazy ring holds, fetched after it opened.
     Children {
         session: u32,
@@ -346,7 +349,7 @@ fn hub(state: &State) -> Hub {
         return plain("", "", "");
     };
     if state.progress.is_some() {
-        return plain(&model.title, "Working", "");
+        return plain(&model.title, "Working", &state.amount);
     }
     if let Some(text) = &model.loading {
         let (middle, low) = wrap(text);
@@ -1009,6 +1012,7 @@ pub fn step(mut state: State, event: Event) -> (State, Intent) {
             }
         }
         Event::Spin(delta) => spin(state, delta),
+        Event::Amount(amount) => stay(State { amount, ..state }),
         // The rings close: nothing else can be picked while it runs.
         Event::Progress(fraction) => stay(State {
             holding: None,

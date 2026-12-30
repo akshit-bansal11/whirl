@@ -1,5 +1,6 @@
-//! Our own OLE drop target for the wheel. It answers Copy or nothing, never Move or Link, so a
-//! drag source can never take a drop on the wheel as permission to delete the originals.
+//! Our own OLE drop target for the wheel. It answers Copy or nothing for files, never Move or Link, so a
+//! drag source can never take a drop on the wheel as permission to delete the originals. A link
+//! from a source that offers nothing but Link is answered with Link.
 
 use std::ffi::{OsString, c_void};
 use std::os::windows::ffi::OsStringExt;
@@ -10,19 +11,23 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use windows::Win32::Foundation::{HWND, POINT, POINTL};
 use windows::Win32::Graphics::Gdi::ScreenToClient;
+use whirl_core::links::{Link, dropped_link};
 use windows::Win32::System::Com::{
     CoTaskMemFree, DVASPECT_CONTENT, FORMATETC, IDataObject, TYMED_HGLOBAL,
 };
 use windows::Win32::System::Ole::{
-    CF_HDROP, DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_NONE, IDropTarget, IDropTarget_Impl,
+    CF_HDROP, CF_UNICODETEXT, DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_LINK, DROPEFFECT_NONE,
+    IDropTarget, IDropTarget_Impl,
     OleInitialize, RegisterDragDrop, ReleaseStgMedium,
 };
 use windows::Win32::System::SystemServices::MODIFIERKEYS_FLAGS;
 use windows::Win32::UI::Shell::{
     DragQueryFileW, HDROP, IShellItemArray, SHCreateShellItemArrayFromDataObject, SIGDN_FILESYSPATH,
 };
-use windows::core::implement;
+use windows::core::{PCWSTR, implement, w};
+use windows::Win32::System::DataExchange::RegisterClipboardFormatW;
 
+use crate::settings_ui::system::dropped_text;
 use crate::wheel::AppState;
 use crate::{drag, window};
 
@@ -41,7 +46,7 @@ pub fn install(app: &AppState) {
     let target: IDropTarget = Target {
         app: app.clone(),
         accepted: AtomicBool::new(false),
-        held: Mutex::new(Vec::new()),
+        held: Mutex::new(Dragged::Nothing),
     }
     .into();
     // SAFETY: plain OLE calls on the thread that owns the window; OLE keeps the target alive.
@@ -62,8 +67,8 @@ pub fn install(app: &AppState) {
 struct Target {
     app: AppState,
     accepted: AtomicBool,
-    /// The files of the drag over the window, for a wheel that replaces the one it entered.
-    held: Mutex<Vec<PathBuf>>,
+    /// What the drag over the window carries, for a wheel that replaces the one it entered.
+    held: Mutex<Dragged>,
 }
 
 /// Runs `body` so that no panic crosses into OLE.
@@ -71,8 +76,50 @@ fn guard<T: Default>(body: impl FnOnce() -> T) -> T {
     catch_unwind(AssertUnwindSafe(body)).unwrap_or_default()
 }
 
-/// Writes the answer: nothing until `body`, told whether the source allows a copy, accepts.
-fn answer(effect: *mut DROPEFFECT, body: impl FnOnce(bool) -> bool) {
+/// What a drag over the wheel carries.
+#[derive(Clone, Default)]
+pub enum Dragged {
+    Files(Vec<PathBuf>),
+    Link(Link),
+    #[default]
+    Nothing,
+}
+
+/// Files win over a link when a drag carries both. Files are only taken as a copy.
+fn read(data: Option<&IDataObject>, copy_allowed: bool) -> Dragged {
+    let paths = read_paths(data);
+    if !paths.is_empty() {
+        return if copy_allowed {
+            Dragged::Files(paths)
+        } else {
+            Dragged::Nothing
+        };
+    }
+    data.and_then(read_link)
+        .map_or(Dragged::Nothing, Dragged::Link)
+}
+
+/// The one address a drag carries, from the forms browsers and pages offer. Text that is
+/// anything else is not a link.
+fn read_link(data: &IDataObject) -> Option<Link> {
+    let named = |name: PCWSTR| {
+        // SAFETY: a constant name. Registering a name again gives the same number.
+        let format = unsafe { RegisterClipboardFormatW(name) };
+        u16::try_from(format)
+            .ok()
+            .and_then(|format| dropped_text(data, format))
+            .unwrap_or_default()
+    };
+    let url = named(w!("UniformResourceLocatorW"));
+    // The address, then the title on a line of its own.
+    let moz = named(w!("text/x-moz-url"));
+    let text = dropped_text(data, CF_UNICODETEXT.0).unwrap_or_default();
+    dropped_link(&[&url, moz.lines().next().unwrap_or_default(), &text])
+}
+
+/// Writes the answer: nothing until `body`, told whether the source allows a copy, accepts and
+/// says whether what it took is a link.
+fn answer(effect: *mut DROPEFFECT, body: impl FnOnce(bool) -> Option<bool>) {
     if effect.is_null() {
         return;
     }
@@ -81,10 +128,15 @@ fn answer(effect: *mut DROPEFFECT, body: impl FnOnce(bool) -> bool) {
     // SAFETY: as above.
     unsafe { *effect = DROPEFFECT_NONE };
     let copy_allowed = allowed.0 & DROPEFFECT_COPY.0 != 0;
-    if guard(|| body(copy_allowed)) && copy_allowed {
-        // SAFETY: as above.
-        unsafe { *effect = DROPEFFECT_COPY };
-    }
+    let taken = guard(|| body(copy_allowed));
+    let chosen = match taken {
+        Some(_) if copy_allowed => DROPEFFECT_COPY,
+        // A browser offers a link only to be linked.
+        Some(true) => DROPEFFECT(allowed.0 & DROPEFFECT_LINK.0),
+        _ => return,
+    };
+    // SAFETY: as above.
+    unsafe { *effect = chosen };
 }
 
 /// The file-system paths in the dragged data. The shell item array comes first because it has no
@@ -154,9 +206,9 @@ fn hdrop_paths(data: &IDataObject) -> Vec<PathBuf> {
 }
 
 impl Target {
-    fn hold(&self, paths: Vec<PathBuf>) {
+    fn hold(&self, dragged: Dragged) {
         if let Ok(mut held) = self.held.lock() {
-            *held = paths;
+            *held = dragged;
         }
     }
 
@@ -181,15 +233,12 @@ impl IDropTarget_Impl for Target_Impl {
     ) -> windows::core::Result<()> {
         self.accepted.store(false, Ordering::Relaxed);
         answer(pdweffect, |copy_allowed| {
-            let paths = if copy_allowed {
-                read_paths(pdataobj.as_ref())
-            } else {
-                Vec::new()
-            };
-            self.hold(paths.clone());
-            let taken = drag::enter(&self.app, paths);
+            let dragged = read(pdataobj.as_ref(), copy_allowed);
+            let link = matches!(dragged, Dragged::Link(_));
+            self.hold(dragged.clone());
+            let taken = drag::enter(&self.app, dragged);
             self.accepted.store(taken, Ordering::Relaxed);
-            taken
+            taken.then_some(link)
         });
         Ok(())
     }
@@ -201,31 +250,30 @@ impl IDropTarget_Impl for Target_Impl {
         pdweffect: *mut DROPEFFECT,
     ) -> windows::core::Result<()> {
         answer(pdweffect, |_| {
+            let held = self
+                .held
+                .lock()
+                .map(|held| held.clone())
+                .unwrap_or_default();
+            let link = matches!(held, Dragged::Link(_));
             // The window under the pointer was reused for a new drag wheel, so OLE does not
             // enter it again.
-            if drag::waiting() {
-                let paths = self
-                    .held
-                    .lock()
-                    .map(|held| held.clone())
-                    .unwrap_or_default();
-                if !paths.is_empty() {
-                    let taken = drag::enter(&self.app, paths);
-                    self.accepted.store(taken, Ordering::Relaxed);
-                }
+            if drag::waiting() && !matches!(held, Dragged::Nothing) {
+                let taken = drag::enter(&self.app, held);
+                self.accepted.store(taken, Ordering::Relaxed);
             }
             let accepted = self.accepted.load(Ordering::Relaxed) && drag::active();
             if accepted && let Some((x, y)) = self.client(pt) {
                 drag::over(x, y);
             }
-            accepted
+            accepted.then_some(link)
         });
         Ok(())
     }
 
     fn DragLeave(&self) -> windows::core::Result<()> {
         self.accepted.store(false, Ordering::Relaxed);
-        self.hold(Vec::new());
+        self.hold(Dragged::Nothing);
         guard(|| drag::leave(&self.app));
         Ok(())
     }
@@ -237,15 +285,16 @@ impl IDropTarget_Impl for Target_Impl {
         pt: &POINTL,
         pdweffect: *mut DROPEFFECT,
     ) -> windows::core::Result<()> {
-        self.hold(Vec::new());
+        self.hold(Dragged::Nothing);
         let accepted = self.accepted.swap(false, Ordering::Relaxed);
         answer(pdweffect, |copy_allowed| {
-            let paths = if accepted && copy_allowed {
-                read_paths(pdataobj.as_ref())
+            let dragged = if accepted {
+                read(pdataobj.as_ref(), copy_allowed)
             } else {
-                Vec::new()
+                Dragged::Nothing
             };
-            drag::dropped(&self.app, paths, self.client(pt))
+            let link = matches!(dragged, Dragged::Link(_));
+            drag::dropped(&self.app, dragged, self.client(pt)).then_some(link)
         });
         Ok(())
     }

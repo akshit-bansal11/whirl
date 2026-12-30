@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-/// Whether the Add-ons page can be reached. Off until a feature uses what it downloads.
-pub const PAGE: bool = false;
+/// Whether the Add-ons page can be reached.
+pub const PAGE: bool = true;
 
 /// The only hosts anything is downloaded from, also after a redirect. The last two are where
 /// GitHub keeps the files of its releases.
@@ -20,7 +20,36 @@ pub const HOSTS: &[&str] = &[
 /// Every add-on Whirl offers. A file name that a later version takes out must be added to
 /// `sweep` and to the uninstaller: an old program or library left in the folder stops the use of
 /// every add-on.
-pub const ADDONS: &[AddOn] = &[];
+pub const ADDONS: &[AddOn] = &[AddOn {
+    id: VIDEO,
+    group: Group::Video,
+    name: "Download tools",
+    help: "yt-dlp, always its newest release, and QuickJS-NG. Needed to download from a link.",
+    credit: "yt-dlp, GPL-3.0-or-later. QuickJS-NG, MIT, Fabrice Bellard, Charlie Gordon, Ben Noordhuis and Saúl Ibarra Corretgé.",
+    needs: None,
+    files: &[
+        Download {
+            source: Source::Latest {
+                releases: "https://github.com/yt-dlp/yt-dlp/releases",
+                asset: "yt-dlp.exe",
+                most: 80 << 20,
+                about: 23_700_000,
+            },
+            keep: Keep::File("yt-dlp.exe"),
+        },
+        Download {
+            source: Source::Pinned {
+                url: "https://github.com/quickjs-ng/quickjs/releases/download/v0.19.0/qjs-windows-x86_64.exe",
+                size: 1_979_896,
+                sha256: sha256("b1315b129faab4fd7fa466946289f33446917476e86cbb5ad523124318e6628c"),
+            },
+            keep: Keep::File("qjs.exe"),
+        },
+    ],
+}];
+
+/// The id of the video download tools.
+pub const VIDEO: &str = "video";
 
 /// The end of a file that is still being downloaded.
 pub const PART: &str = ".whirl-part";

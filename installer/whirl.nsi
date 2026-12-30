@@ -108,6 +108,7 @@ Section "Uninstall"
   ${If} $0 == -1
   ${OrIf} $1 = 0
     Delete "$INSTDIR\addons\yt-dlp.exe"
+    Delete "$INSTDIR\addons\qjs.exe"
     Delete "$INSTDIR\addons\*.addon.json"
     Delete "$INSTDIR\addons\*.whirl-part"
     Delete "$INSTDIR\addons\*.whirl-old"

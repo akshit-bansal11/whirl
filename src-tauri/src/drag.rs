@@ -1,7 +1,6 @@
 //! A wheel opened while a file is being dragged. Every change to the drag session happens on the
 //! main thread; the poll thread only ticks the state machine and asks the main thread to close.
 
-use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -10,6 +9,7 @@ use whirl_core::drag::{DragEffect, DragEvent, DragState, step};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
 use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_SWAPBUTTON};
 
+use crate::drop_target::Dragged;
 use crate::ui;
 use crate::wheel::{self, AppState};
 
@@ -106,19 +106,26 @@ fn feed(event: DragEvent) -> Option<(u32, DragEffect)> {
     Some((drag.session, effect))
 }
 
-/// A drag came over the wheel. `paths` is empty when a copy is not possible. True when taken.
-pub fn enter(app: &AppState, paths: Vec<PathBuf>) -> bool {
+/// A drag came over the wheel. True when taken.
+pub fn enter(app: &AppState, dragged: Dragged) -> bool {
     // Fed even for a refused drag: the wheel stays under it until the button is released.
     let Some((session, _)) = feed(DragEvent::Enter) else {
         return false;
     };
-    let count = paths.len();
-    if count == 0 {
-        tracing::info!("drag refused");
-        return false;
+    match dragged {
+        Dragged::Files(paths) => {
+            tracing::info!("drag enter files={}", paths.len());
+            wheel::converting::drag_enter(app, session, paths)
+        }
+        Dragged::Link(link) => {
+            tracing::info!("drag enter link");
+            wheel::converting::link_enter(app, session, link)
+        }
+        Dragged::Nothing => {
+            tracing::info!("drag refused");
+            false
+        }
     }
-    tracing::info!("drag enter files={count}");
-    wheel::converting::drag_enter(app, session, paths)
 }
 
 /// The drag moved over the wheel, in window pixels.
@@ -128,20 +135,29 @@ pub fn over(x: f64, y: f64) {
     }
 }
 
-/// The files were released on the wheel. With no `paths` the drop is ignored and the wheel
-/// closes; so does a drop before the formats are known. True when the files were taken.
-pub fn dropped(app: &AppState, paths: Vec<PathBuf>, at: Option<(f64, f64)>) -> bool {
+/// What was dragged was released on the wheel. When it carries nothing the drop is ignored and
+/// the wheel closes; so does a drop before the formats are known. True when it was taken.
+pub fn dropped(app: &AppState, dragged: Dragged, at: Option<(f64, f64)>) -> bool {
     if feed(DragEvent::Drop).is_none() {
         return false;
     }
-    if paths.is_empty() {
-        wheel::close(app, "drag");
-        return false;
-    }
-    tracing::info!("drag drop files={}", paths.len());
     let at = at.and_then(|(x, y)| ui::units(x, y));
+    let stays = match &dragged {
+        Dragged::Files(paths) => {
+            tracing::info!("drag drop files={}", paths.len());
+            at.is_some() && wheel::converting::mark_dropped(app, paths)
+        }
+        Dragged::Link(link) => {
+            tracing::info!("drag drop link");
+            at.is_some() && wheel::converting::link_dropped(app, link)
+        }
+        Dragged::Nothing => {
+            wheel::close(app, "drag");
+            return false;
+        }
+    };
     match at {
-        Some((x, y)) if wheel::converting::mark_dropped(app, &paths) => {
+        Some((x, y)) if stays => {
             // The drag is over: the wheel now waits for the page to pick.
             end();
             ui::dropped(x, y);
