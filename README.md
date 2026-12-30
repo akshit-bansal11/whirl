@@ -12,9 +12,7 @@
 </p>
 
 <!-- languages:start -->
-<!-- Put this line back when the translations are there:
 <p align="center"><a href="README.md">English</a> · <a href="docs/readme/README.ar.md">العربية</a> · <a href="docs/readme/README.de.md">Deutsch</a> · <a href="docs/readme/README.es.md">Español</a> · <a href="docs/readme/README.fr.md">Français</a> · <a href="docs/readme/README.hi.md">हिन्दी</a> · <a href="docs/readme/README.it.md">Italiano</a> · <a href="docs/readme/README.ja.md">日本語</a> · <a href="docs/readme/README.ko.md">한국어</a> · <a href="docs/readme/README.nl.md">Nederlands</a> · <a href="docs/readme/README.pl.md">Polski</a> · <a href="docs/readme/README.pt-BR.md">Português (Brasil)</a> · <a href="docs/readme/README.ru.md">Русский</a> · <a href="docs/readme/README.tr.md">Türkçe</a> · <a href="docs/readme/README.zh-CN.md">简体中文</a></p>
--->
 <!-- languages:end -->
 
 <p align="center"><img src="assets/wheel-full.png" width="520" alt="The Whirl wheel: eight round places for apps, folders, commands and more."></p>
@@ -45,7 +43,7 @@ The things you use often are one key press and one movement away, wherever your 
 
 </details>
 
-Measured on GitHub's Windows machines at commit `36a29f1`: installer 8.0 MB, installed 28.8 MB, memory 4.9 MB when idle, the wheel opens in 21 to 30 ms. Your PC will differ.
+Measured on GitHub's Windows machines at commit `cb598a5`: installer 8.2 MB (8,172,540 bytes), installed 29.3 MB (29,336,772 bytes), 5.3 MB of private memory when idle, the wheel opens in 27.7 ms (median) and 55.2 ms (95 % of opens). Your PC will differ.
 
 ## Install
 

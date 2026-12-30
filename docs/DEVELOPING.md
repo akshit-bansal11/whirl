@@ -42,7 +42,7 @@ The translations are `docs/readme/README.<code>.md`. Their headings, links, code
 node scripts/readme-i18n.mjs --stamp de
 ```
 
-When the first translations arrive, add all of them at once and put the language line back in `README.md`.
+All 14 languages exist, and CI fails when one is missing. The language line in `README.md` and in each translation lists them.
 
 ## Cutting a release
 
