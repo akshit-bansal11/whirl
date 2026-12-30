@@ -6,7 +6,7 @@
   "securityUrl": "https://github.com/akshit-bansal11/whirl/blob/main/SECURITY.md",
   "changelogUrl": "https://github.com/akshit-bansal11/whirl/blob/main/CHANGELOG.md",
   "lucideUrl": "https://lucide.dev",
-  "assetsNote": "If site/img/settings.png exists at build time, site/build.mjs copies it to site/out/img/settings.png and uses it in place of the SVG settings drawing. If site/img/social.png exists, site/build.mjs copies it to site/out/img/social.png.",
+  "assetsNote": "site/img/settings.png and settings-narrow.png are crops of pictures of the real settings window taken in CI. site/img/social.png is copied to site/out/img/social.png if it exists.",
   "geometry": {
     "size": 520,
     "c": 260,
@@ -43,11 +43,11 @@
     ]
   },
   "metrics": {
-    "commit": "36a29f1",
-    "installer": { "value": "8.0 MB", "commit": "36a29f1" },
-    "installed": { "value": "28.8 MB", "commit": "36a29f1" },
-    "memory": { "value": "4.9 MB", "commit": "36a29f1" },
-    "openTime": { "value": "21 to 30 ms", "commit": "36a29f1" }
+    "commit": "cb598a5",
+    "installer": { "value": "8.2 MB", "commit": "cb598a5" },
+    "installed": { "value": "29.3 MB", "commit": "cb598a5" },
+    "memory": { "value": "5.3 MB", "commit": "cb598a5" },
+    "openTime": { "value": "27.7 / 55.2 ms", "commit": "cb598a5" }
   },
   "icons": {
     "LayoutGrid": [

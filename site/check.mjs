@@ -1,6 +1,8 @@
 // Static checks on the sources and on out/. Run after build.mjs. Node standard library only.
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, mkdtempSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 
 const dir = fileURLToPath(new URL(".", import.meta.url));
@@ -10,6 +12,31 @@ const fail = (m) => problems.push(m);
 const facts = JSON.parse(read("facts.json"));
 const sources = ["template.html", "404.template.html", "app.js", "build.mjs"].map((p) => [p, read(p)]);
 const all = sources.map(([, s]) => s).join("\n");
+
+// out/ is what gets uploaded and deployed: this check only reads it, and proves that at the end.
+const hashOut = () => {
+  const h = createHash("sha256");
+  for (const p of readdirSync(dir + "out", { recursive: true }).map(String).sort()) {
+    if (statSync(dir + "out/" + p).isFile()) h.update(p + "\0").update(readFileSync(dir + "out/" + p));
+  }
+  return h.digest("hex");
+};
+const before = hashOut();
+
+// The first screen has one button before a release, and the download beside it after one.
+// Both are tried in a folder of their own.
+const exe = facts.repo + "/releases/download/v9.9.9/Whirl-9.9.9-x64-setup.exe";
+for (const [state, release, want] of [
+  ["no release", {}, [facts.repo]],
+  ["released", { tag_name: "v9.9.9", assets: [{ name: "Whirl-9.9.9-x64-setup.exe", size: 1, browser_download_url: exe }] }, [exe, facts.repo]],
+]) {
+  const tmp = mkdtempSync(tmpdir() + "/whirl-check-");
+  writeFileSync(tmp + "/release.json", JSON.stringify(release));
+  execFileSync(process.execPath, [dir + "build.mjs", tmp + "/out"], { env: { ...process.env, RELEASE_JSON: tmp + "/release.json" }, stdio: "ignore" });
+  const actions = readFileSync(tmp + "/out/index.html", "utf8").match(/<div class="hero-actions">([\s\S]*?)<\/div>/)[1];
+  const links = [...actions.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
+  if (links.join(" ") !== want.join(" ")) fail(`${state}: buttons lead to ${links.join(" ")}`);
+}
 
 // Every text key exists in every language, and every key is used.
 const leaves = (o, p = "") => Object.entries(o).flatMap(([k, v]) => (typeof v === "object" ? leaves(v, p + k + ".") : [p + k]));
@@ -55,7 +82,7 @@ for (const page of pages) {
   if (stack.length) fail(`${page}: not closed: ${stack.join(" ")}`);
   const ids = [...markup.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
   for (const id of ids) if (ids.indexOf(id) !== ids.lastIndexOf(id)) fail(`${page}: id twice: ${id}`);
-  for (const [, , link] of markup.matchAll(/\s(href|src|aria-controls)="([^"]*)"/g)) {
+  for (const [, , link] of markup.matchAll(/\s(href|src|srcset|aria-controls)="([^"]*)"/g)) {
     if (/^https:\/\//.test(link)) continue;
     if (link.startsWith("#")) { if (!ids.includes(link.slice(1))) fail(`${page}: no anchor ${link}`); continue; }
     if (ids.includes(link)) continue;
@@ -84,6 +111,8 @@ const pairs = [
   ...c.hues.map((h) => [h, c.disc]), ...data.selectedHues.map((h) => [c.text, h]), [c.hub, c.hues[0]],
 ];
 for (const [fg, bg] of pairs) if (ratio(fg, bg) < 4.5) fail(`contrast ${fg} on ${bg}: ${ratio(fg, bg).toFixed(2)}`);
+
+if (hashOut() !== before) fail("the check changed site/out");
 
 if (problems.length) {
   console.error(problems.join("\n"));

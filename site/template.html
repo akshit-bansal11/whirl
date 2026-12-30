@@ -64,8 +64,7 @@
           <p class="lead">{{hero.subtitle}}</p>
 
           <div class="hero-actions">
-            <a class="btn btn-primary" href="{{release.url}}">{{release.cta}}</a>
-            <a class="btn" href="{{facts.repo}}">{{hero.viewGithub}}</a>
+            {{release.actions}}
           </div>
 
           <div class="release-meta">
@@ -321,62 +320,10 @@
 
           <figure class="settings-figure">
             <div class="settings-frame">
-              <!--SETTINGS_PREVIEW_START-->
-              <svg class="settings-svg" viewBox="0 0 960 600" width="960" height="600" role="img" aria-label="{{customize.previewAlt}}">
-              <rect x="1" y="1" width="958" height="598" rx="8" fill="#060607" stroke="#2c2c30" stroke-width="2"/>
-              <line x1="0" y1="53" x2="960" y2="53" stroke="#2c2c30"/>
-              <text x="20" y="34" fill="#f4f4f5" font-size="18" font-weight="600">{{settingsDraw.title}}</text>
-              <rect x="212" y="11" width="96" height="32" rx="4" fill="#1d1d1f"/>
-              <text x="260" y="33" fill="#f4f4f5" font-size="16" text-anchor="middle">{{settingsDraw.tabWheels}}</text>
-              <text x="362" y="33" fill="#c4c4ca" font-size="16" text-anchor="middle">{{settingsDraw.tabGeneral}}</text>
-              <text x="472" y="33" fill="#c4c4ca" font-size="16" text-anchor="middle">{{settingsDraw.tabConverter}}</text>
-              <text x="844" y="33" fill="#c4c4ca" font-size="16" text-anchor="end">{{settingsDraw.statusSaved}}</text>
-              <rect x="862" y="11" width="80" height="32" rx="4" fill="#1d1d1f" stroke="#2c2c30"/>
-              <text x="902" y="33" fill="#f4f4f5" font-size="16" text-anchor="middle">{{settingsDraw.undoBtn}}</text>
-              <rect x="16" y="70" width="220" height="514" rx="8" fill="#1d1d1f" stroke="#2c2c30"/>
-              <text x="32" y="98" fill="#c4c4ca" font-size="16" font-weight="600">{{settingsDraw.wheelsHeading}}</text>
-              <rect x="24" y="110" width="204" height="30" rx="4" fill="#2b2b2f"/>
-              <text x="36" y="131" fill="#f4f4f5" font-size="16">{{settingsDraw.wheelEverything}}</text>
-              <text x="36" y="161" fill="#c4c4ca" font-size="16">{{settingsDraw.wheelMore}}</text>
-              <text x="36" y="191" fill="#c4c4ca" font-size="16">{{settingsDraw.wheelText}}</text>
-              <text x="36" y="221" fill="#c4c4ca" font-size="16">{{settingsDraw.wheelVscode}}</text>
-              <line x1="28" y1="240" x2="224" y2="240" stroke="#2c2c30"/>
-              <text x="32" y="268" fill="#c4c4ca" font-size="16" font-weight="600">{{settingsDraw.slotsHeading}}</text>
-              <rect x="24" y="280" width="204" height="32" rx="4" fill="#4f432b"/>
-              <rect x="28" y="284" width="4" height="24" fill="#f2b632"/>
-              <text x="42" y="302" fill="#f4f4f5" font-size="16">{{settingsDraw.slot1}}</text>
-              <rect x="28" y="320" width="4" height="24" fill="#35c3cf"/>
-              <text x="42" y="338" fill="#f4f4f5" font-size="16">{{settingsDraw.slot2}}</text>
-              <rect x="28" y="356" width="4" height="24" fill="#a98af5"/>
-              <text x="42" y="374" fill="#f4f4f5" font-size="16">{{settingsDraw.slot3}}</text>
-              <rect x="28" y="392" width="4" height="24" fill="#7ac83c"/>
-              <text x="42" y="410" fill="#f4f4f5" font-size="16">{{settingsDraw.slot4}}</text>
-              <rect x="28" y="428" width="4" height="24" fill="#2fbf9a"/>
-              <text x="42" y="446" fill="#f4f4f5" font-size="16">{{settingsDraw.slot5}}</text>
-              <rect x="28" y="464" width="4" height="24" fill="#f0883c"/>
-              <text x="42" y="482" fill="#f4f4f5" font-size="16">{{settingsDraw.slot6}}</text>
-              <rect x="28" y="500" width="4" height="24" fill="#f4655d"/>
-              <text x="42" y="518" fill="#f4f4f5" font-size="16">{{settingsDraw.slot7}}</text>
-              <rect x="28" y="536" width="4" height="24" fill="#8b8df6"/>
-              <text x="42" y="554" fill="#f4f4f5" font-size="16">{{settingsDraw.slot8}}</text>
-              <rect x="252" y="70" width="432" height="514" rx="8" fill="#1d1d1f" stroke="#2c2c30"/>
-              {{build.editorWheel}}
-              <rect x="700" y="70" width="244" height="514" rx="8" fill="#1d1d1f" stroke="#2c2c30"/>
-              <text x="716" y="102" fill="#f4f4f5" font-size="18" font-weight="600">{{settingsDraw.editorHeading}}</text>
-              <text x="716" y="140" fill="#c4c4ca" font-size="16">{{settingsDraw.fieldNameLabel}}</text>
-              <rect x="716" y="150" width="212" height="38" rx="4" fill="#060607" stroke="#3a3a3e"/>
-              <text x="728" y="175" fill="#f4f4f5" font-size="16">{{settingsDraw.fieldNameValue}}</text>
-              <text x="716" y="220" fill="#c4c4ca" font-size="16">{{settingsDraw.fieldIconLabel}}</text>
-              <rect x="716" y="230" width="212" height="38" rx="4" fill="#060607" stroke="#3a3a3e"/>
-              <text x="728" y="255" fill="#f4f4f5" font-size="16">{{settingsDraw.fieldIconValue}}</text>
-              <text x="716" y="300" fill="#c4c4ca" font-size="16">{{settingsDraw.fieldActionLabel}}</text>
-              <rect x="716" y="310" width="212" height="38" rx="4" fill="#060607" stroke="#3a3a3e"/>
-              <text x="728" y="335" fill="#f4f4f5" font-size="16">{{settingsDraw.fieldActionValue}}</text>
-              <text x="716" y="380" fill="#c4c4ca" font-size="16">{{settingsDraw.fieldTargetLabel}}</text>
-              <rect x="716" y="390" width="212" height="38" rx="4" fill="#060607" stroke="#3a3a3e"/>
-              <text x="728" y="415" fill="#f4f4f5" font-size="16">{{settingsDraw.fieldTargetValue}}</text>
-              </svg>
-              <!--SETTINGS_PREVIEW_END-->
+              <picture>
+                <source media="(max-width: 899px)" srcset="{{build.prefix}}img/settings-narrow.png" width="616" height="746">
+                <img class="settings-shot" src="{{build.prefix}}img/settings.png" alt="{{customize.previewAlt}}" width="1440" height="909" loading="lazy">
+              </picture>
             </div>
             <figcaption class="settings-caption">{{customize.caption}}</figcaption>
           </figure>

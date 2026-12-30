@@ -144,7 +144,7 @@ try {
   await js(`document.querySelector('[data-preset="three"]').click()`);
   await shot("1440-convert-three");
 
-  for (const [width, height] of [[320, 700], [768, 1000], [1440, 900]]) {
+  for (const [width, height] of [[320, 700], [360, 740], [768, 1000], [1440, 900]]) {
     await view(width, height);
     await open();
     const over = await js("document.documentElement.scrollWidth - document.documentElement.clientWidth");
@@ -171,6 +171,10 @@ try {
     await shot(`${width}-submenu`);
     await key("Escape", "Escape", 27);
     await shot(`${width}-closed`);
+    await into("#customize");
+    const picture = await js(`(async () => { const i = document.querySelector(".settings-shot"); i.scrollIntoView({ behavior: "instant", block: "center" }); await i.decode(); return i.currentSrc.split("/").pop() + " " + i.naturalWidth; })()`);
+    check(picture === (width < 900 ? "settings-narrow.png 616" : "settings.png 1440"), `${width}px shows the settings picture: ${picture}`);
+    await shot(`${width}-settings`);
     for (const part of ["formats", "customize", "install"]) { await into("#" + part); await shot(`${width}-${part}`); }
     await js(`document.querySelector('[data-preset="pdf"]').click()`);
     await into("#convert-stage");

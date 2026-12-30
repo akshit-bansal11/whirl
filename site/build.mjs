@@ -1,6 +1,7 @@
 // Joins template.html with i18n/<lang>.json and facts.json into out/. Node standard library only.
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const dir = fileURLToPath(new URL(".", import.meta.url));
@@ -59,7 +60,7 @@ function release() {
     version: r.tag_name.replace(/^v/, ""),
     name: exe.name,
     url: exe.browser_download_url,
-    size: `${(exe.size / 1048576).toFixed(1)} MB`,
+    size: `${(exe.size / 1e6).toFixed(1)} MB`,
     sha: exe.digest?.startsWith("sha256:") ? exe.digest.slice(7) : null,
   };
 }
@@ -74,29 +75,8 @@ const data = {
   icons: facts.icons,
 };
 
-// The wheel in the settings drawing: the first default set, with the app's geometry and icons.
-function editorWheel(L) {
-  const { c, r, hub, icon } = facts.geometry;
-  const at = (rad, deg) => [c + rad * Math.sin((deg * Math.PI) / 180), c - rad * Math.cos((deg * Math.PI) / 180)].map((v) => v.toFixed(1)).join(" ");
-  const shape = ([kind, a, b, w, h, rx]) =>
-    kind === "p" ? `<path d="${a}"/>` : kind === "c" ? `<circle cx="${a}" cy="${b}" r="${w}"/>` : `<rect x="${a}" y="${b}" width="${w}" height="${h}" rx="${rx}"/>`;
-  const slots = facts.defaultSets[0].slots.map((slot, i) => {
-    const hue = facts.colors.hues[i], mid = i * 45, from = mid - 22, to = mid + 22;
-    const rim = `M ${at(r, from)} A ${r} ${r} 0 0 1 ${at(r, to)}`;
-    const [x, y] = at((hub + r) / 2 + 6, mid).split(" ").map(Number);
-    const ink = i === 0 ? facts.colors.text : hue;
-    return `<path d="${rim} L ${at(hub + 4, to)} A ${hub + 4} ${hub + 4} 0 0 0 ${at(hub + 4, from)} Z" fill="${i === 0 ? data.selectedHues[0] : facts.colors.disc}"/>` +
-      `<path d="${rim}" fill="none" stroke="${hue}" stroke-width="${i === 0 ? 5 : 2}"/>` +
-      `<g transform="translate(${x - 12} ${y - 22})" fill="none" stroke="${ink}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${(facts.icons[slot.icon] ?? []).map(shape).join("")}</g>` +
-      `<text x="${x}" y="${y + icon - 2}" fill="${ink}" font-size="17" text-anchor="middle">${esc(L(slot.labelKey))}</text>`;
-  }).join("");
-  return `<g transform="translate(468 327) scale(1.14) translate(${-c} ${-c})"><circle cx="${c}" cy="${c}" r="${r}" fill="${facts.colors.disc}"/>${slots}` +
-    `<circle cx="${c}" cy="${c}" r="${hub}" fill="${facts.colors.hub}" stroke="#3a3a3e"/>` +
-    `<text x="${c}" y="${c - 8}" fill="${facts.colors.sub}" font-size="17" text-anchor="middle">${esc(L("settingsDraw.hubTitle"))}</text>` +
-    `<text x="${c}" y="${c + 16}" fill="${facts.colors.text}" font-size="20" font-weight="600" text-anchor="middle">${esc(L("settingsDraw.hubItem"))}</text></g>`;
-}
-
-const out = dir + "out/";
+// Another folder may be given, so that check.mjs can try a build without touching out/.
+const out = process.argv[2] ? resolve(process.argv[2]) + "/" : dir + "out/";
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out + "img", { recursive: true });
 
@@ -106,7 +86,7 @@ const script = read("app.js").split("\n").map((l) => l.trim()).filter((l) => l &
 writeFileSync(out + "app.js", script);
 const favicon = readFileSync(dir + "../assets/brand/whirl/icon.svg", "utf8");
 writeFileSync(out + "favicon.svg", favicon);
-for (const img of ["settings.png", "social.png"]) if (existsSync(dir + "img/" + img)) cpSync(dir + "img/" + img, out + "img/" + img);
+for (const img of ["settings.png", "settings-narrow.png", "social.png"]) if (existsSync(dir + "img/" + img)) cpSync(dir + "img/" + img, out + "img/" + img);
 
 const url = (lang) => base + (lang === "en" ? "" : lang + "/");
 const rel = release();
@@ -153,9 +133,9 @@ for (const lang of langs) {
       langs.map((l) => `<a class="nav-link" lang="${l}" href="${prefix}${l === "en" ? "" : l + "/"}">${l.toUpperCase()}</a>`).join("") + "</span>",
     "build.i18nJson": json(text.app),
     "build.dataJson": json(data),
-    "build.editorWheel": editorWheel(L),
-    "release.url": rel ? rel.url : facts.releasesUrl,
-    "release.cta": esc(L(rel ? "release.downloadBtn" : "release.getOnGithub")),
+    // Before the first release there is nothing to download: one button, to the repository.
+    "release.actions": (rel ? `<a class="btn btn-primary" href="${esc(rel.url)}">${esc(L("release.downloadBtn"))}</a>` : "") +
+      `<a class="btn${rel ? "" : " btn-primary"}" href="${esc(facts.repo)}">${esc(L("hero.viewGithub"))}</a>`,
     "release.metaHtml": metaHtml,
     "release.installerName": esc(rel ? rel.name : L("release.installerGeneric")),
   };
@@ -165,16 +145,9 @@ for (const lang of langs) {
     return esc(L(key));
   });
 
-  let template = read("template.html");
-  if (existsSync(out + "img/settings.png")) {
-    template = template.replace(
-      /<!--SETTINGS_PREVIEW_START-->[\s\S]*<!--SETTINGS_PREVIEW_END-->/,
-      `<img class="settings-shot" src="{{build.prefix}}img/settings.png" alt="{{customize.previewAlt}}" loading="lazy">`,
-    );
-  }
   const target = out + (lang === "en" ? "" : lang + "/");
   mkdirSync(target, { recursive: true });
-  writeFileSync(target + "index.html", fill(template));
+  writeFileSync(target + "index.html", fill(read("template.html")));
 
   if (lang !== "en") continue;
   // The 404 page is served at any depth, so its links start at the base path.
