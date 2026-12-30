@@ -1,4 +1,4 @@
-<!-- source: sha256:7e655bb553c1 -->
+<!-- source: sha256:fd21bab79a59 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Windows के लिए एक गोल मेनू जो आपके माउस पॉइंटर पर खुलता है: ऐप खोलें, कमांड चलाएँ, चुने हुए टेक्स्ट पर काम करें और फ़ाइलें कन्वर्ट करें।</p>
@@ -49,7 +49,7 @@ GitHub की Windows मशीनों पर कमिट `02d6440` पर �
 
 ## इंस्टॉल करें
 
-Whirl के लिए 64-बिट Windows 10 या 11 चाहिए।
+Whirl के लिए 64-बिट Windows 10 (संस्करण 1607 या बाद का) या Windows 11 चाहिए।
 
 1. [रिलीज़ पेज](https://github.com/akshit-bansal11/whirl/releases/latest) से `Whirl-<version>-x64-setup.exe` डाउनलोड करें।
 2. इसे चलाएँ। यह इंस्टॉलर कोड-साइन नहीं किया गया है, इसलिए Windows **Windows ने आपके PC को सुरक्षित रखा** दिखा सकता है। इसका मतलब है कि Windows इसके प्रकाशक को नहीं जानता। अगर आपको फ़ाइल पर भरोसा है, तो **अधिक जानकारी** चुनें, उसके बाद **फिर भी चलाएँ** चुनें।

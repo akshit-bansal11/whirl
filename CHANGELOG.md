@@ -22,7 +22,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Apps show their own icon and websites their favicon. Website icons can be switched off.
 - A tray icon: left click opens the wheel, right click opens the menu.
 - Support for Windows contrast themes.
-- An installer for 64-bit Windows 10 and 11 that needs no administrator, with the third-party licence notices.
+- An installer for 64-bit Windows 10 (version 1607 or later) and 11 that needs no administrator, with the third-party licence notices.
 
 [Unreleased]: https://github.com/akshit-bansal11/whirl/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/akshit-bansal11/whirl/releases/tag/v0.1.0

@@ -1,6 +1,6 @@
 # Whirl user guide
 
-Whirl is a round menu for 64-bit Windows 10 and 11. How to install it is in the [README](../README.md#install).
+Whirl is a round menu for 64-bit Windows 10 (version 1607 or later) and 11. How to install it is in the [README](../README.md#install).
 
 ## Open and close the wheel
 

@@ -1,6 +1,7 @@
 # Installs the real setup file, measures the installed Whirl, then upgrades over it and uninstalls
 # while it runs. Numbers go to the log; WebView2 under Whirl, or a broken install, fails.
-param([Parameter(Mandatory)][string]$Setup)
+# -NoBuild writes the Run value itself, for a machine that only runs the finished programs.
+param([Parameter(Mandatory)][string]$Setup, [switch]$NoBuild)
 $ErrorActionPreference = 'Stop'
 $Setup = (Resolve-Path $Setup).Path
 $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Whirl'
@@ -125,9 +126,13 @@ Read-NewLines $from | Select-String -Pattern 'warmed ms=|context kind=' | ForEac
 Send-Tap 'esc'
 
 # "Start with Windows", written by the app's own function. The path must be in quotes.
-$env:WHIRL_INSTALLED_EXE = $exe
-cargo test --locked -p whirl --lib -- --ignored --exact autostart::tests::register_installed
-if ($LASTEXITCODE -ne 0) { throw 'the Run entry was not written' }
+if ($NoBuild) {
+  Set-ItemProperty $run -Name Whirl -Value "`"$exe`""
+} else {
+  $env:WHIRL_INSTALLED_EXE = $exe
+  cargo test --locked -p whirl --lib -- --ignored --exact autostart::tests::register_installed
+  if ($LASTEXITCODE -ne 0) { throw 'the Run entry was not written' }
+}
 if ((Get-ItemProperty $run).Whirl -ne "`"$exe`"") { throw 'The Run value is not the quoted path' }
 $config = Join-Path $data 'config.json'
 if (-not (Test-Path $config)) { Set-Content $config '{ "version": 1 }' }

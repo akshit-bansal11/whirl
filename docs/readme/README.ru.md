@@ -1,4 +1,4 @@
-<!-- source: sha256:7e655bb553c1 -->
+<!-- source: sha256:fd21bab79a59 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Круглое меню для Windows, которое открывается у указателя мыши: запускайте приложения, выполняйте команды, работайте с выделенным текстом и конвертируйте файлы.</p>
@@ -49,7 +49,7 @@
 
 ## Установка
 
-Для Whirl нужна 64-разрядная Windows 10 или 11.
+Для Whirl нужна 64-разрядная Windows 10 версии 1607 или новее либо Windows 11.
 
 1. Скачайте `Whirl-<version>-x64-setup.exe` со [страницы релизов](https://github.com/akshit-bansal11/whirl/releases/latest).
 2. Запустите его. Установщик не подписан цифровой подписью, поэтому Windows может показать окно **Система Windows защитила ваш компьютер**. Это значит, что Windows не знает издателя. Если вы доверяете файлу, нажмите **Подробнее**, а затем **Выполнить в любом случае**.
