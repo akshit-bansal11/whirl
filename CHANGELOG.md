@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- A downloader for optional add-ons, which checks every file before it is used, and its Settings page. The page is hidden until a feature uses it.
+
 ## [0.1.0] - 2026-12-29
 
 ### Added

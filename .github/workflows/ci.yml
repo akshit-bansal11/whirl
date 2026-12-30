@@ -120,6 +120,7 @@ jobs:
           - { family: contacts, tests: 'more::contacts::' }
           - { family: cad, tests: 'more::dxf::' }
           - { family: item-icon, tests: 'item_icon::' }
+          - { family: addon, tests: 'addon::' }
     runs-on: windows-latest
     timeout-minutes: 45
     steps:

@@ -1,6 +1,7 @@
 //! Whirl's built-in converter. Each family of formats is a module; this file holds only the table
 //! of families. `whirl-convert.exe` is the command line of this library.
 
+pub mod addon;
 pub mod contract;
 pub mod docs;
 pub mod icon;

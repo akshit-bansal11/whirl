@@ -5,7 +5,7 @@
 mod shell;
 #[cfg(test)]
 mod tests;
-mod web;
+pub(crate) mod web;
 
 use std::io::{BufRead, Read};
 use std::thread;

@@ -16,10 +16,20 @@ pub(super) fn load(win: &Win) {
     state.asking = false;
     state.saved = false;
     let page = state.model.as_ref().map_or_else(Page::default, |m| m.page);
+    // A download goes on over a reload, so what it is for is kept.
+    let kept = state.model.as_mut().map(|m| std::mem::take(&mut m.addons));
     match settings::load(&*win.app, &mut state.seen) {
         Ok(view) => {
             let mut model = Model::new(view.config);
             model.page = page;
+            model.addons = kept.unwrap_or_else(|| {
+                Addons::new(
+                    win.app.addons_page(),
+                    win.app.addon_list(),
+                    win.app.addon_dir(),
+                )
+            });
+            model.addons.scan();
             model.autostart = win.app.autostart().unwrap_or(false);
             model.own = win.app.own_icons();
             model.downloads = downloads;
@@ -40,6 +50,8 @@ pub(super) fn load(win: &Win) {
         Err(e) => {
             state.model = None;
             state.load_error = e;
+            // There is nowhere to show a download now.
+            stop_download(state);
         }
     }
 }
@@ -204,17 +216,87 @@ pub(super) fn keep_editing(win: &Win) {
     post(win.window, APP_REFRESH, 0, 0);
 }
 
-pub(super) fn work(win: &Win) {
+/// Starts the download that is first in the queue, or ends the one that was cancelled.
+pub(super) fn pump(win: &Win) {
+    let Ok(mut state) = win.state.try_borrow_mut() else {
+        return;
+    };
+    let state = &mut *state;
+    let Some(model) = &mut state.model else {
+        return;
+    };
+    if let Some(running) = &state.download {
+        if model.addons.stopping {
+            running.cancelled.store(true, Ordering::SeqCst);
+        }
+        return;
+    }
+    let Some(addon) = model
+        .addons
+        .queue
+        .first()
+        .and_then(|i| model.addons.list.get(*i))
+    else {
+        return;
+    };
+    let id = addon.id;
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let flag = cancelled.clone();
+    let app = win.app.clone();
+    let send = state.send.clone();
+    let window = win.window.0 as isize;
+    let thread = std::thread::spawn(move || {
+        let tell = |work| {
+            if send.send(work).is_ok() {
+                post(HWND(window as *mut c_void), APP_WORK, 0, 0);
+            }
+        };
+        // Not while a feature uses it.
+        let result = crate::addons::claim_change(id).and_then(|_change| {
+            app.download_addon(id, &flag, &mut |done, total| {
+                tell(Work::Progress(done, total));
+            })
+        });
+        tell(Work::Downloaded(result));
+    });
+    state.download = Some(Download { thread, cancelled });
+}
+
+/// Ends the download and waits until it has cleared up: no half file stays behind.
+pub(super) fn stop_download(state: &mut State) {
+    if let Some(running) = state.download.take() {
+        running.cancelled.store(true, Ordering::SeqCst);
+        if running.thread.join().is_err() {
+            tracing::warn!("download thread failed");
+        }
+    }
+}
+
+/// Takes in what the threads sent. True when only the progress of a download moved.
+pub(super) fn work(win: &Win) -> bool {
+    let mut progress_only = true;
+    let mut downloaded = false;
     let changed = {
         let Ok(mut state) = win.state.try_borrow_mut() else {
-            return;
+            return false;
         };
         let state = &mut *state;
         let mut changed = false;
         let mut redraw = false;
         while let Ok(done) = state.receive.try_recv() {
             if let Some(model) = &mut state.model {
+                progress_only &= matches!(done, Work::Progress(..));
                 match done {
+                    Work::Progress(done, total) => model.addons.progress = (done, total),
+                    Work::Downloaded(result) => {
+                        if let Some(running) = state.download.take() {
+                            // It has sent its last word.
+                            let _ = running.thread.join();
+                        }
+                        model.addons.finished(result);
+                        downloaded = true;
+                        redraw = true;
+                    }
                     Work::Apps(apps) => model.apps = apps,
                     Work::Options(options) => model.options = Some(options),
                     Work::Icon(what, old, answer) => {
@@ -244,4 +326,8 @@ pub(super) fn work(win: &Win) {
     if changed {
         post(win.window, APP_REFRESH, 0, 0);
     }
+    if downloaded {
+        pump(win);
+    }
+    progress_only
 }
