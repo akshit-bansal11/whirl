@@ -31,6 +31,7 @@ whirl.exe  --starts-->  whirl-convert.exe  --starts-->  whirl-media.exe
 
 - The job's memory: half of the PC's memory, at least 2 GB and at most 4 GB.
 - A running conversion that reports nothing for 10 minutes is ended. There is no limit on the total time. Time the PC slept does not count.
+- Upscaling: a result, and each step on the way to it, of at most 268 million pixels and 65,535 on a side. While the engine runs the converter reports every 30 seconds, also when the engine says nothing; it ends an engine that says nothing for 30 minutes (`crates/convert/src/picture/upscale.rs`).
 - Asking the converter for its menu or options: 10 seconds. Turning an SVG into an own icon: 5 seconds for the drawing and 20 in all, the reading of the fonts included; at most 1 MB in and 400 paths.
 - One drop: at most 200 files.
 - One input file: 512 MB; unpacked: 2 GB; pictures: 120 million pixels; documents: 2,000 pages; nesting: 64 (`LIMITS` in `crates/convert/src/contract.rs`). Families add their own lower limits.

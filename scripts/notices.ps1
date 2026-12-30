@@ -102,6 +102,18 @@ FFmpeg was configured with:
 foreach ($text in Get-ChildItem scripts/licences/media/*.txt | Sort-Object Name) {
   $out += New-Section "Licence: $($text.BaseName)" (Read-Text $text.FullName)
 }
+# Not in the installer: what the person can download on the Add-ons page.
+$out += New-Section 'Optional downloads: upscaling' @'
+These are not part of Whirl. Whirl downloads them only when asked, from their own projects.
+
+- Real-ESRGAN-ncnn-vulkan (upscaling engine): MIT licence, Copyright (c) 2021 Xintao Wang, Copyright (c) 2019 nihui.
+  https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan. It comes with vcomp140.dll, Microsoft's OpenMP runtime.
+- Real-ESRGAN models (Photo, Drawings, Fast): BSD 3-Clause licence, Copyright (c) 2021 Xintao Wang.
+  https://github.com/xinntao/Real-ESRGAN
+- 4xHFA2k (High Fidelity) by Philip Hofmann (Phhofm), Creative Commons Attribution 4.0
+  (https://creativecommons.org/licenses/by/4.0/), converted to ncnn.
+  https://github.com/upscayl/custom-models
+'@
 $out += New-Section 'Rust standard library' (Get-Vendored 'rust-std.txt')
 
 [System.IO.File]::WriteAllText((Join-Path $PWD 'THIRD-PARTY-NOTICES.txt'), ($out -join "`n`n") + "`n")

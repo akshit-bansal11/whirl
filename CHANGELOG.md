@@ -6,7 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- A downloader for optional add-ons, which checks every file before it is used, and its Settings page. The page is hidden until a feature uses it.
+- A downloader for optional add-ons, which checks every file before it is used, and its Settings page, **Add-ons**.
+- AI upscaling of pictures, 2x to 16x, with models you download: **Upscale** on the page Tools. It needs a graphics card with Vulkan.
 
 ## [0.1.0] - 2026-12-29
 

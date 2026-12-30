@@ -54,6 +54,7 @@ Add-ons are optional tools on the **Add-ons** page of Settings. Nothing is fetch
 - Each file has a size limit, a temporary name until its size and SHA-256 are right, and is removed when they are not.
 - Addresses, sizes and checksums are built into Whirl. The one exception is a program that is always taken at its newest, from the official releases of its project: it is checked against the `SHA2-256SUMS` of that release. That finds a damaged file, not a taken-over project account.
 - The files are kept in `%LOCALAPPDATA%\Whirl\addons` and checked again before their first use after Whirl starts. A program or library there that is not part of an add-on stops their use.
+- Upscaling runs a downloaded program, Real-ESRGAN-ncnn-vulkan, and reads downloaded model files. Both have built-in checksums. The program is started by its full path, without a shell, as a child of the converter and so inside its job with the memory limit. It is given a PNG that the converter wrote itself, not your file. It is not sandboxed: it runs with your rights, and Whirl cannot check what it does.
 - Not covered: another program running as you can change these files, or Whirl itself, after the check.
 
 ## What it never does
