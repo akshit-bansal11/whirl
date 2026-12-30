@@ -72,7 +72,7 @@ impl Drop for Styles {
 }
 
 /// `0xRRGGBB` as GDI wants it.
-fn colour(rgb: u32) -> COLORREF {
+pub fn colour(rgb: u32) -> COLORREF {
     COLORREF(((rgb & 0xff) << 16) | (rgb & 0xff00) | ((rgb >> 16) & 0xff))
 }
 
@@ -125,6 +125,7 @@ pub struct Fonts {
     pub body: HFONT,
     pub heading: HFONT,
     pub title: HFONT,
+    pub small: HFONT,
 }
 
 /// What the window paints with. Freed with it.
@@ -147,11 +148,12 @@ fn fonts(dpi: u32) -> Fonts {
         body: font(px(15), 400),
         heading: font(px(17), 600),
         title: font(px(24), 600),
+        small: font(px(13), 600),
     }
 }
 
 fn delete(fonts: Fonts) {
-    for font in [fonts.body, fonts.heading, fonts.title] {
+    for font in [fonts.body, fonts.heading, fonts.title, fonts.small] {
         // SAFETY: ours, and no control uses it any more.
         let _ = unsafe { DeleteObject(font.into()) };
     }

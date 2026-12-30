@@ -154,10 +154,9 @@ fn unused(dir: &Path, used: &[&str]) -> Vec<PathBuf> {
     unused
 }
 
-/// Whether the saved config is there and is read without a problem.
+/// Whether the saved config is there and is read without a problem. Never writes one.
 fn readable(data: &Path) -> bool {
-    let loaded = store::load(data);
-    loaded.problem.is_none() && loaded.bytes.flatten().is_some()
+    store::read_existing(data).is_some()
 }
 
 /// The config whose unused icons may be recycled. None when this start made it, when it cannot be
@@ -168,10 +167,10 @@ fn sweepable(data: &Path, created: bool) -> Option<Config> {
             .to_string_lossy()
             .starts_with("config.broken-")
     });
-    if created || set_aside || !readable(data) {
+    if created || set_aside {
         return None;
     }
-    Some(store::load(data).config)
+    store::read_existing(data)
 }
 
 /// Recycles unused icons, at most once a day.
@@ -282,6 +281,15 @@ pub(crate) fn start(app: &AppState, created: bool) {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    #[test]
+    fn reading_the_switch_never_writes_a_config() {
+        let dir = std::env::temp_dir().join(format!("whirl-no-config-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("folder");
+        assert!(!super::readable(&dir));
+        assert!(super::sweepable(&dir, false).is_none());
+        assert_eq!(std::fs::read_dir(&dir).expect("folder").count(), 0);
+    }
+
     use whirl_core::defaults::defaults;
 
     use super::*;

@@ -6,9 +6,13 @@ use std::sync::{Arc, MutexGuard};
 
 use whirl_core::config::Config;
 use whirl_core::convert::Setting;
+use whirl_core::picture_icon::What;
 use whirl_core::store;
 use whirl_core::validate::validate;
 
+use crate::auto_icons;
+use crate::settings_ui::icon_source::{self, Icon};
+use crate::settings_ui::system;
 use crate::wheel::AppState;
 use crate::{converter, data_dir, settings_ui, shell_autostart, shell_hotkey};
 
@@ -26,6 +30,31 @@ pub trait App: Send + Sync {
     fn set_autostart(&self, on: bool) -> Result<(), String>;
     /// Slow: not for the window's thread.
     fn converter_options(&self) -> Result<Vec<Setting>, String>;
+
+    /// The programs with a window now, for a new wheel.
+    fn programs(&self) -> Vec<String> {
+        system::programs()
+    }
+    /// The icons the user added.
+    fn own_icons(&self) -> Vec<Icon> {
+        icon_source::own()
+    }
+    /// Makes an own icon of SVG or of a picture, as `icon_source::import` does.
+    fn import_icon(
+        &self,
+        bytes: Vec<u8>,
+        svg: bool,
+        done: Box<dyn FnOnce(Result<String, String>) + Send>,
+    ) {
+        icon_source::import(bytes, svg, done);
+    }
+    /// Removes an own icon that neither the saved settings nor `editing` use.
+    fn remove_icon(&self, name: &str, editing: &Config) -> Result<(), String> {
+        crate::own_icons::remove(name, editing)
+    }
+    /// Gets the icon of an app or a website. Returns at once; `done` gets the icon's name or a
+    /// sentence, on any thread.
+    fn request_icon(&self, what: What, done: Box<dyn FnOnce(Result<String, String>) + Send>);
 }
 
 pub const TAKEN: &str = "Shortcut is taken by another app";
@@ -49,6 +78,12 @@ pub struct ConfigView {
 pub struct AppChoice {
     pub name: String,
     pub target: String,
+}
+
+/// Whether the file is not the one that was last read or written.
+pub fn changed(app: &dyn App, seen: &Seen) -> bool {
+    app.data_dir()
+        .is_some_and(|dir| store::snapshot(&dir).ok() != *seen)
 }
 
 /// Reads the file again, so a hand edit shows up.
@@ -193,6 +228,10 @@ impl App for Shell {
 
     fn converter_options(&self) -> Result<Vec<Setting>, String> {
         converter_options()
+    }
+
+    fn request_icon(&self, what: What, done: Box<dyn FnOnce(Result<String, String>) + Send>) {
+        auto_icons::request(&self.0, what, move |_, answer| done(answer));
     }
 }
 

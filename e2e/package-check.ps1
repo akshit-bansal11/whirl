@@ -12,6 +12,7 @@ $tap = Join-Path $PSScriptRoot 'tap.ps1'
 Add-Type -Namespace W -Name G -MemberDefinition @'
 [DllImport("user32.dll")] public static extern uint GetGuiResources(System.IntPtr process, uint flags);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern System.IntPtr FindWindowW(string cls, string title);
+[DllImport("user32.dll")] public static extern System.IntPtr SendMessageW(System.IntPtr hwnd, uint msg, System.IntPtr w, System.IntPtr l);
 [DllImport("user32.dll")] public static extern bool PostMessageW(System.IntPtr hwnd, uint msg, System.IntPtr w, System.IntPtr l);
 '@
 
@@ -100,6 +101,10 @@ foreach ($k in 0x28, 0x28, 0x0D) { Send-Window $shell 0x0100 $k 0; Start-Sleep -
 Wait-New $from 'settings open'
 Start-Sleep -Seconds 5
 Show-Footprint '(c) settings open' $app
+# WM_GETICON answers only an icon the window was given itself, here the one of whirl.exe: small and big.
+foreach ($which in 0, 1) {
+  if ([W.G]::SendMessageW((Find-Window 'WhirlSettings'), 0x7F, [IntPtr]$which, [IntPtr]::Zero) -eq [IntPtr]::Zero) { throw 'the settings window has no icon of its own' }
+}
 Send-Window (Find-Window 'WhirlSettings') 0x0010 0 0
 Start-Sleep -Seconds 10
 if ((Find-Window 'WhirlSettings') -ne [IntPtr]::Zero) { throw 'settings did not close' }

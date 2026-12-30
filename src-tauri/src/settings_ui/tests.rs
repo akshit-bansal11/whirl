@@ -12,15 +12,17 @@ use std::time::{Duration, Instant};
 use whirl_core::config::{Action, Body, Config};
 use whirl_core::defaults::defaults;
 use whirl_core::{editor, store};
-use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleBitmap, CreateCompatibleDC,
-    DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, GetDIBits, ReleaseDC, SelectObject,
+    DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, GetDIBits, MapWindowPoints, ReleaseDC,
+    SelectObject,
 };
 use windows::Win32::Storage::Xps::{PRINT_WINDOW_FLAGS, PrintWindow};
 use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
 };
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::ProcessStatus::{
     GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,
 };
@@ -28,14 +30,18 @@ use windows::Win32::System::Threading::{
     GR_GDIOBJECTS, GR_USEROBJECTS, GetCurrentProcess, GetCurrentProcessId, GetGuiResources,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumChildWindows, GUITHREADINFO, GetClassNameW, GetGUIThreadInfo, GetWindowRect,
-    GetWindowTextW, GetWindowThreadProcessId, PostMessageW, SWP_NOMOVE, SWP_NOZORDER, SendMessageW,
-    SetWindowPos,
+    EnumChildWindows, GUITHREADINFO, GetClassNameW, GetClientRect, GetGUIThreadInfo, GetWindowRect,
+    GetWindowTextW, GetWindowThreadProcessId, IMAGE_ICON, LR_DEFAULTCOLOR, LoadImageW,
+    PostMessageW, SWP_NOMOVE, SWP_NOZORDER, SendMessageW, SetCursorPos, SetWindowPos,
 };
-use windows::core::{BOOL, HSTRING};
+use windows::core::{BOOL, HSTRING, PCWSTR};
 
-use super::window::{self, APP_BLUR, APP_CHORD, APP_PANIC, APP_SHOW};
+use super::system::Dropped;
+use super::window::{
+    self, APP_BLUR, APP_CHORD, APP_DROP, APP_PANIC, APP_PRESS, APP_SHOW, APP_STEP,
+};
 use crate::settings::App;
+use whirl_core::picture_icon::What;
 
 /// The shortcut typed here. Joined, so that the secret scan does not take it for a key.
 const CHORD: &str = concat!("Ctrl+", "Shift+", "Esc");
@@ -53,6 +59,12 @@ struct Fake {
     taken: Mutex<Vec<String>>,
     /// While set, the converter has not answered yet.
     slow: AtomicBool,
+    /// What an icon was asked for.
+    asked: Mutex<Vec<String>>,
+    /// While set to a window, there is one own icon, and removing it looks at that window.
+    own: std::sync::atomic::AtomicIsize,
+    /// Whether the window's state was in use while an icon was removed.
+    reentrant: Mutex<Option<bool>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -107,6 +119,36 @@ impl App for Fake {
         Ok(())
     }
 
+    fn programs(&self) -> Vec<String> {
+        vec!["notepad.exe".to_owned()]
+    }
+
+    fn own_icons(&self) -> Vec<super::icon_source::Icon> {
+        if self.own.load(Ordering::SeqCst) == 0 {
+            return Vec::new();
+        }
+        vec![super::icon_source::Icon {
+            name: "own:0123456789abcdef".to_owned(),
+            label: "Mine".to_owned(),
+            words: String::new(),
+        }]
+    }
+
+    fn remove_icon(&self, _: &str, _: &Config) -> Result<(), String> {
+        let window = h(self.own.load(Ordering::SeqCst));
+        *lock(&self.reentrant) = Some(window::borrowed(window));
+        Ok(())
+    }
+
+    fn request_icon(&self, what: What, done: Box<dyn FnOnce(Result<String, String>) + Send>) {
+        lock(&self.asked).push(what.request());
+        done(if what.request().contains("notepad") {
+            Ok("Smile".to_owned())
+        } else {
+            Err("This one has no icon.".to_owned())
+        });
+    }
+
     fn converter_options(&self) -> Result<Vec<whirl_core::convert::Setting>, String> {
         let end = Instant::now() + Duration::from_secs(10);
         while self.slow.load(Ordering::SeqCst) && Instant::now() < end {
@@ -116,7 +158,9 @@ impl App for Fake {
             r#"[{"key":"output.folder","group":"Output","label":"Folder (empty: next to the original)","type":"text","max":200,"default":""},
                 {"key":"output.pattern","group":"Output","label":"File name ({name} is the original)","type":"text","max":100,"default":"{name}"},
                 {"key":"jpg.quality","group":"JPG","label":"Quality","type":"number","min":1,"max":100,"default":80},
-                {"key":"jpg.strip","group":"JPG","label":"Remove information","type":"toggle","default":false}]"#,
+                {"key":"jpg.strip","group":"JPG","label":"Remove information","type":"toggle","default":false},
+                {"key":"picture.metadata","group":"Pictures","label":"Keep metadata","type":"toggle","default":true},
+                {"key":"media.max_height","group":"Video","label":"Largest resolution","type":"choice","choices":[["original","As the original"],["720","720p"]],"default":"original"}]"#,
         )
         .map_err(|e| e.to_string())
     }
@@ -135,6 +179,9 @@ fn fake(name: &str) -> Arc<Fake> {
         held: Mutex::new(Vec::new()),
         taken: Mutex::new(Vec::new()),
         slow: AtomicBool::new(false),
+        asked: Mutex::new(Vec::new()),
+        own: Default::default(),
+        reentrant: Mutex::new(None),
     })
 }
 
@@ -143,6 +190,7 @@ fn file(app: &Fake) -> Vec<u8> {
 }
 
 fn until(what: &str, check: impl Fn() -> bool) {
+    note(what);
     let end = Instant::now() + Duration::from_secs(10);
     while !check() {
         assert!(Instant::now() < end, "timed out waiting for {what}");
@@ -238,16 +286,64 @@ fn labelled(window: HWND, label: &str) -> HWND {
     }
 }
 
+fn park() {
+    // SAFETY: only numbers.
+    unsafe { SetCursorPos(0, 0) }.expect("pointer");
+}
+
+/// The last one with this text: a wheel of the list on the left is called "More" too, and the
+/// button of the row under the wheel comes after it.
+fn button(window: HWND, name: &str) -> Option<HWND> {
+    children(window)
+        .into_iter()
+        .rev()
+        .find(|c| shown(*c) && class(*c) == "Button" && text(*c) == name)
+}
+
 fn click(window: HWND, name: &str) {
-    let button = named(window, name).unwrap_or_else(|| panic!("no button {name}"));
-    // Posted, as a user's click would arrive: after what is already waiting.
-    post(button, 0xf5, 0, 0);
+    note(name);
+    // These are on screen only once "More" is pressed.
+    let others = [
+        "Windows",
+        "Convert",
+        "Snip",
+        "Open windows",
+        "Several steps",
+        "Text action",
+        "Switch to app",
+    ];
+    if others.contains(&name) && button(window, name).is_none() {
+        click(window, "More");
+    }
+    let end = Instant::now() + Duration::from_secs(10);
+    loop {
+        if let Some(found) = button(window, name) {
+            // Posted, as a user's click would arrive: after what is already waiting.
+            post(found, 0xf5, 0, 0);
+            // Let it be done before the next step looks.
+            sleep(Duration::from_millis(250));
+            return;
+        }
+        assert!(Instant::now() < end, "no button {name}");
+        sleep(Duration::from_millis(20));
+    }
 }
 
 fn type_in(control: HWND, value: &str) {
     let value = HSTRING::from(value);
-    // An edit control tells its parent about this like about typing.
-    send(control, 0xc, 0, value.as_ptr() as isize);
+    // SAFETY: a plain query.
+    let style = unsafe {
+        use windows::Win32::UI::WindowsAndMessaging::{GWL_STYLE, GetWindowLongPtrW};
+        GetWindowLongPtrW(control, GWL_STYLE)
+    };
+    if style & 0x4 == 0 {
+        // An edit control tells its parent about this like about typing.
+        send(control, 0xc, 0, value.as_ptr() as isize);
+    } else {
+        // One of several lines does not, so all is selected and replaced.
+        send(control, 0xb1, 0, -1);
+        send(control, 0xc2, 1, value.as_ptr() as isize);
+    }
 }
 
 /// Picks a row of a combo box as a user would.
@@ -277,7 +373,37 @@ fn discard() {
     let _ = super::close();
 }
 
+/// What the tests did last, for the watchdog.
+static LAST: Mutex<String> = Mutex::new(String::new());
+
+fn note(what: &str) {
+    let test = std::thread::current().name().unwrap_or("").to_owned();
+    *lock(&LAST) = format!("{test}: {what}");
+}
+
+/// A message sent to a window that hangs never returns: end the run and say where.
+fn watch() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        std::thread::spawn(|| {
+            let mut seen = (String::new(), Instant::now());
+            loop {
+                sleep(Duration::from_secs(1));
+                let now = lock(&LAST).clone();
+                if now != seen.0 {
+                    seen = (now, Instant::now());
+                } else if !now.is_empty() && seen.1.elapsed() > Duration::from_secs(90) {
+                    use std::io::Write;
+                    let _ = writeln!(std::io::stderr(), "the window hangs after {now}");
+                    std::process::exit(1);
+                }
+            }
+        });
+    });
+}
+
 fn serial() -> MutexGuard<'static, ()> {
+    watch();
     let guard = lock(&SERIAL);
     discard();
     guard
@@ -535,11 +661,126 @@ fn focus_on(window: HWND, target: HWND) {
     panic!("Tab never got there");
 }
 
-/// Makes slot 1 a single action of the kind in this row of the Action list.
-fn action(window: HWND, kind: usize) {
-    pick(labelled(window, "Type"), 1);
-    until("the action", || named(window, "Action").is_some());
-    pick(labelled(window, "Action"), kind);
+fn canvas(window: HWND) -> HWND {
+    labelled(window, "Wheel")
+}
+
+/// A point of the wheel: `radius` of the 520 it is drawn in, `degrees` from the top, as a
+/// screen point.
+fn on_wheel(window: HWND, radius: f64, degrees: f64) -> POINT {
+    let canvas = canvas(window);
+    let mut rect = RECT::default();
+    // SAFETY: the out pointer is valid.
+    unsafe { GetWindowRect(canvas, &mut rect) }.expect("rect");
+    let k = f64::from(rect.right - rect.left) / 520.0;
+    let (x, y) = whirl_core::geometry::pt(radius, degrees);
+    POINT {
+        x: rect.left + (x * k) as i32,
+        y: rect.top + (y * k) as i32,
+    }
+}
+
+fn slot_at(window: HWND, i: usize) -> POINT {
+    on_wheel(window, 120.0, i as f64 * 45.0)
+}
+
+/// The middle of the item `i` of `count` places in the open submenu of `slot`.
+fn child_at(window: HWND, slot: usize, count: usize, i: usize) -> POINT {
+    let fan = whirl_core::geometry::child_arc(slot, 8, count);
+    on_wheel(window, 215.0, fan.start + i as f64 * fan.width)
+}
+
+fn centre(control: HWND) -> POINT {
+    let mut rect = RECT::default();
+    // SAFETY: the out pointer is valid.
+    unsafe { GetWindowRect(control, &mut rect) }.expect("rect");
+    POINT {
+        x: (rect.left + rect.right) / 2,
+        y: (rect.top + rect.bottom) / 2,
+    }
+}
+
+fn lparam(to: HWND, at: POINT) -> isize {
+    let mut points = [at];
+    // SAFETY: the slice is ours.
+    unsafe { MapWindowPoints(None, Some(to), &mut points) };
+    ((points[0].y as u16 as isize) << 16) | points[0].x as u16 as isize
+}
+
+/// The button goes down on `control` at a screen point.
+fn press(control: HWND, at: POINT) {
+    // SAFETY: only numbers. The pointer is put there so that Windows' own moves agree.
+    unsafe { SetCursorPos(at.x, at.y) }.expect("pointer");
+    sleep(Duration::from_millis(100));
+    post(control, 0x201, 1, lparam(control, at));
+}
+
+fn move_to(window: HWND, at: POINT) {
+    // SAFETY: only numbers.
+    unsafe { SetCursorPos(at.x, at.y) }.expect("pointer");
+    post(window, 0x200, 1, lparam(window, at));
+    sleep(Duration::from_millis(100));
+}
+
+fn release(window: HWND, at: POINT) {
+    post(window, 0x202, 0, lparam(window, at));
+    sleep(Duration::from_millis(300));
+    park();
+}
+
+fn click_wheel(window: HWND, at: POINT) {
+    press(canvas(window), at);
+    release(window, at);
+}
+
+fn drag(window: HWND, from: HWND, at: POINT, to: POINT) {
+    press(from, at);
+    move_to(window, to);
+    release(window, to);
+}
+
+fn drag_slot(window: HWND, from: POINT, to: POINT) {
+    drag(window, canvas(window), from, to);
+}
+
+/// A key on the wheel.
+fn wheel_key(window: HWND, key: usize, ctrl: bool) {
+    note(&format!("key {key:#x}"));
+    post(window, APP_PRESS, key, isize::from(ctrl));
+    sleep(Duration::from_millis(250));
+}
+
+/// The labels of the first wheel, slot by slot, a submenu with its items in brackets.
+fn shape(c: &Config) -> Vec<String> {
+    c.sets[0]
+        .slots
+        .iter()
+        .map(|slot| match slot {
+            None => String::new(),
+            Some(slot) => match &slot.body {
+                Body::Ring(children) => {
+                    let names: Vec<&str> = children.iter().map(|c| c.label.as_str()).collect();
+                    format!("{}[{}]", slot.label, names.join(" "))
+                }
+                _ => slot.label.clone(),
+            },
+        })
+        .collect()
+}
+
+/// The default wheel is full: empties one slot by a click and Delete.
+fn free(window: HWND, app: &Arc<Fake>, i: usize) {
+    click_wheel(window, slot_at(window, i));
+    click(window, "Delete");
+    until("a free slot", || app.config().sets[0].slots[i].is_none());
+}
+
+/// Empties the first slot, which is selected, and puts a new item of a kind there.
+fn add(window: HWND, app: &Arc<Fake>, tile: &str) {
+    click(window, "Delete");
+    until("an empty slot", || app.config().sets[0].slots[0].is_none());
+    click(window, tile);
+    until(tile, || app.config().sets[0].slots[0].is_some());
 }
 
 #[test]
@@ -547,10 +788,12 @@ fn escape_and_tab_leave_the_paste_field() {
     let _serial = serial();
     let app = fake("paste");
     let window = open(&app, None);
-    action(window, 4);
-    // An empty text cannot be saved. The form is made again when that shows.
+    add(window, &app, "Text");
+    until("the field", || labelled_now(window, "Text to paste"));
+    // An empty name cannot be saved.
+    type_in(labelled(window, "Name"), "");
     until("the refusal", || named(window, "Not saved").is_some());
-    let field = labelled(window, "Text");
+    let field = labelled(window, "Text to paste");
     focus_on(window, field);
     // Escape closes the window, which asks first here. Escape again goes back to editing.
     key(field, 0x1b);
@@ -559,7 +802,7 @@ fn escape_and_tab_leave_the_paste_field() {
     until("the question to go", || {
         named(window, "Keep editing").is_none()
     });
-    assert!(named(window, "Text").is_some_and(shown), "the form is gone");
+    let field = labelled(window, "Text to paste");
     focus_on(window, field);
     key(field, 0x9);
     until("Tab to leave", || focused(window) != field);
@@ -572,13 +815,13 @@ fn open_window(window: HWND) -> bool {
 }
 
 #[test]
-fn escape_closes_from_any_tab_and_field_and_keeps_the_edit() {
+fn escape_closes_from_any_page_and_field_and_keeps_the_edit() {
     let _serial = serial();
     let app = fake("escape");
 
     // At once after typing: the pending edit is written first.
     let window = open(&app, None);
-    let field = labelled(window, "Label");
+    let field = labelled(window, "Name");
     focus_on(window, field);
     type_in(field, "AtEscape");
     key(field, 0x1b);
@@ -586,10 +829,10 @@ fn escape_closes_from_any_tab_and_field_and_keeps_the_edit() {
     assert_eq!(label_of(&store::load(&app.dir).config), "AtEscape");
     assert!(super::close());
 
-    // Another tab. In the shortcut field Escape only leaves recording.
+    // Another page. In the shortcut field Escape only leaves recording.
     let window = open(&app, None);
     general(window);
-    let shortcut = labelled(window, "Shortcut");
+    let shortcut = labelled(window, "Open Whirl with");
     focus_on(window, shortcut);
     key(shortcut, 0x1b);
     until("the field to be left", || focused(window) != shortcut);
@@ -612,7 +855,7 @@ fn an_edit_that_cannot_be_saved_is_asked_about() {
     let _serial = serial();
     let app = fake("ask");
     let window = open(&app, None);
-    type_in(labelled(window, "Label"), "");
+    type_in(labelled(window, "Name"), "");
     until("the refusal", || named(window, "Not saved").is_some());
 
     // Tray Quit: it asks, with "Keep editing" focused, and Quit is called off.
@@ -627,12 +870,12 @@ fn an_edit_that_cannot_be_saved_is_asked_about() {
     });
 
     // Windows shutting down: nothing is asked, and the last valid edit is written.
-    type_in(labelled(window, "Label"), "Good");
+    type_in(labelled(window, "Name"), "Good");
     // The form is made again when the error under the field goes.
     until("the error to go", || {
         named(window, "must be 1 to 10 characters").is_none()
     });
-    type_in(labelled(window, "Label"), "");
+    type_in(labelled(window, "Name"), "");
     send(window, 0x11, 0, 0);
     assert_eq!(label_of(&store::load(&app.dir).config), "Good");
     assert!(named(window, "Keep editing").is_none());
@@ -645,21 +888,14 @@ fn an_edit_that_cannot_be_saved_is_asked_about() {
 }
 
 fn general(window: HWND) {
-    let tabs = named(window, "Settings sections").expect("tabs");
-    post(tabs, 0x100, 0x27, 0x014d_0001);
-    until("the General tab", || {
-        named(window, "Reset to defaults").is_some()
+    click(window, "General");
+    until("the General page", || {
+        button(window, "Reset wheels...").is_some()
     });
 }
 
 fn converter(window: HWND) {
-    let tabs = named(window, "Settings sections").expect("tabs");
-    // Two presses of Right.
-    post(tabs, 0x100, 0x27, 0x014d_0001);
-    until("the General tab", || {
-        named(window, "Reset to defaults").is_some()
-    });
-    post(tabs, 0x100, 0x27, 0x014d_0001);
+    click(window, "Converter");
 }
 
 #[test]
@@ -667,7 +903,9 @@ fn a_held_key_and_a_second_click_do_nothing() {
     let _serial = serial();
     let app = fake("repeat");
     let window = open(&app, None);
-    let add = named(window, "Add set").expect("add");
+    click(window, "+ New wheel");
+    until("the question", || button(window, "Everyday").is_some());
+    let add = button(window, "Everyday").expect("add");
     focus_on(window, add);
     // Bit 30: the key was down already.
     post(add, 0x100, 0xd, 0x401c_0001);
@@ -675,12 +913,11 @@ fn a_held_key_and_a_second_click_do_nothing() {
     assert_eq!(app.config().sets.len(), 2, "a held Enter pressed");
     key(add, 0xd);
     until("Enter", || app.config().sets.len() == 3);
-
     let _ = super::close();
 }
 
 #[test]
-fn the_converter_tab_stores_what_differs_from_the_default() {
+fn the_converter_page_stores_what_differs_from_the_default() {
     let _serial = serial();
     let app = fake("converter");
     app.slow.store(true, Ordering::SeqCst);
@@ -690,8 +927,9 @@ fn the_converter_tab_stores_what_differs_from_the_default() {
         named(window, "Reading the options").is_some()
     });
     app.slow.store(false, Ordering::SeqCst);
+    click(window, "All options");
     until("the options", || {
-        named(window, "JPG: Remove information").is_some()
+        button(window, "JPG: Remove information").is_some()
     });
     click(window, "JPG: Remove information");
     until("the choice to be stored", || {
@@ -701,6 +939,19 @@ fn the_converter_tab_stores_what_differs_from_the_default() {
     until("the default to be left out", || {
         app.config().convert.is_empty()
     });
+    // The usual four, at the top.
+    click(window, "Remove photo location and camera info");
+    until("no metadata", || {
+        app.config().convert.get("picture.metadata") == Some(&false.into())
+    });
+    pick(labelled(window, "Picture quality"), 2);
+    until("small files", || {
+        app.config().convert.get("jpg.quality") == Some(&55.into())
+    });
+    pick(labelled(window, "Video size"), 1);
+    until("720p", || {
+        app.config().convert.get("media.max_height") == Some(&"720".into())
+    });
     let _ = super::close();
 }
 
@@ -709,18 +960,16 @@ fn an_open_list_changes_nothing_until_accepted() {
     let _serial = serial();
     let app = fake("list");
     let window = open(&app, None);
-    // A list that opens under the pointer moves to the row below it: keep the pointer away.
-    // SAFETY: only numbers.
-    unsafe { windows::Win32::UI::WindowsAndMessaging::SetCursorPos(0, 0) }.expect("pointer");
-    let list = labelled(window, "Type");
+    add(window, &app, "Windows");
+    let list = labelled(window, "Does what?");
     focus_on(window, list);
     let before = app.config().clone();
     let row = || send(list, 0x147, 0, 0);
     let was = row();
-    // Open, one row up, Escape.
+    // Open, one row down, Escape.
     send(list, 0x14f, 1, 0);
-    key(list, 0x26);
-    until("the row", || row() == was - 1);
+    key(list, 0x28);
+    until("the row", || row() == was + 1);
     sleep(Duration::from_millis(500));
     assert!(*app.config() == before, "browsing changed the slot");
     key(list, 0x1b);
@@ -731,26 +980,11 @@ fn an_open_list_changes_nothing_until_accepted() {
     assert!(open_window(window), "Escape in a list closed the window");
     // The same, with Enter.
     send(list, 0x14f, 1, 0);
-    key(list, 0x26);
-    until("the row", || row() == was - 1);
+    key(list, 0x28);
+    until("the row", || row() == was + 1);
     key(list, 0xd);
-    // "Action" starts with no target: taken, shown and refused, so nothing is saved.
-    until("the refusal", || named(window, "Not saved").is_some());
-    assert!(labelled_now(window, "Action"), "the row was not taken");
-    assert!(labelled_now(window, "Target"));
-    assert!(*app.config() == before, "an empty target was saved");
-    // "Empty", one row up from there, can be saved at once. The form was made again.
-    let list = labelled(window, "Type");
-    assert_eq!(send(list, 0x157, 0, 0), 0, "the list is still open");
-    focus_on(window, list);
-    let row = || send(list, 0x147, 0, 0);
-    let was = row();
-    send(list, 0x14f, 1, 0);
-    key(list, 0x26);
-    until("the row", || row() == was - 1);
-    key(list, 0xd);
-    until("the choice", || app.config().sets[0].slots[0].is_none());
-    discard();
+    until("the choice", || *app.config() != before);
+    let _ = super::close();
 }
 
 #[test]
@@ -758,7 +992,7 @@ fn the_keyboard_comes_back_to_where_it_was() {
     let _serial = serial();
     let app = fake("activate");
     let window = open(&app, None);
-    let add = named(window, "Add set").expect("add");
+    let add = button(window, "+ New wheel").expect("add");
     focus_on(window, add);
     // Away and back.
     send(window, 0x6, 0, 0);
@@ -775,35 +1009,238 @@ fn saved_and_errors_are_announced() {
     let window = open(&app, None);
     lock(&window::SAID).clear();
     let said = |part: &str| lock(&window::SAID).iter().any(|s| s.contains(part));
-    type_in(labelled(window, "Label"), "Spoken");
+    type_in(labelled(window, "Name"), "Spoken");
     until("Saved", || said("Saved"));
-    type_in(labelled(window, "Label"), "");
+    type_in(labelled(window, "Name"), "");
     until("the error", || {
         said("Not saved") && said("must be 1 to 10 characters")
     });
-    type_in(labelled(window, "Label"), "Fixed");
+    type_in(labelled(window, "Name"), "Fixed");
     until("the fix", || label_of(&app.config()) == "Fixed");
+    // What is selected is said too.
+    wheel_key(window, 0x27, false);
+    until("the slot", || said("Slot 2, "));
     let _ = super::close();
 }
 
 #[test]
-fn the_keyboard_follows_a_moved_item() {
+fn the_selection_follows_a_moved_item() {
     let _serial = serial();
     let app = fake("move");
     let window = open(&app, None);
-    let on = |name: &str| named(window, name) == Some(focused(window));
-    click(window, "Move Notepad down");
-    until("the ring item", || on("Move Notepad down"));
-    // At the top, "up" is off, so "down" of the same item takes the keyboard.
-    click(window, "Move Notepad up");
-    until("the top", || on("Move Notepad down"));
-    action(window, 9);
-    until("the steps", || named(window, "Add step").is_some());
+    let one = shape(&app.config());
+    // Ctrl+Right moves the submenu to the second slot, and again from there.
+    wheel_key(window, 0x27, true);
+    until("the move", || shape(&app.config())[1] == one[0]);
+    wheel_key(window, 0x27, true);
+    until("the next move", || shape(&app.config())[2] == one[0]);
+    wheel_key(window, 0x25, true);
+    wheel_key(window, 0x25, true);
+    add(window, &app, "Several steps");
     click(window, "Add step");
-    until("three steps", || named(window, "Move step 3 up").is_some());
-    click(window, "Move step 1 down");
-    until("the step", || on("Move step 2 down"));
+    until("three steps", || button(window, "Remove step 3").is_some());
+    // A step dragged from the third place to the first stays selected.
+    post(window, APP_STEP, 2, 0);
+    until("the step", || button(window, "Remove step 1").is_some());
+    // The new step is empty, so closing would ask.
     discard();
+}
+
+#[test]
+fn the_mouse_arranges_the_wheel() {
+    let _serial = serial();
+    let app = fake("mouse");
+    let window = open(&app, None);
+    free(window, &app, 5);
+    let first = shape(&app.config());
+    // A click selects; on a submenu it opens the ring, again it closes it.
+    let rows = || send(canvas(window), 0x18b, 0, 0);
+    assert_eq!(rows(), 9);
+    click_wheel(window, slot_at(window, 0));
+    until("the ring", || rows() > 9);
+    click_wheel(window, slot_at(window, 0));
+    until("the ring to close", || rows() == 9);
+    // Dragged onto another slot, the two change places.
+    drag_slot(window, slot_at(window, 2), slot_at(window, 3));
+    until("the swap", || {
+        let now = shape(&app.config());
+        now[2] == first[3] && now[3] == first[2]
+    });
+    click(window, "Undo");
+    until("the undo of a drag", || shape(&app.config()) == first);
+    // Onto the bin, it is deleted; Ctrl+Z brings it back.
+    let bin = centre(button(window, "Bin").expect("bin"));
+    drag_slot(window, slot_at(window, 2), bin);
+    until("the bin", || shape(&app.config())[2].is_empty());
+    send(window, APP_CHORD, 1, 0x2c);
+    until("Ctrl+Z", || shape(&app.config()) == first);
+    // Escape cancels a drag.
+    press(canvas(window), slot_at(window, 2));
+    move_to(window, slot_at(window, 3));
+    key(canvas(window), 0x1b);
+    sleep(Duration::from_millis(300));
+    release(window, slot_at(window, 3));
+    assert_eq!(shape(&app.config()), first);
+    assert!(button(window, "Bin").is_some(), "Escape closed the window");
+    // A new item from the row onto a filled slot moves the others along.
+    let tile = button(window, "Text").expect("tile");
+    drag(window, tile, centre(tile), slot_at(window, 4));
+    until("the new item", || shape(&app.config())[4] == "Text");
+    assert!(shape(&app.config()).contains(&first[4]));
+    click(window, "Undo");
+    until("the undo", || shape(&app.config()) == first);
+    // Resting on a submenu opens it, and the item can be dropped on its ring.
+    click(window, "More");
+    let tile = button(window, "Snip").expect("tile");
+    press(tile, centre(tile));
+    move_to(window, slot_at(window, 0));
+    until("the ring to open", || rows() > 9);
+    let count = usize::try_from(rows() - 9).expect("count");
+    move_to(window, child_at(window, 0, count, 0));
+    release(window, child_at(window, 0, count, 0));
+    until("inside", || shape(&app.config())[0].contains("[Snip "));
+    // And out again, to an empty slot.
+    let empty = shape(&app.config())
+        .iter()
+        .position(String::is_empty)
+        .expect("an empty slot");
+    let count = usize::try_from(rows() - 9).expect("count");
+    drag_slot(
+        window,
+        child_at(window, 0, count, 0),
+        slot_at(window, empty),
+    );
+    until("out", || shape(&app.config())[empty] == "Snip");
+    let _ = super::close();
+}
+
+#[test]
+fn the_keyboard_arranges_the_wheel() {
+    let _serial = serial();
+    let app = fake("keys");
+    let window = open(&app, None);
+    free(window, &app, 5);
+    for _ in 0..5 {
+        wheel_key(window, 0x25, false);
+    }
+    focus_on(window, canvas(window));
+    let rows = || send(canvas(window), 0x18b, 0, 0);
+    let selected = || send(canvas(window), 0x188, 0, 0);
+    // Enter opens the ring, Down closes it, Up opens it again.
+    key(canvas(window), 0xd);
+    until("Enter", || rows() > 9 && selected() == 9);
+    wheel_key(window, 0x28, false);
+    until("Down", || rows() == 9 && selected() == 1);
+    wheel_key(window, 0x26, false);
+    until("Up", || rows() > 9);
+    wheel_key(window, 0x28, false);
+    wheel_key(window, 0x27, false);
+    until("Right", || selected() == 2);
+    let before = shape(&app.config());
+    // Delete, then Ctrl+D.
+    key(canvas(window), 0x2e);
+    until("Delete", || shape(&app.config())[1].is_empty());
+    click(window, "Undo");
+    until("Undo", || shape(&app.config()) == before);
+    wheel_key(window, 0x44, true);
+    until("Ctrl+D", || {
+        shape(&app.config())
+            .iter()
+            .filter(|s| **s == before[1])
+            .count()
+            == 2
+    });
+    // Enter on an item of the row puts it in the selected empty slot.
+    key(canvas(window), 0x2e);
+    until("empty", || selected() > 0);
+    sleep(Duration::from_millis(500));
+    click(window, "More");
+    let tile = button(window, "Snip").expect("tile");
+    focus_on(window, tile);
+    key(tile, 0xd);
+    until("the item", || {
+        shape(&app.config()).iter().any(|s| s == "Snip")
+    });
+    // Escape closes the icon grid first, then the window, writing what is pending.
+    click(window, "Change icon");
+    until("the grid", || named(window, "Search icons").is_some());
+    key(focused(window), 0x1b);
+    until("the grid to close", || {
+        named(window, "Search icons").is_none()
+    });
+    type_in(labelled(window, "Name"), "AtEsc");
+    let name = labelled(window, "Name");
+    focus_on(window, name);
+    key(name, 0x1b);
+    until("the window to go", || {
+        // SAFETY: a plain query.
+        !unsafe { windows::Win32::UI::WindowsAndMessaging::IsWindow(Some(window)) }.as_bool()
+    });
+    assert!(String::from_utf8_lossy(&file(&app)).contains("AtEsc"));
+    let _ = super::close();
+}
+
+#[test]
+fn a_dropped_file_and_picked_icons() {
+    let _serial = serial();
+    let app = fake("drop");
+    let window = open(&app, None);
+    free(window, &app, 5);
+    let before = shape(&app.config());
+    let dropped = Dropped {
+        items: vec![r"C:\Menu\Sketcher.lnk".to_owned()],
+        at: slot_at(window, 4),
+    };
+    send(window, APP_DROP, 0, (&raw const dropped) as isize);
+    until("the dropped item", || shape(&app.config())[4] == "Sketcher");
+    click(window, "Undo");
+    until("the undo", || shape(&app.config()) == before);
+
+    // A new app gets its own icon, in the same step.
+    for _ in 0..4 {
+        wheel_key(window, 0x25, false);
+    }
+    add(window, &app, "App");
+    let icon = |app: &Arc<Fake>| {
+        app.config().sets[0].slots[0]
+            .as_ref()
+            .map(|s| s.icon.clone())
+            .unwrap_or_default()
+    };
+    until("its icon", || icon(&app) == "Smile");
+    click(window, "Undo");
+    until("one step", || app.config().sets[0].slots[0].is_none());
+
+    // One that has none says so.
+    click(window, "Website");
+    // A new website item asks nothing until it has an address of its own.
+    send(window, 0x6, 1, 0);
+    focus_on(window, labelled(window, "Address"));
+    type_in(labelled(window, "Address"), "https://example.org");
+    key(labelled(window, "Address"), 0x9);
+    until("the reason", || {
+        named(window, "This one has no icon.").is_some()
+    });
+
+    // The grid: search, and pick with the keyboard.
+    click(window, "Change icon");
+    until("the grid", || named(window, "Search icons").is_some());
+    assert!(button(window, "Automatic").is_some());
+    assert!(button(window, "Choose file...").is_some());
+    assert!(button(window, "Paste SVG").is_some());
+    type_in(labelled(window, "Search icons"), "moon");
+    sleep(Duration::from_millis(500));
+    let grid = children(window)
+        .into_iter()
+        .find(|c| shown(*c) && class(*c) == "ListBox" && *c != canvas(window))
+        .expect("grid");
+    assert_eq!(send(grid, 0x18b, 0, 0), 1);
+    // Enter goes to whatever has the keyboard, as in any dialog.
+    focus_on(window, grid);
+    send(grid, 0x186, 0, 0);
+    key(grid, 0xd);
+    until("the icon", || icon(&app) == "lib:moon");
+    let _ = super::close();
 }
 
 #[test]
@@ -841,7 +1278,7 @@ fn a_file_that_cannot_be_read_is_shown_with_retry() {
     store::save(&app.dir, &config).expect("config");
     click(window, "Retry");
     until("the file", || named(window, "Undo").is_some());
-    assert_eq!(text(labelled(window, "Wheel name")), "Mine");
+    assert!(button(window, "Mine").is_some());
     let _ = super::close();
 }
 
@@ -856,9 +1293,8 @@ fn fields_and_the_check_box_follow_the_scale() {
         unsafe { GetWindowRect(control, &mut rect) }.expect("rect");
         (rect.right - rect.left, rect.bottom - rect.top)
     };
-    // 24 units at 150 %: little more than the text, so the text is in the middle.
-    assert_eq!(frame(labelled(window, "Label")).1, 36);
-    assert_eq!(frame(labelled(window, "Wheel name")).1, 36);
+    // 20 units at 150 %, inside the 32 of the drawn frame, so the text is in the middle.
+    assert_eq!(frame(labelled(window, "Name")).1, 30);
     general(window);
     let check = children(window)
         .into_iter()
@@ -873,8 +1309,6 @@ fn every_action_is_filled_and_read_back() {
     let _serial = serial();
     let app = fake("actions");
     let window = open(&app, None);
-    pick(labelled(window, "Type"), 1);
-    until("the action", || labelled_now(window, "Action"));
     let saved = || {
         store::load(&app.dir).config.sets[0].slots[0]
             .as_ref()
@@ -883,26 +1317,42 @@ fn every_action_is_filled_and_read_back() {
                 _ => None,
             })
     };
-    // The row of each kind, its field, what is typed, and what must be in the file.
-    let typed: [(usize, &str, &str, Action); 5] = [
+    // The kind of each item, its field, what is typed, and what must be in the file.
+    let typed: [(&str, &str, &str, Action); 7] = [
         (
-            0,
-            "Target",
+            "App",
+            "Program or shortcut",
             "calc.exe",
             Action::Open {
                 target: "calc.exe".into(),
             },
         ),
         (
-            1,
+            "File or folder",
+            "Which file or folder?",
+            "shell:Desktop",
+            Action::Open {
+                target: "shell:Desktop".into(),
+            },
+        ),
+        (
+            "Website",
+            "Address",
+            "https://example.org",
+            Action::Open {
+                target: "https://example.org".into(),
+            },
+        ),
+        (
             "Command",
+            "Command line",
             "echo hi",
             Action::Run {
                 command: "echo hi".into(),
             },
         ),
         (
-            3,
+            "Switch to app",
             "Program",
             "code.exe",
             Action::Switch {
@@ -910,80 +1360,89 @@ fn every_action_is_filled_and_read_back() {
             },
         ),
         (
-            4,
             "Text",
+            "Text to paste",
             "hello",
             Action::Paste {
                 text: "hello".into(),
             },
         ),
-        (6, "Keys", CHORD, Action::Keys { keys: CHORD.into() }),
+        (
+            "Shortcut",
+            "Or type them. Several in a row work too.",
+            CHORD,
+            Action::Keys { keys: CHORD.into() },
+        ),
     ];
-    for (kind, field, value, expected) in typed {
-        pick(labelled(window, "Action"), kind);
+    for (tile, field, value, expected) in typed {
+        add(window, &app, tile);
         until("the field", || labelled_now(window, field));
         type_in(labelled(window, field), value);
         until(field, || saved().as_ref() == Some(&expected));
         assert_eq!(text(labelled(window, field)), value);
     }
-    let picked: [(usize, &str, Action); 3] = [
+    // Keys can also be pressed.
+    focus_on(window, labelled(window, "Keys to press"));
+    send(window, APP_CHORD, 5, 0x25);
+    until("the recorded keys", || {
+        saved()
+            == Some(Action::Keys {
+                keys: "Ctrl+Shift+K".into(),
+            })
+    });
+    let picked: [(&str, &str, Action); 3] = [
         (
-            2,
-            "System command",
+            "Windows",
+            "Does what?",
             Action::System {
                 command: editor::SYSTEM_COMMANDS[1].0,
             },
         ),
         (
-            7,
-            "Operation",
+            "Text action",
+            "Does what with the text?",
             Action::Text {
                 op: editor::TEXT_OPS[1].0,
             },
         ),
         (
-            8,
-            "Source",
+            "Convert",
+            "Which file?",
             Action::Convert {
                 source: editor::CONVERT_SOURCES[1].0,
             },
         ),
     ];
-    for (kind, field, expected) in picked {
-        pick(labelled(window, "Action"), kind);
+    for (tile, field, expected) in picked {
+        add(window, &app, tile);
         until("the list", || labelled_now(window, field));
         pick(labelled(window, field), 1);
         until(field, || saved().as_ref() == Some(&expected));
         assert_eq!(send(labelled(window, field), 0x147, 0, 0), 1);
     }
-    pick(labelled(window, "Action"), 5);
+    add(window, &app, "Snip");
     until("Snip", || saved() == Some(Action::Snip));
-    // A new combo has two steps that open something, and is saved once both say what.
-    pick(labelled(window, "Action"), 9);
-    until("the steps", || named(window, "Add step").is_some());
-    for (i, target) in ["one.exe", "two.exe"].into_iter().enumerate() {
-        let fields: Vec<HWND> = {
-            let all = children(window);
-            all.windows(2)
-                .filter(|pair| shown(pair[0]) && text(pair[0]) == "Target")
-                .map(|pair| pair[1])
-                .collect()
-        };
-        type_in(fields[i], target);
-        // Saved or refused, and the form made again for it.
-        sleep(Duration::from_secs(1));
-    }
-    let open = |target: &str| Action::Open {
-        target: target.into(),
-    };
-    let steps = vec![open("one.exe"), open("two.exe")];
+    // A new combo has two steps; a step's kind is picked from a list.
+    add(window, &app, "Several steps");
+    until("the steps", || button(window, "Add step").is_some());
+    pick(labelled(window, "Step 1 does"), 1);
+    until("the command", || labelled_now(window, "Command line"));
+    type_in(labelled(window, "Command line"), "echo one");
+    let steps = vec![
+        Action::Run {
+            command: "echo one".into(),
+        },
+        Action::Open {
+            target: "shell:Downloads".into(),
+        },
+    ];
     until("Combo", || {
         saved()
             == Some(Action::Combo {
                 steps: steps.clone(),
             })
     });
-    discard();
+    let _ = super::close();
 }
 
 /// Whether a shown label has this text.
@@ -1000,7 +1459,7 @@ fn the_window() {
 
     // A renamed slot is saved, and in memory for the next wheel.
     let window = open(&app, None);
-    type_in(labelled(window, "Label"), "Renamed");
+    type_in(labelled(window, "Name"), "Renamed");
     let renamed = |c: &Config| {
         c.sets[0].slots[0]
             .as_ref()
@@ -1012,15 +1471,15 @@ fn the_window() {
 
     // An invalid value is refused and the file stays byte for byte.
     let saved = file(&app);
-    type_in(labelled(window, "Label"), "");
+    type_in(labelled(window, "Name"), "");
     until("the refusal", || named(window, "Not saved").is_some());
     assert_eq!(file(&app), saved);
     assert!(named(window, "must be 1 to 10 characters").is_some());
-    type_in(labelled(window, "Label"), "Back");
+    type_in(labelled(window, "Name"), "Back");
     until("the fix", || file(&app) != saved);
 
     // Closing at once keeps the edit.
-    type_in(labelled(window, "Label"), "AtClose");
+    type_in(labelled(window, "Name"), "AtClose");
     assert!(!String::from_utf8_lossy(&file(&app)).contains("AtClose"));
     let _ = super::close();
     assert!(String::from_utf8_lossy(&file(&app)).contains("AtClose"));
@@ -1031,48 +1490,46 @@ fn the_window() {
     outside.sets[0].name = "Outside".to_owned();
     store::save(&app.dir, &outside).expect("outside");
     let saved = file(&app);
-    type_in(labelled(window, "Label"), "Mine");
+    type_in(labelled(window, "Name"), "Mine");
     until("Reload", || named(window, "Reload").is_some());
     assert_eq!(file(&app), saved);
     click(window, "Reload");
-    until("the reload", || {
-        text(labelled(window, "Wheel name")) == "Outside"
-    });
+    until("the reload", || button(window, "Outside").is_some());
 
     // A second open brings the same window, which reads the file again.
     outside.sets[0].name = "Again".to_owned();
     store::save(&app.dir, &outside).expect("outside");
     assert_eq!(open(&app, None), window);
     send(window, APP_SHOW, 0, 0);
-    until("the second reload", || {
-        text(labelled(window, "Wheel name")) == "Again"
-    });
+    until("the second reload", || button(window, "Again").is_some());
 
     // Wheels: add a set and an app wheel, move a slot, undo.
-    click(window, "Add set");
+    click(window, "+ New wheel");
+    click(window, "Everyday");
     until("the new set", || app.config().sets.len() == 3);
-    type_in(labelled(window, "App"), "Notepad.EXE");
-    click(window, "Add app wheel");
+    click(window, "+ New wheel");
+    click(window, "For one app");
+    until("the programs", || labelled_now(window, "Which app?"));
+    pick(labelled(window, "Which app?"), 1);
+    click(window, "Create wheel");
     // The defaults already have one, for VS Code.
     until("the app wheel", || app.config().apps.len() == 2);
-    click(window, "Remove wheel");
+    // The middle of the wheel has its name and Delete wheel.
+    click_wheel(window, on_wheel(window, 0.0, 0.0));
+    click(window, "Delete wheel");
     until("the removal", || app.config().apps.len() == 1);
-    pick(labelled(window, "Wheel"), 0);
+    click(window, "Again");
     let first = |i: usize| app.config().sets[0].slots[i].as_ref().map(|s| s.id.clone());
     let one = first(0);
-    click(window, "Move AtClose down");
+    wheel_key(window, 0x27, true);
     until("the move", || first(1) == one);
     click(window, "Undo");
     until("the undo", || first(0) == one);
 
-    assert_eq!(unreached(window), Vec::<String>::new(), "Wheels tab");
+    assert_eq!(unreached(window), Vec::<String>::new(), "Wheels");
 
-    // The General tab: shortcut, autostart and reset.
-    let tabs = named(window, "Settings sections").expect("tabs");
-    post(tabs, 0x100, 0x27, 0x014d_0001);
-    until("the General tab", || {
-        named(window, "Reset to defaults").is_some()
-    });
+    // The General page: shortcut, autostart and reset.
+    general(window);
     sleep(Duration::from_millis(600));
     let saved = file(&app);
     // Ctrl+C: modifiers 1 is Ctrl, scan 0x2e is C.
@@ -1086,7 +1543,7 @@ fn the_window() {
     let before = app.config().hotkey.clone();
     send(window, APP_CHORD, 5, 0x25);
     until("the shortcut", || app.config().hotkey == "Ctrl+Shift+KeyK");
-    assert_eq!(text(labelled(window, "Shortcut")), "Ctrl+Shift+K");
+    assert_eq!(text(labelled(window, "Open Whirl with")), "Ctrl+Shift+K");
     send(window, APP_CHORD, 1, 0x2c);
     until("Undo", || app.config().hotkey == before);
 
@@ -1097,14 +1554,16 @@ fn the_window() {
     post(check, 0xf5, 0, 0);
     until("autostart", || app.autostart.load(Ordering::SeqCst));
 
-    click(window, "Reset to defaults");
-    until("the question", || named(window, "Cancel").is_some());
+    click(window, "Get website icons from the site");
+    until("no website icons", || !app.config().site_icons);
+    click(window, "Reset wheels...");
+    until("the question", || button(window, "Cancel").is_some());
     click(window, "Reset");
     until("the reset", || app.config().sets.len() == 2);
     click(window, "Undo");
     until("the undo of Reset", || app.config().sets.len() == 3);
 
-    assert_eq!(unreached(window), Vec::<String>::new(), "General tab");
+    assert_eq!(unreached(window), Vec::<String>::new(), "General");
 
     pictures(&app);
     opens_and_closes(&app);
@@ -1112,30 +1571,51 @@ fn the_window() {
 
 fn pictures(app: &Arc<Fake>) {
     let _ = super::close();
-    store::save(&app.dir, &defaults()).expect("defaults");
-    for (dpi, width, height) in [
-        (96, 960, 640),
-        (96, 760, 520),
-        (144, 960, 640),
-        (144, 760, 520),
-    ] {
-        let window = open(app, Some(dpi));
-        size(window, width, height, dpi);
-        sleep(Duration::from_millis(500));
-        let percent = dpi * 100 / 96;
-        picture(window, &format!("wheels-{width}x{height}-{percent}.png"));
-        let tabs = named(window, "Settings sections").expect("tabs");
-        post(tabs, 0x100, 0x27, 0x014d_0001);
-        until("the General tab", || {
-            named(window, "Reset to defaults").is_some()
-        });
-        picture(window, &format!("general-{width}x{height}-{percent}.png"));
-        post(tabs, 0x100, 0x27, 0x014d_0001);
-        until("the Converter tab", || {
-            named(window, "JPG: Remove information").is_some()
-        });
-        picture(window, &format!("converter-{width}x{height}-{percent}.png"));
-        let _ = super::close();
+    for (width, height) in [(860, 600), (960, 640), (1280, 800)] {
+        for dpi in [96, 144] {
+            store::save(&app.dir, &defaults()).expect("defaults");
+            let window = open(app, Some(dpi));
+            size(window, width, height, dpi);
+            sleep(Duration::from_millis(500));
+            let percent = dpi * 100 / 96;
+            let shot = |name: &str| {
+                picture(window, &format!("{name}-{width}x{height}-{percent}.png"));
+            };
+            shot("wheel");
+            click(window, "More");
+            shot("more");
+            click(window, "More");
+            click_wheel(window, slot_at(window, 0));
+            shot("ring");
+            press(canvas(window), slot_at(window, 2));
+            move_to(window, slot_at(window, 3));
+            shot("dragging");
+            key(canvas(window), 0x1b);
+            sleep(Duration::from_millis(300));
+            park();
+            click_wheel(window, slot_at(window, 2));
+            wheel_key(window, 0x25, false);
+            wheel_key(window, 0x25, false);
+            // An app item, so that the grid has its "Automatic" section.
+            add(window, app, "App");
+            click(window, "Change icon");
+            shot("icons");
+            click(window, "Change icon");
+            add(window, app, "Shortcut");
+            shot("keys");
+            click(window, "+ New wheel");
+            shot("new-wheel");
+            click(window, "For one app");
+            shot("new-wheel-app");
+            general(window);
+            shot("general");
+            converter(window);
+            until("the options", || button(window, "All options").is_some());
+            shot("converter");
+            click(window, "All options");
+            shot("converter-all");
+            let _ = super::close();
+        }
     }
 }
 
@@ -1177,4 +1657,350 @@ fn opens_and_closes(app: &Arc<Fake>) {
         "USER objects {user} -> {user_after}"
     );
     assert!(after <= started + 3, "threads {started} -> {after}");
+}
+
+/// The dialog that `window` has open, if it has one.
+fn dialog_of(window: HWND) -> Option<HWND> {
+    use windows::Win32::UI::WindowsAndMessaging::{FindWindowExW, GW_OWNER, GetWindow};
+    use windows::core::w;
+    let mut at = None;
+    // SAFETY: walks the top windows; the handles are only compared.
+    while let Ok(found) = unsafe { FindWindowExW(None, at, w!("#32770"), None) } {
+        // SAFETY: as above.
+        if unsafe { GetWindow(found, GW_OWNER) }.is_ok_and(|owner| owner == window) {
+            return Some(found);
+        }
+        at = Some(found);
+    }
+    None
+}
+
+fn drop_at(window: HWND, path: &str, at: POINT) {
+    let dropped = Dropped {
+        items: vec![path.to_owned()],
+        at,
+    };
+    send(window, APP_DROP, 0, (&raw const dropped) as isize);
+}
+
+#[test]
+fn a_site_is_asked_for_only_when_its_field_is_left() {
+    let _serial = serial();
+    let app = fake("typing");
+    let window = open(&app, None);
+    add(window, &app, "Website");
+    sleep(Duration::from_millis(700));
+    lock(&app.asked).clear();
+    let field = labelled(window, "Address");
+    // SAFETY: the window of the test.
+    send(window, 0x6, 1, 0);
+    focus_on(window, field);
+    for typed in ["https://e", "https://ex", "https://example.org"] {
+        type_in(labelled(window, "Address"), typed);
+    }
+    sleep(Duration::from_millis(1000));
+    assert_eq!(*lock(&app.asked), Vec::<String>::new());
+    key(labelled(window, "Address"), 0x9);
+    until("the request", || !lock(&app.asked).is_empty());
+    assert_eq!(lock(&app.asked).len(), 1);
+    assert!(lock(&app.asked)[0].contains("example.org"));
+    until("nothing for a shutdown", || !window::holds_valid(window));
+    let _ = super::close();
+}
+
+#[test]
+fn no_site_is_asked_while_the_save_is_refused() {
+    let _serial = serial();
+    let app = fake("unsaved");
+    let window = open(&app, None);
+    free(window, &app, 5);
+    lock(&app.asked).clear();
+    // The file changes outside, so the save is refused.
+    let mut outside = lock(&app.config).clone();
+    outside.sets[0].name = "Outside".to_owned();
+    store::save(&app.dir, &outside).expect("outside");
+    drop_at(window, "https://example.org", slot_at(window, 5));
+    until("the refusal", || named(window, "Not saved").is_some());
+    sleep(Duration::from_millis(700));
+    assert_eq!(*lock(&app.asked), Vec::<String>::new());
+    post(window, 0x10, 0, 0);
+    until("the question", || named(window, "Keep editing").is_some());
+    click(window, "Close without saving");
+    assert!(super::close());
+}
+
+#[test]
+fn a_second_escape_discards_a_refused_address() {
+    let _serial = serial();
+    let app = fake("refused");
+    let window = open(&app, None);
+    add(window, &app, "Website");
+    type_in(labelled(window, "Address"), "https:/");
+    key(labelled(window, "Address"), 0x1b);
+    until("the question", || named(window, "Keep editing").is_some());
+    key(focused(window), 0x1b);
+    until("the window to close", || !open_window(window));
+    assert!(super::close());
+}
+
+#[test]
+fn settings_asked_for_again_reads_a_file_changed_outside() {
+    let _serial = serial();
+    let app = fake("changed");
+    let window = open(&app, None);
+    let mut outside = lock(&app.config).clone();
+    if let Some(slot) = &mut outside.sets[0].slots[0] {
+        slot.label = "Outside".to_owned();
+    }
+    store::save(&app.dir, &outside).expect("outside");
+    open(&app, None);
+    until("the new name", || {
+        text(labelled(window, "Name")) == "Outside"
+    });
+    let _ = super::close();
+}
+
+#[test]
+fn settings_asked_for_again_keeps_what_can_be_undone() {
+    let _serial = serial();
+    let app = fake("again");
+    let window = open(&app, None);
+    let first = shape(&app.config());
+    add(window, &app, "Text");
+    sleep(Duration::from_millis(700));
+    open(&app, None);
+    sleep(Duration::from_millis(500));
+    click(window, "Undo");
+    click(window, "Undo");
+    until("both undone", || shape(&app.config()) == first);
+    let _ = super::close();
+}
+
+#[test]
+fn quit_while_a_folder_dialog_is_open() {
+    let _serial = serial();
+    let app = fake("dialog");
+    let window = open(&app, None);
+    add(window, &app, "File or folder");
+    click(window, "Browse folder...");
+    until("the dialog", || dialog_of(window).is_some());
+    assert!(super::close());
+    let again = open(&app, None);
+    assert!(named(again, "Undo").is_some());
+    let _ = super::close();
+}
+
+#[test]
+fn a_drop_on_another_page_changes_nothing() {
+    let _serial = serial();
+    let app = fake("elsewhere");
+    let window = open(&app, None);
+    free(window, &app, 5);
+    let before = shape(&app.config());
+    let at = slot_at(window, 5);
+    general(window);
+    drop_at(window, r"C:\Menu\Sketcher.lnk", at);
+    sleep(Duration::from_millis(700));
+    assert_eq!(shape(&app.config()), before);
+    let _ = super::close();
+}
+
+#[test]
+fn a_drag_takes_only_escape_and_deletes_only_on_the_bin() {
+    let _serial = serial();
+    let app = fake("carried");
+    let window = open(&app, None);
+    let before = shape(&app.config());
+    press(canvas(window), slot_at(window, 2));
+    move_to(window, slot_at(window, 3));
+    key(canvas(window), 0x2e);
+    sleep(Duration::from_millis(300));
+    assert_eq!(shape(&app.config()), before);
+    let off = centre(named(window, "Undo").expect("Undo"));
+    move_to(window, off);
+    release(window, off);
+    sleep(Duration::from_millis(500));
+    assert_eq!(shape(&app.config()), before);
+    let _ = super::close();
+}
+
+#[test]
+fn an_own_icon_is_removed_with_nothing_borrowed() {
+    let _serial = serial();
+    let app = fake("forget");
+    // The list of own icons is read as the window opens.
+    app.own.store(1, Ordering::SeqCst);
+    let window = open(&app, None);
+    app.own.store(window.0 as isize, Ordering::SeqCst);
+    add(window, &app, "App");
+    click(window, "Change icon");
+    let grid = labelled(window, "Your own icons");
+    send(grid, 0x186, 0, 0);
+    key(grid, 0x2e);
+    until("removed", || lock(&app.reentrant).is_some());
+    assert_eq!(*lock(&app.reentrant), Some(false));
+    let _ = super::close();
+}
+
+#[test]
+fn thirty_rounds_of_drop_dialog_and_import_leak_nothing() {
+    let _serial = serial();
+    let app = fake("rounds");
+    let art = app.dir.join("art.svg");
+    fs::write(&art, r#"<svg xmlns="http://www.w3.org/2000/svg"/>"#).expect("art");
+    let art = art.to_string_lossy().into_owned();
+    let folder = app.dir.to_string_lossy().into_owned();
+    let round = || {
+        store::save(&app.dir, &defaults()).expect("defaults");
+        *lock(&app.config) = defaults();
+        let window = open(&app, None);
+        free(window, &app, 5);
+        drop_at(window, &folder, slot_at(window, 5));
+        click(window, "Browse folder...");
+        until("the dialog", || dialog_of(window).is_some());
+        post(dialog_of(window).expect("dialog"), 0x10, 0, 0);
+        until("no dialog", || dialog_of(window).is_none());
+        let button = button(window, "Change icon").expect("icon button");
+        drop_at(window, &art, centre(button));
+        sleep(Duration::from_millis(200));
+        assert!(super::close());
+    };
+    for _ in 0..3 {
+        round();
+    }
+    sleep(Duration::from_secs(3));
+    let (start, bytes) = (objects(), private_bytes());
+    println!(
+        "rounds start: gdi={} user={} private={bytes}",
+        start.0, start.1
+    );
+    for _ in 0..30 {
+        round();
+    }
+    sleep(Duration::from_secs(3));
+    let (end, bytes) = (objects(), private_bytes());
+    println!("rounds end: gdi={} user={} private={bytes}", end.0, end.1);
+    assert!(
+        end.0 <= start.0 + 20 && end.1 <= start.1 + 20,
+        "{start:?} to {end:?}"
+    );
+}
+
+#[test]
+fn a_half_typed_site_is_not_asked_when_the_window_is_left_or_closed() {
+    let _serial = serial();
+    let app = fake("away");
+    let window = open(&app, None);
+    add(window, &app, "Website");
+    lock(&app.asked).clear();
+    send(window, 0x6, 1, 0);
+    let field = labelled(window, "Address");
+    focus_on(window, field);
+    type_in(field, "https://exa");
+    // Another program takes the keyboard.
+    send(window, 0x6, 0, 0);
+    send(window, APP_BLUR, 0, 0);
+    sleep(Duration::from_millis(700));
+    assert_eq!(*lock(&app.asked), Vec::<String>::new());
+    // Back, and the field is left: now it is asked.
+    send(window, 0x6, 1, 0);
+    until("the field again", || focused(window) == field);
+    key(field, 0x9);
+    until("the request", || !lock(&app.asked).is_empty());
+    lock(&app.asked).clear();
+    // The reason for no icon makes the form again, and the field with it.
+    until("the reason", || {
+        named(window, "This one has no icon.").is_some()
+    });
+    let field = labelled(window, "Address");
+    // Closed while typing: nothing is asked, and the text is saved.
+    focus_on(window, field);
+    type_in(field, "https://exam");
+    post(window, 0x10, 0, 0);
+    until("the window to close", || !open_window(window));
+    assert!(super::close());
+    sleep(Duration::from_millis(500));
+    assert_eq!(*lock(&app.asked), Vec::<String>::new());
+    assert!(String::from_utf8_lossy(&file(&app)).contains("https://exam"));
+}
+
+#[test]
+fn quit_is_called_off_when_the_edit_it_asked_about_is_saved() {
+    let _serial = serial();
+    let app = fake("halfway");
+    let window = open(&app, None);
+    type_in(labelled(window, "Name"), "");
+    until("the refusal", || named(window, "Not saved").is_some());
+    let quit = std::thread::spawn(super::close);
+    until("the question", || named(window, "Keep editing").is_some());
+    type_in(labelled(window, "Name"), "Good");
+    until("Quit to be called off", || quit.is_finished());
+    assert!(!quit.join().expect("quit"));
+    assert!(open_window(window));
+    let _ = super::close();
+}
+
+#[test]
+fn every_icon_of_the_grid_is_reached_by_wheel_and_keys() {
+    let _serial = serial();
+    let app = fake("grid");
+    let window = open(&app, Some(96));
+    add(window, &app, "App");
+    click(window, "Change icon");
+    let grid = labelled(window, "Icons");
+    let count = send(grid, 0x18b, 0, 0);
+    // The keys: End and Home.
+    send(grid, 0x100, 0x23, 0);
+    assert_eq!(send(grid, 0x188, 0, 0), count - 1);
+    send(grid, 0x100, 0x24, 0);
+    assert_eq!(send(grid, 0x188, 0, 0), 0);
+    // The wheel, to the end, then a click on the last cell.
+    for _ in 0..200 {
+        send(grid, 0x20a, 0xff88_0000, 0);
+    }
+    let mut area = RECT::default();
+    // SAFETY: the out pointer is valid.
+    unsafe { GetClientRect(grid, &mut area) }.expect("area");
+    let cell = 42;
+    let (columns, rows) = (area.right as isize / cell, area.bottom as isize / cell);
+    let top = (count + columns - 1) / columns - rows;
+    let x = (count - 1) % columns * (area.right as isize / columns) + 5;
+    let y = ((count - 1) / columns - top) * cell + 5;
+    send(grid, 0x201, 1, (y << 16) | x);
+    let last = super::icon_source::builtin()
+        .last()
+        .map(|i| i.name.clone())
+        .unwrap_or_default();
+    until("the last icon", || {
+        app.config().sets[0].slots[0]
+            .as_ref()
+            .is_some_and(|s| s.icon == last)
+    });
+    let _ = super::close();
+}
+
+/// WM_GETICON answers only what the window was given itself, from resource 1 of the program.
+/// A test binary has no resources; the installed program is checked by `e2e/package-check.ps1`.
+#[test]
+fn the_window_carries_the_icon_of_the_program_if_there_is_one() {
+    let _serial = serial();
+    let app = fake("icon");
+    let window = open(&app, None);
+    // SAFETY: resource 1 of this program, if it has one.
+    let own = unsafe {
+        LoadImageW(
+            Some(GetModuleHandleW(None).expect("module").into()),
+            PCWSTR(std::ptr::without_provenance(1)),
+            IMAGE_ICON,
+            16,
+            16,
+            LR_DEFAULTCOLOR,
+        )
+    }
+    .is_ok();
+    println!("icon resource in the test binary: {own}");
+    for which in [0, 1] {
+        assert_eq!(send(window, 0x7f, which, 0) != 0, own, "{which}");
+    }
+    let _ = super::close();
 }

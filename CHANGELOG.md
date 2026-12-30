@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 
 - 143 more built-in icons.
+- A new Settings window in which you edit the wheel itself: click, drag and drop, or use the keyboard. Files, programs and web links can be dropped onto a slot.
 - Engine for own SVG icons: an SVG file or pasted text in most forms is turned into an icon.
 - An item that opens an app gets the app's own icon, and one that opens a website the site's favicon. Website icons can be switched off with `siteIcons`.
 

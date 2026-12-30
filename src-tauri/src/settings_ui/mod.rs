@@ -1,8 +1,15 @@
 //! The settings window: plain Win32 controls on a thread of its own. The thread, the window and
 //! everything it holds exist only while the window is open.
 
+mod canvas;
+mod controls;
 mod form;
+mod grid;
+pub mod icon_source;
 mod look;
+mod pages;
+mod slide;
+pub mod system;
 #[cfg(test)]
 mod tests;
 mod window;
@@ -13,6 +20,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::System::Ole::OleUninitialize;
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext,
 };
@@ -161,5 +169,7 @@ fn run(app: Arc<dyn App>, dpi: Option<u32>, shared: &Arc<Shared>) {
             }
             window::follow_focus(window);
         }
+        // Pairs `create`'s OleInitialize, once the window and its dialogs are gone.
+        OleUninitialize();
     }
 }

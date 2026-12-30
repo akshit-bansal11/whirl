@@ -324,7 +324,8 @@ fn a_heavy_drawing_with_letters_ends_at_the_drawing_limit() {
     let svg = format!(
         r#"<svg viewBox="0 0 24 24"><text y="20" font-family="No Such Font">Wh</text>{path}</svg>"#
     );
-    let (all, drawing) = (Duration::from_secs(60), Duration::from_millis(5));
+    // No time at all for the drawing: however fast the machine, it is not over in that.
+    let (all, drawing) = (Duration::from_secs(60), Duration::ZERO);
     let started = std::time::Instant::now();
     assert!(converter::feed(&helper(), "icon", svg.into_bytes(), all, drawing).is_none());
     assert!(started.elapsed() < all);

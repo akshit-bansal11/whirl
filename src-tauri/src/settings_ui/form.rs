@@ -1,51 +1,101 @@
 //! What the window shows for a state and what each edit does to it. No window code.
 
 use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
 
-use serde_json::Value as Json;
-use whirl_core::config::{Action, Body, Config, Slot};
-use whirl_core::convert::{Setting, SettingInput};
-use whirl_core::editor::{self, ActionAt, Editor};
-use whirl_core::validate::{EDITING, is_editing_shortcut};
+use whirl_core::config::{Action, Body, Child, Config, ConvertSource, Slot, SystemCommand, TextOp};
+use whirl_core::convert::Setting;
+use whirl_core::editor::{self, ActionAt, Editor, Refused, Spot};
+use whirl_core::validate::is_editing_shortcut;
 
+use super::icon_source::{self, Icon};
+mod model;
+
+pub use model::{ItemKey, Model, NewWheel};
+
+use super::pages;
 use crate::settings::AppChoice;
+
+pub const HINT_LINE: &str = "Drag to move. Click a submenu to open its ring.";
+pub const BAD_ADDRESS: &str = "Use a web address that starts with http:// or https://.";
+pub const GETTING: &str = "Getting the icon...";
 
 /// A control that holds a value.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Field {
     Shortcut,
     Autostart,
-    SlotType,
-    SlotLabel,
-    SlotIcon,
-    ChildLabel(usize),
-    ChildIcon(usize),
-    Kind(ActionAt),
-    /// The one line of text an action has.
-    Value(ActionAt),
-    /// The list of installed apps under an `open` target.
-    App(ActionAt),
+    WebIcons,
+    WheelName,
+    Name,
+    /// The one line of text an action has, of the item or of a step.
+    Value(Option<usize>),
+    /// The keys recorder of the item or of a step.
+    Keys,
+    StepKeys(usize),
+    /// The list of installed apps.
+    App(Option<usize>),
     /// The one choice a system, text or convert action has.
-    Pick(ActionAt),
+    Pick(Option<usize>),
+    /// The list of steps.
+    Steps,
+    StepKind(usize),
+    Search,
+    OwnGrid,
+    BuiltinGrid,
+    /// The program of a new wheel.
+    Program,
+    OutputFolder,
+    PictureQuality,
+    VideoSize,
+    RemoveInfo,
     /// A converter option, by its place in the list.
     Convert(usize),
 }
 
-/// A button of the form.
+/// A button.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Cmd {
-    ChildUp(usize),
-    ChildDown(usize),
-    ChildRemove(usize),
-    AddChild,
-    StepUp(ActionAt),
-    StepDown(ActionAt),
-    StepRemove(ActionAt),
-    AddStep(ActionAt),
+    Wheel(usize),
+    NewWheel,
+    General,
+    Converter,
+    Add(Tile),
+    Bin,
+    More,
+    Duplicate,
+    Delete,
+    DeleteWheel,
+    Icons,
+    Automatic,
+    ChooseIcon,
+    PasteSvg,
+    BrowseFile(Option<usize>),
+    BrowseFolder(Option<usize>),
+    AddStep,
+    RemoveStep,
+    NewEveryday,
+    NewForApp,
+    BrowseProgram,
+    CreateForApp,
+    Cancel,
     Reset,
     ResetYes,
     ResetNo,
     Retry,
+    AllOptions,
+}
+
+/// How a button looks and where it goes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Style {
+    Push,
+    /// A row of the left list, with its icon.
+    Nav(&'static str),
+    /// A new item of the row under the wheel; not on screen until "More" when false.
+    Tile(bool),
+    /// The icon of the selected item, drawn by us.
+    Icon,
 }
 
 /// One control, top to bottom. This order is also the Tab order.
@@ -76,6 +126,19 @@ pub enum Item {
         cmd: Cmd,
         text: String,
         enabled: bool,
+        checked: bool,
+        style: Style,
+    },
+    /// The steps of a combo, in a list that is reordered by dragging.
+    Steps {
+        names: Vec<String>,
+        selected: Option<usize>,
+    },
+    /// Icons to pick from.
+    Grid {
+        field: Field,
+        icons: Vec<Icon>,
+        selected: Option<usize>,
     },
     Hint(String),
     Error(String),
@@ -93,12 +156,223 @@ impl Item {
             Self::Button { cmd, .. } => (5, None, Some(*cmd)),
             Self::Hint(_) => (6, None, None),
             Self::Error(_) => (7, None, None),
+            Self::Steps { .. } => (8, Some(Field::Steps), None),
+            Self::Grid { field, .. } => (9, Some(*field), None),
+        }
+    }
+}
+
+pub fn button(cmd: Cmd, text: impl Into<String>) -> Item {
+    Item::Button {
+        cmd,
+        text: text.into(),
+        enabled: true,
+        checked: false,
+        style: Style::Push,
+    }
+}
+
+fn styled(cmd: Cmd, text: impl Into<String>, style: Style, checked: bool) -> Item {
+    Item::Button {
+        cmd,
+        text: text.into(),
+        enabled: true,
+        checked,
+        style,
+    }
+}
+
+pub fn line(field: Field, value: &str) -> Item {
+    Item::Edit {
+        field,
+        value: value.to_owned(),
+        limit: 0,
+        lines: 1,
+    }
+}
+
+fn choice<T: PartialEq>(field: Field, options: &[(T, &str)], current: &T) -> Item {
+    Item::Choice {
+        field,
+        names: options.iter().map(|(_, name)| (*name).to_owned()).collect(),
+        selected: options.iter().position(|(value, _)| value == current),
+    }
+}
+
+/// The address a new website item starts with.
+const PLACEHOLDER_SITE: &str = "https://example.com";
+
+/// The kinds of item the row under the wheel offers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tile {
+    App,
+    Folder,
+    Website,
+    Command,
+    Shortcut,
+    Text,
+    Windows,
+    Convert,
+    Snip,
+    OpenWindows,
+    Submenu,
+    Steps,
+    TextAction,
+    Switch,
+}
+
+pub const TILES: [(Tile, &str); 14] = [
+    (Tile::App, "App"),
+    (Tile::Folder, "File or folder"),
+    (Tile::Website, "Website"),
+    (Tile::Command, "Command"),
+    (Tile::Shortcut, "Shortcut"),
+    (Tile::Text, "Text"),
+    (Tile::Windows, "Windows"),
+    (Tile::Convert, "Convert"),
+    (Tile::Snip, "Snip"),
+    (Tile::OpenWindows, "Open windows"),
+    (Tile::Submenu, "Submenu"),
+    (Tile::Steps, "Several steps"),
+    (Tile::TextAction, "Text action"),
+    (Tile::Switch, "Switch to app"),
+];
+
+impl Tile {
+    pub fn name(self) -> &'static str {
+        TILES
+            .iter()
+            .find(|(tile, _)| *tile == self)
+            .map_or("", |(_, name)| name)
+    }
+
+    /// The icon a new item of this kind has until another is picked or arrives.
+    pub fn icon(self) -> &'static str {
+        match self {
+            Self::App | Self::OpenWindows | Self::Switch => "AppWindow",
+            Self::Folder => "Folder",
+            Self::Website => "Globe",
+            Self::Command => "Terminal",
+            Self::Shortcut => "Code",
+            Self::Text => "Clipboard",
+            Self::Windows => "Lock",
+            Self::Convert => "RefreshCw",
+            Self::Snip => "Scan",
+            Self::Submenu => "LayoutGrid",
+            Self::Steps => "Sparkles",
+            Self::TextAction => "Search",
+        }
+    }
+
+    /// Whether its icon can be the thing's own.
+    pub fn has_own_icon(self) -> bool {
+        matches!(self, Self::App | Self::Folder | Self::Website)
+    }
+
+    /// A new item of this kind, filled in so that it can be saved at once.
+    pub fn slot(self) -> Slot {
+        let open = |target: &str| Action::Open {
+            target: target.to_owned(),
+        };
+        let (label, action) = match self {
+            Self::App => ("Notepad", open("notepad.exe")),
+            Self::Folder => ("Downloads", open("shell:Downloads")),
+            Self::Website => ("Website", open(PLACEHOLDER_SITE)),
+            Self::Command => (
+                "Command",
+                Action::Run {
+                    command: "cmd".to_owned(),
+                },
+            ),
+            Self::Shortcut => (
+                "Shortcut",
+                Action::Keys {
+                    keys: "Ctrl+Shift+S".to_owned(),
+                },
+            ),
+            Self::Text => (
+                "Text",
+                Action::Paste {
+                    text: "Best regards".to_owned(),
+                },
+            ),
+            Self::Windows => (
+                "Lock",
+                Action::System {
+                    command: SystemCommand::Lock,
+                },
+            ),
+            Self::Convert => (
+                "Convert",
+                Action::Convert {
+                    source: ConvertSource::Pick,
+                },
+            ),
+            Self::Snip => ("Snip", Action::Snip),
+            Self::TextAction => ("Search", Action::Text { op: TextOp::Search }),
+            Self::Switch => (
+                "Switch",
+                Action::Switch {
+                    exe: "explorer.exe".to_owned(),
+                },
+            ),
+            Self::Steps => (
+                "Steps",
+                Action::Combo {
+                    steps: vec![open("notepad.exe"), open("shell:Downloads")],
+                },
+            ),
+            Self::OpenWindows | Self::Submenu => ("Windows", Action::Snip),
+        };
+        let mut slot = editor::fresh(label, self.icon(), action);
+        match self {
+            Self::OpenWindows => slot.body = Body::OpenWindows,
+            Self::Submenu => {
+                "Submenu".clone_into(&mut slot.label);
+                let first = Self::App.slot();
+                slot.body = Body::Ring(vec![Child {
+                    id: first.id,
+                    label: first.label,
+                    icon: first.icon,
+                    action: open("notepad.exe"),
+                }]);
+            }
+            _ => {}
+        }
+        slot
+    }
+
+    /// Which kind an item is.
+    pub fn of(action: &Action) -> Self {
+        match action {
+            Action::Open { target } => {
+                let lower = target.to_lowercase();
+                if lower.starts_with("http://") || lower.starts_with("https://") {
+                    Self::Website
+                } else if lower.starts_with("shell:appsfolder")
+                    || lower.ends_with(".exe")
+                    || lower.ends_with(".lnk")
+                {
+                    Self::App
+                } else {
+                    Self::Folder
+                }
+            }
+            Action::Run { .. } => Self::Command,
+            Action::Keys { .. } => Self::Shortcut,
+            Action::Paste { .. } => Self::Text,
+            Action::System { .. } => Self::Windows,
+            Action::Convert { .. } => Self::Convert,
+            Action::Snip => Self::Snip,
+            Action::Text { .. } => Self::TextAction,
+            Action::Switch { .. } => Self::Switch,
+            Action::Combo { .. } => Self::Steps,
         }
     }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub enum Tab {
+pub enum Page {
     #[default]
     Wheels,
     General,
@@ -111,597 +385,438 @@ pub enum Value {
     Index(usize),
 }
 
-/// Everything the window shows.
-pub struct Model {
-    pub editor: Editor,
-    pub tab: Tab,
-    pub wheel: String,
-    pub slot: usize,
-    pub apps: Vec<AppChoice>,
-    pub autostart: bool,
-    pub autostart_error: Option<String>,
-    /// What the Converter tab shows. `None` until the converter has answered.
-    pub options: Option<Result<Vec<Setting>, String>>,
-    pub shortcut_refused: bool,
-    pub confirm_reset: bool,
-    /// Why the last save was refused.
-    pub errors: Vec<String>,
-}
-
-impl Model {
-    pub fn new(config: Config) -> Self {
-        let wheel = config.sets.first().unwrap_or(&config.text).id.clone();
-        Self {
-            editor: Editor::new(config),
-            tab: Tab::default(),
-            wheel,
-            slot: 0,
-            apps: Vec::new(),
-            autostart: false,
-            autostart_error: None,
-            options: None,
-            shortcut_refused: false,
-            confirm_reset: false,
-            errors: Vec::new(),
-        }
-    }
-
-    pub fn config(&self) -> &Config {
-        self.editor.draft()
-    }
-
-    /// Selects the first set again when the selected wheel is gone.
-    pub fn settle(&mut self) {
-        let config = self.editor.draft();
-        if editor::find_wheel(config, &self.wheel).is_none() {
-            self.wheel
-                .clone_from(&config.sets.first().unwrap_or(&config.text).id);
-        }
-    }
-
-    /// Where the validation reports the selected wheel.
-    fn wheel_path(&self) -> String {
-        let c = self.config();
-        if let Some(i) = c.sets.iter().position(|set| set.id == self.wheel) {
-            format!("sets[{i}]")
-        } else if let Some(i) = c.apps.iter().position(|app| app.set.id == self.wheel) {
-            format!("apps[{i}].set")
-        } else {
-            "text".to_owned()
-        }
-    }
-
-    /// The first error of the field the validation calls `path`, without the path.
-    pub fn error_at(&self, path: &str) -> Option<String> {
-        self.errors.iter().find_map(|error| {
-            let (at, text) = error.split_once(": ")?;
-            (at == path).then(|| text.to_owned())
-        })
-    }
-
-    /// Errors of one action: its own and its parts, not those of its steps.
-    fn action_error(&self, path: &str) -> Option<String> {
-        self.errors.iter().find_map(|error| {
-            let (at, text) = error.split_once(": ")?;
-            let rest = at.strip_prefix(path)?;
-            let own = rest.is_empty() || (rest.starts_with('.') && !rest.starts_with(".steps["));
-            own.then(|| text.to_owned())
-        })
-    }
-
-    pub fn name_error(&self) -> Option<String> {
-        self.error_at(&format!("{}.name", self.wheel_path()))
-    }
-}
-
-fn push_error(out: &mut Vec<Item>, error: Option<String>) {
+pub fn push_error(out: &mut Vec<Item>, error: Option<String>) {
     if let Some(error) = error {
         out.push(Item::Error(error));
     }
 }
 
-fn button(cmd: Cmd, text: impl Into<String>, enabled: bool) -> Item {
-    Item::Button {
-        cmd,
-        text: text.into(),
-        enabled,
+/// The left column.
+pub fn nav(model: &Model) -> Vec<Item> {
+    let c = model.config();
+    let here =
+        |id: &str| model.page == Page::Wheels && model.new_wheel.is_none() && model.wheel == id;
+    let mut at = 0;
+    let mut row = |out: &mut Vec<Item>, name: String, id: &str, icon: &'static str| {
+        out.push(styled(Cmd::Wheel(at), name, Style::Nav(icon), here(id)));
+        at += 1;
+    };
+    let mut out = vec![Item::Label("Everyday".into())];
+    for set in &c.sets {
+        let name = if set.name.is_empty() {
+            "Untitled wheel"
+        } else {
+            &set.name
+        };
+        row(&mut out, name.to_owned(), &set.id, "LayoutGrid");
     }
+    out.push(Item::Label("With selected text".into()));
+    row(&mut out, "Selected text".to_owned(), &c.text.id, "FileText");
+    if !c.apps.is_empty() {
+        out.push(Item::Label("Only in one app".into()));
+        for app in &c.apps {
+            let name = if app.set.name.is_empty() {
+                &app.exe
+            } else {
+                &app.set.name
+            };
+            row(&mut out, name.clone(), &app.set.id, "AppWindow");
+        }
+    }
+    let new = model.page == Page::Wheels && model.new_wheel.is_some();
+    out.push(styled(Cmd::NewWheel, "+ New wheel", Style::Nav(""), new));
+    out.push(Item::Label("Whirl".into()));
+    let general = model.page == Page::General;
+    out.push(styled(
+        Cmd::General,
+        "General",
+        Style::Nav("Settings"),
+        general,
+    ));
+    let converter = model.page == Page::Converter;
+    out.push(styled(
+        Cmd::Converter,
+        "Converter",
+        Style::Nav("RefreshCw"),
+        converter,
+    ));
+    out
 }
 
-fn choice<T: PartialEq>(field: Field, options: &[(T, &str)], current: &T) -> Item {
-    Item::Choice {
-        field,
-        names: options.iter().map(|(_, name)| (*name).to_owned()).collect(),
-        selected: options.iter().position(|(value, _)| value == current),
-    }
-}
+/// The kinds the row shows before "More" is pressed.
+const COMMON: [Tile; 7] = [
+    Tile::App,
+    Tile::Folder,
+    Tile::Website,
+    Tile::Command,
+    Tile::Shortcut,
+    Tile::Text,
+    Tile::Submenu,
+];
 
-fn line(field: Field, value: &str) -> Item {
-    Item::Edit {
-        field,
-        value: value.to_owned(),
-        limit: 0,
-        lines: 1,
-    }
-}
-
-/// The names of the icons, with the current one first when it is not one of them.
-fn icons(current: &str) -> Vec<&str> {
-    let known = editor::ICON_NAMES.contains(&current);
-    (!known)
-        .then_some(current)
-        .into_iter()
-        .chain(editor::ICON_NAMES)
+/// The row of new items under the wheel, and the bin. The less common kinds are there all the
+/// time, and on screen once "More" is pressed.
+pub fn tray(more: bool) -> Vec<Item> {
+    let tile =
+        |tile: Tile, shown: bool| styled(Cmd::Add(tile), tile.name(), Style::Tile(shown), false);
+    let others = TILES.iter().filter(|(t, _)| !COMMON.contains(t));
+    COMMON
+        .iter()
+        .map(|&t| tile(t, true))
+        .chain([styled(Cmd::More, "More", Style::Tile(true), more)])
+        .chain(others.map(|&(t, _)| tile(t, more)))
+        .chain([styled(Cmd::Bin, "Bin", Style::Tile(true), false)])
         .collect()
 }
 
-fn face(
-    out: &mut Vec<Item>,
-    model: &Model,
-    path: &str,
-    (label, icon): (&str, &str),
-    (label_field, icon_field): (Field, Field),
-) {
-    out.push(Item::Label("Label".into()));
-    out.push(Item::Edit {
-        field: label_field,
-        value: label.to_owned(),
-        limit: 10,
-        lines: 1,
-    });
-    push_error(out, model.error_at(&format!("{path}.label")));
-    let names = icons(icon);
-    out.push(Item::Label("Icon".into()));
-    out.push(Item::Choice {
-        field: icon_field,
-        selected: names.iter().position(|name| *name == icon),
-        names: names.into_iter().map(editor::icon_label).collect(),
-    });
-    push_error(out, model.error_at(&format!("{path}.icon")));
-}
-
-fn action_items(out: &mut Vec<Item>, model: &Model, action: &Action, at: ActionAt, path: &str) {
-    let kind = editor::kind_of(action);
-    out.push(Item::Label("Action".into()));
-    out.push(choice(
-        Field::Kind(at),
-        &editor::kind_options(kind, at.step.is_some()),
-        &kind,
-    ));
-    let mut text = |label: &'static str, value: &str| {
+/// The one field an action needs.
+fn action_items(out: &mut Vec<Item>, model: &Model, action: &Action, step: Option<usize>) {
+    // What was typed and is not stored stays in the box.
+    let typed = model.typed_at(step);
+    let text = |out: &mut Vec<Item>, label: &'static str, value: &str| {
         out.push(Item::Label(label.into()));
-        out.push(line(Field::Value(at), value));
+        out.push(line(Field::Value(step), typed.unwrap_or(value)));
     };
     match action {
-        Action::Open { target } => {
-            text("Target", target);
-            let mut names = vec!["Choose an app".to_owned()];
-            names.extend(model.apps.iter().map(|app| app.name.clone()));
-            let found = model.apps.iter().position(|app| app.target == *target);
-            out.push(Item::Label("App".into()));
-            out.push(Item::Choice {
-                field: Field::App(at),
-                names,
-                selected: Some(found.map_or(0, |i| i + 1)),
-            });
+        Action::Open { target } => match Tile::of(action) {
+            Tile::Website => text(out, "Address", target),
+            Tile::App => {
+                let mut names = vec!["Choose an app".to_owned()];
+                names.extend(model.apps.iter().map(|app| app.name.clone()));
+                let found = model.apps.iter().position(|app| app.target == *target);
+                out.push(Item::Label("Which app?".into()));
+                out.push(Item::Choice {
+                    field: Field::App(step),
+                    names,
+                    selected: Some(found.map_or(0, |i| i + 1)),
+                });
+                out.push(button(Cmd::BrowseFile(step), "Browse..."));
+                out.push(Item::Label("Program or shortcut".into()));
+                out.push(line(Field::Value(step), typed.unwrap_or(target)));
+            }
+            _ => {
+                text(out, "Which file or folder?", target);
+                out.push(button(Cmd::BrowseFile(step), "Browse file..."));
+                out.push(button(Cmd::BrowseFolder(step), "Browse folder..."));
+            }
+        },
+        Action::Run { command } => text(out, "Command line", command),
+        Action::Switch { exe } => text(out, "Program", exe),
+        Action::Keys { keys } => {
+            out.push(Item::Label("Keys to press".into()));
+            out.push(line(step.map_or(Field::Keys, Field::StepKeys), keys));
+            out.push(Item::Hint(
+                "Click the box above and press the keys.".to_owned(),
+            ));
+            text(out, "Or type them. Several in a row work too.", keys);
         }
-        Action::Run { command } => text("Command", command),
-        Action::Keys { keys } => text("Keys", keys),
-        Action::Switch { exe } => text("Program", exe),
         Action::Paste { text } => {
-            out.push(Item::Label("Text".into()));
+            out.push(Item::Label("Text to paste".into()));
             out.push(Item::Edit {
-                field: Field::Value(at),
+                field: Field::Value(step),
                 value: text.clone(),
                 limit: 0,
                 lines: 3,
             });
         }
         Action::System { command } => {
-            out.push(Item::Label("System command".into()));
-            out.push(choice(Field::Pick(at), &editor::SYSTEM_COMMANDS, command));
+            out.push(Item::Label("Does what?".into()));
+            out.push(choice(Field::Pick(step), &editor::SYSTEM_COMMANDS, command));
         }
         Action::Text { op } => {
-            out.push(Item::Label("Operation".into()));
-            out.push(choice(Field::Pick(at), &editor::TEXT_OPS, op));
+            out.push(Item::Label("Does what with the text?".into()));
+            out.push(choice(Field::Pick(step), &editor::TEXT_OPS, op));
         }
         Action::Convert { source } => {
-            out.push(Item::Label("Source".into()));
-            out.push(choice(Field::Pick(at), &editor::CONVERT_SOURCES, source));
+            out.push(Item::Label("Which file?".into()));
+            out.push(choice(Field::Pick(step), &editor::CONVERT_SOURCES, source));
         }
-        Action::Snip | Action::Combo { .. } => {}
+        Action::Snip => out.push(Item::Hint("Opens the Snipping Tool.".to_owned())),
+        Action::Combo { .. } => {}
     }
-    push_error(out, model.action_error(path));
-    let Action::Combo { steps } = action else {
-        return;
-    };
-    for (i, step) in steps.iter().enumerate() {
-        let number = i + 1;
-        let here = ActionAt {
-            step: Some(i),
-            ..at
-        };
-        out.push(Item::Heading(format!("Step {number}")));
-        out.push(button(
-            Cmd::StepUp(here),
-            format!("Move step {number} up"),
-            i > 0,
-        ));
-        out.push(button(
-            Cmd::StepDown(here),
-            format!("Move step {number} down"),
-            i + 1 < steps.len(),
-        ));
-        out.push(button(
-            Cmd::StepRemove(here),
-            format!("Remove step {number}"),
-            steps.len() > editor::MIN_STEPS,
-        ));
-        // A step is never a combo itself, even if a hand-edited file says so.
-        if here.step.is_some() && !matches!(step, Action::Combo { .. }) {
-            action_items(out, model, step, here, &format!("{path}.steps[{i}]"));
-        }
+    if typed.is_some() {
+        out.push(Item::Error(BAD_ADDRESS.to_owned()));
     }
-    out.push(button(
-        Cmd::AddStep(at),
-        "Add step",
-        steps.len() < editor::MAX_STEPS,
-    ));
+    push_error(out, model.action_error(step));
 }
 
-fn slot_items(model: &Model) -> Vec<Item> {
-    let slot = editor::slot(model.config(), &model.wheel, model.slot);
-    let path = format!("{}.slots[{}]", model.wheel_path(), model.slot);
+/// A step in a few words.
+fn step_name(i: usize, step: &Action) -> String {
+    let what = match step {
+        Action::Open { target: value }
+        | Action::Run { command: value }
+        | Action::Keys { keys: value }
+        | Action::Switch { exe: value }
+        | Action::Paste { text: value } => value.lines().next().unwrap_or(""),
+        _ => "",
+    };
+    format!("{}. {} {what}", i + 1, Tile::of(step).name())
+}
+
+fn steps_items(out: &mut Vec<Item>, model: &Model, steps: &[Action]) {
+    let at = model.step.min(steps.len().saturating_sub(1));
+    out.push(Item::Label("Steps, drag to reorder".into()));
+    out.push(Item::Steps {
+        names: steps
+            .iter()
+            .enumerate()
+            .map(|(i, step)| step_name(i, step))
+            .collect(),
+        selected: Some(at),
+    });
+    let mut add = button(Cmd::AddStep, "Add step");
+    let mut remove = button(Cmd::RemoveStep, format!("Remove step {}", at + 1));
+    if let Item::Button { enabled, .. } = &mut add {
+        *enabled = steps.len() < editor::MAX_STEPS;
+    }
+    if let Item::Button { enabled, .. } = &mut remove {
+        *enabled = steps.len() > editor::MIN_STEPS;
+    }
+    out.push(add);
+    out.push(remove);
+    // A step is never a combo itself, even if a hand-edited file says so.
+    let Some(step) = steps.get(at).filter(|s| !matches!(s, Action::Combo { .. })) else {
+        return;
+    };
+    let kind = editor::kind_of(step);
+    out.push(Item::Label(format!("Step {} does", at + 1).into()));
+    out.push(choice(
+        Field::StepKind(at),
+        &editor::kind_options(kind, true),
+        &kind,
+    ));
+    action_items(out, model, step, Some(at));
+}
+
+/// The icon grid: Automatic, the user's own, then all that come with Whirl.
+fn icon_items(out: &mut Vec<Item>, model: &Model, tile: Option<Tile>, current: &str) {
+    if tile.is_some_and(Tile::has_own_icon) {
+        out.push(button(Cmd::Automatic, "Automatic"));
+    }
+    out.push(Item::Heading("Your own".to_owned()));
+    if !model.own.is_empty() {
+        out.push(Item::Label("Your own icons".into()));
+        out.push(Item::Grid {
+            field: Field::OwnGrid,
+            selected: model.own.iter().position(|i| i.name == current),
+            icons: model.own.clone(),
+        });
+        out.push(Item::Hint(
+            "Delete or a right click removes one of yours.".to_owned(),
+        ));
+    }
+    out.push(button(Cmd::ChooseIcon, "Choose file..."));
+    out.push(button(Cmd::PasteSvg, "Paste SVG"));
+    out.push(Item::Heading("All icons".to_owned()));
+    out.push(Item::Label("Search icons".into()));
+    out.push(line(Field::Search, &model.search));
+    let builtin = icon_source::builtin();
+    let icons: Vec<Icon> = icon_source::search(&builtin, &model.search)
+        .into_iter()
+        .cloned()
+        .collect();
+    if icons.is_empty() {
+        out.push(Item::Hint("No icon matches.".to_owned()));
+    } else {
+        out.push(Item::Label("Icons".into()));
+        out.push(Item::Grid {
+            field: Field::BuiltinGrid,
+            selected: icons.iter().position(|i| i.name == current),
+            icons,
+        });
+    }
+}
+
+fn new_wheel_items(model: &Model, new: &NewWheel) -> Vec<Item> {
+    let mut out = vec![Item::Heading("New wheel".to_owned())];
+    if new.for_app {
+        let mut names = vec!["Choose an open app".to_owned()];
+        names.extend(model.programs.iter().cloned());
+        let found = model.programs.iter().position(|p| *p == new.program);
+        out.push(Item::Label("Which app?".into()));
+        out.push(Item::Choice {
+            field: Field::Program,
+            names,
+            selected: Some(found.map_or(0, |i| i + 1)),
+        });
+        out.push(button(Cmd::BrowseProgram, "Browse..."));
+        if !new.program.is_empty() {
+            out.push(Item::Hint(format!("For {}", new.program)));
+        }
+        let mut create = button(Cmd::CreateForApp, "Create wheel");
+        if let Item::Button { enabled, .. } = &mut create {
+            *enabled = editor::new_app_exe(model.config(), &new.program).is_some();
+        }
+        out.push(create);
+    } else {
+        out.push(Item::Hint(
+            "An everyday wheel, or one that shows only in one app?".to_owned(),
+        ));
+        out.push(button(Cmd::NewEveryday, "Everyday"));
+        out.push(button(Cmd::NewForApp, "For one app"));
+    }
+    out.push(button(Cmd::Cancel, "Cancel"));
+    out
+}
+
+fn wheel_items(model: &Model) -> Vec<Item> {
+    let c = model.config();
+    let name = editor::find_wheel(c, &model.wheel).map_or("", |w| &w.name);
     let mut out = vec![
-        Item::Heading(format!("Slot {}", model.slot + 1)),
-        Item::Label("Type".into()),
-        choice(
-            Field::SlotType,
-            &editor::SLOT_TYPES,
-            &editor::slot_type(slot),
-        ),
+        Item::Heading("This wheel".to_owned()),
+        Item::Label("Wheel name".into()),
+        line(Field::WheelName, name),
     ];
-    let Some(Slot {
-        label, icon, body, ..
-    }) = slot
-    else {
+    push_error(
+        &mut out,
+        model.error_at(&format!("{}.name", model.wheel_path())),
+    );
+    if let Some(app) = c.apps.iter().find(|a| a.set.id == model.wheel) {
+        out.push(Item::Hint(format!("Shows only in {}", app.exe)));
+    }
+    if editor::can_remove_wheel(c, &model.wheel) {
+        out.push(button(Cmd::DeleteWheel, "Delete wheel"));
+    }
+    out
+}
+
+/// The panel on the right of the wheel.
+fn panel_items(model: &Model) -> Vec<Item> {
+    if let Some(new) = &model.new_wheel {
+        return new_wheel_items(model, new);
+    }
+    if model.hub {
+        return wheel_items(model);
+    }
+    let Some(face) = model.face() else {
+        let mut out = vec![
+            Item::Heading("Empty slot".to_owned()),
+            Item::Hint(
+                "Drag something from the row below the wheel here, or click it there.".to_owned(),
+            ),
+        ];
+        push_error(&mut out, model.message.clone());
         return out;
     };
-    let fields = (Field::SlotLabel, Field::SlotIcon);
-    face(&mut out, model, &path, (label, icon), fields);
-    match body {
-        Body::Action(action) => {
-            let at = ActionAt::default();
-            action_items(&mut out, model, action, at, &format!("{path}.action"));
+    let slot_body = match model.sel {
+        Spot::Slot(i) => editor::slot(model.config(), &model.wheel, i).map(|s| &s.body),
+        Spot::Child(..) => None,
+    };
+    let tile = face.action.map(Tile::of);
+    let heading = match (tile, slot_body) {
+        (Some(tile), _) => tile.name(),
+        (None, Some(Body::Ring(_))) => "Submenu",
+        _ => "Open windows",
+    };
+    let path = model.item_path();
+    let mut out = vec![
+        Item::Heading(heading.to_owned()),
+        styled(Cmd::Icons, "Change icon", Style::Icon, model.icons),
+    ];
+    if model.getting() {
+        out.push(Item::Hint(GETTING.to_owned()));
+    } else if let Some(error) = model.key().and_then(|k| model.icon_errors.get(&k)) {
+        out.push(Item::Hint(error.clone()));
+    }
+    push_error(&mut out, model.error_at(&format!("{path}.icon")));
+    if model.icons {
+        icon_items(&mut out, model, tile, face.icon);
+        return out;
+    }
+    out.push(Item::Label("Name".into()));
+    out.push(Item::Edit {
+        field: Field::Name,
+        value: face.label.to_owned(),
+        limit: 10,
+        lines: 1,
+    });
+    push_error(&mut out, model.error_at(&format!("{path}.label")));
+    match (face.action, slot_body) {
+        (Some(Action::Combo { steps }), _) => {
+            steps_items(&mut out, model, steps);
+            push_error(&mut out, model.action_error(None));
         }
-        Body::Ring(children) => {
-            for (i, child) in children.iter().enumerate() {
-                let trimmed = child.label.trim();
-                let name = if trimmed.is_empty() {
-                    format!("item {}", i + 1)
-                } else {
-                    trimmed.to_owned()
-                };
-                let path = format!("{path}.ring[{i}]");
-                out.push(Item::Heading(name.clone()));
-                out.push(button(Cmd::ChildUp(i), format!("Move {name} up"), i > 0));
-                out.push(button(
-                    Cmd::ChildDown(i),
-                    format!("Move {name} down"),
-                    i + 1 < children.len(),
-                ));
-                out.push(button(
-                    Cmd::ChildRemove(i),
-                    format!("Remove {name}"),
-                    children.len() > 1,
-                ));
-                let fields = (Field::ChildLabel(i), Field::ChildIcon(i));
-                face(&mut out, model, &path, (&child.label, &child.icon), fields);
-                let at = ActionAt {
-                    child: Some(i),
-                    step: None,
-                };
-                action_items(
-                    &mut out,
-                    model,
-                    &child.action,
-                    at,
-                    &format!("{path}.action"),
-                );
-            }
-            out.push(button(
-                Cmd::AddChild,
-                "Add item",
-                children.len() < editor::MAX_CHILDREN,
-            ));
+        (Some(action), _) => action_items(&mut out, model, action, None),
+        (None, Some(Body::Ring(children))) => {
+            let n = children.len();
+            out.push(Item::Hint(format!(
+                "{n} {}. They are on the outer ring: click one to change it, or drop new ones \
+                 there.",
+                if n == 1 { "item" } else { "items" }
+            )));
         }
-        Body::OpenWindows => out.push(Item::Hint(
+        _ => out.push(Item::Hint(
             "Lists open application windows when activated.".to_owned(),
         )),
     }
+    out.push(button(Cmd::Duplicate, "Duplicate"));
+    out.push(button(Cmd::Delete, "Delete"));
     out
 }
 
-fn general_items(model: &Model) -> Vec<Item> {
-    let mut out = vec![
-        Item::Label("Shortcut".into()),
-        line(
-            Field::Shortcut,
-            &editor::shortcut_label(&model.config().hotkey),
-        ),
-        Item::Hint("Press a modifier with a key to set it, or Escape to leave.".to_owned()),
-    ];
-    if model.shortcut_refused {
-        out.push(Item::Error(EDITING.to_owned()));
-    }
-    push_error(&mut out, model.error_at("hotkey"));
-    out.push(Item::Check {
-        field: Field::Autostart,
-        text: "Start with Windows".into(),
-        on: model.autostart,
-    });
-    push_error(&mut out, model.autostart_error.clone());
-    if model.confirm_reset {
-        out.push(Item::Hint(
-            "Reset all wheels and shortcuts to their default settings? You can undo this change."
-                .to_owned(),
-        ));
-        out.push(button(Cmd::ResetYes, "Reset", true));
-        out.push(button(Cmd::ResetNo, "Cancel", true));
-    } else {
-        out.push(button(Cmd::Reset, "Reset to defaults", true));
-    }
-    out
-}
-
-/// One control for each option the converter lists, under its group's heading.
-fn converter_items(model: &Model) -> Vec<Item> {
-    let options = match &model.options {
-        None => return vec![Item::Hint("Reading the options".to_owned())],
-        Some(Err(error)) => return vec![Item::Error(error.clone())],
-        Some(Ok(options)) => options,
-    };
-    let mut out = Vec::new();
-    let mut group = "";
-    for (i, option) in options.iter().enumerate() {
-        if option.group != group {
-            group = &option.group;
-            out.push(Item::Heading(group.to_owned()));
-        }
-        let field = Field::Convert(i);
-        let stored = model.config().convert.get(&option.key);
-        // Two groups may have options of one name: a screen reader is told the group too.
-        let label = format!("{group}: {}", option.label);
-        match &option.input {
-            SettingInput::Choice { choices, default } => {
-                let value = stored.and_then(Json::as_str).unwrap_or(default);
-                out.push(Item::Label(label.into()));
-                out.push(Item::Choice {
-                    field,
-                    names: choices.iter().map(|(_, name)| name.clone()).collect(),
-                    selected: choices
-                        .iter()
-                        .position(|(v, _)| v == value)
-                        .or_else(|| choices.iter().position(|(v, _)| v == default)),
-                });
-            }
-            SettingInput::Number { min, max, default } => {
-                let value = stored.map_or_else(
-                    || default.to_string(),
-                    |v| v.as_str().map_or_else(|| v.to_string(), str::to_owned),
-                );
-                let fits = value.is_empty()
-                    || value.parse().is_ok_and(|n: i64| (*min..=*max).contains(&n));
-                out.push(Item::Label(format!("{label} ({min} to {max})").into()));
-                out.push(Item::Edit {
-                    field,
-                    value,
-                    limit: 12,
-                    lines: 1,
-                });
-                if !fits {
-                    out.push(Item::Error(format!("Use a number from {min} to {max}")));
-                }
-            }
-            SettingInput::Toggle { default } => out.push(Item::Check {
-                field,
-                text: label.into(),
-                on: stored.and_then(Json::as_bool).unwrap_or(*default),
-            }),
-            SettingInput::Text { max, default } => {
-                out.push(Item::Label(label.into()));
-                out.push(Item::Edit {
-                    field,
-                    value: stored.and_then(Json::as_str).unwrap_or(default).to_owned(),
-                    limit: *max,
-                    lines: 1,
-                });
-            }
-        }
-    }
-    out
-}
-
-/// Stores a converter option. The default is not stored, so a later default still applies.
-fn change_option(model: &mut Model, at: usize, value: Value, tag: Option<&str>) {
-    let Some(Ok(options)) = &model.options else {
-        return;
-    };
-    let Some(option) = options.get(at) else {
-        return;
-    };
-    let new = match (&option.input, value) {
-        (SettingInput::Choice { choices, default }, Value::Index(i)) => match choices.get(i) {
-            Some((v, _)) => (v != default).then(|| Json::from(v.as_str())),
-            None => return,
-        },
-        (SettingInput::Toggle { default }, Value::Index(i)) => {
-            ((i == 1) != *default).then(|| Json::from(i == 1))
-        }
-        (SettingInput::Number { default, .. }, Value::Text(text)) => match text.parse::<i64>() {
-            Ok(n) => (n != *default).then(|| Json::from(n)),
-            // Kept as typed, so that the box is not rewritten under the person's hands.
-            Err(_) => Some(Json::from(text)),
-        },
-        (SettingInput::Text { default, .. }, Value::Text(text)) => {
-            (text != *default).then(|| Json::from(text))
-        }
-        _ => return,
-    };
-    let key = option.key.clone();
-    model.editor.apply(tag, |c| match new {
-        Some(new) => {
-            c.convert.insert(key, new);
-        }
-        None => {
-            c.convert.remove(&key);
-        }
-    });
-}
-
-/// The scrolling part of the window for the open tab.
+/// The scrolling column on the right: the panel, or the whole of another page.
 pub fn items(model: &Model) -> Vec<Item> {
-    match model.tab {
-        Tab::Wheels => slot_items(model),
-        Tab::General => general_items(model),
-        Tab::Converter => converter_items(model),
+    match model.page {
+        Page::Wheels => panel_items(model),
+        Page::General => pages::general(model),
+        Page::Converter => pages::converter(model),
     }
 }
 
 /// Applies a typed or picked value. `Autostart` is the app's, not the config's.
 pub fn change(model: &mut Model, field: Field, value: Value) {
-    let (wheel, index) = (model.wheel.clone(), model.slot);
-    let tag = match (&field, &value) {
-        (_, Value::Index(_)) => None,
-        _ => Some(format!("{wheel}:{index}:{field:?}")),
-    };
-    if let Field::Convert(at) = field {
-        change_option(model, at, value, tag.as_deref());
-        return;
+    match (field, value) {
+        (Field::WheelName, Value::Text(name)) => {
+            let wheel = model.wheel.clone();
+            let tag = format!("wheel-name:{wheel}");
+            model
+                .editor
+                .apply(Some(&tag), |c| editor::rename_wheel(c, &wheel, &name));
+        }
+        (Field::Name, Value::Text(text)) => {
+            let (wheel, at) = (model.wheel.clone(), model.sel);
+            let tag = format!("{wheel}:{at:?}:name");
+            model.editor.apply(Some(&tag), |c| {
+                Model::face_mut(c, &wheel, at, |label, _| *label = text);
+            });
+        }
+        (Field::Value(step), Value::Text(text)) => model.type_value(step, text),
+        (Field::App(step), Value::Index(i)) => {
+            if let Some(app) = i.checked_sub(1).and_then(|i| model.apps.get(i)) {
+                let target = app.target.clone();
+                model.set_value(step, target, false);
+            }
+        }
+        (Field::Pick(step), Value::Index(i)) => model.pick_of(step, i),
+        (Field::Steps, Value::Index(i)) => model.step = i,
+        (Field::StepKind(step), Value::Index(i)) => {
+            model.drop_typed_steps();
+            model.action(Some(step), None, |action| {
+                let current = editor::kind_of(action);
+                if let Some(&(kind, _)) = editor::kind_options(current, true).get(i)
+                    && kind != current
+                {
+                    *action = editor::default_action(kind);
+                }
+            });
+        }
+        (Field::Search, Value::Text(text)) => model.search = text,
+        (Field::Program, Value::Index(i)) => {
+            let program = i
+                .checked_sub(1)
+                .and_then(|i| model.programs.get(i))
+                .cloned();
+            if let Some(new) = &mut model.new_wheel {
+                new.program = program.unwrap_or_default();
+            }
+        }
+        (field, value) => pages::change(model, field, value),
     }
-    let apps = &model.apps;
-    model.editor.apply(tag.as_deref(), |c| {
-        if let (Field::SlotType, Value::Index(i)) = (field, &value) {
-            if let Some((wanted, _)) = editor::SLOT_TYPES.get(*i) {
-                editor::set_slot_type(c, &wheel, index, *wanted);
-            }
-            return;
-        }
-        let Some(slot) = editor::slot_mut(c, &wheel, index) else {
-            return;
-        };
-        match (field, value) {
-            (Field::SlotLabel, Value::Text(text)) => slot.label = text,
-            (Field::SlotIcon, Value::Index(i)) => {
-                let name = icons(&slot.icon).get(i).map(|s| (*s).to_owned());
-                if let Some(name) = name {
-                    slot.icon = name;
-                }
-            }
-            (Field::ChildLabel(child), Value::Text(text)) => {
-                if let Body::Ring(children) = &mut slot.body
-                    && let Some(child) = children.get_mut(child)
-                {
-                    child.label = text;
-                }
-            }
-            (Field::ChildIcon(child), Value::Index(i)) => {
-                if let Body::Ring(children) = &mut slot.body
-                    && let Some(child) = children.get_mut(child)
-                {
-                    let name = icons(&child.icon).get(i).map(|s| (*s).to_owned());
-                    if let Some(name) = name {
-                        child.icon = name;
-                    }
-                }
-            }
-            (Field::Kind(at), Value::Index(i)) => {
-                if let Some(action) = editor::action_mut(slot, at) {
-                    let current = editor::kind_of(action);
-                    let options = editor::kind_options(current, at.step.is_some());
-                    if let Some(&(kind, _)) = options.get(i)
-                        && kind != current
-                    {
-                        *action = editor::default_action(kind);
-                    }
-                }
-            }
-            (Field::Value(at), Value::Text(text)) => {
-                if let Some(
-                    Action::Open { target: value }
-                    | Action::Run { command: value }
-                    | Action::Keys { keys: value }
-                    | Action::Switch { exe: value }
-                    | Action::Paste { text: value },
-                ) = editor::action_mut(slot, at)
-                {
-                    *value = text;
-                }
-            }
-            (Field::App(at), Value::Index(i)) => {
-                if let Some(app) = i.checked_sub(1).and_then(|i| apps.get(i))
-                    && let Some(Action::Open { target }) = editor::action_mut(slot, at)
-                {
-                    target.clone_from(&app.target);
-                }
-            }
-            (Field::Pick(at), Value::Index(i)) => match editor::action_mut(slot, at) {
-                Some(Action::System { command }) => {
-                    if let Some((picked, _)) = editor::SYSTEM_COMMANDS.get(i) {
-                        *command = *picked;
-                    }
-                }
-                Some(Action::Text { op }) => {
-                    if let Some((picked, _)) = editor::TEXT_OPS.get(i) {
-                        *op = *picked;
-                    }
-                }
-                Some(Action::Convert { source }) => {
-                    if let Some((picked, _)) = editor::CONVERT_SOURCES.get(i) {
-                        *source = *picked;
-                    }
-                }
-                _ => {}
-            },
-            _ => {}
-        }
-    });
 }
 
-/// The buttons that only change the config.
-pub fn command(model: &mut Model, cmd: Cmd) {
-    let (wheel, index) = (model.wheel.clone(), model.slot);
-    model.editor.apply(None, |c| {
-        let mut on_action = |at: ActionAt, change: &dyn Fn(&mut Action, usize)| {
-            let combo = ActionAt { step: None, ..at };
-            if let Some(action) =
-                editor::slot_mut(c, &wheel, index).and_then(|slot| editor::action_mut(slot, combo))
-            {
-                change(action, at.step.unwrap_or(0));
-            }
-        };
-        match cmd {
-            Cmd::ChildUp(i) if i > 0 => editor::move_child(c, &wheel, index, i, i - 1),
-            Cmd::ChildDown(i) => editor::move_child(c, &wheel, index, i, i + 1),
-            Cmd::ChildRemove(i) => editor::remove_child(c, &wheel, index, i),
-            Cmd::AddChild => editor::add_child(c, &wheel, index),
-            Cmd::StepUp(at) => on_action(at, &|action, step| {
-                if step > 0 {
-                    editor::move_step(action, step, step - 1);
-                }
-            }),
-            Cmd::StepDown(at) => on_action(at, &|action, step| {
-                editor::move_step(action, step, step + 1);
-            }),
-            Cmd::StepRemove(at) => on_action(at, &editor::remove_step),
-            Cmd::AddStep(at) => on_action(at, &|action, _| editor::add_step(action)),
-            _ => {}
-        }
-    });
-}
-
-/// A shortcut pressed in its field: modifiers in the order they are stored, and the key.
-pub fn record_shortcut(model: &mut Model, [ctrl, alt, shift, win]: [bool; 4], code: &str) {
+/// A chord pressed in the shortcut or keys field: modifiers in the order they are stored, and
+/// the key.
+pub fn record(model: &mut Model, field: Field, [ctrl, alt, shift, win]: [bool; 4], code: &str) {
     let mods: Vec<&str> = [
         (ctrl, "Ctrl"),
         (alt, "Alt"),
@@ -711,111 +826,29 @@ pub fn record_shortcut(model: &mut Model, [ctrl, alt, shift, win]: [bool; 4], co
     .into_iter()
     .filter_map(|(held, name)| held.then_some(name))
     .collect();
-    if mods.is_empty() {
-        return;
-    }
-    let hotkey = format!("{}+{code}", mods.join("+"));
-    model.shortcut_refused = is_editing_shortcut(&hotkey);
-    if !model.shortcut_refused {
-        model.editor.apply(None, |c| c.hotkey = hotkey);
-    }
+    let chord = mods
+        .iter()
+        .copied()
+        .chain([code])
+        .collect::<Vec<_>>()
+        .join("+");
+    let step = match field {
+        Field::Keys => None,
+        Field::StepKeys(step) => Some(step),
+        _ => {
+            if mods.is_empty() {
+                return;
+            }
+            model.shortcut_refused = is_editing_shortcut(&chord);
+            if !model.shortcut_refused {
+                model.editor.apply(None, |c| c.hotkey = chord);
+            }
+            return;
+        }
+    };
+    // Keys to press may be any key, with or without modifiers.
+    model.set_value(step, editor::shortcut_label(&chord), false);
 }
 
 #[cfg(test)]
-mod tests {
-    use whirl_core::defaults::defaults;
-    use whirl_core::editor::Kind;
-
-    use super::*;
-
-    fn values(items: &[Item]) -> Vec<&str> {
-        items
-            .iter()
-            .filter_map(|item| match item {
-                Item::Label(name) => Some(name.as_ref()),
-                _ => None,
-            })
-            .collect()
-    }
-
-    fn model() -> Model {
-        let mut model = Model::new(defaults());
-        model.slot = 1;
-        change(&mut model, Field::SlotType, Value::Index(1));
-        model
-    }
-
-    #[test]
-    fn shows_the_fields_of_the_slot_type_and_action_kind() {
-        let mut model = model();
-        let expected: [(Kind, &[&str]); 10] = [
-            (Kind::Open, &["Target", "App"]),
-            (Kind::Run, &["Command"]),
-            (Kind::System, &["System command"]),
-            (Kind::Switch, &["Program"]),
-            (Kind::Paste, &["Text"]),
-            (Kind::Snip, &[]),
-            (Kind::Keys, &["Keys"]),
-            (Kind::Text, &["Operation"]),
-            (Kind::Convert, &["Source"]),
-            (
-                Kind::Combo,
-                &["Action", "Target", "App", "Action", "Target", "App"],
-            ),
-        ];
-        for (i, (kind, fields)) in expected.into_iter().enumerate() {
-            change(
-                &mut model,
-                Field::Kind(ActionAt::default()),
-                Value::Index(i),
-            );
-            let shown = items(&model);
-            let labels = values(&shown);
-            assert_eq!(labels[..4], ["Type", "Label", "Icon", "Action"], "{kind:?}");
-            assert_eq!(labels[4..], *fields, "{kind:?}");
-        }
-    }
-
-    #[test]
-    fn typing_in_one_field_is_one_step_to_undo() {
-        let mut model = model();
-        let before = model.config().clone();
-        change(&mut model, Field::SlotLabel, Value::Text("ab".to_owned()));
-        change(&mut model, Field::SlotLabel, Value::Text("abc".to_owned()));
-        assert!(model.editor.undo());
-        assert_eq!(model.config(), &before);
-    }
-
-    #[test]
-    fn refuses_editing_shortcuts() {
-        let mut model = model();
-        let before = model.config().hotkey.clone();
-        record_shortcut(&mut model, [true, false, false, false], "KeyC");
-        assert!(model.shortcut_refused);
-        assert_eq!(model.config().hotkey, before);
-        record_shortcut(&mut model, [true, false, true, false], "KeyK");
-        assert!(!model.shortcut_refused);
-        assert_eq!(model.config().hotkey, "Ctrl+Shift+KeyK");
-    }
-
-    #[test]
-    fn puts_an_error_under_its_field() {
-        let mut model = model();
-        model.errors = vec!["sets[0].slots[1].label: must be 1 to 10 characters".to_owned()];
-        let items = items(&model);
-        let at = items
-            .iter()
-            .position(|item| {
-                matches!(
-                    item,
-                    Item::Edit {
-                        field: Field::SlotLabel,
-                        ..
-                    }
-                )
-            })
-            .expect("label");
-        let expected = Item::Error("must be 1 to 10 characters".to_owned());
-        assert!(items[at + 1] == expected);
-    }
-}
+mod tests;

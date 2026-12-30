@@ -71,11 +71,21 @@ Some limits: a PDF made from a document does not look exactly like it does in Wo
 
 ### Converter options
 
-The Converter tab in Settings holds the defaults, such as the folder and name of the new files.
+The Converter page in Settings holds the defaults, such as the folder and name of the new files.
 
 ## Settings
 
-Right-click the tray icon and choose Settings. There you can edit the wheels, change the shortcut, turn on "Start with Windows" and set the converter's options.
+Right-click the tray icon and choose Settings. In the middle is your wheel, drawn as it really looks, and you change it there:
+
+- Click a slot to edit it on the right: its icon, its name and what it does. Click a submenu to open its ring.
+- Drag a new item from the row under the wheel onto a slot. Drag a slot onto another to swap them, onto a submenu to put it inside, or onto the bin to delete it.
+- Drop a file, folder, program, shortcut or web link onto a slot to add it.
+- Undo, or Ctrl+Z, takes back one change at a time. Changes save by themselves.
+- With the keyboard: the arrows move around the wheel, Enter opens a ring, Delete deletes, Ctrl+arrow moves a slot, Ctrl+D duplicates.
+
+Apps and websites get their own icon by themselves (General has a switch for website icons, the one thing Whirl goes online for). Or pick a built-in icon by searching, or your own SVG, copied SVG text or picture file.
+
+On the left are your wheels, "+ New wheel" (for everyday use, or for one app), General (the shortcut, "Start with Windows" and reset) and Converter.
 
 ## Icons
 

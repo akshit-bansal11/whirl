@@ -11,6 +11,9 @@ use crate::config::{
 use crate::icon_name::{self, IconName};
 use crate::library_names::LIBRARY;
 
+mod arrange;
+pub use arrange::{Refused, Spot, duplicate, fresh, insert, label_at, move_item, remove, ring};
+
 pub const MAX_SETS: usize = 8;
 pub const MAX_APPS: usize = 32;
 pub const MAX_CHILDREN: usize = 8;
@@ -58,6 +61,11 @@ impl Editor {
         &self.draft
     }
 
+    /// Whether the config, or one Undo can bring back, is such a one.
+    pub fn any(&self, is: impl Fn(&Config) -> bool) -> bool {
+        is(&self.draft) || self.past.iter().any(is)
+    }
+
     pub fn can_undo(&self) -> bool {
         !self.past.is_empty()
     }
@@ -79,6 +87,18 @@ impl Editor {
         }
         self.tag = tag.map(str::to_owned);
         true
+    }
+
+    /// Changes the config as part of the step that led to it, however long ago that was: a
+    /// result that arrives later, such as an icon. It is never a step of its own, and `change`
+    /// is also made to the earlier configs, so it must leave one without its item alone.
+    pub fn amend(&mut self, change: impl Fn(&mut Config)) -> bool {
+        let before = self.draft.clone();
+        change(&mut self.draft);
+        for past in &mut self.past {
+            change(past);
+        }
+        self.draft != before
     }
 
     /// True when there was something to go back to.
