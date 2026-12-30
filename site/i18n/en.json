@@ -218,6 +218,8 @@
       "hubBrand": "Whirl",
       "setOf": "set {n} of {total}",
       "pageOf": "{n} of {total}",
+      "dropForMore": "Drop here for more",
+      "scrollForMore": "Scroll for more",
       "hold": "hold",
       "find": "Find",
       "noMatch": "No match",

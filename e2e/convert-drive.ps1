@@ -1,8 +1,8 @@
 # Converts real files by dragging them onto the wheel, with the built-in converter. Needs an e2e
 # build of whirl and whirl-convert.
-#   1: two JSON files: the drag turns to Tools and drops on Format: two new files; Undo removes only those.
-#   2: a stand-in converter with three pages: a drag rests on a page mark to turn, and a drop on
-#      a choice waits for it.
+#   1: two JSON files: dropped in the middle, the wheel turns to Tools by mouse wheel and Page keys, and
+#      a click on Format makes two new files; Undo removes only those.
+#   2: a stand-in converter with three pages: a drop on a choice waits for it.
 #   3: with whirl-convert.exe gone the wheel says so and starts nothing.
 . (Join-Path $PSScriptRoot 'drag-lib.ps1')
 Add-Type -AssemblyName System.Drawing
@@ -58,20 +58,30 @@ try {
   Move-Mouse 400 390
   Assert-Line '1' $whirlLog $from 'menu pages=2 items=9' 30000
   Start-Sleep -Milliseconds 500
-  Assert-Equal '1 formats' 'YAML,CSV,XML,TOML,JSONL,Page1,Page2' (Get-Labels)
-  $at = Find-Label 'Page2'
-  Move-Mouse $at[0] $at[1]
-  Assert-Line '1' $whirlLog $from 'set=tools ' 5000
-  Start-Sleep -Milliseconds 500
-  Assert-Equal '1 tools' 'Format,Minify,ZIP,7Z,Page1,Page2' (Get-Labels)
-  Save-Screen '1-tools.png'
+  Assert-Equal '1 formats' 'YAML,CSV,XML,TOML,JSONL' (Get-Labels)
+  Assert-Line '1' $whirlLog $from 'hub=\[2 files\|1 of 2\|Drop here for more\]'
+  Save-Screen '1-drag.png'
   # The corners of the large window must show what was there before the wheel opened.
-  Assert-Unchanged '1' '0-before.png' '1-tools.png' @((245, 345), (245, 0), (245, 15), (240, 345), (210, 0), (240, 180), (230, 225), (230, 315))
-  $at = Find-Label 'Format'
-  Move-Mouse $at[0] $at[1]
-  Start-Sleep -Milliseconds 300
+  Assert-Unchanged '1' '0-before.png' '1-drag.png' @((245, 345), (245, 0), (245, 15), (240, 345), (210, 0), (240, 180), (230, 225), (230, 315))
+  # Let go in the middle: nothing is picked, and the wheel turns without a click first.
   Set-Button $false
   Assert-Line '1' $whirlLog $from 'drag drop files=2'
+  Assert-Line '1' $whirlLog $from 'hub=\[2 files\|1 of 2\|Scroll for more\]'
+  Start-Sleep -Milliseconds 700
+  Save-Screen '1-dropped.png'
+  Assert-Equal '1 nothing converted' 'a.json,b.json' (Get-Names $one)
+  & (Join-Path $PSScriptRoot 'mouse.ps1') -Turn -120
+  Assert-Line '1' $whirlLog $from 'set=tools ' 5000
+  $mark = (Read-Log $whirlLog).Length
+  Send-Keys 'pgup'
+  Assert-Line '1' $whirlLog $mark 'set=convert ' 5000
+  $mark = (Read-Log $whirlLog).Length
+  Send-Keys 'pgdn'
+  Assert-Line '1' $whirlLog $mark 'set=tools ' 5000
+  Start-Sleep -Milliseconds 500
+  Assert-Equal '1 tools' 'Format,Minify,ZIP,7Z' (Get-Labels)
+  Save-Screen '1-tools.png'
+  Invoke-Click 'Format'
   Assert-Line '1' $whirlLog $from 'convert done converted=2 failed=0' 60000
   Start-Sleep -Milliseconds 700
   Save-Screen '2-finished.png'
@@ -118,13 +128,6 @@ public static class Program {
   Assert-Line '2' $whirlLog $from 'menu pages=3 items=8' 30000
   Start-Sleep -Milliseconds 500
   Save-Screen '3-page-formats.png'
-  foreach ($page in @(@(2, 'more', '4-page-more.png'), @(3, 'tools', '5-page-tools.png'), @(1, 'convert', '6-page-formats-again.png'))) {
-    $at = Find-Label "Page$($page[0])"
-    Move-Mouse $at[0] $at[1]
-    Assert-Line '2' $whirlLog $from "set=$($page[1]) " 5000
-    Start-Sleep -Milliseconds 300
-    Save-Screen $page[2]
-  }
   $at = Find-Label 'PDF'
   Move-Mouse $at[0] $at[1]
   Start-Sleep -Milliseconds 500
@@ -163,8 +166,6 @@ public static class Program {
     if ($process) { Stop-Process -Id $process.Id -ErrorAction SilentlyContinue }
   }
   if (Test-Path -LiteralPath $saved) { Move-Item -LiteralPath $saved $converter -Force }
-  Write-Host '--- page mark while dragging, from resting on it to the first frame'
-  (Read-Log $whirlLog) -split "`n" | Where-Object { $_ -match 'view set=' } | ForEach-Object { Write-Host $_.Trim() }
   Write-Host '--- whirl.log'
   Write-Host (Read-Log $whirlLog)
   if (Test-Path -LiteralPath $whirlLog) { Copy-Item -LiteralPath $whirlLog (Join-Path $pictures 'whirl.log') -Force }

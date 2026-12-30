@@ -31,8 +31,6 @@ pub enum Hit {
     Hub,
     Slot(usize),
     Child(usize),
-    /// A page mark in the hub.
-    Page(usize),
     Outside,
     None,
 }
@@ -130,15 +128,6 @@ pub fn hit(x: f32, y: f32, slot_count: usize, ring: Option<Ring>) -> Hit {
         }
     }
     if r > G { Hit::Outside } else { Hit::None }
-}
-
-/// How far from a page mark its hit reaches.
-pub const MARK: f64 = 10.0;
-
-/// The centres of `count` page marks, low in the hub.
-pub fn page_marks(count: usize) -> impl Iterator<Item = (f64, f64)> {
-    let first = C - (count.saturating_sub(1)) as f64 * MARK;
-    (0..count).map(move |i| (first + i as f64 * 2.0 * MARK, C + 46.0))
 }
 
 /// Where an outer slot puts its icon and its label. `x` is the middle of both.

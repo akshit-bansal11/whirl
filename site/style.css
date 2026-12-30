@@ -330,10 +330,6 @@ p {
   cursor: pointer;
 }
 
-.wheel-mark {
-  cursor: pointer;
-}
-
 .wheel-label {
   font-family: var(--font-mono);
   pointer-events: none;
