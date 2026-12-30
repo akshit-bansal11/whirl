@@ -1908,6 +1908,11 @@ fn a_half_typed_site_is_not_asked_when_the_window_is_left_or_closed() {
     key(field, 0x9);
     until("the request", || !lock(&app.asked).is_empty());
     lock(&app.asked).clear();
+    // The reason for no icon makes the form again, and the field with it.
+    until("the reason", || {
+        named(window, "This one has no icon.").is_some()
+    });
+    let field = labelled(window, "Address");
     // Closed while typing: nothing is asked, and the text is saved.
     focus_on(window, field);
     type_in(field, "https://exam");
