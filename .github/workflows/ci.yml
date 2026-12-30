@@ -162,7 +162,7 @@ jobs:
       matrix:
         include:
           - { family: picture, tests: 'picture::' }
-          - { family: video, tests: 'media::tests::video' }
+          - { family: video, tests: 'media::tests::video media::video' }
           - { family: audio, tests: 'media::tests::audio' }
     runs-on: windows-latest
     timeout-minutes: 45
