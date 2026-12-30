@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use whirl_core::config::{Action, Config, PickMode};
+use whirl_core::keys::accelerator;
 use whirl_core::store::Loaded;
 use whirl_core::view::{
     Context, Hold, ItemRef, Mode, Note, Session, SessionAction, ViewItem, WheelModel, add_windows,
@@ -254,7 +255,7 @@ pub fn open(app: &impl Handle) {
 /// [`open`] by the shortcut, which is then held down.
 pub fn press(app: &impl Handle) {
     if let Some(app) = app.state() {
-        let chord = shell_hotkey::chord();
+        let chord = shell_hotkey::registered().and_then(|text| accelerator(&text).ok());
         app.post(move |app| toggle(app, chord));
     }
 }

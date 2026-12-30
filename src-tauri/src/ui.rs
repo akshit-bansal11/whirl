@@ -912,11 +912,8 @@ fn tick(id: usize) {
     match id {
         DWELL => {
             stop(DWELL);
-            match with(|ui| ui.dwell).flatten() {
-                Some(Hit::Slot(slot)) => {
-                    dispatch(Event::Dwell(slot));
-                }
-                _ => {}
+            if let Some(Hit::Slot(slot)) = with(|ui| ui.dwell).flatten() {
+                dispatch(Event::Dwell(slot));
             }
         }
         HOLD => {

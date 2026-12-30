@@ -83,11 +83,6 @@ pub fn registered() -> Option<String> {
     lock(&STATE).held.as_ref().map(|h| h.text.clone())
 }
 
-/// The flags and key of the shortcut Windows holds.
-pub fn chord() -> Option<(u32, u16)> {
-    lock(&STATE).held.as_ref().map(|h| h.chord)
-}
-
 /// What a save has to do about the shortcut.
 #[derive(Debug, PartialEq)]
 pub enum Claim {
