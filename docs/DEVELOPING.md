@@ -17,6 +17,7 @@ cargo build --locked -p whirl-convert --config 'profile.dev.package."*".opt-leve
 cargo test --locked
 bash scripts/release-test.sh
 bash scripts/changes-test.sh
+node scripts/readme-i18n.mjs
 ```
 
 The tests of own icons run the converter, so it is built first, with optimised dependencies.
@@ -32,6 +33,16 @@ cargo run -p whirl
 ## Pull requests
 
 CI runs on every pull request, and `ci-ok` must pass. It runs the jobs for the parts you touched. Add the label `package` to also build the installer; a change to what goes into it builds it in CI, under `ci-ok`, without the label.
+
+## Translations of the README
+
+The translations are `docs/readme/README.<code>.md`. Their headings, links, code blocks and pictures match `README.md`, and each starts with a stamp of the English text it was translated from. CI fails when one drifts. After updating a translation, renew its stamp:
+
+```sh
+node scripts/readme-i18n.mjs --stamp de
+```
+
+All 14 languages exist, and CI fails when one is missing. The language line in `README.md` and in each translation lists them.
 
 ## Cutting a release
 

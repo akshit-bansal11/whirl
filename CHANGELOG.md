@@ -4,33 +4,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-### Added
-
-- 143 more built-in icons.
-- Engine for own SVG icons: an SVG file or pasted text in most forms is turned into an icon.
-
-### Changed
-
-- One press of Escape closes the wheel from anywhere, also while files are dragged and after a drop. Down closes a ring.
-- Escape closes the settings window.
-- After Escape during a conversion, its result shows again only if something failed.
-- Rings and pages open faster.
-
-## [0.1.0]
+## [0.1.0] - 2026-12-29
 
 ### Added
 
-- Written in Rust alone, with no web engine: the wheel and the settings window are drawn with Windows itself.
-- A left click on the tray icon opens the wheel; the menu is on the right button.
-- Shortcuts with the Windows key, written as `Win`.
-- A round menu that opens at the mouse pointer with Alt+Q, used by mouse or keyboard.
-- Wheels for apps, folders, commands, open windows, clipboard history and system actions.
-- A wheel for selected text and one for VS Code.
-- Converting dragged, copied or picked files with a built-in converter, with progress, cancel and undo: pictures, PDF, video, audio, subtitles, documents, sheets, data, archives, e-books, fonts, 3D models, maps, contacts and DXF drawings.
-- A Converter tab in Settings with the defaults for new files.
-- A settings window for the wheels, the shortcut and starting with Windows.
+- A round menu that opens at the mouse pointer with Alt+Q, used by mouse or keyboard, with search by typing. The shortcut can be changed, also with the Windows key.
+- Submenus, wheel sets, a wheel for selected text and wheels for single apps, with one for VS Code.
+- Actions for apps, files, folders, websites, commands, shortcuts, open windows, clipboard history and the system. Restart, Shut down and clearing the clipboard history are held to confirm.
+- One press of Escape closes the wheel from anywhere, also while files are dragged and after a drop. Escape also closes the settings window. After Escape during a conversion, its result shows again only if something failed.
+- A built-in converter for dragged, copied or picked files, with progress, cancel and undo: pictures, PDF, video, audio, subtitles, documents, slides, sheets, data, archives, e-books, fonts, 3D models, maps, contacts and DXF drawings.
+- A settings window in which the wheel itself is the editor, with undo, and pages for general and converter settings. You can click, drag and drop or use the keyboard, and drop files, programs and web links onto a place.
+- Built-in icons, and your own from SVG files, pasted SVG code and pictures.
+- Apps show their own icon and websites their favicon. Website icons can be switched off.
+- A tray icon: left click opens the wheel, right click opens the menu.
 - Support for Windows contrast themes.
-- An installer for 64-bit Windows, with the third-party licence notices.
+- An installer for 64-bit Windows 10 and 11 that needs no administrator, with the third-party licence notices.
 
 [Unreleased]: https://github.com/akshit-bansal11/whirl/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/akshit-bansal11/whirl/releases/tag/v0.1.0

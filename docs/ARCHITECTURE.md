@@ -22,7 +22,7 @@ whirl.exe  --starts-->  whirl-convert.exe  --starts-->  whirl-media.exe
 ```
 
 - `whirl.exe` runs once per user session, held by a named mutex. A second start sends the first a message with no data, which opens the wheel.
-- `whirl-convert.exe` is started only when files are to be converted, its options are read or an own icon is imported, and only from Whirl's own folder. It has four commands: `menu`, `settings`, `icon` and `run`.
+- `whirl-convert.exe` is started only when files are to be converted, its options are read or an icon is made, and only from Whirl's own folder. It has five commands: `menu`, `settings`, `icon`, `item-icon` (an app's or a website's icon, the only one that goes online) and `run`.
 - `whirl-media.exe` is started by the converter, from the same folder, for video, audio and the pictures Windows cannot read or write. It may open local files only.
 
 `whirl.exe` puts the converter in a Windows job before it sends the settings on stdin, and the converter starts nothing until it has read them. The job holds every encoder too. Closing it ends them all.
@@ -51,12 +51,12 @@ Everything is local, under `%APPDATA%\Whirl`:
 
 - `config.json`: the wheels, the shortcut and the converter's settings. It can hold commands that run when picked.
 - `logs\whirl.log` and `logs\whirl.old.log`: the log, moved aside at start once it passes 1 MB. It holds no content.
-- `icons`: own icons, as filled paths. The engine that imports them is there; no screen offers it yet.
+- `icons`: own icons, as filled paths, and the pictures of apps, sites and picked files.
 - `staging`: a record of each temporary folder a conversion uses, so that a later start can clean up.
 
 Converted files are written beside the originals or to the folder chosen in Settings. Originals are opened read-only. Nothing is overwritten.
 
-Whirl has no updater and no telemetry. Search opens the browser with the selected text.
+Whirl has no updater and no telemetry. Search opens the browser with the selected text. The icon of a website on the wheel is fetched from that website, unless that is switched off (see [SECURITY.md](../SECURITY.md)).
 
 ## What the tests cover
 

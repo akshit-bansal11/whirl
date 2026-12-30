@@ -4,7 +4,7 @@
     "description": "Press Alt+Q to open Whirl at your pointer on Windows 10 and 11. Open apps, run commands, act on selected text, and drag files onto the wheel to convert them locally.",
     "ogTitle": "Whirl: A round menu that opens at your pointer",
     "ogDescription": "A lightweight native Windows radial menu for apps, commands, selected text, and local drag-to-convert.",
-    "ogImageAlt": "Whirl round menu preview in Slate theme",
+    "ogImageAlt": "The Whirl name, the words A round menu that opens at your pointer, and the Whirl icon",
     "appName": "Whirl",
     "operatingSystem": "Windows 10, Windows 11",
     "category": "UtilitiesApplication",
@@ -33,7 +33,6 @@
   },
   "release": {
     "downloadBtn": "Download for Windows",
-    "getOnGithub": "Get it on GitHub",
     "notOutYet": "The first version is not out yet.",
     "versionPrefix": "Version",
     "sizePrefix": "Size",
@@ -44,7 +43,7 @@
   "drag": {
     "heading": "Drag to convert",
     "lead": "Drag a file from File Explorer, press Alt+Q, and drop it onto a format. Nothing is uploaded, here on this page or in the app.",
-    "privacyNote": "Files are read locally on your PC, and new files are saved next to the originals without overwriting anything.",
+    "privacyNote": "Files are read locally on your PC, and new files are saved next to the originals, or in a folder you choose, without overwriting anything.",
     "chipsLabel": "Sample files to drag or tap",
     "stageLabel": "Converter wheel drop stage",
     "wheelAriaLabel": "Converter wheel",
@@ -65,7 +64,7 @@
     "heading": "What it converts",
     "lead": "Whirl ships its own built-in converter. It starts only when you convert a file.",
     "filterLabel": "Filter file types or output formats",
-    "filterPlaceholder": "Filter by format or file type (for example jpg, pdf, mkv, epub, dxf)",
+    "filterPlaceholder": "For example jpg or pdf",
     "colKind": "Files",
     "colInputs": "Reads",
     "colOutputs": "Converts to and tools",
@@ -104,7 +103,7 @@
       "sheets": {
         "name": "Sheets and data",
         "inputs": "XLSX, XLSM, XLS, XLSB, ODS, CSV, TSV, JSON, JSONL, YAML, TOML, XML",
-        "outputs": "Sheets to PDF, XLSX, CSV, ODS, TSV, JSON, HTML (and CSV/TSV to JSONL, YAML, XML, VCF contacts); data between JSON, YAML, CSV, XML, TOML, JSONL; format or minify JSON"
+        "outputs": "Sheets to PDF, XLSX, CSV, ODS, TSV, JSON, HTML (CSV and TSV also to JSONL, YAML and XML; CSV also to VCF contacts); data between JSON, YAML, CSV, XML, TOML, JSONL; format or minify JSON"
       },
       "archives": {
         "name": "Archives",
@@ -117,67 +116,33 @@
         "outputs": "E-books to PDF, DOCX, ODT, HTML, Markdown, TXT, EPUB, RTF; fonts to TTF / OTF, WOFF"
       },
       "more": {
-        "name": "3D models, maps, contacts and CAD",
+        "name": "3D, maps, contacts, CAD",
         "inputs": "STL, OBJ, PLY, GLB, GLTF, 3MF; GEOJSON, KML, KMZ, GPX; VCF, ICS; DXF (text)",
-        "outputs": "3D models between GLB, STL, OBJ, 3MF, PLY, GLTF and PNG preview; maps between GeoJSON, KML, GPX, KMZ and CSV; VCF/ICS to CSV or JSON (CSV to VCF); DXF to SVG"
+        "outputs": "3D models between GLB, STL, OBJ, 3MF, PLY, GLTF and PNG preview; maps between GeoJSON, KML, GPX and KMZ, or out to CSV; VCF/ICS to CSV or JSON (CSV to VCF); DXF to SVG"
       }
     }
   },
   "customize": {
     "heading": "Make it yours",
-    "lead": "Right-click the tray icon and choose Settings to edit wheels, shortcuts, and converter defaults. Changes save to %APPDATA%\\Whirl\\config.json with undo.",
+    "lead": "Right-click the tray icon and choose Settings. Drag a tile onto the wheel to add an item, drag places to move them, and drop one on the Bin to remove it. Changes save by themselves, and Undo takes back changes to your wheels.",
     "point1Title": "Submenus on any slot",
     "point1Body": "Turn any of the 8 slots into a ring of up to 8 items that fans out on hover, click, or arrow keys.",
     "point2Title": "Wheels per app",
     "point2Body": "Assign up to 32 app-specific wheels by executable name. A VS Code wheel for code.exe is included out of the box.",
     "point3Title": "Up to 8 sets and selected text",
-    "point3Body": "Keep up to 8 everyday sets and a dedicated Selected text wheel that opens automatically when text is highlighted.",
+    "point3Body": "Keep up to 8 everyday sets and a Selected text wheel, which Alt+Q opens when text is selected.",
     "point4Title": "Your own icons",
-    "point4Body": "Pick a built-in icon or your own SVG. An item that opens an app gets that app's icon, and one that opens a website gets the site's icon.",
-    "previewAlt": "Whirl settings window showing the list of wheels on the left, the wheel editor in the center, and slot name, icon, and action fields on the right.",
-    "caption": "Whirl settings: Wheels, General, and Converter tabs."
-  },
-  "settingsDraw": {
-    "title": "Whirl settings",
-    "tabWheels": "Wheels",
-    "tabGeneral": "General",
-    "tabConverter": "Converter",
-    "statusSaved": "Saved",
-    "undoBtn": "Undo",
-    "wheelsHeading": "Wheels",
-    "wheelEverything": "Everything",
-    "wheelMore": "More",
-    "wheelText": "Selected text",
-    "wheelVscode": "App: code.exe",
-    "slotsHeading": "Slots",
-    "slot1": "1. Apps",
-    "slot2": "2. Folders",
-    "slot3": "3. Run",
-    "slot4": "4. Convert",
-    "slot5": "5. Snip",
-    "slot6": "6. Windows",
-    "slot7": "7. Clips",
-    "slot8": "8. System",
-    "hubTitle": "Everything",
-    "hubItem": "Apps",
-    "hubSub": "set 1 of 2",
-    "editorHeading": "Slot 1",
-    "fieldNameLabel": "Label",
-    "fieldNameValue": "Apps",
-    "fieldIconLabel": "Icon",
-    "fieldIconValue": "Layout grid",
-    "fieldActionLabel": "Action",
-    "fieldActionValue": "Ring (5 items)",
-    "fieldTargetLabel": "First item",
-    "fieldTargetValue": "notepad.exe"
+    "point4Body": "Pick a built-in icon, or use your own SVG file, pasted SVG code or picture. An item that opens an app gets that app's icon, and one that opens a website gets the site's icon.",
+    "previewAlt": "Whirl settings: the Everything wheel with Apps selected, and under it the App, File or folder, Website, Command, Shortcut, Text, Submenu and More tiles and a Bin. On wide screens the list of wheels is on the left and the selected item on the right.",
+    "caption": "The settings window, where the wheel itself is the editor."
   },
   "light": {
     "heading": "Light",
     "lead": "Whirl is written in Rust and draws directly with Windows Direct2D and Win32. There is no web engine inside, and the converter runs only while converting a file.",
     "installerLabel": "Installer",
     "installedLabel": "Installed on disk",
-    "memoryLabel": "Idle memory",
-    "openTimeLabel": "Time to open",
+    "memoryLabel": "Idle private memory",
+    "openTimeLabel": "Time to open (median / 95%)",
     "measuredPrefix": "Measured on GitHub's Windows machines at commit",
     "measuredSuffix": "."
   },
@@ -242,7 +207,7 @@
     "sectionWheel": "Wheel & Triggers",
     "sectionWheelBody": "Press Alt+Q (configurable, including Win key) to open an 8-slot wheel at the mouse pointer. Supports nested submenus (rings up to 8 items), up to 8 wheel sets, up to 32 per-app wheels (VS Code included), and an automatic Selected text wheel via Windows UI Automation.",
     "sectionConvert": "Built-in Local Converter",
-    "sectionConvertBody": "Drag files from File Explorer onto the wheel (or pick from Last download, Clipboard files, or File picker) to convert locally without overwriting originals: pictures, PDF, video, audio, subtitles, documents, slides, sheets, structured data, archives, e-books (no DRM), fonts, 3D models, maps, contacts/calendars, and text DXF drawings.",
+    "sectionConvertBody": "Drag files from File Explorer onto the wheel (or pick Last file, Copied or Pick file) to convert locally without overwriting originals: pictures, PDF, video, audio, subtitles, documents, slides, sheets, structured data, archives, e-books (no DRM), fonts, 3D models, maps, contacts/calendars, and text DXF drawings.",
     "sectionNumbers": "Measured Footprint",
     "sectionPrivacy": "Privacy & Security",
     "sectionInstall": "Install & Verification",

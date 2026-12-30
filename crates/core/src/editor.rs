@@ -8,7 +8,11 @@ use crate::config::{
     Action, AppWheel, Body, Child, Config, ConvertSource, SLOTS, SetDef, Slot, SystemCommand,
     TextOp,
 };
+use crate::icon_name::{self, IconName};
 use crate::library_names::LIBRARY;
+
+mod arrange;
+pub use arrange::{Refused, Spot, duplicate, fresh, insert, label_at, move_item, remove, ring};
 
 pub const MAX_SETS: usize = 8;
 pub const MAX_APPS: usize = 32;
@@ -57,6 +61,11 @@ impl Editor {
         &self.draft
     }
 
+    /// Whether the config, or one Undo can bring back, is such a one.
+    pub fn any(&self, is: impl Fn(&Config) -> bool) -> bool {
+        is(&self.draft) || self.past.iter().any(is)
+    }
+
     pub fn can_undo(&self) -> bool {
         !self.past.is_empty()
     }
@@ -78,6 +87,23 @@ impl Editor {
         }
         self.tag = tag.map(str::to_owned);
         true
+    }
+
+    /// Changes the config as part of the step that led to it, however long ago that was: a
+    /// result that arrives later, such as an icon. It is never a step of its own, and `change`
+    /// is also made to the earlier configs, so it must leave one without its item alone.
+    pub fn amend(&mut self, change: impl Fn(&mut Config)) -> bool {
+        let before = self.draft.clone();
+        change(&mut self.draft);
+        for past in &mut self.past {
+            change(past);
+        }
+        let changed = self.draft != before;
+        // What is typed after it arrived is a new step: Undo brings the old text back with it.
+        if changed {
+            self.tag = None;
+        }
+        changed
     }
 
     /// True when there was something to go back to.
@@ -626,10 +652,14 @@ pub fn icon_choices() -> Vec<IconChoice> {
 
 /// An icon's stored name ("LayoutGrid") in plain words ("Layout grid"). Display only.
 pub fn icon_label(name: &str) -> String {
-    if name.starts_with("own:") {
+    let kind = icon_name::parse(name);
+    if let Some(IconName::Own(_)) = kind {
         return "Own icon".to_owned();
     }
-    if let Some(plain) = name.strip_prefix("lib:") {
+    if let Some(IconName::Picture(_)) = kind {
+        return "Picture".to_owned();
+    }
+    if let Some(IconName::Library(plain)) = kind {
         let words = plain.replace('-', " ");
         return match words.as_str() {
             "usb" => "USB".to_owned(),

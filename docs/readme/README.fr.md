@@ -1,0 +1,146 @@
+<!-- source: sha256:2bbf43b844a1 -->
+<h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
+
+<p align="center">Un menu circulaire pour Windows qui s’ouvre sous le pointeur de votre souris : ouvrez des applis, lancez des commandes, agissez sur le texte sélectionné et convertissez des fichiers.</p>
+
+<p align="center">
+<a href="https://github.com/akshit-bansal11/whirl/actions/workflows/ci.yml"><img src="https://github.com/akshit-bansal11/whirl/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+<a href="https://github.com/akshit-bansal11/whirl/releases/latest"><img src="https://img.shields.io/github/v/release/akshit-bansal11/whirl" alt="Dernière version"></a>
+<a href="https://github.com/akshit-bansal11/whirl/releases"><img src="https://img.shields.io/github/downloads/akshit-bansal11/whirl/total" alt="Téléchargements totaux"></a>
+<a href="../../LICENSE"><img src="https://img.shields.io/github/license/akshit-bansal11/whirl" alt="Licence"></a>
+<img src="https://img.shields.io/badge/platform-Windows%2010%20and%2011-informational" alt="Plateforme : Windows 10 et 11">
+<a href="https://akshit-bansal11.github.io/whirl/"><img src="https://img.shields.io/badge/website-akshit--bansal11.github.io%2Fwhirl-black" alt="Site web"></a>
+</p>
+
+<!-- languages:start -->
+<p align="center"><a href="../../README.md">English</a> · <a href="README.ar.md">العربية</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.hi.md">हिन्दी</a> · <a href="README.it.md">Italiano</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.nl.md">Nederlands</a> · <a href="README.pl.md">Polski</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.ru.md">Русский</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.zh-CN.md">简体中文</a></p>
+<p align="center">Traduit avec l’aide de l’IA. Le <a href="../../README.md">README anglais</a> est le plus récent.</p>
+<!-- languages:end -->
+
+<p align="center"><img src="../../assets/wheel-full.png" width="520" alt="La roue Whirl : huit emplacements ronds pour les applis, dossiers, commandes et plus encore."></p>
+
+## Pourquoi Whirl
+
+Les choses que vous utilisez souvent sont à une touche et un geste de souris, où que se trouve votre pointeur. Appuyez sur **Alt+Q**, pointez et choisissez. Les fichiers que vous faites glisser peuvent être convertis dans un autre format sur la même roue, directement sur votre propre PC.
+
+## Fonctionnalités
+
+- Ouvrir des applis, des fichiers, des dossiers et des sites web, exécuter des commandes et actionner des raccourcis clavier.
+- Sous-menus : un emplacement de la roue peut en contenir jusqu’à huit autres.
+- Une roue différente pour le texte sélectionné, et une pour chaque appli de votre choix.
+- Un convertisseur intégré : faites glisser des fichiers sur un format.
+- Vos propres icônes. Les applis affichent leur propre icône et les sites web la leur.
+- Une fenêtre de paramètres où la roue elle-même sert d’éditeur.
+
+<details>
+<summary><b>En savoir plus sur les fonctionnalités</b></summary>
+
+- Utilisable à la souris ou au clavier. Tapez pour rechercher.
+- Jusqu’à 8 roues du quotidien, entre lesquelles vous passez avec Page Up et Page Down, et jusqu’à 32 roues pour des applis individuelles. Une roue pour VS Code est incluse.
+- Les actions difficiles à annuler, comme Restart (redémarrer), ne s’exécutent que tant que vous les maintenez enfoncées.
+- Suit les thèmes à contraste élevé de Windows.
+- Propose 143 icônes supplémentaires en plus du jeu de base.
+- Vos propres icônes peuvent provenir d’un fichier SVG, de code SVG collé ou d’une image.
+- Écrit en Rust. L’affichage passe directement par Windows, sans moteur web embarqué.
+
+</details>
+
+Mesuré sur les machines Windows de GitHub au commit `cb598a5` : installateur 8.2 MB (8,172,540 octets), installé 29.3 MB (29,336,772 octets), 5.3 MB de mémoire privée au repos, la roue s’ouvre en 27.7 ms (médiane) et 55.2 ms (95 % des ouvertures). Les valeurs seront différentes sur votre PC.
+
+## Installation
+
+Whirl nécessite Windows 10 ou 11 en 64 bits.
+
+1. Téléchargez `Whirl-<version>-x64-setup.exe` depuis la [page des versions](https://github.com/akshit-bansal11/whirl/releases/latest).
+2. Lancez-le. L’installateur n’est pas signé numériquement, donc Windows peut afficher **Windows a protégé votre ordinateur**. Cela signifie que Windows ne connaît pas l’éditeur. Si vous faites confiance au fichier, choisissez **Informations complémentaires**, puis **Exécuter quand même**.
+
+Il s’installe uniquement pour votre compte utilisateur et ne demande pas de droits administrateur. Whirl apparaît ensuite dans la zone de notification, à côté de l’horloge. Cliquez sur son icône pour ouvrir la roue, ou faites un clic droit pour afficher le menu. Si une ancienne version de Whirl est en cours d’exécution, quittez-la depuis ce menu avant d’installer.
+
+Pour vérifier le fichier avant, comparez son empreinte avec la ligne correspondante dans `SHA256SUMS` de la même version :
+
+```powershell
+Get-FileHash .\Whirl-<version>-x64-setup.exe -Algorithm SHA256
+```
+
+Avec la [CLI GitHub](https://cli.github.com), vous pouvez aussi vérifier que le fichier a bien été compilé par ce dépôt :
+
+```powershell
+gh attestation verify .\Whirl-<version>-x64-setup.exe --repo akshit-bansal11/whirl
+```
+
+## Démarrage rapide
+
+1. Appuyez sur **Alt+Q**. La roue s’ouvre à l’emplacement du pointeur.
+2. Pointez sur un emplacement ou utilisez les flèches du clavier.
+3. Cliquez ou appuyez sur **Enter**. Les emplacements avec un sous-menu ouvrent un deuxième anneau.
+4. Appuyez sur **Escape** pour fermer la roue.
+5. Sélectionnez du texte et appuyez de nouveau sur **Alt+Q**. Vous obtenez une roue dédiée à ce texte.
+
+Toutes les touches sont décrites dans le [guide d’utilisation](../USER-GUIDE.md#keys).
+
+## Glisser pour convertir
+
+1. Commencez à faire glisser un ou plusieurs fichiers dans l’Explorateur de fichiers. Gardez le bouton de la souris enfoncé.
+2. Appuyez sur **Alt+Q**. La roue affiche les formats vers lesquels ces fichiers peuvent être convertis.
+3. Déposez les fichiers sur un format.
+
+Les nouveaux fichiers sont enregistrés à côté des originaux. Les originaux ne sont pas modifiés et rien n’est écrasé. Cela fonctionne avec les images, les PDF, les vidéos, l’audio, les sous-titres, les documents, les feuilles de calcul, les données, les archives, les livres numériques, les polices, les modèles 3D, les cartes, les contacts et les dessins. La [liste complète des formats](../USER-GUIDE.md#what-it-converts) et les limites se trouvent dans le guide d’utilisation.
+
+## Paramètres
+
+Faites un clic droit sur l’icône dans la zone de notification et choisissez **Settings** (Paramètres). Vous faites glisser une tuile, comme App, Website ou Submenu (sous-menu), sur un emplacement de la roue, vous déplacez les emplacements par glisser-déposer et vous en déposez un sur **Bin** (Corbeille) pour le retirer. Les fichiers, programmes et liens web peuvent aussi être déposés sur un emplacement. Vous pouvez également changer le raccourci, activer **Start with Windows** (Démarrer avec Windows) et définir comment les fichiers convertis sont enregistrés. Les modifications s’enregistrent automatiquement, et **Undo** (Annuler) annule les changements apportés à vos roues un par un.
+
+Au premier lancement de Whirl, les applis présentes sur la roue qui ont l’icône par défaut ou un simple cercle reçoivent leur propre icône. Une icône que vous avez choisie n’est jamais remplacée.
+
+## Documentation
+
+- [Guide d’utilisation](../USER-GUIDE.md) : tout ce que vous pouvez faire.
+- [Architecture](../ARCHITECTURE.md) : comment Whirl est construit.
+- [Développement](../DEVELOPING.md) : compiler, tester et publier.
+- [Journal des modifications](../../CHANGELOG.md) : ce que contient chaque version.
+
+## Sécurité et confidentialité
+
+- Pas de compte, pas de suivi et pas de programme de mise à jour.
+- Vos fichiers sont convertis sur votre PC. Ils ne sont pas envoyés en ligne.
+- Whirl se connecte de lui-même à Internet pour une seule chose : demander l’icône d’un site web que vous placez sur la roue, directement auprès de ce site. Vous pouvez désactiver cela.
+- **Search** (Rechercher) sur du texte sélectionné ouvre votre navigateur sur Google avec ce texte.
+- `config.json` contient des commandes qui s’exécutent quand vous les choisissez. N’utilisez pas un fichier provenant d’une personne en qui vous n’avez pas confiance.
+
+Les détails et la marche à suivre pour signaler un problème se trouvent dans [SECURITY.md](../../SECURITY.md).
+
+## Désinstaller
+
+1. Faites un clic droit sur l’icône dans la zone de notification et choisissez **Quit** (Quitter).
+2. Ouvrez les **Paramètres** de Windows, puis **Applications**, puis **Applications installées**.
+3. Trouvez **Whirl** et choisissez **Désinstaller**.
+
+Vos paramètres sont conservés. Pour les supprimer aussi, effacez le dossier `%APPDATA%\Whirl`.
+
+## Contribuer
+
+- Un bug ou quelque chose que Whirl devrait faire : [ouvrez un ticket](https://github.com/akshit-bansal11/whirl/issues/new/choose).
+- Un problème de sécurité : signalez-le en privé, comme indiqué dans [SECURITY.md](../../SECURITY.md).
+- Code : lisez [CONTRIBUTING.md](../../CONTRIBUTING.md). Tout le monde respecte le [code de conduite](../../CODE_OF_CONDUCT.md).
+
+## Soutenir
+
+Whirl est gratuit. S’il vous est utile et que vous souhaitez le montrer financièrement, il existe trois moyens :
+
+- **[Ko-fi](https://ko-fi.com/akshit_bansal11)**, de partout.
+- **[PayPal](https://paypal.me/AkshitBansal141)**, de partout.
+- **UPI**, depuis n’importe quelle application UPI en Inde : `artistbansal2004@okaxis`
+
+Une étoile, un signalement de bug ou en parler autour de vous aide tout autant.
+
+## Licence
+
+[MIT](../../LICENSE).
+
+## Crédits
+
+- Icônes de [Lucide](https://lucide.dev) (ISC). Certaines parties proviennent de [Feather](https://github.com/feathericons/feather) (MIT).
+- Le convertisseur utilise [FFmpeg](https://ffmpeg.org), sans modification, sous la licence GNU Lesser General Public License, version 2.1 ou ultérieure. Son code source est [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz), et chaque version inclut les sources dans `Whirl-<version>-media-sources.zip`.
+- FFmpeg est fourni avec LAME, libopus, libvorbis, libogg, libvpx, libwebp, dav1d, zlib et l’environnement d’exécution mingw-w64, chacun sous sa propre licence.
+- Toutes les autres licences se trouvent dans `THIRD-PARTY-NOTICES.txt`, installé avec Whirl. L’élément **Licences** du menu de la zone de notification permet de l’ouvrir.
+- Whirl s’inspire de Kando et d’Arc. Il n’est affilié ni approuvé par aucun des deux, ni par Microsoft. Windows est une marque déposée de Microsoft.

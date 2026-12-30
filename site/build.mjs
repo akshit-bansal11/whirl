@@ -1,6 +1,7 @@
 // Joins template.html with i18n/<lang>.json and facts.json into out/. Node standard library only.
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const dir = fileURLToPath(new URL(".", import.meta.url));
@@ -59,7 +60,7 @@ function release() {
     version: r.tag_name.replace(/^v/, ""),
     name: exe.name,
     url: exe.browser_download_url,
-    size: `${(exe.size / 1048576).toFixed(1)} MB`,
+    size: `${(exe.size / 1e6).toFixed(1)} MB`,
     sha: exe.digest?.startsWith("sha256:") ? exe.digest.slice(7) : null,
   };
 }
@@ -74,7 +75,8 @@ const data = {
   icons: facts.icons,
 };
 
-const out = dir + "out/";
+// Another folder may be given, so that check.mjs can try a build without touching out/.
+const out = process.argv[2] ? resolve(process.argv[2]) + "/" : dir + "out/";
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out + "img", { recursive: true });
 
@@ -84,7 +86,7 @@ const script = read("app.js").split("\n").map((l) => l.trim()).filter((l) => l &
 writeFileSync(out + "app.js", script);
 const favicon = readFileSync(dir + "../assets/brand/whirl/icon.svg", "utf8");
 writeFileSync(out + "favicon.svg", favicon);
-for (const img of ["settings.png", "social.png"]) if (existsSync(dir + "img/" + img)) cpSync(dir + "img/" + img, out + "img/" + img);
+for (const img of ["settings.png", "settings-narrow.png", "social.png"]) if (existsSync(dir + "img/" + img)) cpSync(dir + "img/" + img, out + "img/" + img);
 
 const url = (lang) => base + (lang === "en" ? "" : lang + "/");
 const rel = release();
@@ -131,8 +133,9 @@ for (const lang of langs) {
       langs.map((l) => `<a class="nav-link" lang="${l}" href="${prefix}${l === "en" ? "" : l + "/"}">${l.toUpperCase()}</a>`).join("") + "</span>",
     "build.i18nJson": json(text.app),
     "build.dataJson": json(data),
-    "release.url": rel ? rel.url : facts.releasesUrl,
-    "release.cta": esc(L(rel ? "release.downloadBtn" : "release.getOnGithub")),
+    // Before the first release there is nothing to download: one button, to the repository.
+    "release.actions": (rel ? `<a class="btn btn-primary" href="${esc(rel.url)}">${esc(L("release.downloadBtn"))}</a>` : "") +
+      `<a class="btn${rel ? "" : " btn-primary"}" href="${esc(facts.repo)}">${esc(L("hero.viewGithub"))}</a>`,
     "release.metaHtml": metaHtml,
     "release.installerName": esc(rel ? rel.name : L("release.installerGeneric")),
   };
@@ -142,16 +145,9 @@ for (const lang of langs) {
     return esc(L(key));
   });
 
-  let template = read("template.html");
-  if (existsSync(out + "img/settings.png")) {
-    template = template.replace(
-      /<!--SETTINGS_PREVIEW_START-->[\s\S]*<!--SETTINGS_PREVIEW_END-->/,
-      `<img class="settings-shot" src="{{build.prefix}}img/settings.png" alt="{{customize.previewAlt}}" loading="lazy">`,
-    );
-  }
   const target = out + (lang === "en" ? "" : lang + "/");
   mkdirSync(target, { recursive: true });
-  writeFileSync(target + "index.html", fill(template));
+  writeFileSync(target + "index.html", fill(read("template.html")));
 
   if (lang !== "en") continue;
   // The 404 page is served at any depth, so its links start at the base path.
