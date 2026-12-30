@@ -713,18 +713,27 @@ fn pages() -> State {
 }
 
 #[test]
+fn a_drop_in_the_middle_keeps_the_converter_wheel_on_its_page_and_picks_nothing() {
+    let dragging = pages();
+    assert_eq!(hub_text(&dragging)[1..], ["1 of 2", "Drop here for more"]);
+    for hit in [Hit::Hub, Hit::None, Hit::Slot(99)] {
+        let (state, intent) = drop_on(pages(), hit);
+        assert_eq!((state.set, state.dropped, intent), (0, true, Intent::None));
+        assert_eq!(hub_text(&state)[1..], ["1 of 2", "Scroll for more"]);
+    }
+    assert_eq!(drop_on(pages(), Hit::Outside).1, Intent::Close);
+}
+
+#[test]
 fn a_converter_wheel_without_a_drag_has_no_dot_area_and_turns_by_wheel_and_page_keys() {
     let mut model = pages().model.expect("model");
     model.mode = Mode::Hotkey;
     let clicked = start(model);
-    let (dropped, _) = drop_on(pages(), Hit::Page(1));
-    for state in [clicked.clone(), dropped] {
-        assert_eq!(whirl_core::wheel_state::marks(&state), 0);
-        for (x, y) in whirl_core::geometry::page_marks(2) {
-            assert_eq!(hit_at(&state, x as f32, y as f32), Hit::Hub);
-        }
-    }
-    assert_eq!(hub_text(&clicked)[2], "1 of 2");
+    let (dropped, _) = drop_on(pages(), Hit::Hub);
+    // Where the page dots were is the middle of the wheel.
+    let (x, y) = (260.0, 306.0);
+    assert_eq!(hit_at(&dropped, x, y), Hit::Hub);
+    assert_eq!(hub_text(&clicked)[1..], ["1 of 2", "Scroll for more"]);
     for event in [
         Event::Spin(1.0),
         Event::Spin(-1.0),
@@ -737,22 +746,12 @@ fn a_converter_wheel_without_a_drag_has_no_dot_area_and_turns_by_wheel_and_page_
             repeat: false,
         },
     ] {
-        let (turned, intent) = step(clicked.clone(), event);
-        assert_eq!((turned.set, intent), (1, Intent::None));
-        assert_eq!(hub_text(&turned)[2], "2 of 2");
+        for state in [&clicked, &dropped] {
+            let (turned, intent) = step(state.clone(), event.clone());
+            assert_eq!((turned.set, intent), (1, Intent::None));
+            assert_eq!(hub_text(&turned)[1], "2 of 2");
+        }
     }
-}
-
-#[test]
-fn a_page_mark_turns_by_click_rest_and_drop() {
-    let (x, y) = whirl_core::geometry::page_marks(2).nth(1).expect("mark");
-    assert_eq!(hit_at(&pages(), x as f32, y as f32), Hit::Page(1));
-    for event in [Event::Press(Hit::Page(1)), Event::Turn(1)] {
-        let (state, intent) = step(pages(), event);
-        assert_eq!((state.set, intent), (1, Intent::None));
-    }
-    let (state, intent) = drop_on(pages(), Hit::Page(1));
-    assert_eq!((state.set, state.dropped, intent), (1, true, Intent::None));
 }
 
 // Quick mode: the shortcut is let go.

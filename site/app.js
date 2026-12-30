@@ -2,7 +2,7 @@
   "use strict";
   const D = document, M = Math, $ = (id) => D.getElementById(id), on = (e, ev, fn, o) => e.addEventListener(ev, fn, o);
   const I18N = JSON.parse($("whirl-i18n").textContent), DATA = JSON.parse($("whirl-data").textContent);
-  const G = DATA.geometry, C = G.c, R = G.r, HUB = G.hub, RIN = G.g, OUT = G.outer, SZ = G.size, MK = G.mark, IO = G.icon;
+  const G = DATA.geometry, C = G.c, R = G.r, HUB = G.hub, RIN = G.g, OUT = G.outer, SZ = G.size, IO = G.icon;
   const COL = DATA.colors, HUES = COL.hues, SEL = DATA.selectedHues, TIM = DATA.timing;
   const RIM = "rgba(255,255,255,0.141)", GRV = "rgba(255,255,255,0.059)", FOC = { preventScroll: true };
   const OFF = [];
@@ -64,12 +64,6 @@
     const fb = placeO(px, py, 11); return CACHE.set(k, fb), fb;
   }
 
-  function pageMarks(n) {
-    const o = [], x0 = C - M.max(0, n - 1) * MK;
-    for (let i = 0; i < n; i++) o.push([x0 + i * 2 * MK, C + 46]);
-    return o;
-  }
-
   function slots(st) {
     if (!st.sets.length) return [];
     if (!st.q) return (st.sets[st.set] && st.sets[st.set].slots) || [];
@@ -79,8 +73,6 @@
   }
 
   const paged = (st) => st.sets.length > 1 && st.conv && st.sets.every((s) => s.id === "convert" || s.id === "more" || s.id === "tools");
-  // As in the app, only a file drag has page marks.
-  const markCnt = (st) => (st.dragging && !st.q && paged(st) ? st.sets.length : 0);
 
   function curItem(st) {
     const list = slots(st);
@@ -89,8 +81,6 @@
   }
 
   function hitAt(st, x, y) {
-    const mks = pageMarks(markCnt(st));
-    for (let i = 0; i < mks.length; i++) if (M.hypot(x - mks[i][0], y - mks[i][1]) <= MK) return { kind: "page", index: i };
     const dx = x - C, dy = y - C, r = M.hypot(dx, dy);
     if (r < HUB) return { kind: "hub" };
     const a = ((M.atan2(dy, dx) * 180) / M.PI + 450) % 360, list = slots(st), n = list.length;
@@ -123,16 +113,16 @@
 
   function hubLines(st) {
     if (!st.sets.length) return ["", t("ui.hubBrand"), ""];
-    const set = st.sets[st.set], list = slots(st), picked = curItem(st), mc = markCnt(st);
+    const set = st.sets[st.set], list = slots(st), picked = curItem(st), count = { n: st.set + 1, total: st.sets.length };
     const top = st.q ? t("ui.find") : st.ttl || (set ? set.name : "");
-    const idle = st.q ? (list.length ? st.q : t("ui.noMatch")) : paged(st) && set ? set.name : t("ui.hubBrand");
-    const low = picked && picked.hold ? t("ui.hold") : !picked && !st.q && st.sets.length > 1 && mc === 0 ? t(paged(st) ? "ui.pageOf" : "ui.setOf", { n: st.set + 1, total: st.sets.length }) : "";
+    const idle = st.q ? (list.length ? st.q : t("ui.noMatch")) : paged(st) ? t("ui.pageOf", count) : t("ui.hubBrand");
+    const low = picked && picked.hold ? t("ui.hold") : !picked && !st.q && st.sets.length > 1 ? t(!paged(st) ? "ui.setOf" : st.dragging ? "ui.dropForMore" : "ui.scrollForMore", count) : "";
     return [clip(top, 14), clip(picked ? picked.label : idle, 11), low];
   }
 
   function createWheel(opts) {
     const { svg, anchor, anim, stage } = opts;
-    const st = { sets: opts.sets || [], set: 0, on: null, ring: null, kid: null, mark: null, q: "", open: opts.startOpen !== false, conv: !!opts.converter, ttl: "", hr: 0, ht: null, hs: 0, dt: 0, di: null, lp: null };
+    const st = { sets: opts.sets || [], set: 0, on: null, ring: null, kid: null, q: "", open: opts.startOpen !== false, conv: !!opts.converter, ttl: "", hr: 0, ht: null, hs: 0, dt: 0, di: null, lp: null };
     let spinG = null, hArc = null;
     const seen = {};
     // The wheel is redrawn on every change, so an animation resumes where it was.
@@ -219,14 +209,8 @@
         circ(C, C, HUB, COL.hub, RIM), hArc,
         el("text", { x: C, y: C - 16, "text-anchor": "middle", fill: COL.sub, "font-size": 13, class: "hub-top" }, tT),
         el("text", { x: C, y: C + 6, "text-anchor": "middle", fill: COL.text, "font-size": 18, "font-weight": 500, class: "hub-mid" }, mT),
-        el("text", { x: C, y: C + 27, "text-anchor": "middle", fill: COL.sub, "font-size": 13, class: "hub-low" }, lT)
+        ...lT.split(/ (?=for more$)/).map((line, i) => el("text", { x: C, y: C + 27 + 15 * i, "text-anchor": "middle", fill: COL.sub, "font-size": 13, class: "hub-low" }, line))
       );
-      pageMarks(markCnt(st)).forEach(([mx, my], i) => {
-        const col = i === st.set ? COL.text : COL.sub, mG = el("g", { class: "wheel-mark" });
-        mG.appendChild(circ(mx, my, 4, col));
-        if (st.mark === i) mG.appendChild(circ(mx, my, 8, 0, col, 1.5));
-        hubG.appendChild(mG);
-      });
       svg.append(circ(C, C, R, 0, RIM), hubG);
       tween(spinG.querySelector(".wheel-ring"), "ring", st.ring === null ? null : `${st.set}:${st.ring}`, 130, { transform: "scale(.68) rotate(-8deg)", opacity: 0 });
       tween(spinG, "page", `${st.ttl}:${st.set}`, 150, { transform: "rotate(-30deg) scale(.96)", opacity: 0.2 });
@@ -255,7 +239,7 @@
       if (opts.onOpenChange) opts.onOpenChange(true);
     }
     function closeWheel() {
-      stopDwell(); stopHold(false); st.open = false; clrSel(); st.mark = null; st.q = "";
+      stopDwell(); stopHold(false); st.open = false; clrSel(); st.q = "";
       render(); if (opts.onOpenChange) opts.onOpenChange(false);
     }
     function switchSet(d, exact) {
@@ -294,8 +278,8 @@
         const list = slots(st), it = hit.kind === "slot" ? list[hit.index] : hit.kind === "child" && st.ring !== null ? (list[st.ring].children || [])[hit.index] : null;
         if (it !== st.ht) stopHold(true);
       }
-      const nO = hit.kind === "slot" ? hit.index : null, nK = hit.kind === "child" ? hit.index : null, nM = hit.kind === "page" ? hit.index : null;
-      if (nO !== st.on || nK !== st.kid || nM !== st.mark) { st.on = nO; st.kid = nK; st.mark = nM; render(); }
+      const nO = hit.kind === "slot" ? hit.index : null, nK = hit.kind === "child" ? hit.index : null;
+      if (nO !== st.on || nK !== st.kid) { st.on = nO; st.kid = nK; render(); }
       if (hit.kind === "slot") {
         const it = slots(st)[hit.index];
         if (it && it.children && it.children.length) {
@@ -317,13 +301,12 @@
     on(svg, "pointerleave", () => {
       if (!st.open) return;
       stopDwell(); if (st.ht) stopHold(true);
-      if (st.on !== null || st.kid !== null || st.mark !== null) { st.on = st.kid = st.mark = null; render(); }
+      if (st.on !== null || st.kid !== null) { st.on = st.kid = null; render(); }
     });
     on(svg, "pointerdown", (e) => {
       if (!st.open || e.button !== 0) return;
       e.stopPropagation(); svg.focus(FOC);
       const hit = hitAt(st, ...svgCoords(e.clientX, e.clientY));
-      if (hit.kind === "page") return switchSet(0, hit.index);
       if (hit.kind === "hub") {
         if (st.ring !== null) { st.on = st.ring; st.ring = st.kid = null; render(); return note("ui.ringClosed"); }
         return opts.closable && closeWheel();
@@ -363,7 +346,7 @@
     render();
     return {
       state: st, render, openWheel, closeWheel, switchSet, handleHover, stopDwell, svgCoords,
-      setSets(sets, ttl) { st.sets = sets; st.set = 0; clrSel(); st.mark = null; st.q = ""; st.ttl = ttl || ""; stopDwell(); stopHold(false); render(); },
+      setSets(sets, ttl) { st.sets = sets; st.set = 0; clrSel(); st.q = ""; st.ttl = ttl || ""; stopDwell(); stopHold(false); render(); },
       recordPointer(x, y) { st.lp = [x, y]; },
     };
   }
@@ -441,8 +424,7 @@
     if (has(rect(cSvg), e.clientX, e.clientY)) {
       const hit = hitAt(conv.state, ...conv.svgCoords(e.clientX, e.clientY)), list = slots(conv.state);
       conv.state.dragging = false; conv.render();
-      if (hit.kind === "page") conv.switchSet(0, hit.index);
-      else if (hit.kind === "slot" && list[hit.index]) {
+      if (hit.kind === "slot" && list[hit.index]) {
         const it = list[hit.index]; conv.state.on = hit.index;
         if (it.choose && it.children && it.children.length) {
           conv.state.ring = hit.index; conv.state.kid = null; conv.render(); cOut.textContent = t("ui.convertChoose", { label: it.label });

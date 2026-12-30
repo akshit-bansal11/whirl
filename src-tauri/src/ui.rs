@@ -48,8 +48,6 @@ const ENTER_MS: f32 = 90.0;
 /// How opaque the fade starts: the first frame alone has to be seen, and to take a drop.
 const FIRST_OPACITY: f32 = 0.6;
 const DWELL_MS: u32 = 70;
-/// A drag resting on a page mark turns to it: the mouse wheel and the keys stay with the drag.
-const TURN_MS: u32 = 250;
 const HOLD_MS: u32 = 1600;
 const NOTE_MS: u32 = 5000;
 const UNDO_NOTE_MS: u32 = 10_000;
@@ -76,7 +74,7 @@ struct Ui {
     watch: Option<Watch>,
     /// Runs only while something moves.
     clock: Option<Clock>,
-    /// The slot or page mark the pointer rests on.
+    /// The slot the pointer rests on.
     dwell: Option<Hit>,
     ring_sent: (Option<u32>, bool),
     hold: Option<(u32, ItemRef)>,
@@ -510,12 +508,6 @@ impl Ui {
             let (x, y) = screen(place.x, place.icon_y);
             at.push_str(&format!("{}@{x},{y};", place.label));
         }
-        // Page marks, as Page1, Page2.
-        let marks = whirl_core::wheel_state::marks(&self.state);
-        for (i, (mx, my)) in whirl_core::geometry::page_marks(marks).enumerate() {
-            let (x, y) = screen(mx as f32, my as f32);
-            at.push_str(&format!("Page{}@{x},{y};", i + 1));
-        }
         if let Some([left, top, right, bottom]) = self
             .painter
             .as_mut()
@@ -752,18 +744,12 @@ pub fn pointer(x: f32, y: f32) {
     let _ = with(|ui| {
         ui.restart_idle();
         match under {
-            Hit::Slot(_) | Hit::Page(_) if ui.dwell == Some(under) => {}
+            Hit::Slot(_) if ui.dwell == Some(under) => {}
             Hit::Slot(_) => {
                 ui.dwell = Some(under);
                 #[cfg(feature = "e2e")]
                 ui.asked();
                 timer(DWELL, DWELL_MS);
-            }
-            Hit::Page(_) => {
-                ui.dwell = Some(under);
-                #[cfg(feature = "e2e")]
-                ui.asked();
-                timer(DWELL, TURN_MS);
             }
             _ => ui.stop_dwell(),
         }
@@ -929,9 +915,6 @@ fn tick(id: usize) {
             match with(|ui| ui.dwell).flatten() {
                 Some(Hit::Slot(slot)) => {
                     dispatch(Event::Dwell(slot));
-                }
-                Some(Hit::Page(page)) => {
-                    dispatch(Event::Turn(page));
                 }
                 _ => {}
             }

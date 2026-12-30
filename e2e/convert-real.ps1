@@ -106,30 +106,13 @@ function Start-Drag($what, $files) {
   $from
 }
 
-# A picture of every page, mid-drag: a drag turns a page by resting on its mark.
-function Save-Pages($what, $from) {
-  Save-Screen "wheel-$what-page1.png"
-  $line = (Read-Log $whirlLog).Substring($from)
-  if ($line -notmatch 'menu pages=(\d)') { return }
-  $count = [int]$Matches[1]
-  foreach ($page in @(2, 3, 1)) {
-    if ($page -gt $count -or $count -lt 2) { continue }
-    $at = Find-Label "Page$page"
-    $mark = (Read-Log $whirlLog).Length
-    Move-Mouse $at[0] $at[1]
-    Assert-Line $what $whirlLog $mark 'set=' 5000
-    Start-Sleep -Milliseconds 300
-    Save-Screen "wheel-$what-page$page.png"
-  }
-}
-
 # One conversion: drop on the slot (and take a choice), check what is new, undo, check again.
 function Test-Conversion($what, $folder, $files, $slot, $new, [scriptblock]$check, $choice, [switch]$pages) {
   Write-Host "--- $what"
   $before = Get-Tree $folder
   $names = @(Get-ChildItem -LiteralPath $folder -Force | ForEach-Object Name)
   $from = Start-Drag $what $files
-  if ($pages) { Save-Pages $what $from }
+  if ($pages) { Save-Screen "wheel-$what-drag.png" }
   $at = Find-Label $slot
   Move-Mouse $at[0] $at[1]
   Start-Sleep -Milliseconds 400
