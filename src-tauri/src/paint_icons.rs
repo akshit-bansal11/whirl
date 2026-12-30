@@ -4,6 +4,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use whirl_core::icon_name::{self, IconName};
 use whirl_core::library_names::LIBRARY;
 use windows::Win32::Graphics::Direct2D::Common::{
     D2D1_COLOR_F, D2D1_FILL_MODE_ALTERNATE, D2D1_FILL_MODE_WINDING,
@@ -33,7 +34,8 @@ impl Canvas<'_> {
     /// Draws `name` on the 24 x 24 grid if it is a library icon or a readable own one. False
     /// leaves it to the built-in icons, whose fallback a damaged one gets too.
     pub(super) fn stored(&self, name: &str, colour: D2D1_COLOR_F, opacity: f32) -> Result<bool> {
-        if !name.starts_with("lib:") && !name.starts_with("own:") {
+        let kind = icon_name::parse(name);
+        if !matches!(kind, Some(IconName::Library(_) | IconName::Own(_))) {
             return Ok(false);
         }
         let cached = self.own.borrow().get(name).cloned();
@@ -72,7 +74,7 @@ impl Canvas<'_> {
     }
 
     fn build(&self, name: &str) -> Result<Option<Drawn>> {
-        if let Some(plain) = name.strip_prefix("lib:") {
+        if let Some(IconName::Library(plain)) = icon_name::parse(name) {
             let Some(at) = LIBRARY.iter().position(|(known, _)| *known == plain) else {
                 return Ok(None);
             };

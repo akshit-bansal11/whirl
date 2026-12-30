@@ -58,6 +58,17 @@ jobs:
       - name: Build
         run: cargo build --locked --release -p whirl -p whirl-convert
 
+      # Cold is the first time this machine reads its fonts, so nothing before here may draw text.
+      - name: Time a text SVG import, cold then warm
+        shell: pwsh
+        run: |
+          $svg = '<svg viewBox="0 0 24 24"><text x="3" y="20" font-family="Arial" font-size="22">Wh</text></svg>'
+          foreach ($pass in 'cold', 'warm') {
+            $time = Measure-Command { $svg | target/release/whirl-convert.exe icon }
+            if ($LASTEXITCODE -ne 0) { throw 'the import failed' }
+            Write-Host "Text SVG import, ${pass}: $([int]$time.TotalMilliseconds) ms"
+          }
+
       - name: Fetch whirl-media.exe
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

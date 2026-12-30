@@ -90,6 +90,8 @@ The new files are saved next to the originals. The originals are not changed, an
 
 Right-click the tray icon and choose **Settings**. You drag a tile, such as App, Website or Submenu, onto a place on the wheel, drag places to move them, and drop one on the bin to remove it. You can also change the shortcut, turn on **Start with Windows** and set how converted files are saved. <!-- check: settings -->
 
+Once, apps that still have the standard icon or the plain circle get their own icon. An icon you chose is never replaced.
+
 ## Documentation
 
 - [User guide](docs/USER-GUIDE.md): everything you can do.

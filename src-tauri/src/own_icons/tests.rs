@@ -173,8 +173,28 @@ fn a_sheet_of_the_icons_is_drawn() {
     let mut names: Vec<String> = SAMPLES
         .iter()
         .map(|svg| {
-            import_with(&helper(), dir.path(), svg.as_bytes())
-                .unwrap_or_else(|e| panic!("{e}: {svg}"))
+            let started = std::time::Instant::now();
+            import_with(&helper(), dir.path(), svg.as_bytes()).unwrap_or_else(|e| {
+                // About 5 s is the import's time limit, less is one of the converter's own.
+                let ran = started.elapsed();
+                let again = std::time::Instant::now();
+                let mut child = std::process::Command::new(helper())
+                    .arg("icon")
+                    .stdin(std::process::Stdio::piped())
+                    .stdout(std::process::Stdio::piped())
+                    .stderr(std::process::Stdio::piped())
+                    .spawn()
+                    .expect("helper");
+                std::io::Write::write_all(&mut child.stdin.take().expect("pipe"), svg.as_bytes())
+                    .expect("write");
+                let out = child.wait_with_output().expect("output");
+                panic!(
+                    "{e}: {svg}\nran {ran:?}; without a limit {:?} in {:?}: {}",
+                    out.status,
+                    again.elapsed(),
+                    String::from_utf8_lossy(&out.stderr)
+                )
+            })
         })
         .collect();
     // A missing one gets the fallback, never an empty place.
@@ -295,4 +315,17 @@ fn an_icon_is_kept_unless_the_settings_can_be_read_and_do_not_use_it() {
     store::save(dir.path(), &plain).expect("save");
     assert!(unused(dir.path(), &plain, name).is_ok());
     assert!(unused(dir.path(), &editing, name).is_err());
+}
+
+/// The fonts are read outside the drawing's time, and everything else inside it.
+#[test]
+fn a_heavy_drawing_with_letters_ends_at_the_drawing_limit() {
+    let path = r#"<path d="M1 1C2 9 9 2 12 12S20 3 22 22L3 20Z"/>"#.repeat(8_000);
+    let svg = format!(
+        r#"<svg viewBox="0 0 24 24"><text y="20" font-family="No Such Font">Wh</text>{path}</svg>"#
+    );
+    let (all, drawing) = (Duration::from_secs(60), Duration::from_millis(5));
+    let started = std::time::Instant::now();
+    assert!(converter::feed(&helper(), "icon", svg.into_bytes(), all, drawing).is_none());
+    assert!(started.elapsed() < all);
 }

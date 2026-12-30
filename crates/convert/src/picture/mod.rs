@@ -441,6 +441,15 @@ pub(crate) fn first_frame_only(picture: &mut Picture, kind: &Kind) -> Result<(),
 /// Formats that hold one picture.
 const STILL: &[&str] = &["jpg", "bmp", "tiff", "ico", "icns", "jp2", "tga", "qoi"];
 
+/// The pixels of a still WEBP, for an icon on a Windows without the extension.
+pub(crate) fn read_webp_still(file: &[u8], max_pixels: u64) -> Option<Img> {
+    read_webp(file, max_pixels)?
+        .frames
+        .into_iter()
+        .next()
+        .map(|f| f.img)
+}
+
 fn read_webp(file: &[u8], max_pixels: u64) -> Option<Picture> {
     let mut decoder = image_webp::WebPDecoder::new(std::io::Cursor::new(file)).ok()?;
     let (w, h) = decoder.dimensions();

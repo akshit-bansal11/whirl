@@ -11,7 +11,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - A round menu that opens at the mouse pointer with Alt+Q, used by mouse or keyboard, with search by typing. The shortcut can be changed, also with the Windows key.
 - Submenus, wheel sets, a wheel for selected text and wheels for single apps, with one for VS Code.
 - Actions for apps, files, folders, websites, commands, shortcuts, open windows, clipboard history and the system. Restart, Shut down and clearing the clipboard history are held to confirm.
-- One press of Escape closes the wheel.
+- One press of Escape closes the wheel from anywhere, also while files are dragged and after a drop. Escape also closes the settings window. After Escape during a conversion, its result shows again only if something failed.
 - A built-in converter for dragged, copied or picked files, with progress, cancel and undo: pictures, PDF, video, audio, subtitles, documents, slides, sheets, data, archives, e-books, fonts, 3D models, maps, contacts and DXF drawings.
 - A settings window in which the wheel itself is the editor, with undo, and pages for general and converter settings. <!-- check: settings -->
 - Built-in icons, and your own from SVG files, pasted SVG code and pictures. <!-- check: settings -->

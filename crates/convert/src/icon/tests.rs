@@ -500,7 +500,7 @@ fn fonts_are_read_only_for_letters_and_before_the_drawing_starts() {
         let steps = std::cell::RefCell::new(Vec::new());
         let _ = resolve_with(
             svg.as_bytes(),
-            |_| steps.borrow_mut().push("fonts"),
+            |_, _| steps.borrow_mut().push("fonts"),
             || steps.borrow_mut().push("drawing"),
         );
         steps.into_inner()
@@ -509,4 +509,69 @@ fn fonts_are_read_only_for_letters_and_before_the_drawing_starts() {
     assert_eq!(steps(letters), ["fonts", "drawing"]);
     let shape = r#"<svg viewBox="0 0 24 24"><path d="M1 1H9V9Z"/></svg>"#;
     assert_eq!(steps(shape), ["drawing"]);
+}
+
+/// How many faces `body` of a drawing gets, and whether `family` is among them.
+fn faces(body: &str, family: &str) -> (usize, bool) {
+    let svg = format!(r#"<svg viewBox="0 0 24 24">{body}</svg>"#);
+    let mut got = (0, false);
+    let _ = resolve_with(
+        svg.as_bytes(),
+        |options, document| {
+            load_fonts(options, document);
+            let query = usvg::fontdb::Query {
+                families: &[usvg::fontdb::Family::Name(family)],
+                ..Default::default()
+            };
+            got = (options.fontdb.len(), options.fontdb.query(&query).is_some());
+        },
+        || {},
+    );
+    got
+}
+
+fn text(family: &str, letters: &str) -> String {
+    format!(r#"<text y="20" font-family="{family}">{letters}</text>"#)
+}
+
+#[test]
+fn the_first_fonts_are_enough_for_their_names_and_letters() {
+    for family in ["Arial", "sans-serif", "monospace", "'Segoe UI', serif"] {
+        let latin_greek_cyrillic = "Wh \u{3a9} \u{416}";
+        assert_eq!(
+            faces(&text(family, latin_greek_cyrillic), "Arial"),
+            (16, true),
+            "{family}"
+        );
+    }
+}
+
+#[test]
+fn another_name_is_found_among_all_the_fonts() {
+    let styled = r#"<style>text { font-family: Verdana }</style><text y="20">W</text>"#;
+    for (body, family) in [
+        (text("Verdana", "W"), "Verdana"),
+        (styled.to_owned(), "Verdana"),
+        (
+            r#"<text y="20" style="font-family:Wingdings">W</text>"#.to_owned(),
+            "Wingdings",
+        ),
+    ] {
+        let (count, found) = faces(&body, family);
+        assert!(count > 16 && found, "{body}: {count}");
+    }
+}
+
+#[test]
+fn a_letter_the_first_fonts_lack_reads_them_all() {
+    // Japanese and Hindi.
+    for letters in ["\u{3042}", "\u{939}"] {
+        assert!(faces(&text("Arial", letters), "Arial").0 > 16, "{letters}");
+    }
+}
+
+#[test]
+fn too_many_names_are_not_compared() {
+    let names: Vec<String> = (0..65).map(|i| format!("Arial {i}")).collect();
+    assert!(faces(&text(&names.join(","), "W"), "Arial").0 > 16);
 }

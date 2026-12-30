@@ -8,6 +8,7 @@ use crate::config::{
     Action, AppWheel, Body, Child, Config, ConvertSource, SLOTS, SetDef, Slot, SystemCommand,
     TextOp,
 };
+use crate::icon_name::{self, IconName};
 use crate::library_names::LIBRARY;
 
 pub const MAX_SETS: usize = 8;
@@ -626,10 +627,14 @@ pub fn icon_choices() -> Vec<IconChoice> {
 
 /// An icon's stored name ("LayoutGrid") in plain words ("Layout grid"). Display only.
 pub fn icon_label(name: &str) -> String {
-    if name.starts_with("own:") {
+    let kind = icon_name::parse(name);
+    if let Some(IconName::Own(_)) = kind {
         return "Own icon".to_owned();
     }
-    if let Some(plain) = name.strip_prefix("lib:") {
+    if let Some(IconName::Picture(_)) = kind {
+        return "Picture".to_owned();
+    }
+    if let Some(IconName::Library(plain)) = kind {
         let words = plain.replace('-', " ");
         return match words.as_str() {
             "usb" => "USB".to_owned(),
