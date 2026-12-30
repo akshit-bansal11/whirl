@@ -11,8 +11,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use whirl_core::links::{Link, dropped_link, host};
 use whirl_core::text::web_address;
-use windows::Win32::Globalization::IdnToAscii;
 use windows::Win32::Foundation::{HWND, POINT, POINTL};
+use windows::Win32::Globalization::IdnToAscii;
 use windows::Win32::Graphics::Gdi::ScreenToClient;
 use windows::Win32::System::Com::{
     CoTaskMemFree, DVASPECT_CONTENT, FORMATETC, IDataObject, TYMED_HGLOBAL,

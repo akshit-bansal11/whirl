@@ -137,7 +137,7 @@ New-ItemProperty -Path 'HKLM:\SOFTWARE\Khronos\Vulkan\Drivers' -Name "$work\mesa
 
 $entry = Get-Entry (& $menu)
 Assert (@($entry.options | Where-Object off).Count -eq 0) 'no amount is grey'
-Assert ($entry.options[3].note -eq '1024 x 1024 px') "the note: $($entry.options[3].note)"
+Assert ($entry.options[3].note -eq '1024 x 1024') "the note: $($entry.options[3].note)"
 Assert (@($entry.options[0].options).Count -eq 4) 'a ring of four models'
 
 Write-Host '=== every amount, the Fast model'

@@ -185,7 +185,9 @@ pub const ADDONS: &[AddOn] = &[
                 source: Source::Pinned {
                     url: "https://github.com/quickjs-ng/quickjs/releases/download/v0.19.0/qjs-windows-x86_64.exe",
                     size: 1_979_896,
-                    sha256: sha256("b1315b129faab4fd7fa466946289f33446917476e86cbb5ad523124318e6628c"),
+                    sha256: sha256(
+                        "b1315b129faab4fd7fa466946289f33446917476e86cbb5ad523124318e6628c",
+                    ),
                 },
                 keep: Keep::File("qjs.exe"),
             },
