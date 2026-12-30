@@ -18,13 +18,12 @@ const QUALITIES: [(&str, i64, i64); 3] =
 
 pub fn general(model: &Model) -> Vec<Item> {
     let mut out = vec![
-        Item::Heading("General".to_owned()),
         Item::Label("Open Whirl with".into()),
         line(
             Field::Shortcut,
             &whirl_core::editor::shortcut_label(&model.config().hotkey),
         ),
-        Item::Hint("Press a modifier with a key to set it, or Escape to leave.".to_owned()),
+        Item::Hint("Press the new shortcut, for example Alt+Q. Escape leaves this field.".to_owned()),
     ];
     if model.shortcut_refused {
         out.push(Item::Error(EDITING.to_owned()));
@@ -140,7 +139,7 @@ fn usual(out: &mut Vec<Item>, model: &Model, options: &[Setting]) {
 /// The usual options, then, if asked for, one control for every other option the converter
 /// lists, under its group's heading.
 pub fn converter(model: &Model) -> Vec<Item> {
-    let mut out = vec![Item::Heading("Converter".to_owned())];
+    let mut out = Vec::new();
     let options = match &model.options {
         None => {
             out.push(Item::Hint("Reading the options".to_owned()));

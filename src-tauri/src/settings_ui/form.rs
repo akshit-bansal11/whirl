@@ -508,7 +508,7 @@ fn action_items(out: &mut Vec<Item>, model: &Model, action: &Action, step: Optio
             out.push(Item::Hint(
                 "Click the box above and press the keys.".to_owned(),
             ));
-            text(out, "Or type them, several in a row too", keys);
+            text(out, "Or type them. Several in a row work too.", keys);
         }
         Action::Paste { text } => {
             out.push(Item::Label("Text to paste".into()));
@@ -789,14 +789,17 @@ pub fn change(model: &mut Model, field: Field, value: Value) {
         }
         (Field::Pick(step), Value::Index(i)) => model.pick_of(step, i),
         (Field::Steps, Value::Index(i)) => model.step = i,
-        (Field::StepKind(step), Value::Index(i)) => model.action(Some(step), None, |action| {
-            let current = editor::kind_of(action);
-            if let Some(&(kind, _)) = editor::kind_options(current, true).get(i)
-                && kind != current
-            {
-                *action = editor::default_action(kind);
-            }
-        }),
+        (Field::StepKind(step), Value::Index(i)) => {
+            model.drop_typed_steps();
+            model.action(Some(step), None, |action| {
+                let current = editor::kind_of(action);
+                if let Some(&(kind, _)) = editor::kind_options(current, true).get(i)
+                    && kind != current
+                {
+                    *action = editor::default_action(kind);
+                }
+            });
+        }
         (Field::Search, Value::Text(text)) => model.search = text,
         (Field::Program, Value::Index(i)) => {
             let program = i

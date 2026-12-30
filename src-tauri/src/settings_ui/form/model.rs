@@ -16,12 +16,12 @@ pub struct Face<'a> {
     pub action: Option<&'a Action>,
 }
 
-/// Which item: its wheel, the slot whose submenu it is in, and its id, which is only its own
-/// within those.
+/// Which item: its wheel, the id of the slot whose submenu it is in, and its own id, which is
+/// only its own within those. A submenu that moves keeps its items' keys.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ItemKey {
     wheel: String,
-    ring: Option<usize>,
+    ring: Option<String>,
     id: String,
 }
 
@@ -292,7 +292,24 @@ impl Model {
     }
 
     pub fn move_item(&mut self, from: Spot, to: Spot) {
-        self.arrange(|c, wheel| editor::move_item(c, wheel, from, to));
+        let old = self.key_at(from);
+        let mut moved = None;
+        self.arrange(|c, wheel| {
+            let done = editor::move_item(c, wheel, from, to);
+            moved = done.as_ref().ok().copied();
+            done
+        });
+        // What was typed and picked for it goes with it into another ring.
+        if let (Some(old), Some(new)) = (old, moved.and_then(|at| self.key_at(at))) {
+            for (key, _, _) in &mut self.typed {
+                if *key == old {
+                    key.clone_from(&new);
+                }
+            }
+            if self.picked.remove(&old) {
+                self.picked.insert(new);
+            }
+        }
     }
 
     pub fn delete(&mut self, at: Spot) {
@@ -341,9 +358,20 @@ impl Model {
 
     /// The selected item, if the selection is one.
     pub fn key(&self) -> Option<ItemKey> {
-        let id = self.face()?.id.to_owned();
-        let ring = match self.sel {
-            Spot::Child(slot, _) => Some(slot),
+        if self.hub {
+            return None;
+        }
+        self.key_at(self.sel)
+    }
+
+    fn key_at(&self, at: Spot) -> Option<ItemKey> {
+        let id = self.face_at(at)?.id.to_owned();
+        let ring = match at {
+            Spot::Child(slot, _) => Some(
+                editor::slot(self.config(), &self.wheel, slot)?
+                    .id
+                    .clone(),
+            ),
             Spot::Slot(_) => None,
         };
         Some(ItemKey {
@@ -351,6 +379,65 @@ impl Model {
             ring,
             id,
         })
+    }
+
+    /// Where the item of a key is on its wheel now.
+    fn locate(&self, key: &ItemKey) -> Option<Spot> {
+        let slots = &editor::find_wheel(self.config(), &key.wheel)?.slots;
+        let outer = key.ring.as_ref().unwrap_or(&key.id);
+        let slot = slots
+            .iter()
+            .position(|s| s.as_ref().is_some_and(|s| s.id == *outer))?;
+        if key.ring.is_none() {
+            return Some(Spot::Slot(slot));
+        }
+        let child = editor::ring(self.config(), &key.wheel, slot)?
+            .iter()
+            .position(|c| c.id == key.id)?;
+        Some(Spot::Child(slot, child))
+    }
+
+    /// After Undo an item may be back in another ring: what was typed for it goes along, if
+    /// only one item of the wheel has its id.
+    fn follow_typed(&mut self) {
+        for i in 0..self.typed.len() {
+            let key = self.typed[i].0.clone();
+            if self.locate(&key).is_some() {
+                continue;
+            }
+            let Some(wheel) = editor::find_wheel(self.config(), &key.wheel) else {
+                continue;
+            };
+            let mut found = Vec::new();
+            for slot in wheel.slots.iter().flatten() {
+                if slot.id == key.id {
+                    found.push(None);
+                }
+                if let Body::Ring(children) = &slot.body
+                    && children.iter().any(|c| c.id == key.id)
+                {
+                    found.push(Some(slot.id.clone()));
+                }
+            }
+            if let [ring] = found.as_slice() {
+                self.typed[i].0.ring.clone_from(ring);
+            }
+        }
+    }
+
+    /// Undo. What was typed for the selected item is given up, and no other.
+    pub fn undo(&mut self) {
+        let selected = self.key();
+        if !self.editor.undo() {
+            return;
+        }
+        self.message = None;
+        self.typed.retain(|(key, _, _)| Some(key) != selected.as_ref());
+        self.follow_typed();
+        // What was waited for may not be there any more.
+        self.wanted.clear();
+        self.asked.clear();
+        self.settle();
     }
 
     /// The field was left, or Enter pressed in it: what it names may be asked for.
@@ -380,16 +467,9 @@ impl Model {
 
     /// Whether something half typed still waits for an item that is there.
     pub fn has_typed(&self) -> bool {
-        self.typed.iter().any(|(key, _, _)| {
-            let Some(wheel) = editor::find_wheel(self.config(), &key.wheel) else {
-                return false;
-            };
-            match key.ring {
-                None => wheel.slots.iter().flatten().any(|s| s.id == key.id),
-                Some(slot) => editor::ring(self.config(), &key.wheel, slot)
-                    .is_some_and(|ring| ring.iter().any(|c| c.id == key.id)),
-            }
-        })
+        self.typed
+            .iter()
+            .any(|(key, _, _)| self.locate(key).is_some())
     }
 
     /// Leaving an item whose field holds a refused value says why.
@@ -516,6 +596,31 @@ impl Model {
         self.search.clear();
     }
 
+    /// Gives an imported picture to the item it was made for, wherever the selection is now.
+    pub fn give_icon(&mut self, key: &ItemKey, name: &str) -> bool {
+        if self.key().as_ref() == Some(key) {
+            self.pick_icon(name);
+            return true;
+        }
+        let Some(at) = self.locate(key) else {
+            self.message = Some("The item the picture was for is not there any more.".to_owned());
+            return false;
+        };
+        self.editor.apply(None, |c| {
+            Self::face_mut(c, &key.wheel, at, |_, icon| name.clone_into(icon));
+        });
+        self.icon_errors.remove(key);
+        self.picked.insert(key.clone());
+        true
+    }
+
+    /// Forgets what was typed for the steps: their places or kinds changed.
+    pub(super) fn drop_typed_steps(&mut self) {
+        let key = self.key();
+        self.typed
+            .retain(|(k, at, _)| Some(k) != key.as_ref() || at.is_none());
+    }
+
     /// Changes the action of the selected item, or of one of its steps.
     pub(super) fn action(
         &mut self,
@@ -570,6 +675,10 @@ impl Model {
     }
 
     pub fn set_value(&mut self, step: Option<usize>, text: String, typed: bool) {
+        // A value that is stored replaces what was refused in its field.
+        let key = self.key();
+        self.typed
+            .retain(|(k, at, _)| Some(k) != key.as_ref() || *at != step);
         let tag = typed.then(|| format!("{}:{:?}:{step:?}:value", self.wheel, self.sel));
         self.action(step, tag.as_deref(), |action| {
             if let Action::Open { target: value }
@@ -605,6 +714,7 @@ impl Model {
     }
 
     pub fn add_step(&mut self) {
+        self.drop_typed_steps();
         self.action(None, None, editor::add_step);
         if let Some(Action::Combo { steps }) = self.face().and_then(|f| f.action) {
             self.step = steps.len() - 1;
@@ -613,12 +723,14 @@ impl Model {
 
     pub fn remove_step(&mut self) {
         let step = self.step;
+        self.drop_typed_steps();
         self.action(None, None, |a| editor::remove_step(a, step));
         self.step = step.saturating_sub(1);
     }
 
     /// A step dragged, or moved with the keys, to another place.
     pub fn move_step(&mut self, from: usize, to: usize) {
+        self.drop_typed_steps();
         self.action(None, None, |action| {
             if let Action::Combo { steps } = action
                 && from < steps.len()

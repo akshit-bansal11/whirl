@@ -126,7 +126,8 @@ pub fn paint(window: HWND, look: &Look, painter: &mut Painter) {
                 .iter()
                 .enumerate()
                 .skip(first)
-                .take(columns * rows);
+                // One row more: the half that shows there are more.
+                .take(columns * (rows + 1));
             for (i, icon) in cells {
                 let at = i - first;
                 let x = i32::try_from(at % columns).unwrap_or(0) * wide;

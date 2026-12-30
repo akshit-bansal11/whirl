@@ -29,11 +29,12 @@ use windows::Win32::System::Threading::{
     GR_GDIOBJECTS, GR_USEROBJECTS, GetCurrentProcess, GetCurrentProcessId, GetGuiResources,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumChildWindows, GUITHREADINFO, GetClassNameW, GetGUIThreadInfo, GetWindowRect,
+    EnumChildWindows, GUITHREADINFO, GetClassNameW, GetClientRect, IMAGE_ICON, LR_DEFAULTCOLOR, LoadImageW, GetGUIThreadInfo, GetWindowRect,
     GetWindowTextW, GetWindowThreadProcessId, PostMessageW, SWP_NOMOVE, SWP_NOZORDER, SendMessageW,
     SetCursorPos, SetWindowPos,
 };
-use windows::core::{BOOL, HSTRING};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::core::{BOOL, HSTRING, PCWSTR};
 
 use super::system::Dropped;
 use super::window::{
@@ -1368,7 +1369,7 @@ fn every_action_is_filled_and_read_back() {
         ),
         (
             "Shortcut",
-            "Or type them, several in a row too",
+            "Or type them. Several in a row work too.",
             CHORD,
             Action::Keys { keys: CHORD.into() },
         ),
@@ -1883,4 +1884,118 @@ fn thirty_rounds_of_drop_dialog_and_import_leak_nothing() {
         end.0 <= start.0 + 20 && end.1 <= start.1 + 20,
         "{start:?} to {end:?}"
     );
+}
+
+#[test]
+fn a_half_typed_site_is_not_asked_when_the_window_is_left_or_closed() {
+    let _serial = serial();
+    let app = fake("away");
+    let window = open(&app, None);
+    add(window, &app, "Website");
+    lock(&app.asked).clear();
+    send(window, 0x6, 1, 0);
+    let field = labelled(window, "Address");
+    focus_on(window, field);
+    type_in(field, "https://exa");
+    // Another program takes the keyboard.
+    send(window, 0x6, 0, 0);
+    send(window, APP_BLUR, 0, 0);
+    sleep(Duration::from_millis(700));
+    assert_eq!(*lock(&app.asked), Vec::<String>::new());
+    // Back, and the field is left: now it is asked.
+    send(window, 0x6, 1, 0);
+    until("the field again", || focused(window) == field);
+    key(field, 0x9);
+    until("the request", || !lock(&app.asked).is_empty());
+    lock(&app.asked).clear();
+    // Closed while typing: nothing is asked, and the text is saved.
+    focus_on(window, field);
+    type_in(field, "https://exam");
+    post(window, 0x10, 0, 0);
+    until("the window to close", || !open_window(window));
+    assert!(super::close());
+    sleep(Duration::from_millis(500));
+    assert_eq!(*lock(&app.asked), Vec::<String>::new());
+    assert!(String::from_utf8_lossy(&file(&app)).contains("https://exam"));
+}
+
+#[test]
+fn quit_is_called_off_when_the_edit_it_asked_about_is_saved() {
+    let _serial = serial();
+    let app = fake("halfway");
+    let window = open(&app, None);
+    type_in(labelled(window, "Name"), "");
+    until("the refusal", || named(window, "Not saved").is_some());
+    let quit = std::thread::spawn(super::close);
+    until("the question", || named(window, "Keep editing").is_some());
+    type_in(labelled(window, "Name"), "Good");
+    until("Quit to be called off", || quit.is_finished());
+    assert!(!quit.join().expect("quit"));
+    assert!(open_window(window));
+    let _ = super::close();
+}
+
+#[test]
+fn every_icon_of_the_grid_is_reached_by_wheel_and_keys() {
+    let _serial = serial();
+    let app = fake("grid");
+    let window = open(&app, Some(96));
+    add(window, &app, "App");
+    click(window, "Change icon");
+    let grid = labelled(window, "Icons");
+    let count = send(grid, 0x18b, 0, 0);
+    // The keys: End and Home.
+    send(grid, 0x100, 0x23, 0);
+    assert_eq!(send(grid, 0x188, 0, 0), count - 1);
+    send(grid, 0x100, 0x24, 0);
+    assert_eq!(send(grid, 0x188, 0, 0), 0);
+    // The wheel, to the end, then a click on the last cell.
+    for _ in 0..200 {
+        send(grid, 0x20a, 0xff88_0000, 0);
+    }
+    let mut area = RECT::default();
+    // SAFETY: the out pointer is valid.
+    unsafe { GetClientRect(grid, &mut area) }.expect("area");
+    let cell = 42;
+    let (columns, rows) = (area.right as isize / cell, area.bottom as isize / cell);
+    let top = (count + columns - 1) / columns - rows;
+    let x = (count - 1) % columns * (area.right as isize / columns) + 5;
+    let y = ((count - 1) / columns - top) * cell + 5;
+    send(grid, 0x201, 1, (y << 16) | x);
+    let last = super::icon_source::builtin()
+        .last()
+        .map(|i| i.name.clone())
+        .unwrap_or_default();
+    until("the last icon", || {
+        app.config().sets[0].slots[0]
+            .as_ref()
+            .is_some_and(|s| s.icon == last)
+    });
+    let _ = super::close();
+}
+
+/// WM_GETICON answers only what the window was given itself, from resource 1 of the program.
+/// A test binary has no resources; the installed program is checked by `e2e/package-check.ps1`.
+#[test]
+fn the_window_carries_the_icon_of_the_program_if_there_is_one() {
+    let _serial = serial();
+    let app = fake("icon");
+    let window = open(&app, None);
+    // SAFETY: resource 1 of this program, if it has one.
+    let own = unsafe {
+        LoadImageW(
+            Some(GetModuleHandleW(None).expect("module").into()),
+            PCWSTR(std::ptr::without_provenance(1)),
+            IMAGE_ICON,
+            16,
+            16,
+            LR_DEFAULTCOLOR,
+        )
+    }
+    .is_ok();
+    println!("icon resource in the test binary: {own}");
+    for which in [0, 1] {
+        assert_eq!(send(window, 0x7f, which, 0) != 0, own, "{which}");
+    }
+    let _ = super::close();
 }

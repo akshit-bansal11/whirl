@@ -493,6 +493,12 @@ impl Column {
                     places.push((window, pad, y, inner, h));
                     y += h + px(6);
                 }
+                // The grid below is named by it for screen readers; the heading says it to the eye.
+                Item::Label(value)
+                    if value == "Icons" && matches!(items.get(at + 1), Some(Item::Grid { .. })) =>
+                {
+                    places.push((window, pad, y, 0, 0));
+                }
                 Item::Label(value) => {
                     let h = measure(self.panel, fonts.body, value, inner).1.max(px(20));
                     if nav {
@@ -550,8 +556,20 @@ impl Column {
                     let cell = px(super::grid::CELL);
                     let columns = (inner / cell).max(1);
                     let rows = (i32::try_from(icons.len()).unwrap_or(0) + columns - 1) / columns;
-                    // A long one scrolls by itself.
-                    let h = cell * rows.clamp(1, 5) + px(4);
+                    // A long one scrolls by itself, and shows half a row more, so that this is
+                    // seen. The last one takes the height that is left.
+                    let half = cell / 2;
+                    let room = if at + 1 == items.len() {
+                        (visible - y - pad).max(3 * cell + half)
+                    } else {
+                        4 * cell + half
+                    };
+                    let all = cell * rows.max(1) + px(4);
+                    let h = if all <= room {
+                        all
+                    } else {
+                        (room - half) / cell * cell + half
+                    };
                     places.push((window, pad, y, inner, h));
                     y += h + px(10);
                 }

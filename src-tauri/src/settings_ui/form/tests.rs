@@ -33,7 +33,7 @@ fn every_kind_is_added_valid_and_shows_only_its_field() {
             &[
                 "Name",
                 "Keys to press",
-                "Or type them, several in a row too",
+                "Or type them. Several in a row work too.",
             ],
         ),
         (Tile::Text, &["Name", "Text to paste"]),
@@ -288,4 +288,97 @@ fn each_icon_grid_has_a_name() {
     model.add(Tile::App, Spot::Slot(1));
     model.icons = true;
     assert!(labels(&items(&model)).contains(&"Icons"));
+}
+
+/// A website item inside the submenu of the first slot, with a refused address typed in it.
+fn refused_in_a_submenu() -> Model {
+    let mut model = model();
+    model.add(Tile::Website, Spot::Child(0, 5));
+    model.type_value(None, "https:/".to_owned());
+    model
+}
+
+#[test]
+fn a_refused_address_goes_with_its_item_out_of_a_submenu() {
+    let mut model = refused_in_a_submenu();
+    crate::settings_ui::canvas::key(&mut model, 0x26, true);
+    assert!(matches!(model.sel, Spot::Slot(_)));
+    assert_eq!(model.typed_at(None), Some("https:/"));
+}
+
+#[test]
+fn a_refused_address_stays_when_its_submenu_moves() {
+    let mut model = refused_in_a_submenu();
+    let at = model.sel;
+    model.move_item(Spot::Slot(0), Spot::Slot(1));
+    assert!(model.has_typed());
+    model.select(Spot::Slot(1), false);
+    model.select(Spot::Child(1, at_child(at)), false);
+    assert_eq!(model.typed_at(None), Some("https:/"));
+}
+
+fn at_child(at: Spot) -> usize {
+    match at {
+        Spot::Child(_, i) => i,
+        Spot::Slot(_) => 0,
+    }
+}
+
+#[test]
+fn undo_on_another_item_keeps_a_refused_address() {
+    let mut model = model();
+    model.add(Tile::Website, Spot::Slot(1));
+    model.type_value(None, "https:/".to_owned());
+    model.select(Spot::Slot(2), false);
+    change(&mut model, Field::Name, Value::Text("Other".to_owned()));
+    model.undo();
+    assert!(model.has_typed());
+}
+
+#[test]
+fn a_stored_value_replaces_the_refused_one() {
+    let mut model = model();
+    model.add(Tile::Website, Spot::Slot(1));
+    model.type_value(None, "https:/".to_owned());
+    model.set_value(None, r"C:\Menu".to_owned(), false);
+    assert!(!model.has_typed());
+}
+
+#[test]
+fn a_removed_step_takes_its_refused_text_with_it() {
+    let mut model = model();
+    model.add(Tile::Steps, Spot::Slot(1));
+    model.add_step();
+    model.type_value(Some(0), "http:/".to_owned());
+    assert!(model.has_typed());
+    model.step = 0;
+    model.remove_step();
+    assert!(!model.has_typed());
+}
+
+#[test]
+fn a_late_picture_goes_to_the_item_it_was_made_for() {
+    let mut model = model();
+    model.add(Tile::App, Spot::Slot(1));
+    let key = model.key().expect("item");
+    model.select(Spot::Slot(2), false);
+    let icon = |model: &Model| model.face_at(Spot::Slot(1)).map(|f| f.icon.to_owned());
+    let before = icon(&model);
+    assert!(model.give_icon(&key, "pic:0123456789abcdef"));
+    assert_eq!(icon(&model).as_deref(), Some("pic:0123456789abcdef"));
+    assert_eq!(model.sel, Spot::Slot(2));
+    assert!(model.editor.undo());
+    assert_eq!(icon(&model), before);
+    model.delete(Spot::Slot(1));
+    assert!(!model.give_icon(&key, "pic:0123456789abcdef"));
+    assert!(model.message.is_some());
+}
+
+#[test]
+fn the_page_name_is_not_said_twice() {
+    let mut model = model();
+    for (page, name) in [(Page::General, "General"), (Page::Converter, "Converter")] {
+        model.page = page;
+        assert!(!items(&model).contains(&Item::Heading(name.to_owned())));
+    }
 }

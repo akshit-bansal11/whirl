@@ -250,7 +250,7 @@ pub(super) fn paint(win: &Win, draw: &NMCUSTOMDRAW) {
             icon(win, dc, face.icon, (x, area.top + px(7)), side, tint);
             area.top += px(28);
             let (words, rgb) = if drag.is_some() {
-                ("Drop to remove", look.text)
+                ("Remove", look.text)
             } else {
                 (label.as_str(), look.hint)
             };
@@ -262,6 +262,10 @@ pub(super) fn paint(win: &Win, draw: &NMCUSTOMDRAW) {
         }
         Kind::Soft | Kind::Danger => {
             let back = if face.current { CURRENT } else { soft };
+            // "More" is a tile among the tiles, as high as they are.
+            if !face.icon.is_empty() {
+                area.top += px(2);
+            }
             round(dc, area, radius, Some(back), None);
             let ink = if face.kind == Kind::Danger && !off {
                 colour(DANGER)
@@ -271,10 +275,9 @@ pub(super) fn paint(win: &Win, draw: &NMCUSTOMDRAW) {
             if face.icon.is_empty() {
                 text(dc, &label, area, ink, true);
             } else {
-                // "More", a tile among the tiles.
                 let side = px(20);
                 let x = (area.left + area.right - side) / 2;
-                icon(win, dc, face.icon, (x, area.top + px(8)), side, face.tint);
+                icon(win, dc, face.icon, (x, area.top + px(6)), side, face.tint);
                 area.top += px(28);
                 // SAFETY: a font of the window.
                 let old = unsafe { SelectObject(dc, small.into()) };

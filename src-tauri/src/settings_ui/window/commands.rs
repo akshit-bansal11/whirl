@@ -175,16 +175,7 @@ pub(super) fn chord(win: &Win, field: Field, mods: [bool; 4], code: &str) {
 }
 
 pub(super) fn undo(win: &Win) {
-    edit_model(win, |model| {
-        if model.editor.undo() {
-            model.message = None;
-            model.typed.clear();
-            // What was waited for may not be there any more.
-            model.wanted.clear();
-            model.asked.clear();
-            model.settle();
-        }
-    });
+    edit_model(win, Model::undo);
 }
 
 /// Whether this tells of a row that was chosen, not only passed over in an open list.

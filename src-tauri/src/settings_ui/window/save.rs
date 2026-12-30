@@ -125,6 +125,10 @@ fn save(win: &Win, state: &mut State) {
     }
     match settings::save(&*win.app, &mut state.seen, model.config()) {
         Ok(warning) => {
+            // The question goes with the edit it was about, and a Quit that waits is called off.
+            if state.asking {
+                win.shared.kept.store(true, Ordering::SeqCst);
+            }
             state.pending = false;
             // A shutdown must not write an older state over this one.
             state.valid = None;
@@ -155,12 +159,14 @@ pub(super) fn save_what_is_valid(win: &Win) {
 /// Saves and closes. With an edit that cannot be saved it asks first.
 pub(super) fn close_window(win: &Win) {
     cancel_drag(win);
-    edit_model(win, Model::field_left);
-    flush(win);
+    // Saved without asking for any icon: the window would not be there for the answer.
     let ask = {
         let Ok(mut state) = win.state.try_borrow_mut() else {
             return;
         };
+        stop_timer(win);
+        state.asking = false;
+        save(win, &mut state);
         state.asking = state.pending || state.model.as_ref().is_some_and(Model::has_typed);
         state.asking.then_some(state.top.keep)
     };
@@ -215,14 +221,8 @@ pub(super) fn work(win: &Win) {
                     Work::Imported(key, answer) => {
                         model.own = win.app.own_icons();
                         redraw = true;
-                        // Another item may be selected by now; the icon is in the list anyway.
-                        let here = model.key().as_ref() == Some(&key);
                         match answer {
-                            Ok(name) if here => {
-                                model.pick_icon(&name);
-                                changed = true;
-                            }
-                            Ok(_) => {}
+                            Ok(name) => changed |= model.give_icon(&key, &name),
                             Err(error) => {
                                 model.icon_errors.insert(key, error);
                             }

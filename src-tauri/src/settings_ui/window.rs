@@ -28,15 +28,18 @@ use windows::Win32::System::Ole::{IDropTarget, OleInitialize, RegisterDragDrop, 
 use windows::Win32::UI::Controls::{
     CDDS_PREPAINT, CDIS_FOCUS, CDIS_HOT, NM_CUSTOMDRAW, NMCUSTOMDRAW, NMHDR,
 };
-use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow};
+use windows::Win32::UI::HiDpi::{
+    AdjustWindowRectExForDpi, GetDpiForWindow, GetSystemMetricsForDpi,
+};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetCapture, GetFocus, GetKeyState, IsWindowEnabled, ReleaseCapture, SetCapture, SetFocus,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, GA_ROOT, GWLP_USERDATA, GetAncestor,
+    CreateWindowExW, DefWindowProcW, DestroyIcon, DestroyWindow, GA_ROOT, GWLP_USERDATA, GetAncestor,
     GetCursorPos, GetNextDlgTabItem, GetParent, GetWindowLongPtrW, GetWindowRect, HWND_TOPMOST,
     IDC_ARROW, IsChild, IsIconic, IsWindow, KillTimer, LoadCursorW, LoadIconW, MINMAXINFO, MSG,
-    PostQuitMessage, RegisterClassExW, SPI_GETCLIENTAREAANIMATION, SPI_GETWORKAREA, SW_RESTORE,
+    HICON, IMAGE_ICON, LR_DEFAULTCOLOR, LoadImageW, PostQuitMessage, RegisterClassExW, SM_CXICON,
+    SM_CXSMICON, SM_CYICON, SM_CYSMICON, SYSTEM_METRICS_INDEX, SPI_GETCLIENTAREAANIMATION, SPI_GETWORKAREA, SW_RESTORE,
     SW_SHOW, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW,
     SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetForegroundWindow, SetTimer, SetWindowLongPtrW,
     SetWindowPos, ShowWindow, SystemParametersInfoW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE,
@@ -303,6 +306,49 @@ fn classes() {
     });
 }
 
+/// WM_SETICON with ICON_SMALL and ICON_BIG.
+const ICONS: [(usize, SYSTEM_METRICS_INDEX, SYSTEM_METRICS_INDEX); 2] = [
+    (0, SM_CXSMICON, SM_CYSMICON),
+    (1, SM_CXICON, SM_CYICON),
+];
+const WM_SETICON: u32 = 0x80;
+
+/// Gives the title bar and the task switcher the program's icon, resource 1, at this scale.
+fn set_icons(window: HWND, dpi: u32) {
+    for (which, width, height) in ICONS {
+        // SAFETY: plain calls; the handle is destroyed once another replaces it, or at the end.
+        let loaded = unsafe {
+            GetModuleHandleW(None).ok().and_then(|module| {
+                LoadImageW(
+                    Some(module.into()),
+                    PCWSTR(std::ptr::without_provenance(1)),
+                    IMAGE_ICON,
+                    GetSystemMetricsForDpi(width, dpi),
+                    GetSystemMetricsForDpi(height, dpi),
+                    LR_DEFAULTCOLOR,
+                )
+                .ok()
+            })
+        };
+        if let Some(icon) = loaded {
+            discard_icon(send(window, WM_SETICON, which, icon.0 as isize));
+        }
+    }
+}
+
+fn drop_icons(window: HWND) {
+    for (which, _, _) in ICONS {
+        discard_icon(send(window, WM_SETICON, which, 0));
+    }
+}
+
+fn discard_icon(old: isize) {
+    if old != 0 {
+        // SAFETY: an icon `set_icons` loaded, which the window no longer holds.
+        let _ = unsafe { DestroyIcon(HICON(old as *mut c_void)) };
+    }
+}
+
 /// The window's size for a client area of `width` x `height` logical units.
 pub fn outer_size(width: i32, height: i32, dpi: u32) -> (i32, i32) {
     let mut rect = RECT {
@@ -391,6 +437,7 @@ pub fn create(app: Arc<dyn App>, forced_dpi: Option<u32>, shared: Arc<Shared>) -
         return Ok(window);
     };
     win.look.frame(window);
+    set_icons(window, dpi);
     let (width, height) = outer_size(960, 640, dpi);
     let mut area = RECT::default();
     // SAFETY: the rect is as large as the call writes.
@@ -643,7 +690,7 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
         #[cfg(test)]
         APP_BLUR => {
             // SAFETY: our own window.
-            let _ = unsafe { SetFocus(Some(window)) };
+            let _ = unsafe { SetFocus(None) };
             LRESULT(0)
         }
         WM_GETDLGCODE => default(),
@@ -666,6 +713,7 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
         }
         WM_DPICHANGED => {
             rescale(win, (wparam.0 & 0xffff) as u32);
+            set_icons(window, (wparam.0 & 0xffff) as u32);
             // SAFETY: the pointer of this message is the suggested place.
             if let Some(rect) = unsafe { (lparam.0 as *const RECT).as_ref() } {
                 // SAFETY: our own window.
@@ -714,7 +762,8 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
             // Not left when the keyboard is in the same field, made again.
             // SAFETY: a plain query.
             let focus = unsafe { GetFocus() };
-            let still = win.state.try_borrow().is_ok_and(|state| {
+            // Nor when another program took the keyboard: it comes back to the field.
+            let still = focus.is_invalid() || win.state.try_borrow().is_ok_and(|state| {
                 state
                     .panel
                     .items
@@ -805,6 +854,7 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
         }
         WM_DESTROY => {
             stop_timer(win);
+            drop_icons(window);
             // SAFETY: our own window, and the end of this thread's loop.
             unsafe {
                 let _ = RevokeDragDrop(window);
