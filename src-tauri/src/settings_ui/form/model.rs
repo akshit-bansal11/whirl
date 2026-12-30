@@ -367,11 +367,9 @@ impl Model {
     fn key_at(&self, at: Spot) -> Option<ItemKey> {
         let id = self.face_at(at)?.id.to_owned();
         let ring = match at {
-            Spot::Child(slot, _) => Some(
-                editor::slot(self.config(), &self.wheel, slot)?
-                    .id
-                    .clone(),
-            ),
+            Spot::Child(slot, _) => {
+                Some(editor::slot(self.config(), &self.wheel, slot)?.id.clone())
+            }
             Spot::Slot(_) => None,
         };
         Some(ItemKey {
@@ -432,7 +430,8 @@ impl Model {
             return;
         }
         self.message = None;
-        self.typed.retain(|(key, _, _)| Some(key) != selected.as_ref());
+        self.typed
+            .retain(|(key, _, _)| Some(key) != selected.as_ref());
         self.follow_typed();
         // What was waited for may not be there any more.
         self.wanted.clear();

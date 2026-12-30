@@ -23,7 +23,9 @@ pub fn general(model: &Model) -> Vec<Item> {
             Field::Shortcut,
             &whirl_core::editor::shortcut_label(&model.config().hotkey),
         ),
-        Item::Hint("Press the new shortcut, for example Alt+Q. Escape leaves this field.".to_owned()),
+        Item::Hint(
+            "Press the new shortcut, for example Alt+Q. Escape leaves this field.".to_owned(),
+        ),
     ];
     if model.shortcut_refused {
         out.push(Item::Error(EDITING.to_owned()));

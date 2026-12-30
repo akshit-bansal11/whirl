@@ -35,18 +35,19 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetCapture, GetFocus, GetKeyState, IsWindowEnabled, ReleaseCapture, SetCapture, SetFocus,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyIcon, DestroyWindow, GA_ROOT, GWLP_USERDATA, GetAncestor,
-    GetCursorPos, GetNextDlgTabItem, GetParent, GetWindowLongPtrW, GetWindowRect, HWND_TOPMOST,
-    IDC_ARROW, IsChild, IsIconic, IsWindow, KillTimer, LoadCursorW, LoadIconW, MINMAXINFO, MSG,
-    HICON, IMAGE_ICON, LR_DEFAULTCOLOR, LoadImageW, PostQuitMessage, RegisterClassExW, SM_CXICON,
-    SM_CXSMICON, SM_CYICON, SM_CYSMICON, SYSTEM_METRICS_INDEX, SPI_GETCLIENTAREAANIMATION, SPI_GETWORKAREA, SW_RESTORE,
-    SW_SHOW, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW,
-    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetForegroundWindow, SetTimer, SetWindowLongPtrW,
-    SetWindowPos, ShowWindow, SystemParametersInfoW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE,
-    WM_COMMAND, WM_CTLCOLORBTN, WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC, WM_DESTROY,
-    WM_DPICHANGED, WM_DRAWITEM, WM_ERASEBKGND, WM_GETDLGCODE, WM_GETMINMAXINFO, WM_KEYDOWN,
-    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY, WM_NOTIFY, WM_PAINT,
-    WM_QUERYENDSESSION, WM_SIZE, WM_SYSKEYDOWN, WM_TIMER, WM_VSCROLL, WNDCLASSEXW,
+    CreateWindowExW, DefWindowProcW, DestroyIcon, DestroyWindow, GA_ROOT, GWLP_USERDATA,
+    GetAncestor, GetCursorPos, GetNextDlgTabItem, GetParent, GetWindowLongPtrW, GetWindowRect,
+    HICON, HWND_TOPMOST, IDC_ARROW, IMAGE_ICON, IsChild, IsIconic, IsWindow, KillTimer,
+    LR_DEFAULTCOLOR, LoadCursorW, LoadIconW, LoadImageW, MINMAXINFO, MSG, PostQuitMessage,
+    RegisterClassExW, SM_CXICON, SM_CXSMICON, SM_CYICON, SM_CYSMICON, SPI_GETCLIENTAREAANIMATION,
+    SPI_GETWORKAREA, SW_RESTORE, SW_SHOW, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW,
+    SYSTEM_METRICS_INDEX, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetForegroundWindow, SetTimer,
+    SetWindowLongPtrW, SetWindowPos, ShowWindow, SystemParametersInfoW, WINDOW_EX_STYLE,
+    WINDOW_STYLE, WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN, WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX,
+    WM_CTLCOLORSTATIC, WM_DESTROY, WM_DPICHANGED, WM_DRAWITEM, WM_ERASEBKGND, WM_GETDLGCODE,
+    WM_GETMINMAXINFO, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL,
+    WM_NCDESTROY, WM_NOTIFY, WM_PAINT, WM_QUERYENDSESSION, WM_SIZE, WM_SYSKEYDOWN, WM_TIMER,
+    WM_VSCROLL, WNDCLASSEXW,
 };
 use windows::core::{HSTRING, PCWSTR, Result, w};
 
@@ -307,10 +308,8 @@ fn classes() {
 }
 
 /// WM_SETICON with ICON_SMALL and ICON_BIG.
-const ICONS: [(usize, SYSTEM_METRICS_INDEX, SYSTEM_METRICS_INDEX); 2] = [
-    (0, SM_CXSMICON, SM_CYSMICON),
-    (1, SM_CXICON, SM_CYICON),
-];
+const ICONS: [(usize, SYSTEM_METRICS_INDEX, SYSTEM_METRICS_INDEX); 2] =
+    [(0, SM_CXSMICON, SM_CYSMICON), (1, SM_CXICON, SM_CYICON)];
 const WM_SETICON: u32 = 0x80;
 
 /// Gives the title bar and the task switcher the program's icon, resource 1, at this scale.
@@ -763,23 +762,22 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
             // SAFETY: a plain query.
             let focus = unsafe { GetFocus() };
             // Nor when another program took the keyboard: it comes back to the field.
-            let still = focus.is_invalid() || win.state.try_borrow().is_ok_and(|state| {
-                state
-                    .panel
-                    .items
-                    .iter()
-                    .zip(&state.panel.controls)
-                    .any(|(item, control)| {
-                        control.window == focus
-                            && matches!(
-                                item,
-                                Item::Edit {
-                                    field: Field::Value(_),
-                                    ..
-                                }
-                            )
-                    })
-            });
+            let still =
+                focus.is_invalid()
+                    || win.state.try_borrow().is_ok_and(|state| {
+                        state.panel.items.iter().zip(&state.panel.controls).any(
+                            |(item, control)| {
+                                control.window == focus
+                                    && matches!(
+                                        item,
+                                        Item::Edit {
+                                            field: Field::Value(_),
+                                            ..
+                                        }
+                                    )
+                            },
+                        )
+                    });
             if !still {
                 edit_model(win, Model::field_left);
             }

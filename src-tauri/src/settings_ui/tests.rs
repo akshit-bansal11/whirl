@@ -22,6 +22,7 @@ use windows::Win32::Storage::Xps::{PRINT_WINDOW_FLAGS, PrintWindow};
 use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
 };
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::ProcessStatus::{
     GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,
 };
@@ -29,11 +30,10 @@ use windows::Win32::System::Threading::{
     GR_GDIOBJECTS, GR_USEROBJECTS, GetCurrentProcess, GetCurrentProcessId, GetGuiResources,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumChildWindows, GUITHREADINFO, GetClassNameW, GetClientRect, IMAGE_ICON, LR_DEFAULTCOLOR, LoadImageW, GetGUIThreadInfo, GetWindowRect,
-    GetWindowTextW, GetWindowThreadProcessId, PostMessageW, SWP_NOMOVE, SWP_NOZORDER, SendMessageW,
-    SetCursorPos, SetWindowPos,
+    EnumChildWindows, GUITHREADINFO, GetClassNameW, GetClientRect, GetGUIThreadInfo, GetWindowRect,
+    GetWindowTextW, GetWindowThreadProcessId, IMAGE_ICON, LR_DEFAULTCOLOR, LoadImageW,
+    PostMessageW, SWP_NOMOVE, SWP_NOZORDER, SendMessageW, SetCursorPos, SetWindowPos,
 };
-use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::core::{BOOL, HSTRING, PCWSTR};
 
 use super::system::Dropped;
