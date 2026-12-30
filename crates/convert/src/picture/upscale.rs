@@ -20,7 +20,7 @@ use super::{decode, wic};
 use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
 use windows::core::HSTRING;
 
-use crate::{Choice, Ctx, Error, Job, Kind, LIMITS, Offer};
+use crate::{Choice, Ctx, Error, Job, Kind, Offer};
 
 const GET_ONE: &str = "Download an upscaling model on the Add-ons page first";
 const SEVERAL_PAGES: &str = "This picture has several pages. Convert it to pictures first";
@@ -343,8 +343,7 @@ fn upscale(
 fn or_full(dir: &Path, need: u64, error: Error) -> Error {
     let mut free = 0;
     // SAFETY: a folder's path and one plain out value.
-    let asked =
-        unsafe { GetDiskFreeSpaceExW(&HSTRING::from(dir), Some(&mut free), None, None) };
+    let asked = unsafe { GetDiskFreeSpaceExW(&HSTRING::from(dir), Some(&mut free), None, None) };
     if asked.is_ok() && free < need {
         Error::new(FULL)
     } else {

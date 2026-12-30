@@ -8,6 +8,7 @@ use tempfile::TempDir;
 use whirl_core::upscale::{NO_PICTURE, NO_VULKAN, TOO_LARGE, TOO_LARGE_2X};
 
 use super::*;
+use crate::LIMITS;
 
 fn picture(path: &Path, w: u32, h: u32) {
     write_png(path, &Img::new(w, h, [10, 20, 30, 255])).expect("png");
