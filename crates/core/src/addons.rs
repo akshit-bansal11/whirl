@@ -9,44 +9,189 @@ use serde::{Deserialize, Serialize};
 /// Whether the Add-ons page can be reached.
 pub const PAGE: bool = true;
 
-/// The only hosts anything is downloaded from, also after a redirect. The last two are where
-/// GitHub keeps the files of its releases.
+/// The only hosts anything is downloaded from, also after a redirect. The two after github.com
+/// are where GitHub keeps the files of its releases, the last one the files of a repository.
 pub const HOSTS: &[&str] = &[
     "github.com",
     "objects.githubusercontent.com",
     "release-assets.githubusercontent.com",
+    "raw.githubusercontent.com",
 ];
 
 /// Every add-on Whirl offers. A file name that a later version takes out must be added to
 /// `sweep` and to the uninstaller: an old program or library left in the folder stops the use of
 /// every add-on.
-pub const ADDONS: &[AddOn] = &[AddOn {
-    id: VIDEO,
-    group: Group::Video,
-    name: "Download tools",
-    help: "yt-dlp, always its newest release, and QuickJS-NG. Needed to download from a link.",
-    credit: "yt-dlp, GPL-3.0-or-later. QuickJS-NG, MIT, Fabrice Bellard, Charlie Gordon, Ben Noordhuis and Saúl Ibarra Corretgé.",
-    needs: None,
-    files: &[
-        Download {
-            source: Source::Latest {
-                releases: "https://github.com/yt-dlp/yt-dlp/releases",
-                asset: "yt-dlp.exe",
-                most: 80 << 20,
-                about: 23_700_000,
-            },
-            keep: Keep::File("yt-dlp.exe"),
-        },
-        Download {
+pub const ADDONS: &[AddOn] = &[
+    AddOn {
+        id: "realesrgan",
+        group: Group::Shared,
+        name: "Upscaling engine",
+        help: "Runs the upscaling models.",
+        credit: "Real-ESRGAN-ncnn-vulkan, MIT, (c) 2021 Xintao Wang, (c) 2019 nihui.",
+        needs: None,
+        files: &[Download {
             source: Source::Pinned {
-                url: "https://github.com/quickjs-ng/quickjs/releases/download/v0.19.0/qjs-windows-x86_64.exe",
-                size: 1_979_896,
-                sha256: sha256("b1315b129faab4fd7fa466946289f33446917476e86cbb5ad523124318e6628c"),
+                url: "https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan/releases/download/v0.2.0/realesrgan-ncnn-vulkan-v0.2.0-windows.zip",
+                size: 2_159_606,
+                sha256: sha256("1bbbdb12d470af80b035c773682e144c6c2f6ece9210832a289af0a48ce3fa9a"),
             },
-            keep: Keep::File("qjs.exe"),
-        },
-    ],
-}];
+            keep: Keep::Unzip(&[
+                Member {
+                    path: "realesrgan-ncnn-vulkan-v0.2.0-windows/realesrgan-ncnn-vulkan.exe",
+                    name: "realesrgan-ncnn-vulkan.exe",
+                    size: 6_161_408,
+                    sha256: sha256(
+                        "07e49f7cbb4ede01ae4dd4c399d3a7e5846e3d2085c3128eff881e55cb7b1a0c",
+                    ),
+                },
+                Member {
+                    path: "realesrgan-ncnn-vulkan-v0.2.0-windows/vcomp140.dll",
+                    name: "vcomp140.dll",
+                    size: 182_704,
+                    sha256: sha256(
+                        "8f72ef2e483465444b2059fc6744d6cb22cd8d8a27f6fa56befd2a42dcd0f78b",
+                    ),
+                },
+            ]),
+        }],
+    },
+    AddOn {
+        id: "upscale-photo",
+        group: Group::Upscaling,
+        name: "Photo and drawings",
+        help: "Two models: Photo and Drawings.",
+        credit: "Real-ESRGAN, BSD-3, (c) 2021 Xintao Wang.",
+        needs: Some("realesrgan"),
+        files: &[Download {
+            source: Source::Pinned {
+                url: "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-windows.zip",
+                size: 45_474_481,
+                sha256: sha256("abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d"),
+            },
+            keep: Keep::Unzip(&[
+                Member {
+                    path: "models/realesrgan-x4plus.bin",
+                    name: "realesrgan-x4plus.bin",
+                    size: 33_424_520,
+                    sha256: sha256(
+                        "713ee713b0353afaa27976f0563a64a5043bd70b9bd8936c2e26e25ebcdbcddf",
+                    ),
+                },
+                Member {
+                    path: "models/realesrgan-x4plus.param",
+                    name: "realesrgan-x4plus.param",
+                    size: 116_029,
+                    sha256: sha256(
+                        "35330ececcea33b6c397a72548e788d5d53becee4734c50b7fada36e89f10a86",
+                    ),
+                },
+                Member {
+                    path: "models/realesrgan-x4plus-anime.bin",
+                    name: "realesrgan-x4plus-anime.bin",
+                    size: 8_943_500,
+                    sha256: sha256(
+                        "fe01c269cfd10cdef8e018ab66ebe750cf79c7af4d1f9c16c737e1295229bacc",
+                    ),
+                },
+                Member {
+                    path: "models/realesrgan-x4plus-anime.param",
+                    name: "realesrgan-x4plus-anime.param",
+                    size: 30_290,
+                    sha256: sha256(
+                        "2b8fb6e0ae4d2d85704ca08c119a2f5ea40add4f2ecd512eb7f4cd44b6127ed4",
+                    ),
+                },
+            ]),
+        }],
+    },
+    AddOn {
+        id: "upscale-fast",
+        group: Group::Upscaling,
+        name: "Fast",
+        help: "Small and quick.",
+        credit: "Real-ESRGAN, BSD-3, (c) Xintao Wang.",
+        needs: Some("realesrgan"),
+        files: &[
+            Download {
+                source: Source::Pinned {
+                    url: "https://raw.githubusercontent.com/upscayl/custom-models/4b6d2cfa59c7442af115dfc6e50fd8d7d40b96ef/models/RealESRGAN_General_x4_v3.bin",
+                    size: 2_435_272,
+                    sha256: sha256(
+                        "85ee266b632a765a725425ba6a5620c088c8aa2939a03063b2d83b3462724cc1",
+                    ),
+                },
+                keep: Keep::File("RealESRGAN_General_x4_v3.bin"),
+            },
+            Download {
+                source: Source::Pinned {
+                    url: "https://raw.githubusercontent.com/upscayl/custom-models/4b6d2cfa59c7442af115dfc6e50fd8d7d40b96ef/models/RealESRGAN_General_x4_v3.param",
+                    size: 5_019,
+                    sha256: sha256(
+                        "22174924330297357434ad21ed0af7f4b820008d2a502b492754d130d4142714",
+                    ),
+                },
+                keep: Keep::File("RealESRGAN_General_x4_v3.param"),
+            },
+        ],
+    },
+    AddOn {
+        id: "upscale-hifi",
+        group: Group::Upscaling,
+        name: "High Fidelity",
+        help: "Keeps close to the original.",
+        credit: "4xHFA2k by Philip Hofmann (Phhofm), CC BY 4.0, converted to ncnn.",
+        needs: Some("realesrgan"),
+        files: &[
+            Download {
+                source: Source::Pinned {
+                    url: "https://raw.githubusercontent.com/upscayl/custom-models/4b6d2cfa59c7442af115dfc6e50fd8d7d40b96ef/models/4xHFA2k.bin",
+                    size: 33_424_520,
+                    sha256: sha256(
+                        "8a135402b4f39286121b76abb47601a6b7b7e8d4f3e999a5aaa45ed277824fb4",
+                    ),
+                },
+                keep: Keep::File("4xHFA2k.bin"),
+            },
+            Download {
+                source: Source::Pinned {
+                    url: "https://raw.githubusercontent.com/upscayl/custom-models/4b6d2cfa59c7442af115dfc6e50fd8d7d40b96ef/models/4xHFA2k.param",
+                    size: 108_039,
+                    sha256: sha256(
+                        "4576ed5c2fc5fa250d3c3d585ef02248f26abdfc1867088078f501fe71e5d61e",
+                    ),
+                },
+                keep: Keep::File("4xHFA2k.param"),
+            },
+        ],
+    },
+    AddOn {
+        id: VIDEO,
+        group: Group::Video,
+        name: "Download tools",
+        help: "yt-dlp, always its newest release, and QuickJS-NG. Needed to download from a link.",
+        credit: "yt-dlp, GPL-3.0-or-later. QuickJS-NG, MIT, Fabrice Bellard, Charlie Gordon, Ben Noordhuis and Saúl Ibarra Corretgé.",
+        needs: None,
+        files: &[
+            Download {
+                source: Source::Latest {
+                    releases: "https://github.com/yt-dlp/yt-dlp/releases",
+                    asset: "yt-dlp.exe",
+                    most: 80 << 20,
+                    about: 23_700_000,
+                },
+                keep: Keep::File("yt-dlp.exe"),
+            },
+            Download {
+                source: Source::Pinned {
+                    url: "https://github.com/quickjs-ng/quickjs/releases/download/v0.19.0/qjs-windows-x86_64.exe",
+                    size: 1_979_896,
+                    sha256: sha256("b1315b129faab4fd7fa466946289f33446917476e86cbb5ad523124318e6628c"),
+                },
+                keep: Keep::File("qjs.exe"),
+            },
+        ],
+    },
+];
 
 /// The id of the video download tools.
 pub const VIDEO: &str = "video";

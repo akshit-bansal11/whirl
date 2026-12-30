@@ -1926,6 +1926,54 @@ mod tests {
         assert!(median < std::time::Duration::from_millis(6), "{median:?}");
     }
 
+    /// The upscale rings with the real names, a grey amount and a run.
+    #[test]
+    fn the_upscale_rings_are_drawn() {
+        let amount = |amount: &str, size: &str, off: Option<&str>| {
+            let models = ["Photo", "Drawings", "Fast", "High Fidelity"]
+                .map(|name| serde_json::json!({"id": format!("{amount}:{name}"), "label": name}));
+            serde_json::json!({
+                "id": amount, "label": amount, "note": size, "off": off, "options": models
+            })
+        };
+        let too_large = Some("Too large: at most 268 MP");
+        let menu = serde_json::json!({"pages": [{"title": "Tools", "items": [{
+            "id": "upscale", "label": "Upscale", "icon": "Sparkles", "choose": true,
+            "options": [
+                amount("2x", "8000 x 6000 px", None),
+                amount("4x", "16000 x 12000 px", None),
+                amount("8x", "32000 x 24000 px", too_large),
+                amount("16x", "64000 x 48000 px", too_large),
+            ]
+        }]}]});
+        let menu: whirl_core::convert::Menu = serde_json::from_value(menu).expect("menu");
+        let drawn = |events: &[Event]| {
+            let model =
+                whirl_core::view::convert_session(&menu, "photo.jpg".into(), 1, Mode::Hotkey);
+            let mut state = step(State::default(), Event::Model(model.model)).0;
+            for event in events {
+                state = step(state, event.clone()).0;
+            }
+            state
+        };
+        let amounts = [Event::Hover(Hit::Slot(0)), Event::Dwell(0)];
+        let models = [&amounts[..], &[Event::DwellChild(1)]].concat();
+        let grey = [&amounts[..], &[Event::Hover(Hit::Child(2))]].concat();
+        let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/pictures");
+        std::fs::create_dir_all(&out).expect("folder");
+        let mut painter = Painter::new().expect("painter");
+        for (name, state) in [
+            ("upscale-1-entry", drawn(&[Event::Hover(Hit::Slot(0))])),
+            ("upscale-2-amounts", drawn(&amounts)),
+            ("upscale-3-models", drawn(&models)),
+            ("upscale-4-too-large", drawn(&grey)),
+            ("upscale-5-progress", drawn(&[Event::Progress(0.42)])),
+        ] {
+            let surface = render(&mut painter, &state, 780);
+            write_png(&out.join(format!("{name}.png")), 780, 780, surface.pixels());
+        }
+    }
+
     /// Six moments of a ring opening and of a page turning, for a person to look at.
     #[test]
     fn motion_pictures() {

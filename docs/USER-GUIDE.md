@@ -117,6 +117,18 @@ The file goes to your Downloads folder and never replaces one. **Undo** moves it
 
 Only download what you have the right to. Many sites, YouTube among them, forbid downloading in their terms.
 
+## Upscale a picture
+
+Upscaling makes a picture 2, 4, 8 or 16 times as wide and high with an AI model that runs on your PC. It needs a graphics card with Vulkan.
+
+1. Open Settings, then **Add-ons**, and download a model. **Photo and drawings** holds two, **Fast** is small and quick, **High Fidelity** keeps close to the original. The engine comes with the first one.
+2. Drag, copy or pick your pictures as for any conversion, open the page **Tools** and choose **Upscale**, an amount, and a model if you have several. The middle shows the size of the result.
+
+- The result is a new PNG such as `photo (4x).png`. Transparency and the colour profile are kept, other metadata is not. Undo removes it.
+- A result has at most 268 megapixels (16384 x 16384), so 16x takes pictures up to about 1 megapixel, 8x up to 4, and 4x and 2x up to 16.
+- Animated pictures are not offered.
+- A slow graphics chip can take minutes. **Cancel** stops it.
+
 ## Drag to convert
 
 1. Start dragging files in File Explorer and keep the mouse button down.

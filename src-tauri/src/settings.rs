@@ -270,3 +270,10 @@ pub fn open(state: &AppState) {
     // Returns at once: the window has a thread of its own, and asks this one for the shortcut.
     settings_ui::open(app);
 }
+
+/// Like `open`, on the Add-ons page.
+pub fn open_addons(state: &AppState) {
+    if !state.quitting() {
+        settings_ui::open_addons(Arc::new(Shell(state.clone())));
+    }
+}

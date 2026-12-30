@@ -93,6 +93,12 @@ impl wheel::Host for Shell {
         }
     }
 
+    fn open_addons(&self) {
+        if let Some(state) = STATE.get() {
+            settings::open_addons(state);
+        }
+    }
+
     fn set_quitting(&self, quitting: bool) {
         shell_window::set_quitting(quitting);
     }

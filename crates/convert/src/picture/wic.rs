@@ -1,6 +1,9 @@
 //! What Windows Imaging Component reads and writes. HEIC, AVIF, WEBP and camera RAW open here
 //! when this Windows has the codec.
 
+use std::path::Path;
+
+use windows::Win32::Foundation::GENERIC_READ;
 use windows::Win32::Graphics::Imaging::*;
 use windows::Win32::System::Com::StructuredStorage::{PROPBAG2, PROPVARIANT};
 use windows::Win32::System::Com::{
@@ -9,7 +12,7 @@ use windows::Win32::System::Com::{
 };
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Shell::SHCreateMemStream;
-use windows::core::{GUID, Interface, PWSTR, w};
+use windows::core::{GUID, HSTRING, Interface, PWSTR, w};
 
 use super::img::Img;
 use crate::Error;
@@ -104,6 +107,35 @@ pub fn decode(file: &[u8], largest: bool, max_pixels: u64) -> Result<(Img, Vec<u
         frame
     };
     read_frame(&factory, &frame, max_pixels)
+}
+
+/// The size of the first picture, turned upright, and how many the file holds. For an icon the
+/// largest. Reads no pixels, and no more of the file than Windows needs for that.
+pub fn dimensions(path: &Path) -> Result<(u32, u32, u32), Error> {
+    let factory = factory()?;
+    // SAFETY: COM calls on objects that live through this function.
+    let (count, frame) = unsafe {
+        let decoder = factory
+            .CreateDecoderFromFilename(
+                &HSTRING::from(path),
+                None,
+                GENERIC_READ,
+                WICDecodeMetadataCacheOnDemand,
+            )
+            .map_err(failed)?;
+        let count = decoder.GetFrameCount().map_err(failed)?;
+        let mut frame = decoder.GetFrame(0).map_err(failed)?;
+        for i in 1..count.min(256) {
+            let next = decoder.GetFrame(i).map_err(failed)?;
+            if size(&next)?.0 > size(&frame)?.0 {
+                frame = next;
+            }
+        }
+        (count, frame)
+    };
+    let (w, h) = size(&frame)?;
+    let turned = (5..=8).contains(&orientation(&frame));
+    Ok(if turned { (h, w, count) } else { (w, h, count) })
 }
 
 /// Every page of a file that has several, such as a scanned TIFF.
