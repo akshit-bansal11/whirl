@@ -1,4 +1,4 @@
-<!-- source: sha256:7fe65adf8d53 -->
+<!-- source: sha256:b6723a03b1e6 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Un menu circulaire pour Windows qui s’ouvre sous le pointeur de votre souris : ouvrez des applis, lancez des commandes, agissez sur le texte sélectionné et convertissez des fichiers.</p>
@@ -83,8 +83,8 @@ Toutes les touches sont décrites dans le [guide d’utilisation](../USER-GUIDE.
 ## Glisser pour convertir
 
 1. Commencez à faire glisser un ou plusieurs fichiers dans l’Explorateur de fichiers. Gardez le bouton de la souris enfoncé.
-2. Maintenez **Alt+Q**. La roue affiche les formats vers lesquels ces fichiers peuvent être convertis.
-3. Déposez les fichiers sur un format, puis relâchez les touches.
+2. Appuyez sur **Alt+Q**. La roue affiche les formats vers lesquels ces fichiers peuvent être convertis.
+3. Déposez les fichiers sur un format. Vous pouvez relâcher les touches à tout moment une fois la roue ouverte.
 
 Les nouveaux fichiers sont enregistrés à côté des originaux. Les originaux ne sont pas modifiés et rien n’est écrasé. Cela fonctionne avec les images, les PDF, les vidéos, l’audio, les sous-titres, les documents, les feuilles de calcul, les données, les archives, les livres numériques, les polices, les modèles 3D, les cartes, les contacts et les dessins. La [liste complète des formats](../USER-GUIDE.md#what-it-converts) et les limites se trouvent dans le guide d’utilisation.
 

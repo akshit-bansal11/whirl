@@ -394,8 +394,7 @@ fn finish(state: &AppState, reason: &str, restore_focus: bool) {
         }
     }
     // After the focus: the program that gets it must not take a release of Alt for its menu.
-    let quick = lock(&state.quick).take();
-    if quick.is_some() {
+    if quick::disarm(state).is_some() {
         input::mask();
     }
     tracing::info!("close reason={reason}");
@@ -562,6 +561,12 @@ pub fn activate(app: &AppState, session: u32, item: &ItemRef) -> Result<(), Stri
         state.now_ms(),
     )?;
     let kind = run::kind(&action);
+    let types = matches!(
+        action,
+        SessionAction::Config(
+            Action::Paste { .. } | Action::Keys { .. } | Action::Text { .. } | Action::Combo { .. }
+        )
+    );
     let running = Running::claim(&state.running);
     // Something being launched can only come to the front if focus was not handed back first.
     let restore = running.is_none() || !run::launches(&action);
@@ -571,12 +576,19 @@ pub fn activate(app: &AppState, session: u32, item: &ItemRef) -> Result<(), Stri
         return Ok(());
     };
     let previous = state.previous.load(Ordering::Relaxed);
+    let opened = state.next.load(Ordering::Relaxed);
     tracing::info!("run kind={kind}");
     let app = app.clone();
     std::thread::spawn(move || {
         // Keys sent or a program started with the shortcut still down would come out wrong.
-        if let Some(chord) = chord {
-            quick::wait_up(chord);
+        if let Some(chord) = chord
+            && !quick::wait_up(&app, chord, opened)
+            && types
+        {
+            tracing::info!("run skipped kind={kind}");
+            drop(running);
+            app.post(|app| notify(app, "Let go of the keys, then try again.".to_owned()));
+            return;
         }
         let note = run::run(&app, action, taken, previous).unwrap_or_else(|text| {
             tracing::warn!("run failed kind={kind}");

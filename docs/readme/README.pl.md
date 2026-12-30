@@ -1,4 +1,4 @@
-<!-- source: sha256:7fe65adf8d53 -->
+<!-- source: sha256:b6723a03b1e6 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Okrągłe menu dla systemu Windows, które otwiera się przy kursorze myszy: otwieraj aplikacje, uruchamiaj polecenia, działaj na zaznaczonym tekście i konwertuj pliki.</p>
@@ -83,8 +83,8 @@ Wszystkie klawisze znajdziesz w [podręczniku użytkownika](../USER-GUIDE.md#key
 ## Przeciągnij, aby przekonwertować
 
 1. Zacznij przeciągać jeden lub więcej plików w Eksploratorze plików. Trzymaj wciśnięty przycisk myszy.
-2. Przytrzymaj **Alt+Q**. Koło pokaże, na co można zamienić te pliki.
-3. Upuść pliki na wybrany format, a potem puść klawisze.
+2. Naciśnij **Alt+Q**. Koło pokaże, na co można zamienić te pliki.
+3. Upuść pliki na wybrany format. Gdy koło jest już otwarte, klawisze możesz puścić w dowolnej chwili.
 
 Nowe pliki zapisują się obok oryginałów. Oryginały nie są zmieniane i nic nie jest nadpisywane. Działa z obrazkami, PDF, wideo, audio, napisami, dokumentami, arkuszami, danymi, archiwami, e-bookami, czcionkami, modelami 3D, mapami, kontaktami i rysunkami. [Pełna lista formatów](../USER-GUIDE.md#what-it-converts) i ograniczenia są w podręczniku użytkownika.
 

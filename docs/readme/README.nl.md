@@ -1,4 +1,4 @@
-<!-- source: sha256:7fe65adf8d53 -->
+<!-- source: sha256:b6723a03b1e6 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Een rond menu voor Windows dat bij je muisaanwijzer opent: open apps, voer opdrachten uit, werk met geselecteerde tekst en converteer bestanden.</p>
@@ -83,8 +83,8 @@ Alle toetsen staan in de [gebruikershandleiding](../USER-GUIDE.md#keys).
 ## Slepen om te converteren
 
 1. Begin één of meer bestanden te slepen in Verkenner. Houd de muisknop ingedrukt.
-2. Houd **Alt+Q** ingedrukt. Het wiel laat zien wat deze bestanden kunnen worden.
-3. Laat de bestanden los op een formaat en daarna de toetsen.
+2. Druk op **Alt+Q**. Het wiel laat zien wat deze bestanden kunnen worden.
+3. Laat de bestanden los op een formaat. Je mag de toetsen op elk moment loslaten zodra het wiel open is.
 
 De nieuwe bestanden worden naast de originelen opgeslagen. De originelen worden niet gewijzigd en er wordt niets overschreven. Het werkt met afbeeldingen, PDF, video, audio, ondertitels, documenten, spreadsheets, data, archieven, e-books, lettertypen, 3D-modellen, kaarten, contacten en tekeningen. De [volledige lijst met formaten](../USER-GUIDE.md#what-it-converts) en de beperkingen staan in de gebruikershandleiding.
 

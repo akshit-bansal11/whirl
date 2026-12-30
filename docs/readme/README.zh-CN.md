@@ -1,4 +1,4 @@
-<!-- source: sha256:7fe65adf8d53 -->
+<!-- source: sha256:b6723a03b1e6 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">适用于 Windows 的圆形菜单，在鼠标指针处打开：启动应用、运行命令、处理选中文字和转换文件。</p>
@@ -83,8 +83,8 @@ gh attestation verify .\Whirl-<version>-x64-setup.exe --repo akshit-bansal11/whi
 ## 拖拽转换
 
 1. 在文件资源管理器中开始拖拽一个或多个文件，保持鼠标按键不松开。
-2. 按住 **Alt+Q**，转盘会显示这些文件可以转换成的格式。
-3. 将文件放到某个格式上松开，然后松开按键。
+2. 按下 **Alt+Q**，转盘会显示这些文件可以转换成的格式。
+3. 将文件放到某个格式上松开。转盘打开后，随时可以松开按键。
 
 新文件会保存在原文件旁边，原文件不会被修改，也不会覆盖任何已有文件。支持图片、PDF、视频、音频、字幕、文档、电子表格、数据、压缩包、电子书、字体、3D 模型、地图、联系人和绘图。完整的[格式列表](../USER-GUIDE.md#what-it-converts)和相关限制见用户指南。
 

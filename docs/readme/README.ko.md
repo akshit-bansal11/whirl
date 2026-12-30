@@ -1,4 +1,4 @@
-<!-- source: sha256:7fe65adf8d53 -->
+<!-- source: sha256:b6723a03b1e6 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">마우스 포인터 위치에서 열리는 Windows용 원형 메뉴. 앱을 열고, 명령어를 실행하고, 선택한 텍스트를 다루고, 파일을 변환할 수 있습니다.</p>
@@ -83,8 +83,8 @@ gh attestation verify .\Whirl-<version>-x64-setup.exe --repo akshit-bansal11/whi
 ## 드래그해서 변환
 
 1. 파일 탐색기에서 하나 이상의 파일을 드래그하기 시작하세요. 마우스 버튼을 계속 누르고 있으세요.
-2. **Alt+Q**를 누른 채로 있으세요. 이 파일들을 바꿀 수 있는 형식들이 휠에 나타납니다.
-3. 원하는 형식 위에 파일을 놓은 다음 키에서 손을 떼세요.
+2. **Alt+Q**를 누르세요. 이 파일들을 바꿀 수 있는 형식들이 휠에 나타납니다.
+3. 원하는 형식 위에 파일을 놓으세요. 휠이 열린 뒤에는 언제든지 키에서 손을 떼도 됩니다.
 
 새 파일은 원본 옆에 저장됩니다. 원본은 바뀌지 않으며, 아무것도 덮어쓰지 않습니다. 이미지, PDF, 동영상, 오디오, 자막, 문서, 스프레드시트, 데이터, 압축 파일, 전자책, 글꼴, 3D 모델, 지도, 연락처, 도면을 지원합니다. [전체 형식 목록](../USER-GUIDE.md#what-it-converts)과 제한 사항은 사용자 가이드에 있습니다.
 
