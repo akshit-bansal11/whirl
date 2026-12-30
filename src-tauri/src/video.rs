@@ -200,11 +200,11 @@ fn run(
             return Err(Ended::TimedOut);
         }
         // A program may be busy with its file and say nothing.
-        if let Some(size) = watch.and_then(|file| fs::metadata(file).ok()) {
-            if size.len() > written {
-                written = size.len();
-                stall.event(Instant::now());
-            }
+        if let Some(size) = watch.and_then(|file| fs::metadata(file).ok())
+            && size.len() > written
+        {
+            written = size.len();
+            stall.event(Instant::now());
         }
         match lines.recv_timeout(Duration::from_millis(50)) {
             Ok(line) => {
