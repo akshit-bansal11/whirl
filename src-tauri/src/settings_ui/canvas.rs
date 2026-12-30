@@ -161,7 +161,7 @@ fn move_in_or_out(model: &mut Model, out: bool) {
             empty.map(Spot::Slot)
         }
         Spot::Slot(i) if !out => {
-            let beside = [model.ring, Some((i + 1) % 8), Some((i + 7) % 8)]
+            let beside = [model.ring, Some((i + 7) % 8), Some((i + 1) % 8)]
                 .into_iter()
                 .flatten()
                 .find(|&j| j != i && ring(model, j));

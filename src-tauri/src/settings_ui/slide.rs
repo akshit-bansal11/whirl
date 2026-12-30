@@ -133,6 +133,7 @@ mod tests {
         // Interrupted half way: it goes on from where it is.
         let half = scaled(&shift, 0.5);
         let back = between(&new, &half, &old);
-        assert!((back[0].0 + half[0].0).abs() < 0.01);
+        assert!((back[0].0 - half[0].0).abs() < 0.01);
+        assert!((back[0].1 - half[0].1).abs() < 0.01);
     }
 }

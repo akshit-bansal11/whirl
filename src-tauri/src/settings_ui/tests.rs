@@ -290,9 +290,12 @@ fn park() {
     unsafe { SetCursorPos(0, 0) }.expect("pointer");
 }
 
+/// The last one with this text: a wheel of the list on the left is called "More" too, and the
+/// button of the row under the wheel comes after it.
 fn button(window: HWND, name: &str) -> Option<HWND> {
     children(window)
         .into_iter()
+        .rev()
         .find(|c| shown(*c) && class(*c) == "Button" && text(*c) == name)
 }
 
@@ -1209,6 +1212,11 @@ fn a_dropped_file_and_picked_icons() {
 
     // One that has none says so.
     click(window, "Website");
+    // A new website item asks nothing until it has an address of its own.
+    send(window, 0x6, 1, 0);
+    focus_on(window, labelled(window, "Address"));
+    type_in(labelled(window, "Address"), "https://example.org");
+    key(labelled(window, "Address"), 0x9);
     until("the reason", || {
         named(window, "This one has no icon.").is_some()
     });
@@ -1284,8 +1292,8 @@ fn fields_and_the_check_box_follow_the_scale() {
         unsafe { GetWindowRect(control, &mut rect) }.expect("rect");
         (rect.right - rect.left, rect.bottom - rect.top)
     };
-    // 26 units at 150 %: little more than the text, so the text is in the middle.
-    assert_eq!(frame(labelled(window, "Name")).1, 39);
+    // 20 units at 150 %, inside the 32 of the drawn frame, so the text is in the middle.
+    assert_eq!(frame(labelled(window, "Name")).1, 30);
     general(window);
     let check = children(window)
         .into_iter()
@@ -1819,6 +1827,8 @@ fn a_drag_takes_only_escape_and_deletes_only_on_the_bin() {
 fn an_own_icon_is_removed_with_nothing_borrowed() {
     let _serial = serial();
     let app = fake("forget");
+    // The list of own icons is read as the window opens.
+    app.own.store(1, Ordering::SeqCst);
     let window = open(&app, None);
     app.own.store(window.0 as isize, Ordering::SeqCst);
     add(window, &app, "App");
