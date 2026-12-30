@@ -649,8 +649,7 @@ p {
   background: var(--bg);
 }
 
-.settings-shot,
-.settings-svg {
+.settings-shot {
   width: 100%;
   height: auto;
   display: block;
@@ -928,17 +927,10 @@ p {
   }
 }
 
-/* Below 900 px the settings drawing shows only its wheel. A real picture is shown whole. */
+/* Below 900 px the settings picture is the narrow crop: the wheel and the tiles. */
 @media (max-width: 899px) {
-  .settings-frame:has(.settings-svg) {
-    aspect-ratio: 1;
+  .settings-frame {
     max-width: 520px;
     margin-inline: auto;
-  }
-
-  .settings-svg {
-    width: 240%;
-    max-width: none;
-    margin: -31.75% 0 0 -67%;
   }
 }

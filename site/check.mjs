@@ -1,6 +1,8 @@
 // Static checks on the sources and on out/. Run after build.mjs. Node standard library only.
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 
 const dir = fileURLToPath(new URL(".", import.meta.url));
@@ -10,6 +12,22 @@ const fail = (m) => problems.push(m);
 const facts = JSON.parse(read("facts.json"));
 const sources = ["template.html", "404.template.html", "app.js", "build.mjs"].map((p) => [p, read(p)]);
 const all = sources.map(([, s]) => s).join("\n");
+
+// The first screen has one button before a release, and the download beside it after one.
+const build = (env) => execFileSync(process.execPath, [dir + "build.mjs"], { env, stdio: "ignore" });
+const exe = facts.repo + "/releases/download/v9.9.9/Whirl-9.9.9-x64-setup.exe";
+const fake = tmpdir() + "/whirl-release-check.json";
+for (const [state, release, want] of [
+  ["no release", {}, [facts.repo]],
+  ["released", { tag_name: "v9.9.9", assets: [{ name: "Whirl-9.9.9-x64-setup.exe", size: 1, browser_download_url: exe }] }, [exe, facts.repo]],
+]) {
+  writeFileSync(fake, JSON.stringify(release));
+  build({ ...process.env, RELEASE_JSON: fake });
+  const actions = read("out/index.html").match(/<div class="hero-actions">([\s\S]*?)<\/div>/)[1];
+  const links = [...actions.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
+  if (links.join(" ") !== want.join(" ")) fail(`${state}: buttons lead to ${links.join(" ")}`);
+}
+build(process.env);
 
 // Every text key exists in every language, and every key is used.
 const leaves = (o, p = "") => Object.entries(o).flatMap(([k, v]) => (typeof v === "object" ? leaves(v, p + k + ".") : [p + k]));
@@ -55,7 +73,7 @@ for (const page of pages) {
   if (stack.length) fail(`${page}: not closed: ${stack.join(" ")}`);
   const ids = [...markup.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
   for (const id of ids) if (ids.indexOf(id) !== ids.lastIndexOf(id)) fail(`${page}: id twice: ${id}`);
-  for (const [, , link] of markup.matchAll(/\s(href|src|aria-controls)="([^"]*)"/g)) {
+  for (const [, , link] of markup.matchAll(/\s(href|src|srcset|aria-controls)="([^"]*)"/g)) {
     if (/^https:\/\//.test(link)) continue;
     if (link.startsWith("#")) { if (!ids.includes(link.slice(1))) fail(`${page}: no anchor ${link}`); continue; }
     if (ids.includes(link)) continue;
