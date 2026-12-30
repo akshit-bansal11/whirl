@@ -21,6 +21,7 @@ fn item(label: &str) -> ViewItem {
         default_child: None,
         direct: false,
         detail: None,
+        off: None,
     }
 }
 
@@ -56,6 +57,7 @@ fn with_sets(sets: Vec<ViewSet>) -> WheelModel {
         sets,
         active_set: 0,
         note: None,
+        loading: None,
     }
 }
 
@@ -113,6 +115,7 @@ fn at(set: &str, slot: u8, child: Option<u8>) -> ItemRef {
         set: set.to_owned(),
         slot,
         child,
+        sub: None,
     }
 }
 
@@ -614,9 +617,13 @@ fn item_at<'a>(state: &'a State, item_ref: &ItemRef) -> Option<&'a ViewItem> {
     let sets = &state.model.as_ref()?.sets;
     let set = sets.iter().find(|set| set.id == item_ref.set)?;
     let item = set.slots.get(usize::from(item_ref.slot))?.as_ref()?;
-    match item_ref.child {
-        Some(child) => item.children.as_ref()?.get(usize::from(child)),
-        None => Some(item),
+    let Some(child) = item_ref.child else {
+        return Some(item);
+    };
+    let child = item.children.as_ref()?.get(usize::from(child))?;
+    match item_ref.sub {
+        Some(sub) => child.children.as_ref()?.get(usize::from(sub)),
+        None => Some(child),
     }
 }
 

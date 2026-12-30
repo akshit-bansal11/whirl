@@ -1,7 +1,7 @@
 //! Pure wheel behaviour: `step(state, event)` returns the next state and what to do.
 //! It matches `src/wheel/wheel-state.ts` and the pure parts of `src/wheel/wheel.tsx`.
 
-use crate::geometry::{self, Hit, LABEL_MAX, Ring};
+use crate::geometry::{self, ChildArc, Hit, LABEL_MAX, child_arc};
 use crate::view::{ItemRef, Mode, Note, ViewItem, WheelModel, is_converter};
 
 const MATCHES: usize = 8;
@@ -13,6 +13,9 @@ pub struct State {
     pub on: Option<usize>,
     pub ring: Option<usize>,
     pub kid: Option<usize>,
+    /// The child of the open ring whose options have taken the ring's place. The ring then
+    /// holds that child, which stays where it was, and its options after it.
+    pub sub: Option<usize>,
     /// The page mark under the pointer.
     pub mark: Option<usize>,
     pub query: String,
@@ -55,10 +58,14 @@ pub enum Event {
     Closed,
     Hover(Hit),
     Dwell(usize),
+    /// The pointer rested on a child that has options.
+    DwellChild(usize),
     /// A drag rested on a page mark.
     Turn(usize),
     Press(Hit),
     Release,
+    /// One level back: the right mouse button.
+    Back,
     Drop(Hit),
     Key {
         key: Key,
@@ -86,7 +93,32 @@ pub struct Shown<'a> {
 
 /// Picking it opens a ring. A lazy ring gets its children after it opens.
 pub fn opens(item: &ViewItem) -> bool {
-    item.lazy || item.children.is_some()
+    item.off.is_none() && (item.lazy || item.children.is_some())
+}
+
+/// What the open ring of the slot `ring` holds, and where. With `sub`, that is the child and
+/// its options, from the place the child had, so that nothing moves from under the pointer.
+pub fn fan_of<'a>(
+    items: &[Option<&'a ViewItem>],
+    ring: usize,
+    sub: Option<usize>,
+) -> Option<(Vec<&'a ViewItem>, ChildArc)> {
+    let children = items.get(ring).copied().flatten()?.children.as_ref()?;
+    if children.is_empty() {
+        return None;
+    }
+    let mut arc = child_arc(ring, items.len(), children.len());
+    let held = match sub {
+        None => children.iter().collect(),
+        Some(child) => {
+            let anchor = children.get(child)?;
+            arc.start += child as f64 * arc.width;
+            std::iter::once(anchor)
+                .chain(anchor.children.iter().flatten())
+                .collect()
+        }
+    };
+    Some((held, arc))
 }
 
 /// Cuts `text` to `max` places of [`label_width`], the last one an ellipsis, and never inside a
@@ -146,6 +178,9 @@ pub fn outer_text(item: &ViewItem) -> String {
 
 /// What a screen reader calls the item.
 pub fn item_name(item: &ViewItem) -> String {
+    if let Some(reason) = &item.off {
+        return format!("{}, unavailable, {reason}", item.label);
+    }
     match item.detail.as_deref() {
         Some(detail) if !detail.is_empty() => format!("{}, {detail}", item.label),
         _ => item.label.clone(),
@@ -186,6 +221,7 @@ pub fn shown(state: &State) -> Vec<Option<Shown<'_>>> {
                         set: set.id.clone(),
                         slot,
                         child: None,
+                        sub: None,
                     },
                 })
             })
@@ -193,13 +229,14 @@ pub fn shown(state: &State) -> Vec<Option<Shown<'_>>> {
     }
     let needle = state.query.to_lowercase();
     let mut found = Vec::new();
-    let mut add = |item, set: &String, slot, child| {
+    let mut add = |item, set: &String, slot, child, sub| {
         let item: &ViewItem = item;
         if found.len() < MATCHES && item.label.to_lowercase().contains(&needle) {
             let item_ref = ItemRef {
                 set: set.clone(),
                 slot,
                 child,
+                sub,
             };
             found.push(Some(Shown { item, item_ref }));
         }
@@ -209,11 +246,18 @@ pub fn shown(state: &State) -> Vec<Option<Shown<'_>>> {
             let Some(item) = item.as_ref().filter(|item| !item.lazy) else {
                 continue;
             };
-            match &item.children {
-                None => add(item, &set.id, slot, None),
+            match item.children.as_ref().filter(|_| item.off.is_none()) {
+                None => add(item, &set.id, slot, None, None),
                 Some(children) => {
                     for (child, item) in (0u8..).zip(children) {
-                        add(item, &set.id, slot, Some(child));
+                        match item.children.as_ref().filter(|_| item.off.is_none()) {
+                            None => add(item, &set.id, slot, Some(child), None),
+                            Some(options) => {
+                                for (sub, item) in (0u8..).zip(options) {
+                                    add(item, &set.id, slot, Some(child), Some(sub));
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -222,16 +266,30 @@ pub fn shown(state: &State) -> Vec<Option<Shown<'_>>> {
     found
 }
 
-fn child_of<'a>(parent: Option<&Shown<'a>>, child: usize) -> Option<Shown<'a>> {
-    let parent = parent?;
-    let item = parent.item.children.as_ref()?.get(child)?;
-    Some(Shown {
-        item,
-        item_ref: ItemRef {
-            child: u8::try_from(child).ok(),
-            ..parent.item_ref.clone()
-        },
-    })
+/// The sectors of the open ring, in the order they are drawn.
+pub fn ring_items(state: &State) -> Vec<Shown<'_>> {
+    let items = shown(state);
+    let Some(parent) = state.ring.and_then(|ring| at(&items, ring)) else {
+        return Vec::new();
+    };
+    let plain: Vec<_> = items.iter().map(|s| s.as_ref().map(|s| s.item)).collect();
+    let Some((held, _)) = state.ring.and_then(|ring| fan_of(&plain, ring, state.sub)) else {
+        return Vec::new();
+    };
+    let child = state.sub.and_then(|c| u8::try_from(c).ok());
+    (0u8..)
+        .zip(held)
+        .map(|(i, item)| {
+            let mut item_ref = parent.item_ref.clone();
+            if child.is_none() {
+                item_ref.child = Some(i);
+            } else {
+                item_ref.child = child;
+                item_ref.sub = i.checked_sub(1);
+            }
+            Shown { item, item_ref }
+        })
+        .collect()
 }
 
 fn at<'a, 'b>(items: &'b [Option<Shown<'a>>], index: usize) -> Option<&'b Shown<'a>> {
@@ -240,27 +298,18 @@ fn at<'a, 'b>(items: &'b [Option<Shown<'a>>], index: usize) -> Option<&'b Shown<
 
 /// The highlighted item: the ring child if one is, else the slot.
 pub fn current(state: &State) -> Option<Shown<'_>> {
-    let items = shown(state);
-    if let (Some(kid), Some(ring)) = (state.kid, state.ring) {
-        return child_of(at(&items, ring), kid);
+    if let (Some(kid), Some(_)) = (state.kid, state.ring) {
+        return ring_items(state).into_iter().nth(kid);
     }
-    at(&items, state.on?).cloned()
+    at(&shown(state), state.on?).cloned()
 }
 
 fn target(state: &State, hit: Hit) -> Option<Shown<'_>> {
-    let items = shown(state);
     match hit {
-        Hit::Slot(index) => at(&items, index).cloned(),
-        Hit::Child(index) => child_of(at(&items, state.ring?), index),
+        Hit::Slot(index) => at(&shown(state), index).cloned(),
+        Hit::Child(index) => ring_items(state).into_iter().nth(index),
         _ => None,
     }
-}
-
-/// The open ring's children, if it has any.
-fn ring_count(items: &[Option<Shown<'_>>], ring: usize) -> usize {
-    at(items, ring)
-        .and_then(|s| s.item.children.as_ref())
-        .map_or(0, Vec::len)
 }
 
 /// Whether the wheel shows the converter's pages, when there is more than one.
@@ -291,12 +340,12 @@ pub fn hit_at(state: &State, x: f32, y: f32) -> Hit {
     if let Some(page) = marked {
         return Hit::Page(page);
     }
-    let items = shown(state);
-    let ring = state.ring.and_then(|slot| {
-        let count = ring_count(&items, slot);
-        (count > 0).then_some(Ring { slot, count })
-    });
-    geometry::hit(x, y, items.len(), ring)
+    let items: Vec<_> = shown(state).iter().map(|s| s.as_ref().map(|s| s.item)).collect();
+    let fan = state
+        .ring
+        .and_then(|ring| fan_of(&items, ring, state.sub))
+        .map(|(held, arc)| (arc, held.len()));
+    geometry::hit_fan(x, y, items.len(), fan)
 }
 
 struct Hub {
@@ -319,11 +368,21 @@ fn hub(state: &State) -> Hub {
     if state.progress.is_some() {
         return plain(&model.title, "Working", "");
     }
+    if let Some(text) = &model.loading {
+        let (middle, low) = wrap(text);
+        return plain(&model.title, &middle, &low);
+    }
     if model.waiting {
         return plain("", "Waiting", "for a file");
     }
     let set = model.sets.get(state.set);
     let picked = current(state).map(|s| s.item);
+    if let Some(item) = picked
+        && let Some(reason) = &item.off
+    {
+        let (middle, low) = wrap(reason);
+        return plain(&item.label, &middle, &low);
+    }
     let items = shown(state);
     let query = state.query.as_str();
     let converting = set.is_some_and(|s| is_converter(&s.id));
@@ -365,6 +424,28 @@ fn hub(state: &State) -> Hub {
     }
 }
 
+/// `text` over the middle line and the low one, broken between words.
+fn wrap(text: &str) -> (String, String) {
+    let mut first = String::new();
+    let mut words = text.split_whitespace().peekable();
+    while let Some(word) = words.peek() {
+        let space = usize::from(!first.is_empty());
+        if label_width(&first) + space + label_width(word) > 11 {
+            break;
+        }
+        if space == 1 {
+            first.push(' ');
+        }
+        first.push_str(word);
+        words.next();
+    }
+    let rest = words.collect::<Vec<_>>().join(" ");
+    if first.is_empty() {
+        return (clip(&rest, 11), String::new());
+    }
+    (first, clip(&rest, 15))
+}
+
 /// The three lines in the hub, top to bottom, cut to what fits.
 pub fn hub_text(state: &State) -> [String; 3] {
     let Hub {
@@ -377,6 +458,12 @@ pub fn hub_text(state: &State) -> [String; 3] {
 pub fn announcement(state: &State) -> Option<String> {
     if state.model.is_none() || note_of(state).is_some() {
         return None;
+    }
+    if let Some(text) = state.model.as_ref().and_then(|m| m.loading.as_ref()) {
+        return Some(text.clone());
+    }
+    if let Some(item) = current(state).map(|s| s.item).filter(|i| i.off.is_some()) {
+        return Some(item_name(item));
     }
     let Hub { middle, detail, .. } = hub(state);
     Some(match detail {
@@ -399,11 +486,36 @@ fn cancel(mut state: State) -> (State, Intent) {
     (state, Intent::CancelHold)
 }
 
+/// No ring, and so no options of one.
+fn drop_ring(state: &mut State) {
+    state.ring = None;
+    state.sub = None;
+    state.kid = None;
+}
+
 fn close_ring(mut state: State) -> (State, Intent) {
     state.on = state.ring;
-    state.ring = None;
-    state.kid = None;
+    drop_ring(&mut state);
     stay(state)
+}
+
+/// From the options of a child back to the ring it is in, with that child highlighted.
+fn back(mut state: State) -> (State, Intent) {
+    state.on = None;
+    state.kid = state.sub.take();
+    stay(state)
+}
+
+/// Puts the options of the ring's child `index` in the ring's place.
+fn open_sub(state: &mut State, index: usize, kid: Option<usize>) {
+    state.on = None;
+    state.sub = Some(index);
+    state.kid = kid;
+}
+
+/// The highlight is on the child whose options are showing.
+fn on_anchor(state: &State) -> bool {
+    state.sub.is_some() && state.kid == Some(0)
 }
 
 // A hub press on a note: show the sets behind it, or close if there are none.
@@ -421,6 +533,7 @@ struct Picked {
     item_ref: ItemRef,
     hold: bool,
     opens: bool,
+    off: bool,
     lazy: bool,
     children: Option<usize>,
     default_child: Option<u8>,
@@ -434,6 +547,7 @@ impl From<Shown<'_>> for Picked {
             item_ref: shown.item_ref,
             hold: item.hold,
             opens: opens(item),
+            off: item.off.is_some(),
             lazy: item.lazy,
             children: item.children.as_ref().map(Vec::len),
             default_child: item.default_child,
@@ -455,9 +569,19 @@ fn pick(mut state: State) -> (State, Intent) {
     let Some(picked) = current(&state).map(Picked::from) else {
         return stay(state);
     };
+    // The child whose options are showing is open already.
+    if picked.off || on_anchor(&state) {
+        return stay(state);
+    }
     if picked.opens {
+        if let (Some(kid), Some(_)) = (state.kid, state.ring) {
+            // The first option, after the child itself.
+            open_sub(&mut state, kid, Some(1));
+            return stay(state);
+        }
         // A ring still loading has no list yet, so its first child is highlighted ahead of time.
         state.ring = state.on;
+        state.sub = None;
         state.kid = (picked.children != Some(0)).then_some(0);
         return stay(state);
     }
@@ -468,8 +592,7 @@ fn turn(mut state: State, page: usize) -> State {
     if page < marks(&state) && page != state.set {
         state.set = page;
         state.on = None;
-        state.ring = None;
-        state.kid = None;
+        drop_ring(&mut state);
     }
     state
 }
@@ -485,6 +608,7 @@ fn press(mut state: State, hit: Hit) -> (State, Intent) {
     match hit {
         Hit::Hub if note_of(&state).is_some() => return dismiss(state),
         Hit::Hub if state.ring.is_none() => return close(state),
+        Hit::Hub if state.sub.is_some() => return back(state),
         Hit::Hub => return close_ring(state),
         Hit::Outside => return close(state),
         Hit::Page(page) => return stay(turn(state, page)),
@@ -495,14 +619,25 @@ fn press(mut state: State, hit: Hit) -> (State, Intent) {
     };
     if let Hit::Slot(index) = hit {
         state.on = Some(index);
+        state.sub = None;
         state.kid = None;
         if picked.opens {
             state.ring = Some(index);
             return stay(state);
         }
-    } else {
+    } else if let Hit::Child(index) = hit {
         state.on = None;
-        state.kid = picked.item_ref.child.map(usize::from);
+        state.kid = Some(index);
+        if state.sub.is_some() && index == 0 {
+            return stay(state);
+        }
+        if picked.opens {
+            open_sub(&mut state, index, Some(0));
+            return stay(state);
+        }
+    }
+    if picked.off {
+        return stay(state);
     }
     commit(state, picked.hold, picked.item_ref)
 }
@@ -510,6 +645,11 @@ fn press(mut state: State, hit: Hit) -> (State, Intent) {
 /// A file drop never guesses: a ring with no default child opens and waits.
 fn drop_on(mut state: State, hit: Hit) -> (State, Intent) {
     if state.progress.is_some() {
+        return stay(state);
+    }
+    // The entries are still coming: the wheel waits for them.
+    if state.model.as_ref().is_some_and(|m| m.loading.is_some()) {
+        state.dropped = true;
         return stay(state);
     }
     // Dropped on a mark: that page, and the wheel waits for the pick.
@@ -522,23 +662,58 @@ fn drop_on(mut state: State, hit: Hit) -> (State, Intent) {
     let Some(picked) = target(&state, hit).map(Picked::from).filter(|p| !p.lazy) else {
         return close(state);
     };
+    // Nothing is run and nothing closes: what cannot be used, and the child that is open.
+    if picked.off || (state.sub.is_some() && hit == Hit::Child(0)) {
+        match hit {
+            Hit::Slot(index) => state.on = Some(index),
+            Hit::Child(index) => state.kid = Some(index),
+            _ => {}
+        }
+        state.dropped = true;
+        return stay(state);
+    }
+    if let Hit::Child(index) = hit
+        && picked.opens
+    {
+        open_sub(&mut state, index, None);
+        state.dropped = true;
+        return stay(state);
+    }
     if picked.children.is_some() && !(picked.direct && matches!(hit, Hit::Slot(_))) {
         let Hit::Slot(index) = hit else {
             return close(state);
         };
-        let Some(fallback) = picked.default_child else {
-            state.on = Some(index);
-            state.ring = Some(index);
-            state.kid = None;
-            state.dropped = true;
-            return stay(state);
-        };
-        let child = target(&state, hit)
-            .and_then(|parent| child_of(Some(&parent), usize::from(fallback)))
-            .map(Picked::from);
+        state.sub = None;
+        let child = picked.default_child.and_then(|fallback| {
+            let item = at(&shown(&state), index)?.item;
+            let child = item.children.as_ref()?.get(usize::from(fallback))?;
+            let item_ref = ItemRef {
+                child: Some(fallback),
+                ..picked.item_ref.clone()
+            };
+            Some(Picked::from(Shown {
+                item: child,
+                item_ref,
+            }))
+        });
         return match child {
-            Some(child) if !child.hold => commit(state, false, child.item_ref),
-            _ => close(state),
+            Some(child) if !child.off && !child.opens => {
+                if child.hold {
+                    close(state)
+                } else {
+                    commit(state, false, child.item_ref)
+                }
+            }
+            // A default that is not there.
+            None if picked.default_child.is_some() => close(state),
+            // No default, or one that cannot run by itself: the ring opens and waits.
+            _ => {
+                state.on = Some(index);
+                state.ring = Some(index);
+                state.kid = None;
+                state.dropped = true;
+                stay(state)
+            }
         };
     }
     // Letting go of a file is not a hold, so a hold item is never run by a drop.
@@ -556,6 +731,10 @@ fn hover(mut state: State, hit: Hit) -> (State, Intent) {
     if let Some(holding) = &state.holding {
         let same = target(&state, hit).is_some_and(|under| under.item_ref == *holding);
         return if same { stay(state) } else { cancel(state) };
+    }
+    // Moving inward is the way back from the options of a child.
+    if matches!(hit, Hit::Hub | Hit::Slot(_)) {
+        state.sub = None;
     }
     state.on = match hit {
         Hit::Slot(index) => Some(index),
@@ -584,16 +763,14 @@ fn spin(mut state: State, delta: f32) -> (State, Intent) {
     let forward = if delta > 0.0 { 1 } else { count - 1 };
     state.set = (state.set + forward) % count;
     state.on = None;
-    state.ring = None;
-    state.kid = None;
+    drop_ring(&mut state);
     stay(state)
 }
 
 fn search(mut state: State, query: String) -> (State, Intent) {
     state.query = query;
     state.on = None;
-    state.ring = None;
-    state.kid = None;
+    drop_ring(&mut state);
     stay(state)
 }
 
@@ -601,8 +778,8 @@ fn arrow(mut state: State, forward: bool) -> (State, Intent) {
     let items = shown(&state);
     // One step either way round a circle of `n`.
     let turn = |from: usize, n: usize| (from + if forward { 1 } else { n - 1 }) % n;
-    if let (Some(kid), Some(ring)) = (state.kid, state.ring) {
-        let n = ring_count(&items, ring);
+    if let (Some(kid), Some(_)) = (state.kid, state.ring) {
+        let n = ring_items(&state).len();
         if n > 0 {
             state.kid = Some(turn(kid, n));
         }
@@ -615,16 +792,15 @@ fn arrow(mut state: State, forward: bool) -> (State, Intent) {
     let here = state.on.and_then(|on| filled.iter().position(|&i| i == on));
     let next = here.map_or(0, |here| turn(here, filled.len()));
     state.on = filled.get(next).copied();
-    state.ring = None;
-    state.kid = None;
+    drop_ring(&mut state);
     stay(state)
 }
 
 fn digit(mut state: State, index: usize) -> (State, Intent) {
     let items = shown(&state);
-    let child = state
-        .ring
-        .and_then(|ring| child_of(at(&items, ring), index));
+    // Among the options of a child, 1 is the first option, not the child.
+    let in_ring = index + usize::from(state.sub.is_some());
+    let child = ring_items(&state).into_iter().nth(in_ring);
     let is_child = child.is_some();
     let Some(hold) = child
         .or_else(|| at(&items, index).cloned())
@@ -633,11 +809,10 @@ fn digit(mut state: State, index: usize) -> (State, Intent) {
         return stay(state);
     };
     if is_child {
-        state.kid = Some(index);
+        state.kid = Some(in_ring);
     } else {
         state.on = Some(index);
-        state.ring = None;
-        state.kid = None;
+        drop_ring(&mut state);
     }
     // A number key never starts a hold.
     if hold { stay(state) } else { pick(state) }
@@ -676,17 +851,14 @@ fn press_key(mut state: State, key: Key, repeat: bool) -> (State, Intent) {
         Key::Right => arrow(state, true),
         Key::Up => {
             // A held key never opens a ring.
-            if repeat || state.kid.is_some() {
+            if repeat || on_anchor(&state) {
                 return stay(state);
             }
-            let items = shown(&state);
-            let ringed = state
-                .on
-                .and_then(|on| at(&items, on))
-                .is_some_and(|s| opens(s.item));
+            let ringed = current(&state).is_some_and(|s| opens(s.item));
             if ringed { pick(state) } else { stay(state) }
         }
         Key::Down if state.ring.is_none() => stay(state),
+        Key::Down if state.sub.is_some() => back(state),
         Key::Down => close_ring(state),
         Key::PageUp => spin(state, -1.0),
         Key::PageDown => spin(state, 1.0),
@@ -730,13 +902,10 @@ fn load(mut state: State, item_ref: &ItemRef, items: Vec<ViewItem>) -> (State, I
         }
     }
     // A list shorter than the highlight leaves nothing highlighted.
-    if let (Some(kid), Some(ring)) = (state.kid, state.ring) {
-        let past = at(&shown(&state), ring)
-            .and_then(|s| s.item.children.as_ref())
-            .is_some_and(|c| kid >= c.len());
-        if past {
-            state.kid = None;
-        }
+    if let (Some(kid), Some(_)) = (state.kid, state.ring)
+        && kid >= ring_items(&state).len()
+    {
+        state.kid = None;
     }
     stay(state)
 }
@@ -745,9 +914,16 @@ pub fn step(mut state: State, event: Event) -> (State, Intent) {
     let event = match event {
         Event::Model(model) => {
             let set = usize::from(model.active_set);
+            // Entries that fill a loading wheel do not undo the drop that waits for them.
+            let dropped = state.dropped
+                && state
+                    .model
+                    .as_ref()
+                    .is_some_and(|m| m.loading.is_some() && m.session == model.session);
             return stay(State {
                 model: Some(model),
                 set,
+                dropped,
                 ..State::default()
             });
         }
@@ -768,10 +944,29 @@ pub fn step(mut state: State, event: Event) -> (State, Intent) {
             let items = shown(&state);
             let ring = at(&items, slot).filter(|s| opens(s.item)).map(|_| slot);
             if ring != state.ring {
+                drop_ring(&mut state);
                 state.ring = ring;
-                state.kid = None;
             }
             stay(state)
+        }
+        Event::DwellChild(index) => {
+            if state.holding.is_none()
+                && state.progress.is_none()
+                && state.sub.is_none()
+                && ring_items(&state)
+                    .get(index)
+                    .is_some_and(|s| opens(s.item))
+            {
+                open_sub(&mut state, index, Some(0));
+            }
+            stay(state)
+        }
+        Event::Back => {
+            if state.holding.is_none() && state.sub.is_some() {
+                back(state)
+            } else {
+                stay(state)
+            }
         }
         Event::Press(hit) => {
             if state.holding.is_some() {
@@ -803,6 +998,7 @@ pub fn step(mut state: State, event: Event) -> (State, Intent) {
             holding: None,
             on: None,
             ring: None,
+            sub: None,
             kid: None,
             dropped: false,
             progress: Some(fraction),

@@ -10,7 +10,8 @@ use whirl_core::geometry::{Hit, SIZE};
 use whirl_core::layout::Bounds;
 use whirl_core::view::{ItemRef, ViewItem, WheelModel};
 use whirl_core::wheel_state::{
-    Event, Intent, Key, State, announcement, expires, hit_at, note_of, shown, step,
+    Event, Intent, Key, State, announcement, expires, hit_at, note_of, opens, ring_items, shown,
+    step,
 };
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
@@ -23,7 +24,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetCursorPos, KillTimer, SC_KEYMENU, SPI_GETCLIENTAREAANIMATION, SPI_GETHIGHCONTRAST,
     SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetTimer, SystemParametersInfoW, WA_INACTIVE, WM_ACTIVATE,
     WM_APP, WM_CAPTURECHANGED, WM_CHAR, WM_CLOSE, WM_DPICHANGED, WM_GETOBJECT, WM_KEYDOWN,
-    WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_SETTINGCHANGE,
+    WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONDOWN,
+    WM_SETTINGCHANGE,
     WM_SYSCHAR, WM_SYSCOLORCHANGE, WM_SYSCOMMAND, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER,
 };
 use windows::core::BOOL;
@@ -248,9 +250,16 @@ impl Ui {
 
     fn restart_idle(&self) {
         stop(IDLE);
-        if self.state.model.is_some() && self.state.dropped {
+        if self.waits_for_a_pick() {
             timer(IDLE, IDLE_MS);
         }
+    }
+
+    /// A file was dropped and there is something to pick. While loading there is not, and the
+    /// wheel does not close by itself.
+    fn waits_for_a_pick(&self) -> bool {
+        let loaded = self.state.model.as_ref().is_some_and(|m| m.loading.is_none());
+        loaded && self.state.dropped
     }
 
     fn stop_dwell(&mut self) {
@@ -303,7 +312,7 @@ impl Ui {
             }
         }
 
-        let dropped = session.filter(|_| self.state.dropped);
+        let dropped = session.filter(|_| self.waits_for_a_pick());
         if dropped != self.dropped {
             self.dropped = dropped;
             self.restart_idle();
@@ -363,6 +372,7 @@ impl Ui {
         let view = View {
             set: self.state.set,
             ring: self.state.ring,
+            sub: self.state.sub,
             lit: self
                 .state
                 .kid
@@ -743,7 +753,17 @@ pub fn pointer(x: f32, y: f32) {
     let _ = with(|ui| {
         ui.restart_idle();
         match under {
-            Hit::Slot(_) | Hit::Page(_) if ui.dwell == Some(under) => {}
+            Hit::Slot(_) | Hit::Page(_) | Hit::Child(_) if ui.dwell == Some(under) => {}
+            // Its options take the ring's place, so it waits longer than a slot does.
+            Hit::Child(i)
+                if ui.state.sub.is_none()
+                    && ring_items(&ui.state)
+                        .get(i)
+                        .is_some_and(|s| opens(s.item)) =>
+            {
+                ui.dwell = Some(under);
+                timer(DWELL, TURN_MS);
+            }
             Hit::Slot(_) => {
                 ui.dwell = Some(under);
                 #[cfg(feature = "e2e")]
@@ -875,6 +895,9 @@ fn tick(id: usize) {
                 Some(Hit::Page(page)) => {
                     dispatch(Event::Turn(page));
                 }
+                Some(Hit::Child(child)) => {
+                    dispatch(Event::DwellChild(child));
+                }
                 _ => {}
             }
         }
@@ -974,6 +997,9 @@ pub fn message(hwnd: isize, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
                 dispatch(Event::Press(under));
             }
         }
+        WM_RBUTTONDOWN => {
+            dispatch(Event::Back);
+        }
         WM_LBUTTONUP => {
             let (x, y) = point(lparam);
             let undo = with(|ui| {
@@ -1071,6 +1097,7 @@ mod tests {
             set: "everyday".to_owned(),
             slot: 6,
             child: Some(1),
+            sub: None,
         };
         let _ = with(|ui| {
             ui.state.holding = Some(item.clone());
@@ -1114,6 +1141,71 @@ mod tests {
         }
         converting::disarm_job(&app);
         assert!(said());
+    }
+
+    /// Puts the pointer on the middle of the first place that is `hit`.
+    fn point_at(hit: Hit) {
+        let found = with(|ui| {
+            [118.0, 215.0]
+                .into_iter()
+                .flat_map(|r| (0..360).map(move |a| whirl_core::geometry::pt(r, f64::from(a))))
+                .map(|(x, y)| (x as f32, y as f32))
+                .filter(|&(x, y)| hit_at(&ui.state, x, y) == hit)
+                .nth(10)
+        })
+        .flatten();
+        let (x, y) = found.expect("a place");
+        pointer(x, y);
+    }
+
+    #[test]
+    fn pointing_opens_the_third_level_and_the_right_button_leaves_it() {
+        let app = open();
+        assert!(converting::loading(&app, 1, "Asking").is_some());
+        assert!(converting::loaded(&app, 1, &fake::three_levels()));
+        let levels = || with(|ui| (ui.state.ring, ui.state.sub)).expect("state");
+        point_at(Hit::Slot(0));
+        tick(DWELL);
+        assert_eq!(levels(), (Some(0), None));
+        point_at(Hit::Child(1));
+        tick(DWELL);
+        assert_eq!(levels(), (Some(0), Some(1)));
+        send(WM_RBUTTONDOWN, 0, 0);
+        assert_eq!(levels(), (Some(0), None));
+        close();
+    }
+
+    #[test]
+    fn a_loading_wheel_waits_through_a_drop_until_escape() {
+        let app = open();
+        let cancel = converting::loading(&app, 1, "Asking the site...").expect("loading");
+        let _ = with(|ui| {
+            ui.bounds = Some(Bounds {
+                x: 0,
+                y: 0,
+                size: 520,
+            });
+        });
+        dropped(260.0, 100.0);
+        let state = || {
+            with(|ui| (ui.state.dropped, ui.waits_for_a_pick(), ui.session)).expect("state")
+        };
+        assert!(fake::is_open(&app));
+        // No idle timer while there is nothing to pick.
+        let (let_go, waits, seen) = state();
+        assert!(let_go && !waits);
+        assert!(converting::loaded(&app, 1, &fake::three_levels()));
+        let (let_go, waits, after) = state();
+        assert!(let_go && waits);
+        assert_eq!(after, seen, "the same showing: no new fade");
+
+        let again = converting::loading(&app, 1, "Asking").expect("loading");
+        send(WM_KEYDOWN, usize::from(VK_ESCAPE.0), 0);
+        assert!(!fake::is_open(&app));
+        assert!(again.load(Ordering::SeqCst));
+        // The first load ended with its entries.
+        assert!(!cancel.load(Ordering::SeqCst));
+        close();
     }
 
     #[test]

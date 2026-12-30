@@ -8,15 +8,13 @@ use std::ffi::c_void;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use whirl_core::geometry::{
-    self, C, HUB, HUE, ICON, OUTER, R, SIZE, child_arc, outer_label, pt, sector,
-};
+use whirl_core::geometry::{self, C, HUB, HUE, ICON, OUTER, R, SIZE, outer_label, pt, sector};
 use whirl_core::picture_icon;
 #[cfg(test)]
 use whirl_core::view::Mode;
 use whirl_core::view::{ViewItem, WheelModel};
 use whirl_core::wheel_state::{
-    Event, State, hub_text, label_width, marks, note_of, outer_text, shown, step,
+    Event, State, fan_of, hub_text, label_width, marks, note_of, outer_text, shown, step,
 };
 use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Direct2D::Common::{
@@ -43,7 +41,8 @@ use windows::Win32::Graphics::DirectWrite::{
 };
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows::Win32::Graphics::Gdi::{
-    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_WINDOW,
+    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, COLOR_GRAYTEXT, COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT,
+    COLOR_WINDOW,
     COLOR_WINDOWTEXT, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject,
     GdiFlush, GetSysColor, HBITMAP, HDC, HGDIOBJ, SYS_COLOR_INDEX, SelectObject,
 };
@@ -98,6 +97,8 @@ pub struct Colours {
     sub: D2D1_COLOR_F,
     groove: D2D1_COLOR_F,
     rim: D2D1_COLOR_F,
+    /// What cannot be used. Still 3:1 against the disc.
+    dim: D2D1_COLOR_F,
     /// A contrast theme: (highlight, highlight text).
     contrast: Option<(D2D1_COLOR_F, D2D1_COLOR_F)>,
 }
@@ -130,6 +131,7 @@ impl Colours {
             sub: rgb(0xa5a5ab),
             groove: white(15.0 / 255.0),
             rim: white(36.0 / 255.0),
+            dim: rgb(0x7a7a80),
             contrast: None,
         }
     }
@@ -148,6 +150,7 @@ impl Colours {
             sub: text,
             groove: D2D1_COLOR_F::default(),
             rim: text,
+            dim: colour(COLOR_GRAYTEXT),
             contrast: Some((colour(COLOR_HIGHLIGHT), colour(COLOR_HIGHLIGHTTEXT))),
         }
     }
@@ -312,6 +315,8 @@ struct Drawn<'a> {
     r: (f64, f64),
     a: (f64, f64),
     gap: f64,
+    /// The child whose options follow it.
+    anchor: bool,
 }
 
 /// The factories and the text formats. They are kept once made.
@@ -750,6 +755,13 @@ impl Canvas<'_> {
                 mix(hue, colours.text, lit),
             ),
         };
+        let off = item.off.is_some();
+        // Highlighted or not, it has no colour: the outline alone says where the highlight is.
+        let (fill, edge, ink) = match off {
+            true if drawn.selected => (colours.disc, colours.text, colours.dim),
+            true => (colours.disc, colours.dim, colours.dim),
+            false => (fill, edge, ink),
+        };
         let rim = self.path(|sink| {
             // SAFETY: as above.
             unsafe {
@@ -789,6 +801,8 @@ impl Canvas<'_> {
             let (x, y) = pt((drawn.r.0 + drawn.r.1) / 2.0, (drawn.a.0 + drawn.a.1) / 2.0);
             return self.text("+", (x as f32, y as f32), 22.0, false, ink, opacity);
         }
+        // A picture keeps its own colours, so it is faded instead.
+        let faded = if off { opacity * 0.5 } else { opacity };
         let place = place_of(drawn, item);
         self.transform(upright);
         self.icon(
@@ -796,7 +810,7 @@ impl Canvas<'_> {
             (place.x, place.icon_y),
             place.icon,
             ink,
-            opacity,
+            if item.icon.contains(':') { faded } else { opacity },
             upright,
         )?;
         self.text(
@@ -841,7 +855,7 @@ fn menu(canvas: &mut Canvas<'_>, state: &State, pose: &Pose, colours: &Colours) 
             canvas.sector(&drawn, colours, old.opacity, lit, (local, local))?;
         }
         if let Some(ring) = old.ring {
-            for drawn in ring_sectors(&items, ring, None) {
+            for drawn in ring_sectors(&items, ring, None, None) {
                 canvas.sector(&drawn, colours, old.opacity, 0.0, (local, local))?;
             }
         }
@@ -879,24 +893,29 @@ fn menu(canvas: &mut Canvas<'_>, state: &State, pose: &Pose, colours: &Colours) 
         .map(|s| s.as_ref().map(|s| s.item))
         .collect();
     if let Some((slot, out)) = pose.closing {
-        let going = ring_sectors(&items, slot, None);
+        let going = ring_sectors(&items, slot, None, None);
         fan(
             canvas,
             &going,
-            (slot, items.len()),
+            slot_angle(slot, items.len()),
             (out, out),
             None,
             colours,
         )?;
     }
     if let Some(ring) = state.ring {
+        // The options of a child come out of it, a ring out of its slot.
+        let from = match (state.sub, kids.first()) {
+            (Some(_), Some(anchor)) => (anchor.a.0 + anchor.a.1) / 2.0,
+            _ => slot_angle(ring, items.len()),
+        };
         let seen = opacity * (0.35 + 0.65 * pose.ring);
         for &part in parts {
             canvas.part = part;
             fan(
                 canvas,
                 &kids,
-                (ring, items.len()),
+                from,
                 (pose.ring, seen),
                 Some(pose),
                 colours,
@@ -908,17 +927,20 @@ fn menu(canvas: &mut Canvas<'_>, state: &State, pose: &Pose, colours: &Colours) 
     Ok(())
 }
 
+fn slot_angle(slot: usize, count: usize) -> f64 {
+    360.0 / count.max(1) as f64 * slot as f64
+}
+
 /// A ring that is `out` of the way out of its slot: it turns about the middle of the wheel from
 /// the slot's angle and grows to its full radius. Icons and labels stay upright.
 fn fan(
     canvas: &mut Canvas<'_>,
     kids: &[Drawn<'_>],
-    (slot, count): (usize, usize),
+    from: f64,
     (out, opacity): (f32, f32),
     pose: Option<&Pose>,
     colours: &Colours,
 ) -> Result<()> {
-    let from = 360.0 / count.max(1) as f64 * slot as f64;
     for (i, drawn) in kids.iter().enumerate() {
         let mid = (drawn.a.0 + drawn.a.1) / 2.0;
         let away = (from - mid + 180.0).rem_euclid(360.0) - 180.0;
@@ -942,7 +964,14 @@ fn fan(
             .and_then(|_| canvas.shift.get(8 + i).copied())
             .unwrap_or_default();
         let upright = chain([1.0, 0.0, 0.0, 1.0, dx, dy], upright);
-        let lit = pose.map_or(0.0, |pose| lit(drawn, Lit::Child(i), pose));
+        // The child whose options are showing stays lit, as the slot of a ring does.
+        let lit = pose.map_or(0.0, |pose| {
+            if drawn.anchor {
+                1.0
+            } else {
+                lit(drawn, Lit::Child(i), pose)
+            }
+        });
         canvas.sector(drawn, colours, opacity, lit, (local, upright))?;
     }
     Ok(())
@@ -992,9 +1021,9 @@ fn sectors(state: &State) -> (Vec<Drawn<'_>>, Vec<Drawn<'_>>) {
         .collect();
     let on = state.on.filter(|_| state.kid.is_none());
     let slots = slot_sectors(&items, state.ring, on);
-    let kids = state
-        .ring
-        .map_or_else(Vec::new, |ring| ring_sectors(&items, ring, state.kid));
+    let kids = state.ring.map_or_else(Vec::new, |ring| {
+        ring_sectors(&items, ring, state.sub, state.kid)
+    });
     (slots, kids)
 }
 
@@ -1022,6 +1051,7 @@ fn slot_sectors<'a>(
                 (i as f64 + 0.5) * width - shave(count),
             ),
             gap: if count > 1 { 1.5 } else { 0.0 },
+            anchor: false,
         })
         .collect()
 }
@@ -1029,31 +1059,27 @@ fn slot_sectors<'a>(
 fn ring_sectors<'a>(
     items: &[Option<&'a ViewItem>],
     ring: usize,
+    sub: Option<usize>,
     kid: Option<usize>,
 ) -> Vec<Drawn<'a>> {
-    let children = items
-        .get(ring)
-        .copied()
-        .flatten()
-        .and_then(|item| item.children.as_ref());
-    let Some(children) = children.filter(|c| !c.is_empty()) else {
+    let Some((held, fan)) = fan_of(items, ring, sub) else {
         return Vec::new();
     };
-    let n = children.len();
-    let fan = child_arc(ring, items.len(), n);
-    children
-        .iter()
+    let n = held.len();
+    held.into_iter()
         .enumerate()
         .map(|(i, item)| Drawn {
             item: Some(item),
-            hue: ring + i + 1,
-            selected: Some(i) == kid,
+            // The options of a child all have its colour.
+            hue: ring + sub.unwrap_or(i) + 1,
+            selected: Some(i) == kid || (sub.is_some() && i == 0),
             r: (geometry::G, OUTER),
             a: (
                 fan.start + (i as f64 - 0.5) * fan.width,
                 fan.start + (i as f64 + 0.5) * fan.width - shave(n),
             ),
             gap: 5.0,
+            anchor: sub.is_some() && i == 0,
         })
         .collect()
 }
@@ -1598,6 +1624,7 @@ mod tests {
     };
 
     use whirl_core::config::{Action, Body, Slot};
+    use whirl_core::geometry::Hit;
 
     use super::*;
     use crate::motion::{Motion, View};
@@ -1814,6 +1841,104 @@ mod tests {
         }
     }
 
+    /// The test wheel three levels deep, after `events`.
+    fn three_levels(events: &[Event]) -> State {
+        let menu = crate::wheel::fake::three_levels();
+        let model = whirl_core::view::convert_session(&menu, "photo.jpg".into(), 1, Mode::Hotkey);
+        let mut state = step(State::default(), Event::Model(model.model)).0;
+        for event in events {
+            state = step(state, event.clone()).0;
+        }
+        state
+    }
+
+    fn contrast(a: D2D1_COLOR_F, b: D2D1_COLOR_F) -> f32 {
+        let light = |c: D2D1_COLOR_F| {
+            let linear = |v: f32| {
+                if v <= 0.040_45 {
+                    v / 12.92
+                } else {
+                    ((v + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b)
+        };
+        let (a, b) = (light(a), light(b));
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+
+    #[test]
+    fn a_dimmed_entry_keeps_three_to_one() {
+        let colours = Colours::slate();
+        assert!(contrast(colours.dim, colours.disc) >= 3.0);
+    }
+
+    #[test]
+    fn the_third_level_and_loading_are_drawn() {
+        let ringed = [Event::Hover(Hit::Slot(0)), Event::Dwell(0)];
+        let second = three_levels(&ringed);
+        let third = [&ringed[..], &[Event::DwellChild(1)]].concat();
+        let third = three_levels(&third);
+        let off = [
+            &ringed[..],
+            &[Event::DwellChild(1), Event::Hover(Hit::Child(3))],
+        ]
+        .concat();
+        let off = three_levels(&off);
+        let (before, after) = (places(&second).1, places(&third).1);
+        assert_eq!(
+            after.iter().map(|p| p.label.as_str()).collect::<Vec<_>>(),
+            ["4x", "Photo", "Anime", "Sharp"]
+        );
+        // The child stays where it was.
+        assert_eq!((after[0].x, after[0].icon_y), (before[1].x, before[1].icon_y));
+
+        let mut loading = three_levels(&[]);
+        if let Some(model) = loading.model.as_mut() {
+            model.sets.clear();
+            model.loading = Some("Asking the site...".to_owned());
+        }
+        let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/pictures");
+        std::fs::create_dir_all(&out).expect("folder");
+        let mut painter = Painter::new().expect("painter");
+        for (name, state) in [
+            ("second-level", &second),
+            ("third-level", &third),
+            ("unavailable", &off),
+            ("loading", &loading),
+        ] {
+            for size in [520u32, 780] {
+                let surface = render(&mut painter, state, size);
+                write_png(
+                    &out.join(format!("{name}-{size}.png")),
+                    size,
+                    size,
+                    surface.pixels(),
+                );
+            }
+        }
+        // As many frames as a fan takes to open, the best of five rounds.
+        let surface = painter.surface(520).expect("surface");
+        let median = (0..5)
+            .map(|_| {
+                let mut times: Vec<_> = (0..30)
+                    .map(|_| {
+                        let began = std::time::Instant::now();
+                        painter
+                            .draw(&surface, &off, Frame::default(), &Colours::slate())
+                            .expect("draw");
+                        began.elapsed()
+                    })
+                    .collect();
+                times.sort();
+                times[times.len() / 2]
+            })
+            .min()
+            .expect("rounds");
+        println!("third level: median {median:?}");
+        assert!(median < std::time::Duration::from_millis(6), "{median:?}");
+    }
+
     /// Six moments of a ring opening and of a page turning, for a person to look at.
     #[test]
     fn motion_pictures() {
@@ -1829,6 +1954,7 @@ mod tests {
             let view = |s: &State| View {
                 set: s.set,
                 ring: s.ring,
+                sub: None,
                 lit: None,
             };
             let mut motion = Motion::default();
@@ -1891,6 +2017,7 @@ mod tests {
         let view = |s: &State| View {
             set: s.set,
             ring: s.ring,
+            sub: None,
             lit: None,
         };
         let mut painter = Painter::new().expect("painter");

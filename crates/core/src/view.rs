@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use crate::config::{Action, Body, Config, SLOTS, SetDef, Slot, SystemCommand};
-use crate::convert::{ConvertOp, Menu};
+use crate::convert::{ConvertOp, Menu, MenuChoice, MenuItem};
 use crate::picture_icon;
 
 /// How long a hold must have lasted. The wheel fills its ring in 1600 ms.
@@ -29,6 +29,8 @@ pub struct WheelModel {
     pub sets: Vec<ViewSet>,
     pub active_set: u8,
     pub note: Option<Note>,
+    /// The entries are not there yet: this is said in the middle meanwhile.
+    pub loading: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -58,6 +60,9 @@ pub struct ViewItem {
     /// A longer line shown for the highlighted item, such as a window title.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+    /// Why it cannot be used, in a few words. It is drawn dimmed and picking it does nothing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub off: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -65,6 +70,9 @@ pub struct ItemRef {
     pub set: String,
     pub slot: u8,
     pub child: Option<u8>,
+    /// The place among the options of the child.
+    #[serde(default)]
+    pub sub: Option<u8>,
 }
 
 /// What picking an item does. It stays on the Rust side.
@@ -205,6 +213,7 @@ pub fn add_windows(
                 default_child: None,
                 direct: false,
                 detail: Some(title.trim().to_owned()),
+                off: None,
             }
         })
         .collect())
@@ -231,6 +240,7 @@ pub fn config_session(cfg: &Config, ctx: Context<'_>, session: u32, mode: Mode) 
         sets,
         active_set: 0,
         note: None,
+        loading: None,
     };
     Session {
         model,
@@ -250,6 +260,7 @@ fn plain(label: &str, icon: &str) -> ViewItem {
         default_child: None,
         direct: false,
         detail: None,
+        off: None,
     }
 }
 
@@ -283,8 +294,14 @@ pub fn convert_session(menu: &Menu, title: String, session: u32, mode: Mode) -> 
                             set: set.to_owned(),
                             slot,
                             child: None,
+                            sub: None,
                         };
                         let mut view = plain(&item.label, &item.icon);
+                        view.off.clone_from(&item.off);
+                        // Nothing under an entry that cannot be used can be reached.
+                        if view.off.is_some() {
+                            return Some(view);
+                        }
                         if !item.choose {
                             let op = ConvertOp {
                                 to: item.id.clone(),
@@ -301,13 +318,7 @@ pub fn convert_session(menu: &Menu, title: String, session: u32, mode: Mode) -> 
                                         child: Some(child),
                                         ..at.clone()
                                     };
-                                    let op = ConvertOp {
-                                        to: item.id.clone(),
-                                        option: Some(option.id.clone()),
-                                        join: option.join,
-                                    };
-                                    actions.insert(at, SessionAction::Convert(op));
-                                    plain(&option.label, &item.icon)
+                                    view_choice(item, option, at, &mut actions)
                                 },
                             );
                             view.children = Some(children.collect());
@@ -333,11 +344,47 @@ pub fn convert_session(menu: &Menu, title: String, session: u32, mode: Mode) -> 
             sets,
             active_set: 0,
             note: None,
+            loading: None,
         },
         actions,
         files: Vec::new(),
         selection: None,
     }
+}
+
+/// An option of a converter entry, with its own options behind it.
+fn view_choice(
+    item: &MenuItem,
+    choice: &MenuChoice,
+    at: ItemRef,
+    actions: &mut HashMap<ItemRef, SessionAction>,
+) -> ViewItem {
+    let mut view = plain(&choice.label, &item.icon);
+    view.detail.clone_from(&choice.note);
+    view.off.clone_from(&choice.off);
+    if view.off.is_some() {
+        return view;
+    }
+    // The wheel is three levels deep at most: an option of an option is a leaf.
+    if choice.options.is_empty() || at.sub.is_some() {
+        let op = ConvertOp {
+            to: item.id.clone(),
+            option: Some(choice.id.clone()),
+            join: choice.join,
+        };
+        actions.insert(at, SessionAction::Convert(op));
+    } else {
+        let options = (0u8..).zip(choice.options.iter().take(SLOTS));
+        let children = options.map(|(index, option)| {
+            let at = ItemRef {
+                sub: Some(index),
+                ..at.clone()
+            };
+            view_choice(item, option, at, actions)
+        });
+        view.children = Some(children.collect());
+    }
+    view
 }
 
 fn view_set(set: &SetDef, actions: &mut HashMap<ItemRef, SessionAction>) -> ViewSet {
@@ -348,6 +395,7 @@ fn view_set(set: &SetDef, actions: &mut HashMap<ItemRef, SessionAction>) -> View
                 set: set.id.clone(),
                 slot: index,
                 child: None,
+                sub: None,
             };
             slot.as_ref().map(|slot| view_slot(slot, at, actions))
         })
@@ -375,6 +423,7 @@ fn view_slot(slot: &Slot, at: ItemRef, actions: &mut HashMap<ItemRef, SessionAct
         default_child: None,
         direct: false,
         detail: None,
+        off: None,
     };
     match &slot.body {
         Body::Action(action) => item.hold = register(action, at, actions),
@@ -393,6 +442,7 @@ fn view_slot(slot: &Slot, at: ItemRef, actions: &mut HashMap<ItemRef, SessionAct
                     default_child: None,
                     direct: false,
                     detail: None,
+                    off: None,
                 }
             });
             item.children = Some(children.collect());
@@ -443,6 +493,7 @@ mod tests {
             set: set.to_owned(),
             slot,
             child,
+            sub: None,
         }
     }
 
