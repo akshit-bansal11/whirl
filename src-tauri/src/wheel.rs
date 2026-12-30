@@ -5,7 +5,8 @@ use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU16, AtomicU32, Ordering}
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
-use whirl_core::config::{Action, Config};
+use whirl_core::config::{Action, Config, PickMode};
+use whirl_core::keys::accelerator;
 use whirl_core::store::Loaded;
 use whirl_core::view::{
     Context, Hold, ItemRef, Mode, Note, Session, SessionAction, ViewItem, WheelModel, add_windows,
@@ -16,9 +17,10 @@ use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
 use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_SWAPBUTTON};
 
-use crate::{context, drag, drop_target, run, ui, window};
+use crate::{context, drag, drop_target, input, run, shell_hotkey, ui, window};
 
 pub mod converting;
+pub mod quick;
 
 pub use converting::open_for;
 
@@ -29,6 +31,8 @@ pub trait Host: Send + Sync {
     fn set_converting(&self, converting: bool);
     fn set_undo(&self, available: bool);
     fn open_settings(&self);
+    /// Settings on the Add-ons page.
+    fn open_addons(&self) {}
     /// Quit has started, or was given up.
     fn set_quitting(&self, _quitting: bool) {}
     /// Ends the program. From any thread.
@@ -48,6 +52,8 @@ pub struct Shared {
     problem: Mutex<Option<String>>,
     session: Mutex<Option<Session>>,
     hold: Mutex<Hold>,
+    /// Set while the Quick shortcut holds a wheel open.
+    quick: Mutex<Option<quick::Quick>>,
     next: AtomicU32,
     previous: AtomicIsize,
     /// The key or mouse button that started the hold.
@@ -59,6 +65,10 @@ pub struct Shared {
     /// The session that took the keyboard after a drop with no ring: a blur leaves it open.
     kept: AtomicU32,
     job: Mutex<Option<converting::Job>>,
+    /// The dragged link of the wheel that shows one.
+    link: Mutex<Option<converting::Open>>,
+    /// The session that is loading, and what tells its caller that the wheel has closed.
+    loading: Mutex<Option<(u32, Arc<AtomicBool>)>>,
     last: Mutex<Option<converting::Last>>,
     reader: context::Reader,
     /// An action is being carried out.
@@ -110,6 +120,7 @@ impl AppState {
             problem: Mutex::new(loaded.problem),
             session: Mutex::default(),
             hold: Mutex::default(),
+            quick: Mutex::default(),
             next: AtomicU32::new(0),
             held_by: AtomicU16::default(),
             previous: AtomicIsize::new(0),
@@ -118,6 +129,8 @@ impl AppState {
             dropped: AtomicU32::new(0),
             kept: AtomicU32::new(0),
             job: Mutex::default(),
+            link: Mutex::default(),
+            loading: Mutex::default(),
             last: Mutex::default(),
             reader: context::Reader::start(),
             running: Arc::default(),
@@ -243,11 +256,19 @@ pub fn opened_at(app: &AppState, id: u32) -> Option<Instant> {
 /// Opens the wheel at the cursor, or closes it when it is already open. From any thread.
 pub fn open(app: &impl Handle) {
     if let Some(app) = app.state() {
-        app.post(toggle);
+        app.post(|app| toggle(app, None));
     }
 }
 
-fn toggle(state: &AppState) {
+/// [`open`] by the shortcut, which is then held down.
+pub fn press(app: &impl Handle) {
+    if let Some(app) = app.state() {
+        let chord = shell_hotkey::registered().and_then(|text| accelerator(&text).ok());
+        app.post(move |app| toggle(app, chord));
+    }
+}
+
+fn toggle(state: &AppState, chord: Option<(u32, u16)>) {
     let app = state;
     if current(state).is_some() {
         // A drag wheel stays: the shortcut may repeat while the file is still held.
@@ -285,11 +306,12 @@ fn toggle(state: &AppState) {
             model: WheelModel {
                 session: id,
                 mode: Mode::Drag,
-                title: "Waiting".to_owned(),
+                title: String::new(),
                 waiting: true,
                 sets: Vec::new(),
                 active_set: 0,
                 note: None,
+                loading: None,
             },
             actions: Default::default(),
             files: Vec::new(),
@@ -315,9 +337,37 @@ fn toggle(state: &AppState) {
     if dragging {
         tracing::info!("open mode=drag session={id}");
         drag::watch(app, id);
+        drag::expect(app, id);
     } else {
         tracing::info!("open mode=hotkey session={id}");
     }
+    if let Some(chord) = chord.filter(|_| app.config().pick == PickMode::Quick) {
+        quick::arm(app, id, chord);
+    }
+}
+
+/// The wheel could not take the drag by itself: it now asks for the drop.
+pub fn ask_for_drop(app: &AppState, session: u32) {
+    let model = {
+        let mut open = lock(&app.session);
+        let Some(open) = open.as_mut().filter(|s| s.model.session == session) else {
+            return;
+        };
+        let mut changed = false;
+        if open.model.waiting && open.model.title.is_empty() {
+            open.model.title = "Waiting".to_owned();
+            changed = true;
+        }
+        if open.model.loading.as_deref() == Some("") {
+            open.model.loading = Some("Drop the link here".to_owned());
+            changed = true;
+        }
+        if !changed {
+            return;
+        }
+        open.model.clone()
+    };
+    ui::set_model(model);
 }
 
 /// Shows `text` in a wheel of its own, without taking focus. Main thread only.
@@ -343,6 +393,7 @@ fn notify(app: &AppState, text: String) {
         sets: Vec::new(),
         active_set: 0,
         note: Some(Note { text, undo: false }),
+        loading: None,
     };
     *lock(&state.session) = Some(Session {
         model: model.clone(),
@@ -357,6 +408,10 @@ fn notify(app: &AppState, text: String) {
 fn finish(state: &AppState, reason: &str, restore_focus: bool) {
     lock(&state.hold).cancel();
     drag::end();
+    // Entries still on their way are no longer wanted.
+    if let Some((_, cancel)) = lock(&state.loading).take() {
+        cancel.store(true, Ordering::SeqCst);
+    }
     state.dropped.store(0, Ordering::Relaxed);
     if let Some(hwnd) = window::handle() {
         let had_focus = window::foreground() == hwnd;
@@ -365,6 +420,10 @@ fn finish(state: &AppState, reason: &str, restore_focus: bool) {
         if restore_focus && had_focus && previous != 0 {
             window::set_foreground(previous);
         }
+    }
+    // After the focus: the program that gets it must not take a release of Alt for its menu.
+    if quick::disarm(state).is_some() {
+        input::mask();
     }
     tracing::info!("close reason={reason}");
 }
@@ -499,6 +558,14 @@ pub fn activate(app: &AppState, session: u32, item: &ItemRef) -> Result<(), Stri
     }
     let found = lookup(lock(&state.session).as_ref(), session, item)?.clone();
     match found {
+        // Upscale without a model: the page that has them.
+        SessionAction::Convert(op)
+            if op.to == whirl_core::upscale::OFFER && op.option.is_none() =>
+        {
+            finish_session(state, "run", false);
+            state.host.open_addons();
+            return Ok(());
+        }
         SessionAction::Convert(op) => return converting::start(app, state, session, op),
         SessionAction::Config(Action::Convert { source }) => {
             finish_session(state, "run", false);
@@ -508,6 +575,7 @@ pub fn activate(app: &AppState, session: u32, item: &ItemRef) -> Result<(), Stri
         }
         _ => {}
     }
+    let chord = quick::chord(app);
     // A release that never reached the window.
     if !still_held(app) {
         cancel_hold(app);
@@ -521,6 +589,12 @@ pub fn activate(app: &AppState, session: u32, item: &ItemRef) -> Result<(), Stri
         state.now_ms(),
     )?;
     let kind = run::kind(&action);
+    let types = matches!(
+        action,
+        SessionAction::Config(
+            Action::Paste { .. } | Action::Keys { .. } | Action::Text { .. } | Action::Combo { .. }
+        )
+    );
     let running = Running::claim(&state.running);
     // Something being launched can only come to the front if focus was not handed back first.
     let restore = running.is_none() || !run::launches(&action);
@@ -530,9 +604,20 @@ pub fn activate(app: &AppState, session: u32, item: &ItemRef) -> Result<(), Stri
         return Ok(());
     };
     let previous = state.previous.load(Ordering::Relaxed);
+    let opened = state.next.load(Ordering::Relaxed);
     tracing::info!("run kind={kind}");
     let app = app.clone();
     std::thread::spawn(move || {
+        // Keys sent or a program started with the shortcut still down would come out wrong.
+        if let Some(chord) = chord
+            && !quick::wait_up(&app, chord, opened)
+            && types
+        {
+            tracing::info!("run skipped kind={kind}");
+            drop(running);
+            app.post(|app| notify(app, "Let go of the keys, then try again.".to_owned()));
+            return;
+        }
         let note = run::run(&app, action, taken, previous).unwrap_or_else(|text| {
             tracing::warn!("run failed kind={kind}");
             Some(text)
@@ -571,6 +656,7 @@ mod tests {
             sets: Vec::new(),
             active_set: 0,
             note: None,
+            loading: None,
         };
         assert!(!is_notice(&model));
         model.note = Some(Note {
@@ -603,6 +689,7 @@ mod tests {
             set: "everyday".to_owned(),
             slot: 6,
             child: Some(1),
+            sub: None,
         };
         begin_hold(&app, 1, item.clone(), 0x0D).expect("held");
         std::thread::sleep(std::time::Duration::from_millis(1600));
@@ -619,10 +706,11 @@ mod tests {
             set: "everyday".to_owned(),
             slot: 99,
             child: None,
+            sub: None,
         };
         assert!(activate(&app, 1, &item).is_ok());
         lock(&app.session).take();
-        toggle(&app);
+        toggle(&app, None);
         assert!(!fake::is_open(&app));
         app.set_quitting(false);
         assert!(activate(&app, 1, &item).is_err());
@@ -674,5 +762,22 @@ pub(crate) mod fake {
 
     pub fn is_open(app: &AppState) -> bool {
         lock(&app.session).is_some()
+    }
+
+    /// A menu three levels deep with things that cannot be used. No feature offers it.
+    pub fn three_levels() -> whirl_core::convert::Menu {
+        serde_json::from_str(
+            r#"{"pages":[{"title":"Formats","items":[
+            {"id":"up","label":"Upscale","icon":"Image","choose":true,"options":[
+                {"id":"2x","label":"2x","options":[{"id":"2x:a","label":"Photo"}]},
+                {"id":"4x","label":"4x","note":"8000 x 6000 px","options":[
+                    {"id":"4x:a","label":"Photo"},
+                    {"id":"4x:b","label":"Anime"},
+                    {"id":"4x:c","label":"Sharp","off":"Needs 8 GB"}]},
+                {"id":"8x","label":"8x","off":"Too large"}]},
+            {"id":"png","label":"PNG","icon":"Image"},
+            {"id":"crop","label":"Crop","icon":"Image","off":"One file only"}]}]}"#,
+        )
+        .expect("menu")
     }
 }

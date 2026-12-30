@@ -171,9 +171,10 @@ pub struct Dropped {
     pub at: POINT,
 }
 
-fn dropped_text(data: &IDataObject) -> Option<String> {
+/// The UTF-16 text a drag carries in `format`.
+pub(crate) fn dropped_text(data: &IDataObject, format: u16) -> Option<String> {
     let format = FORMATETC {
-        cfFormat: CF_UNICODETEXT.0,
+        cfFormat: format,
         ptd: std::ptr::null_mut(),
         dwAspect: DVASPECT_CONTENT.0,
         lindex: -1,
@@ -232,7 +233,7 @@ fn items_of(data: Option<&IDataObject>) -> Vec<String> {
             .collect();
     }
     // What is not an address is refused again, with the reason, when it is dropped.
-    data.and_then(dropped_text)
+    data.and_then(|d| dropped_text(d, CF_UNICODETEXT.0))
         .filter(|t| t.to_lowercase().starts_with("http"))
         .into_iter()
         .collect()

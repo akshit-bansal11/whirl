@@ -352,13 +352,15 @@ pub(super) fn run(win: &Win, cmd: Cmd) {
             m.message = None;
             m.new_wheel = Some(Default::default());
         }),
-        Cmd::General | Cmd::Converter => {
+        Cmd::General | Cmd::Converter | Cmd::Addons => {
             edit_model(win, |m| {
-                m.page = if cmd == Cmd::General {
-                    Page::General
-                } else {
-                    Page::Converter
+                m.page = match cmd {
+                    Cmd::General => Page::General,
+                    Cmd::Converter => Page::Converter,
+                    _ => Page::Addons,
                 };
+                // Something may have changed in the folder since.
+                m.addons.scan();
                 m.confirm_reset = false;
                 m.new_wheel = None;
             });
@@ -462,6 +464,16 @@ pub(super) fn run(win: &Win, cmd: Cmd) {
             });
         }),
         Cmd::AllOptions => edit_model(win, |m| m.all_options = !m.all_options),
+        Cmd::Addon(i) => {
+            edit_model(win, |m| m.addons.press(i));
+            // What was removed is checked again if it comes back.
+            crate::addons::forget();
+            pump(win);
+        }
+        Cmd::AddonUpdate(i) => {
+            edit_model(win, |m| m.addons.download(i));
+            pump(win);
+        }
     }
 }
 

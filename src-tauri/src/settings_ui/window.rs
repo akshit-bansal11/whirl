@@ -52,6 +52,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{HSTRING, PCWSTR, Result, w};
 
 use super::Shared;
+use super::addons_page::Addons;
 use super::canvas::{self, Target};
 use super::controls::*;
 use super::form::{self, Cmd, Field, Item, ItemKey, Model, Page, Tile, Value};
@@ -77,8 +78,8 @@ use draw::{animate, colours, custom_draw, draw_wheel_again};
 pub use draw::{paint_canvas, paint_grid, scaled};
 
 use save::{
-    close_window, flush, keep_editing, load, save_what_is_valid, schedule, start_timer, stop_timer,
-    work,
+    close_window, flush, keep_editing, load, pump, save_what_is_valid, schedule, start_timer,
+    stop_download, stop_timer, work,
 };
 use view::refresh;
 
@@ -106,6 +107,8 @@ pub const APP_DROP: u32 = 0x800a;
 pub const APP_FORGET: u32 = 0x800b;
 /// A field lost the keyboard.
 const APP_LEFT: u32 = 0x800c;
+/// Show the Add-ons page.
+pub const APP_ADDONS: u32 = 0x800d;
 
 // Control ids. 1 and 2 are what Enter and Escape send.
 const ID_ENTER: usize = 1;
@@ -150,6 +153,15 @@ enum Work {
     Icon(What, String, std::result::Result<String, String>),
     /// An own icon was made, or not, for this item.
     Imported(ItemKey, std::result::Result<String, String>),
+    /// Bytes so far and in all of the download.
+    Progress(u64, u64),
+    Downloaded(std::result::Result<(), String>),
+}
+
+/// The download that runs.
+struct Download {
+    thread: std::thread::JoinHandle<()>,
+    cancelled: Arc<AtomicBool>,
 }
 
 struct Top {
@@ -202,6 +214,7 @@ struct State {
     said: String,
     saved: bool,
     focused: HWND,
+    download: Option<Download>,
     send: mpsc::Sender<Work>,
     receive: mpsc::Receiver<Work>,
 }
@@ -408,6 +421,7 @@ pub fn create(app: Arc<dyn App>, forced_dpi: Option<u32>, shared: Arc<Shared>) -
             said: String::new(),
             saved: false,
             focused: HWND::default(),
+            download: None,
             send,
             receive,
         },
@@ -743,8 +757,11 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
             LRESULT(0)
         }
         APP_WORK => {
-            work(win);
-            refresh(win);
+            if work(win) {
+                view::progress(win);
+            } else {
+                refresh(win);
+            }
             LRESULT(0)
         }
         APP_STEP => {
@@ -818,6 +835,10 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
             }
             LRESULT(0)
         }
+        APP_ADDONS => {
+            run(win, Cmd::Addons);
+            LRESULT(0)
+        }
         APP_SHOW => {
             // SAFETY: our own window.
             unsafe {
@@ -853,6 +874,10 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
         }
         WM_DESTROY => {
             stop_timer(win);
+            // Closing Settings, and so Quit, cancels a download.
+            if let Ok(mut state) = win.state.try_borrow_mut() {
+                stop_download(&mut state);
+            }
             drop_icons(window);
             // SAFETY: our own window, and the end of this thread's loop.
             unsafe {

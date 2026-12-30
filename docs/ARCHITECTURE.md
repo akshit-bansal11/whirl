@@ -22,8 +22,9 @@ whirl.exe  --starts-->  whirl-convert.exe  --starts-->  whirl-media.exe
 ```
 
 - `whirl.exe` runs once per user session, held by a named mutex. A second start sends the first a message with no data, which opens the wheel.
-- `whirl-convert.exe` is started only when files are to be converted, its options are read or an icon is made, and only from Whirl's own folder. It has five commands: `menu`, `settings`, `icon`, `item-icon` (an app's or a website's icon, the only one that goes online) and `run`.
-- `whirl-media.exe` is started by the converter, from the same folder, for video, audio and the pictures Windows cannot read or write. It may open local files only.
+- `whirl-convert.exe` is started only when files are to be converted, its options are read or an icon is made, and only from Whirl's own folder. Its commands are `menu`, `settings`, `icon`, `item-icon` (an app's or a website's icon), `run`, `addon-get` and `addon-check`. Only `item-icon` and `addon-get` go online.
+- `whirl-media.exe` is started by the converter, from the same folder, for video, audio and the pictures Windows cannot read or write, and by `whirl.exe` to join or re-encode what a link download fetched. It may open local files only.
+- A dragged link: `crates/core/src/links.rs` holds the pure part (address rules, the listing, the wheel, command lines, progress, messages), `src-tauri/src/video.rs` runs `yt-dlp.exe` (with `qjs.exe`) and `whirl-media.exe` in jobs, and `src-tauri/src/wheel/converting/link.rs` ties them to the wheel.
 
 `whirl.exe` puts the converter in a Windows job before it sends the settings on stdin, and the converter starts nothing until it has read them. The job holds every encoder too. Closing it ends them all.
 
@@ -31,6 +32,7 @@ whirl.exe  --starts-->  whirl-convert.exe  --starts-->  whirl-media.exe
 
 - The job's memory: half of the PC's memory, at least 2 GB and at most 4 GB.
 - A running conversion that reports nothing for 10 minutes is ended. There is no limit on the total time. Time the PC slept does not count.
+- Upscaling: a result, and each step on the way to it, of at most 268 million pixels and 65,535 on a side. While the engine runs the converter reports every 30 seconds, also when the engine says nothing; it ends an engine that says nothing for 30 minutes (`crates/convert/src/picture/upscale.rs`).
 - Asking the converter for its menu or options: 10 seconds. Turning an SVG into an own icon: 5 seconds for the drawing and 20 in all, the reading of the fonts included; at most 1 MB in and 400 paths.
 - One drop: at most 200 files.
 - One input file: 512 MB; unpacked: 2 GB; pictures: 120 million pixels; documents: 2,000 pages; nesting: 64 (`LIMITS` in `crates/convert/src/contract.rs`). Families add their own lower limits.
@@ -40,7 +42,9 @@ whirl.exe  --starts-->  whirl-convert.exe  --starts-->  whirl-media.exe
 - The main thread owns the wheel window and every wheel session. Other threads hand work to it.
 - One thread asks UI Automation for the selected text and the app in front.
 - While files are dragged, a poll thread watches the mouse button and the time limits.
+- A drag wheel ends the drag itself: a pointer nudge makes OLE enter it, then one `SendInput` call moves to the wheel's centre and releases the button. Dropping by hand is the fallback.
 - The settings window has a thread of its own, which exists only while the window is open.
+- While the shortcut holds a wheel open (Quick mode), a thread polls the keys of the shortcut; it ends with the wheel. It only reads them. There is no keyboard hook.
 - While a wheel or note is on screen without the keyboard, a thread polls the Escape key. It only reads the key.
 - While something on the wheel moves, a clock thread waits for each screen refresh.
 - Conversions, their menu, undo and other blocking work run on short-lived threads.
@@ -54,9 +58,11 @@ Everything is local, under `%APPDATA%\Whirl`:
 - `icons`: own icons, as filled paths, and the pictures of apps, sites and picked files.
 - `staging`: a record of each temporary folder a conversion uses, so that a later start can clean up.
 
+Downloaded add-ons are in `%LOCALAPPDATA%\Whirl\addons`, each with a record of its files. The one list of them is in `crates/core/src/addons.rs`. An upgrade keeps them and the uninstaller removes them.
+
 Converted files are written beside the originals or to the folder chosen in Settings. Originals are opened read-only. Nothing is overwritten.
 
-Whirl has no updater and no telemetry. Search opens the browser with the selected text. The icon of a website on the wheel is fetched from that website, unless that is switched off (see [SECURITY.md](../SECURITY.md)).
+Whirl has no updater and no telemetry. Search opens the browser with the selected text. The icon of a website on the wheel is fetched from that website, unless that is switched off. An add-on is downloaded when you ask for it, and a link dropped on the wheel is asked for with yt-dlp (see [SECURITY.md](../SECURITY.md)).
 
 ## What the tests cover
 

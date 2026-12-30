@@ -1,4 +1,4 @@
-<!-- source: sha256:2bbf43b844a1 -->
+<!-- source: sha256:7e655bb553c1 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Een rond menu voor Windows dat bij je muisaanwijzer opent: open apps, voer opdrachten uit, werk met geselecteerde tekst en converteer bestanden.</p>
@@ -21,7 +21,7 @@
 
 ## Waarom Whirl
 
-De dingen die je vaak gebruikt zijn één toetsaanslag en één beweging weg, waar je muisaanwijzer ook staat. Druk op **Alt+Q**, wijs aan en kies. Bestanden die je sleept kun je op hetzelfde wiel omzetten naar een ander formaat, gewoon op je eigen pc.
+De dingen die je vaak gebruikt zijn één toetsaanslag en één beweging weg, waar je muisaanwijzer ook staat. Houd **Alt+Q** ingedrukt, wijs en laat los. Bestanden die je sleept kun je op hetzelfde wiel omzetten naar een ander formaat, gewoon op je eigen pc.
 
 ## Functies
 
@@ -45,7 +45,7 @@ De dingen die je vaak gebruikt zijn één toetsaanslag en één beweging weg, wa
 
 </details>
 
-Gemeten op de Windows-machines van GitHub bij commit `cb598a5`: installatiebestand 8.2 MB (8,172,540 bytes), geïnstalleerd 29.3 MB (29,336,772 bytes), 5.3 MB privé-geheugen in rust, en het wiel opent in 27.7 ms (mediaan) en 55.2 ms (95 % van de gevallen). Op jouw pc kan dit afwijken.
+Gemeten op de Windows-machines van GitHub bij commit `02d6440`: installatiebestand 8.3 MB (8,330,304 bytes), geïnstalleerd 29.8 MB (29,846,424 bytes), 5.2 MB privé-geheugen in rust, en het wiel opent in 22.8 ms (mediaan) en 24.2 ms (95 % van de gevallen). Op jouw pc kan dit afwijken.
 
 ## Installeren
 
@@ -70,11 +70,13 @@ gh attestation verify .\Whirl-<version>-x64-setup.exe --repo akshit-bansal11/whi
 
 ## Snel starten
 
-1. Druk op **Alt+Q**. Het wiel opent bij je muisaanwijzer.
+1. Houd **Alt+Q** ingedrukt. Het wiel opent bij je muisaanwijzer.
 2. Wijs naar een plek of gebruik de pijltjestoetsen.
-3. Klik, of druk op **Enter**. Plekken met een submenu openen een tweede ring.
-4. Druk op **Escape** om het wiel te sluiten.
-5. Selecteer wat tekst en druk opnieuw op **Alt+Q**. Je krijgt een wiel voor die tekst.
+3. Laat los om die te kiezen. Klikken of **Enter** kan ook. Plekken met een submenu openen een tweede ring.
+4. Laat in het midden los, of druk op **Escape**, om het wiel te sluiten.
+5. Selecteer wat tekst en houd opnieuw **Alt+Q** ingedrukt. Je krijgt een wiel voor die tekst.
+
+Dat is de modus **Quick**. In de modus **Manual**, in te stellen bij **How to pick** in de instellingen, druk je één keer op **Alt+Q** en klik je daarna.
 
 Alle toetsen staan in de [gebruikershandleiding](../USER-GUIDE.md#keys).
 
@@ -82,9 +84,17 @@ Alle toetsen staan in de [gebruikershandleiding](../USER-GUIDE.md#keys).
 
 1. Begin één of meer bestanden te slepen in Verkenner. Houd de muisknop ingedrukt.
 2. Druk op **Alt+Q**. Het wiel laat zien wat deze bestanden kunnen worden.
-3. Laat de bestanden los op een formaat.
+3. Het wiel neemt de bestanden meteen over: laat de muisknop los en kies een formaat.
 
 De nieuwe bestanden worden naast de originelen opgeslagen. De originelen worden niet gewijzigd en er wordt niets overschreven. Het werkt met afbeeldingen, PDF, video, audio, ondertitels, documenten, spreadsheets, data, archieven, e-books, lettertypen, 3D-modellen, kaarten, contacten en tekeningen. De [volledige lijst met formaten](../USER-GUIDE.md#what-it-converts) en de beperkingen staan in de gebruikershandleiding.
+
+## Afbeeldingen vergroten
+
+Maak een afbeelding 2, 4, 8 of 16 keer zo breed en hoog met een AI-model dat op je pc draait. Download een model in Instellingen, op de pagina **Add-ons**, en kies daarna **Upscale** (Vergroten) op de pagina **Tools** (Hulpmiddelen) van het converteerwiel. Hiervoor is een grafische kaart met Vulkan nodig, en het resultaat heeft maximaal 268 megapixel.
+
+## Downloaden vanaf een link
+
+Sleep een link en druk op **Alt+Q**: het wiel neemt hem over. Sla de video op als MP4, WEBM of MKV, in de kwaliteiten die de link heeft, of alleen het geluid als MP3, M4A of Opus, of de ondertitels. Dit gebruikt yt-dlp, dat je downloadt in Instellingen, op de pagina **Add-ons**. Download alleen waar je recht op hebt; veel sites verbieden dit in hun voorwaarden.
 
 ## Instellingen
 
@@ -101,9 +111,10 @@ De eerste keer dat Whirl start, krijgen apps op het wiel die het standaardpictog
 
 ## Beveiliging en privacy
 
-- Geen account, geen tracking en geen updater.
-- Je bestanden worden op je pc geconverteerd. Ze worden niet geüpload.
+- Geen account en geen tracking. Whirl werkt zichzelf niet bij; de downloadtools hebben een knop **Update** (Bijwerken).
+- Je bestanden worden op je pc geconverteerd en vergroot. Ze worden niet geüpload.
 - Whirl gaat maar voor één ding uit zichzelf het internet op: het pictogram van een website die je op het wiel zet, opgevraagd bij die website. Je kunt dit uitzetten.
+- Een add-on wordt alleen opgehaald als je op **Download** (Downloaden) of **Update** drukt. Een link wordt pas opgezocht nadat het wiel die heeft overgenomen.
 - **Search** (Zoeken) bij geselecteerde tekst opent je browser op Google met die tekst.
 - `config.json` bevat opdrachten die worden uitgevoerd zodra je ze kiest. Gebruik er geen van iemand die je niet vertrouwt.
 
@@ -142,5 +153,6 @@ Een ster, een bugmelding of het aan iemand vertellen helpt net zo goed.
 - Pictogrammen van [Lucide](https://lucide.dev) (ISC). Delen daarvan komen uit [Feather](https://github.com/feathericons/feather) (MIT).
 - De converter gebruikt [FFmpeg](https://ffmpeg.org), ongewijzigd, onder de GNU Lesser General Public License, versie 2.1 of later. De broncode is [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz) en elke release bevat de broncode in `Whirl-<version>-media-sources.zip`.
 - FFmpeg wordt geleverd met LAME, libopus, libvorbis, libogg, libvpx, libwebp, dav1d, zlib en de mingw-w64-runtime, elk onder de eigen licentie.
+- De add-ons maken geen deel uit van het installatiebestand; je downloadt ze in Instellingen. Het zijn yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), de modellen van Real-ESRGAN (BSD-3-Clause) en 4xHFA2k van Philip Hofmann (CC BY 4.0, omgezet naar ncnn).
 - Alle andere licenties staan in `THIRD-PARTY-NOTICES.txt`, dat met Whirl wordt meegeïnstalleerd. Het menu-item **Licences** (Licenties) in het systeemvak opent dit bestand.
 - Whirl is geïnspireerd op Kando en Arc. Het is niet verbonden met of goedgekeurd door een van beide, of door Microsoft. Windows is een handelsmerk van Microsoft.

@@ -31,6 +31,8 @@ pub enum Lit {
 pub struct View {
     pub set: usize,
     pub ring: Option<usize>,
+    /// The child whose options have taken the ring's place.
+    pub sub: Option<usize>,
     pub lit: Option<Lit>,
 }
 
@@ -156,6 +158,13 @@ impl Motion {
     fn change(&mut self, now: Instant, before: View, view: View, way: f32) {
         if view.set != before.set {
             self.turn(now, before, view, way);
+            return;
+        }
+        // The options of a child turn out from it, and back out of the slot, as a ring does.
+        // The places of the old ring are gone, and their highlights with them.
+        if view.ring == before.ring && view.sub != before.sub {
+            self.ring = Some(Tween::new(now, RING_OPEN_MS, 0.0, 1.0));
+            (self.closing, self.hot, self.cold) = (None, None, None);
             return;
         }
         if view.ring != before.ring {
@@ -341,6 +350,7 @@ mod tests {
         View {
             set,
             ring,
+            sub: None,
             lit: None,
         }
     }
@@ -414,6 +424,7 @@ mod tests {
         let changed = View {
             set: 1,
             ring: Some(3),
+            sub: None,
             lit: Some(Lit::Slot(3)),
         };
         assert_eq!(

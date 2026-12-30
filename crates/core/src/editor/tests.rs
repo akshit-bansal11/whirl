@@ -43,6 +43,7 @@ fn set(id: &str, slots: Vec<Option<Slot>>) -> SetDef {
 
 fn config() -> Config {
     Config {
+        pick: Default::default(),
         convert: Default::default(),
         site_icons: true,
         version: 1,

@@ -1,4 +1,4 @@
-<!-- source: sha256:2bbf43b844a1 -->
+<!-- source: sha256:7e655bb553c1 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Un menu circulaire pour Windows qui s’ouvre sous le pointeur de votre souris : ouvrez des applis, lancez des commandes, agissez sur le texte sélectionné et convertissez des fichiers.</p>
@@ -21,7 +21,7 @@
 
 ## Pourquoi Whirl
 
-Les choses que vous utilisez souvent sont à une touche et un geste de souris, où que se trouve votre pointeur. Appuyez sur **Alt+Q**, pointez et choisissez. Les fichiers que vous faites glisser peuvent être convertis dans un autre format sur la même roue, directement sur votre propre PC.
+Les choses que vous utilisez souvent sont à une touche et un geste de souris, où que se trouve votre pointeur. Maintenez **Alt+Q**, pointez et relâchez. Les fichiers que vous faites glisser peuvent être convertis dans un autre format sur la même roue, directement sur votre propre PC.
 
 ## Fonctionnalités
 
@@ -45,7 +45,7 @@ Les choses que vous utilisez souvent sont à une touche et un geste de souris, o
 
 </details>
 
-Mesuré sur les machines Windows de GitHub au commit `cb598a5` : installateur 8.2 MB (8,172,540 octets), installé 29.3 MB (29,336,772 octets), 5.3 MB de mémoire privée au repos, la roue s’ouvre en 27.7 ms (médiane) et 55.2 ms (95 % des ouvertures). Les valeurs seront différentes sur votre PC.
+Mesuré sur les machines Windows de GitHub au commit `02d6440` : installateur 8.3 MB (8,330,304 octets), installé 29.8 MB (29,846,424 octets), 5.2 MB de mémoire privée au repos, la roue s’ouvre en 22.8 ms (médiane) et 24.2 ms (95 % des ouvertures). Les valeurs seront différentes sur votre PC.
 
 ## Installation
 
@@ -70,11 +70,13 @@ gh attestation verify .\Whirl-<version>-x64-setup.exe --repo akshit-bansal11/whi
 
 ## Démarrage rapide
 
-1. Appuyez sur **Alt+Q**. La roue s’ouvre à l’emplacement du pointeur.
+1. Maintenez **Alt+Q**. La roue s’ouvre à l’emplacement du pointeur.
 2. Pointez sur un emplacement ou utilisez les flèches du clavier.
-3. Cliquez ou appuyez sur **Enter**. Les emplacements avec un sous-menu ouvrent un deuxième anneau.
-4. Appuyez sur **Escape** pour fermer la roue.
-5. Sélectionnez du texte et appuyez de nouveau sur **Alt+Q**. Vous obtenez une roue dédiée à ce texte.
+3. Relâchez pour le choisir. Un clic ou **Enter** fonctionne aussi. Les emplacements avec un sous-menu ouvrent un deuxième anneau.
+4. Relâchez au centre, ou appuyez sur **Escape**, pour fermer la roue.
+5. Sélectionnez du texte et maintenez de nouveau **Alt+Q**. Vous obtenez une roue dédiée à ce texte.
+
+C’est le mode **Quick**. En mode **Manual**, à choisir sous **How to pick** dans les paramètres, vous appuyez une fois sur **Alt+Q**, puis vous cliquez.
 
 Toutes les touches sont décrites dans le [guide d’utilisation](../USER-GUIDE.md#keys).
 
@@ -82,9 +84,17 @@ Toutes les touches sont décrites dans le [guide d’utilisation](../USER-GUIDE.
 
 1. Commencez à faire glisser un ou plusieurs fichiers dans l’Explorateur de fichiers. Gardez le bouton de la souris enfoncé.
 2. Appuyez sur **Alt+Q**. La roue affiche les formats vers lesquels ces fichiers peuvent être convertis.
-3. Déposez les fichiers sur un format.
+3. La roue prend les fichiers aussitôt : relâchez le bouton de la souris et choisissez un format.
 
 Les nouveaux fichiers sont enregistrés à côté des originaux. Les originaux ne sont pas modifiés et rien n’est écrasé. Cela fonctionne avec les images, les PDF, les vidéos, l’audio, les sous-titres, les documents, les feuilles de calcul, les données, les archives, les livres numériques, les polices, les modèles 3D, les cartes, les contacts et les dessins. La [liste complète des formats](../USER-GUIDE.md#what-it-converts) et les limites se trouvent dans le guide d’utilisation.
+
+## Agrandir des images
+
+Rendez une image 2, 4, 8 ou 16 fois plus large et plus haute avec un modèle d’IA qui s’exécute sur votre PC. Téléchargez un modèle dans les paramètres, page **Add-ons** (Extensions), puis choisissez **Upscale** (Agrandir) sur la page **Tools** (Outils) de la roue de conversion. Il faut une carte graphique compatible avec Vulkan, et le résultat fait au plus 268 mégapixels.
+
+## Télécharger depuis un lien
+
+Faites glisser un lien et appuyez sur **Alt+Q** : la roue le prend. Enregistrez la vidéo en MP4, WEBM ou MKV, dans les qualités proposées par le lien, ou seulement l’audio en MP3, M4A ou Opus, ou ses sous-titres. Cela utilise yt-dlp, que vous téléchargez dans les paramètres, page **Add-ons**. Ne téléchargez que ce que vous avez le droit de télécharger ; beaucoup de sites l’interdisent dans leurs conditions.
 
 ## Paramètres
 
@@ -101,9 +111,10 @@ Au premier lancement de Whirl, les applis présentes sur la roue qui ont l’ic�
 
 ## Sécurité et confidentialité
 
-- Pas de compte, pas de suivi et pas de programme de mise à jour.
-- Vos fichiers sont convertis sur votre PC. Ils ne sont pas envoyés en ligne.
+- Pas de compte et pas de suivi. Whirl ne se met pas à jour tout seul ; les outils de téléchargement ont un bouton **Update** (Mettre à jour).
+- Vos fichiers sont convertis et agrandis sur votre PC. Ils ne sont pas envoyés en ligne.
 - Whirl se connecte de lui-même à Internet pour une seule chose : demander l’icône d’un site web que vous placez sur la roue, directement auprès de ce site. Vous pouvez désactiver cela.
+- Une extension n’est récupérée que lorsque vous appuyez sur **Download** (Télécharger) ou **Update**. Un lien n’est interrogé qu’une fois que la roue l’a pris.
 - **Search** (Rechercher) sur du texte sélectionné ouvre votre navigateur sur Google avec ce texte.
 - `config.json` contient des commandes qui s’exécutent quand vous les choisissez. N’utilisez pas un fichier provenant d’une personne en qui vous n’avez pas confiance.
 
@@ -142,5 +153,6 @@ Une étoile, un signalement de bug ou en parler autour de vous aide tout autant.
 - Icônes de [Lucide](https://lucide.dev) (ISC). Certaines parties proviennent de [Feather](https://github.com/feathericons/feather) (MIT).
 - Le convertisseur utilise [FFmpeg](https://ffmpeg.org), sans modification, sous la licence GNU Lesser General Public License, version 2.1 ou ultérieure. Son code source est [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz), et chaque version inclut les sources dans `Whirl-<version>-media-sources.zip`.
 - FFmpeg est fourni avec LAME, libopus, libvorbis, libogg, libvpx, libwebp, dav1d, zlib et l’environnement d’exécution mingw-w64, chacun sous sa propre licence.
+- Les extensions ne font pas partie de l’installateur ; vous les téléchargez dans les paramètres. Il s’agit de yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), des modèles Real-ESRGAN (BSD-3-Clause) et de 4xHFA2k par Philip Hofmann (CC BY 4.0, converti en ncnn).
 - Toutes les autres licences se trouvent dans `THIRD-PARTY-NOTICES.txt`, installé avec Whirl. L’élément **Licences** du menu de la zone de notification permet de l’ouvrir.
 - Whirl s’inspire de Kando et d’Arc. Il n’est affilié ni approuvé par aucun des deux, ni par Microsoft. Windows est une marque déposée de Microsoft.

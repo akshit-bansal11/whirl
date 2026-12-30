@@ -10,7 +10,8 @@ use whirl_core::geometry::{Hit, SIZE};
 use whirl_core::layout::Bounds;
 use whirl_core::view::{ItemRef, ViewItem, WheelModel};
 use whirl_core::wheel_state::{
-    Event, Intent, Key, State, announcement, expires, hit_at, note_of, shown, step,
+    Event, Intent, Key, State, announcement, expires, hit_at, note_of, opens, ring_items, shown,
+    step,
 };
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
@@ -22,9 +23,10 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::WindowsAndMessaging::{
     GetCursorPos, KillTimer, SC_KEYMENU, SPI_GETCLIENTAREAANIMATION, SPI_GETHIGHCONTRAST,
     SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetTimer, SystemParametersInfoW, WA_INACTIVE, WM_ACTIVATE,
-    WM_APP, WM_CAPTURECHANGED, WM_CHAR, WM_CLOSE, WM_DPICHANGED, WM_GETOBJECT, WM_KEYDOWN,
-    WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_SETTINGCHANGE,
-    WM_SYSCHAR, WM_SYSCOLORCHANGE, WM_SYSCOMMAND, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER,
+    WM_APP, WM_CAPTURECHANGED, WM_CHAR, WM_CLOSE, WM_DPICHANGED, WM_GETOBJECT, WM_HOTKEY,
+    WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL,
+    WM_RBUTTONDOWN, WM_SETTINGCHANGE, WM_SYSCHAR, WM_SYSCOLORCHANGE, WM_SYSCOMMAND, WM_SYSKEYDOWN,
+    WM_SYSKEYUP, WM_TIMER,
 };
 use windows::core::BOOL;
 
@@ -48,8 +50,8 @@ const ENTER_MS: f32 = 90.0;
 /// How opaque the fade starts: the first frame alone has to be seen, and to take a drop.
 const FIRST_OPACITY: f32 = 0.6;
 const DWELL_MS: u32 = 70;
-/// A drag resting on a page mark turns to it: the mouse button is busy.
-const TURN_MS: u32 = 250;
+/// The options of a child take the ring's place, so resting on one takes longer than on a slot.
+const CHILD_DWELL_MS: u32 = 250;
 const HOLD_MS: u32 = 1600;
 const NOTE_MS: u32 = 5000;
 const UNDO_NOTE_MS: u32 = 10_000;
@@ -76,7 +78,7 @@ struct Ui {
     watch: Option<Watch>,
     /// Runs only while something moves.
     clock: Option<Clock>,
-    /// The slot or page mark the pointer rests on.
+    /// The slot, or the child with options, that the pointer rests on.
     dwell: Option<Hit>,
     ring_sent: (Option<u32>, bool),
     hold: Option<(u32, ItemRef)>,
@@ -85,6 +87,8 @@ struct Ui {
     note: Option<(u32, bool, bool)>,
     held_since: Option<Instant>,
     undo_focused: bool,
+    /// The key press was taken by its code, so the text that follows it is not typed.
+    swallow: bool,
     undo_pressed: bool,
     tracking: bool,
     /// Where the mouse was last, on the screen.
@@ -248,9 +252,20 @@ impl Ui {
 
     fn restart_idle(&self) {
         stop(IDLE);
-        if self.state.model.is_some() && self.state.dropped {
+        if self.waits_for_a_pick() {
             timer(IDLE, IDLE_MS);
         }
+    }
+
+    /// A file was dropped and there is something to pick. While loading there is not, and the
+    /// wheel does not close by itself.
+    fn waits_for_a_pick(&self) -> bool {
+        let loaded = self
+            .state
+            .model
+            .as_ref()
+            .is_some_and(|m| m.loading.is_none());
+        loaded && self.state.dropped
     }
 
     fn stop_dwell(&mut self) {
@@ -303,7 +318,7 @@ impl Ui {
             }
         }
 
-        let dropped = session.filter(|_| self.state.dropped);
+        let dropped = session.filter(|_| self.waits_for_a_pick());
         if dropped != self.dropped {
             self.dropped = dropped;
             self.restart_idle();
@@ -363,6 +378,7 @@ impl Ui {
         let view = View {
             set: self.state.set,
             ring: self.state.ring,
+            sub: self.state.sub,
             lit: self
                 .state
                 .kid
@@ -508,12 +524,6 @@ impl Ui {
             let (x, y) = screen(place.x, place.icon_y);
             at.push_str(&format!("{}@{x},{y};", place.label));
         }
-        // Page marks, as Page1, Page2.
-        let marks = whirl_core::wheel_state::marks(&self.state);
-        for (i, (mx, my)) in whirl_core::geometry::page_marks(marks).enumerate() {
-            let (x, y) = screen(mx as f32, my as f32);
-            at.push_str(&format!("Page{}@{x},{y};", i + 1));
-        }
         if let Some([left, top, right, bottom]) = self
             .painter
             .as_mut()
@@ -614,6 +624,7 @@ fn dispatch(event: Event) -> Intent {
                 };
                 let _ = wheel::begin_hold(&app, session, item, by);
             }
+            Intent::LetGo => wheel::close(&app, "release"),
             Intent::CancelHold => wheel::cancel_hold(&app),
             Intent::CancelConvert => wheel::converting::cancel(&app),
             Intent::Close => wheel::close_wheel(&app, session, false),
@@ -722,6 +733,41 @@ pub fn close() {
     });
 }
 
+/// What stands under "Working", as "12 of 240 MB".
+pub fn amount(text: String) {
+    dispatch(Event::Amount(text));
+}
+
+fn cursor() -> Option<(i32, i32)> {
+    let mut at = POINT::default();
+    // SAFETY: the call fills the point.
+    unsafe { GetCursorPos(&mut at) }.ok().map(|()| (at.x, at.y))
+}
+
+/// Highlights what is under the pointer at `at` on the screen, if it has moved since it was last
+/// seen. A choice made by keys stays while the mouse rests.
+fn catch_up(at: (i32, i32)) {
+    let moved = with(|ui| {
+        let new = ui.mouse.replace(at) != Some(at);
+        let origin = ui.bounds.filter(|_| new)?;
+        Some(ui.units(f64::from(at.0 - origin.x), f64::from(at.1 - origin.y)))
+    })
+    .flatten();
+    if let Some((x, y)) = moved {
+        pointer(x, y);
+    }
+}
+
+/// The Quick shortcut was let go.
+pub fn let_go() {
+    // A move still in the queue counts.
+    if let Some(at) = cursor() {
+        catch_up(at);
+    }
+    let _ = with(Ui::stop_dwell);
+    dispatch(Event::LetGo);
+}
+
 pub fn progress(fraction: f32) {
     let _ = with(Ui::stop_dwell);
     dispatch(Event::Progress(fraction));
@@ -743,18 +789,19 @@ pub fn pointer(x: f32, y: f32) {
     let _ = with(|ui| {
         ui.restart_idle();
         match under {
-            Hit::Slot(_) | Hit::Page(_) if ui.dwell == Some(under) => {}
+            Hit::Slot(_) | Hit::Child(_) if ui.dwell == Some(under) => {}
+            Hit::Child(i)
+                if ui.state.sub.is_none()
+                    && ring_items(&ui.state).get(i).is_some_and(|s| opens(s.item)) =>
+            {
+                ui.dwell = Some(under);
+                timer(DWELL, CHILD_DWELL_MS);
+            }
             Hit::Slot(_) => {
                 ui.dwell = Some(under);
                 #[cfg(feature = "e2e")]
                 ui.asked();
                 timer(DWELL, DWELL_MS);
-            }
-            Hit::Page(_) => {
-                ui.dwell = Some(under);
-                #[cfg(feature = "e2e")]
-                ui.asked();
-                timer(DWELL, TURN_MS);
             }
             _ => ui.stop_dwell(),
         }
@@ -791,15 +838,72 @@ pub fn dropped(x: f32, y: f32) {
     }
 }
 
+/// The wheel ended the drag itself, and has the files or the link.
+pub fn took() {
+    let _ = with(Ui::stop_dwell);
+    dispatch(Event::Took);
+    let _ = with(|ui| ui.restart_idle());
+}
+
 fn down(key: VIRTUAL_KEY) -> bool {
     // SAFETY: only reads the keyboard state.
     unsafe { GetKeyState(i32::from(key.0)) < 0 }
 }
 
+/// The Quick shortcut holding the wheel open: its modifiers do not count as held.
+fn quick() -> Option<(u32, u16)> {
+    app().and_then(|app| wheel::quick::chord(&app))
+}
+
 fn modified() -> bool {
-    [VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN]
-        .into_iter()
-        .any(down)
+    let held = quick().map_or(0, |chord| chord.0);
+    [
+        (VK_MENU, 0x1),
+        (VK_CONTROL, 0x2),
+        (VK_LWIN, 0x8),
+        (VK_RWIN, 0x8),
+    ]
+    .into_iter()
+    .any(|(key, flag)| held & flag == 0 && down(key))
+}
+
+/// A digit, or with Ctrl a letter: with such keys held Windows types other text or none.
+fn by_code(code: u16, mods: u32) -> Option<char> {
+    let byte = u8::try_from(code).ok()?;
+    match byte {
+        b'0'..=b'9' => Some(char::from(byte)),
+        // The number pad.
+        0x60..=0x69 => Some(char::from(byte - 0x30)),
+        b'A'..=b'Z' if mods & 0x2 != 0 => Some(char::from(byte.to_ascii_lowercase())),
+        _ => None,
+    }
+}
+
+fn key_down(code: u16, repeat: bool) {
+    let _ = with(|ui| ui.swallow = false);
+    if let Some((mods, vk)) = quick() {
+        // A key was used last: the mouse counts again once it moves from here.
+        if let Some(at) = cursor() {
+            let _ = with(|ui| ui.mouse = Some(at));
+        }
+        // The shortcut's own key repeats for as long as it is held.
+        if repeat && code == vk {
+            return;
+        }
+        if let Some(c) = by_code(code, mods)
+            && !modified()
+        {
+            let _ = with(|ui| ui.swallow = true);
+            key(Key::Char(c), repeat);
+            return;
+        }
+    }
+    if let Some(name) = named(code)
+        // Escape closes even while Ctrl or Shift is down.
+        && (name == Key::Escape || !modified())
+    {
+        key(name, repeat);
+    }
 }
 
 fn named(code: u16) -> Option<Key> {
@@ -842,6 +946,9 @@ fn key(key: Key, repeat: bool) {
 
 /// One UTF-16 unit of typed text. A character outside the first plane comes as two.
 fn typed(unit: u16, repeat: bool) {
+    if with(|ui| std::mem::take(&mut ui.swallow)) == Some(true) || (repeat && quick().is_some()) {
+        return;
+    }
     let Some(high) = with(|ui| std::mem::replace(&mut ui.surrogate, 0)) else {
         return;
     };
@@ -872,8 +979,8 @@ fn tick(id: usize) {
                 Some(Hit::Slot(slot)) => {
                     dispatch(Event::Dwell(slot));
                 }
-                Some(Hit::Page(page)) => {
-                    dispatch(Event::Turn(page));
+                Some(Hit::Child(child)) => {
+                    dispatch(Event::DwellChild(child));
                 }
                 _ => {}
             }
@@ -974,6 +1081,9 @@ pub fn message(hwnd: isize, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
                 dispatch(Event::Press(under));
             }
         }
+        WM_RBUTTONDOWN => {
+            dispatch(Event::Back);
+        }
         WM_LBUTTONUP => {
             let (x, y) = point(lparam);
             let undo = with(|ui| {
@@ -1001,26 +1111,32 @@ pub fn message(hwnd: isize, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
             let _ = with(Ui::asked);
             dispatch(Event::Spin(-f32::from(delta)));
         }
-        WM_KEYDOWN => {
-            if let Some(name) = named(wparam.0 as u16)
-                // Escape closes even while Ctrl or Shift is down.
-                && (name == Key::Escape || !modified())
-            {
-                key(name, repeat);
-            }
-        }
+        WM_KEYDOWN => key_down(wparam.0 as u16, repeat),
         // With Alt down a release is a system one.
         WM_KEYUP | WM_SYSKEYUP => {
             if let Some(name) = named(wparam.0 as u16) {
                 dispatch(Event::Keyup(name));
             }
+            if let Some(app) = app() {
+                wheel::quick::key_up(&app);
+            }
         }
         WM_CHAR => typed(wparam.0 as u16, repeat),
         // The wheel opens while Alt may still be down: no menu loop, no beep. Alt+F4 still closes.
+        // With the shortcut held, Alt keys are the wheel's keys.
         WM_SYSKEYDOWN => {
-            return (VIRTUAL_KEY(wparam.0 as u16) != VK_F4).then_some(LRESULT(0));
+            if VIRTUAL_KEY(wparam.0 as u16) == VK_F4 {
+                return None;
+            }
+            if quick().is_some() {
+                key_down(wparam.0 as u16, repeat);
+            }
         }
-        WM_SYSCHAR => {}
+        WM_SYSCHAR => {
+            if quick().is_some() {
+                typed(wparam.0 as u16, repeat);
+            }
+        }
         WM_SYSCOMMAND if wparam.0 & 0xFFF0 == SC_KEYMENU as usize => {}
         WM_ACTIVATE => {
             let active = wparam.0 as u16 != WA_INACTIVE as u16;
@@ -1033,6 +1149,11 @@ pub fn message(hwnd: isize, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
             }
             watch_escape(active);
             return None;
+        }
+        WM_HOTKEY if wparam.0 == wheel::quick::ESCAPE as usize => {
+            if let Some(app) = app() {
+                escaped(&app);
+            }
         }
         WM_CLOSE => {
             if let Some(app) = app() {
@@ -1071,6 +1192,7 @@ mod tests {
             set: "everyday".to_owned(),
             slot: 6,
             child: Some(1),
+            sub: None,
         };
         let _ = with(|ui| {
             ui.state.holding = Some(item.clone());
@@ -1114,6 +1236,99 @@ mod tests {
         }
         converting::disarm_job(&app);
         assert!(said());
+    }
+
+    /// Puts the pointer on the middle of the first place that is `hit`.
+    fn point_at(hit: Hit) {
+        let found = with(|ui| {
+            [118.0, 215.0]
+                .into_iter()
+                .flat_map(|r| (0..360).map(move |a| whirl_core::geometry::pt(r, f64::from(a))))
+                .map(|(x, y)| (x as f32, y as f32))
+                .filter(|&(x, y)| hit_at(&ui.state, x, y) == hit)
+                .nth(10)
+        })
+        .flatten();
+        let (x, y) = found.expect("a place");
+        pointer(x, y);
+    }
+
+    #[test]
+    fn pointing_opens_the_third_level_and_the_right_button_leaves_it() {
+        let app = open();
+        assert!(converting::loading(&app, 1, "Asking").is_some());
+        assert!(converting::loaded(&app, 1, &fake::three_levels()));
+        let levels = || with(|ui| (ui.state.ring, ui.state.sub)).expect("state");
+        point_at(Hit::Slot(0));
+        tick(DWELL);
+        assert_eq!(levels(), (Some(0), None));
+        point_at(Hit::Child(1));
+        tick(DWELL);
+        assert_eq!(levels(), (Some(0), Some(1)));
+        send(WM_RBUTTONDOWN, 0, 0);
+        assert_eq!(levels(), (Some(0), None));
+        close();
+    }
+
+    #[test]
+    fn a_loading_wheel_waits_through_a_drop_until_escape() {
+        let app = open();
+        let cancel = converting::loading(&app, 1, "Asking the site...").expect("loading");
+        let _ = with(|ui| {
+            ui.bounds = Some(Bounds {
+                x: 0,
+                y: 0,
+                size: 520,
+            });
+        });
+        dropped(260.0, 100.0);
+        let state =
+            || with(|ui| (ui.state.dropped, ui.waits_for_a_pick(), ui.session)).expect("state");
+        assert!(fake::is_open(&app));
+        // No idle timer while there is nothing to pick.
+        let (let_go, waits, seen) = state();
+        assert!(let_go && !waits);
+        assert!(converting::loaded(&app, 1, &fake::three_levels()));
+        let (let_go, waits, after) = state();
+        assert!(let_go && waits);
+        assert_eq!(after, seen, "the same showing: no new fade");
+
+        let again = converting::loading(&app, 1, "Asking").expect("loading");
+        send(WM_KEYDOWN, usize::from(VK_ESCAPE.0), 0);
+        assert!(!fake::is_open(&app));
+        assert!(again.load(Ordering::SeqCst));
+        // The first load ended with its entries.
+        assert!(!cancel.load(Ordering::SeqCst));
+        close();
+    }
+
+    #[test]
+    fn a_move_not_yet_heard_of_counts_when_the_shortcut_is_let_go() {
+        let _app = open();
+        // A point of the wheel over the second slot.
+        let (px, py) = with(|ui| {
+            (0..520)
+                .step_by(10)
+                .flat_map(|x| (0..520).step_by(10).map(move |y| (x, y)))
+                .find(|&(x, y)| hit_at(&ui.state, x as f32, y as f32) == Hit::Slot(1))
+        })
+        .flatten()
+        .expect("slot");
+        let _ = with(|ui| {
+            ui.bounds = Some(Bounds {
+                x: 1000 - px,
+                y: 1000 - py,
+                size: SIZE as u32,
+            });
+            ui.mouse = Some((1000, 1000));
+            ui.state.on = Some(3);
+        });
+        // It rests: a choice by keys stays.
+        catch_up((1000, 1000));
+        assert_eq!(with(|ui| ui.state.on), Some(Some(3)));
+        let _ = with(|ui| ui.mouse = Some((0, 0)));
+        catch_up((1000, 1000));
+        assert_eq!(with(|ui| ui.state.on), Some(Some(1)));
     }
 
     #[test]

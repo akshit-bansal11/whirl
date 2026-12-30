@@ -2,8 +2,10 @@
 //! the app list and the converter's options. Plain functions, so the window needs no more than an [`App`].
 
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, MutexGuard};
 
+use whirl_core::addons::{ADDONS, AddOn};
 use whirl_core::config::Config;
 use whirl_core::convert::Setting;
 use whirl_core::picture_icon::What;
@@ -55,6 +57,30 @@ pub trait App: Send + Sync {
     /// Gets the icon of an app or a website. Returns at once; `done` gets the icon's name or a
     /// sentence, on any thread.
     fn request_icon(&self, what: What, done: Box<dyn FnOnce(Result<String, String>) + Send>);
+
+    /// Whether the Add-ons page can be reached.
+    fn addons_page(&self) -> bool {
+        whirl_core::addons::PAGE
+    }
+    /// What the page offers.
+    fn addon_list(&self) -> &'static [AddOn] {
+        ADDONS
+    }
+    /// Where add-ons are kept.
+    fn addon_dir(&self) -> Option<PathBuf> {
+        crate::addons::folder()
+    }
+    /// Downloads one, until it is done or `cancelled`. Slow: not for the window's thread.
+    fn download_addon(
+        &self,
+        id: &str,
+        cancelled: &AtomicBool,
+        on: &mut dyn FnMut(u64, u64),
+    ) -> Result<(), String> {
+        let exe = converter::find().ok_or(converter::MISSING)?;
+        let dir = self.addon_dir().ok_or(converter::MISSING)?;
+        crate::addons::download(&exe, &dir, id, cancelled, on)
+    }
 }
 
 pub const TAKEN: &str = "Shortcut is taken by another app";
@@ -243,4 +269,11 @@ pub fn open(state: &AppState) {
     let app = Arc::new(Shell(state.clone()));
     // Returns at once: the window has a thread of its own, and asks this one for the shortcut.
     settings_ui::open(app);
+}
+
+/// Like `open`, on the Add-ons page.
+pub fn open_addons(state: &AppState) {
+    if !state.quitting() {
+        settings_ui::open_addons(Arc::new(Shell(state.clone())));
+    }
 }

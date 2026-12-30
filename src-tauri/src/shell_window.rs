@@ -191,7 +191,7 @@ unsafe extern "system" fn procedure(
         shell_hotkey::REQUEST => shell_hotkey::serve(window),
         WM_HOTKEY => {
             if shell_hotkey::pressed() {
-                emit(Command::Open);
+                emit(Command::Hotkey);
             }
         }
         // The installer asks this way; it is the same as the menu's Quit.

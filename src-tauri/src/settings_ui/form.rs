@@ -24,6 +24,7 @@ pub const GETTING: &str = "Getting the icon...";
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Field {
     Shortcut,
+    HowToPick,
     Autostart,
     WebIcons,
     WheelName,
@@ -60,6 +61,10 @@ pub enum Cmd {
     NewWheel,
     General,
     Converter,
+    Addons,
+    /// The button of an add-on's row, by its place in the list: Download, Cancel or Remove.
+    Addon(usize),
+    AddonUpdate(usize),
     Add(Tile),
     Bin,
     More,
@@ -96,6 +101,8 @@ pub enum Style {
     Tile(bool),
     /// The icon of the selected item, drawn by us.
     Icon,
+    /// At the right of a row's name line; not on screen when false.
+    Row(bool),
 }
 
 /// One control, top to bottom. This order is also the Tab order.
@@ -142,6 +149,21 @@ pub enum Item {
     },
     Hint(String),
     Error(String),
+    /// The name of a row, and its size beside it.
+    Title {
+        name: String,
+        size: String,
+    },
+    /// A line that changes in place; no room when empty.
+    Status {
+        text: String,
+        error: bool,
+    },
+    /// A bar, with room only while it is on screen.
+    Progress {
+        permille: u16,
+        shown: bool,
+    },
 }
 
 impl Item {
@@ -158,6 +180,9 @@ impl Item {
             Self::Error(_) => (7, None, None),
             Self::Steps { .. } => (8, Some(Field::Steps), None),
             Self::Grid { field, .. } => (9, Some(*field), None),
+            Self::Status { .. } => (10, None, None),
+            Self::Progress { .. } => (11, None, None),
+            Self::Title { .. } => (12, None, None),
         }
     }
 }
@@ -377,6 +402,7 @@ pub enum Page {
     Wheels,
     General,
     Converter,
+    Addons,
 }
 
 /// No `Debug`, for the same reason as [`Item`].
@@ -440,6 +466,14 @@ pub fn nav(model: &Model) -> Vec<Item> {
         Style::Nav("RefreshCw"),
         converter,
     ));
+    if model.addons.shown {
+        out.push(styled(
+            Cmd::Addons,
+            "Add-ons",
+            Style::Nav("Download"),
+            model.page == Page::Addons,
+        ));
+    }
     out
 }
 
@@ -760,6 +794,7 @@ pub fn items(model: &Model) -> Vec<Item> {
         Page::Wheels => panel_items(model),
         Page::General => pages::general(model),
         Page::Converter => pages::converter(model),
+        Page::Addons => model.addons.items(),
     }
 }
 

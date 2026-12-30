@@ -81,7 +81,8 @@ Start-Sleep -Seconds 20
 Show-Footprint '(a) 20 s after start' $app -Objects
 if (Get-Process whirl-convert, whirl-media -ErrorAction SilentlyContinue) { throw 'a converter process runs while Whirl is idle' }
 foreach ($i in 1..20) {
-  foreach ($half in 1, 2) { Send-Tap 'alt+q'; Start-Sleep -Milliseconds 700 }
+  # A tap opens and closes: letting go of the shortcut on nothing closes the wheel.
+  Send-Tap 'alt+q'; Start-Sleep -Milliseconds 1400
   # Counts that are the same here and after 20 are set up once, not leaked.
   if ($i -eq 1 -or $i -eq 10) { Show-Footprint "after open and close $i" $app -Objects }
 }
@@ -132,15 +133,27 @@ $config = Join-Path $data 'config.json'
 if (-not (Test-Path $config)) { Set-Content $config '{ "version": 1 }' }
 $before = (Get-FileHash $config).Hash
 
+# Stand-ins for downloaded add-ons, under the names the downloader gives them.
+$addons = Join-Path $dir 'addons'
+New-Item -ItemType Directory -Force $addons | Out-Null
+$downloaded = 'yt-dlp.exe', 'tools.addon.json', 'model.bin.whirl-part'
+foreach ($name in $downloaded) { Set-Content (Join-Path $addons $name) 'stand-in' }
+
 # A second install over the running program has to close it.
 Start-Installer
 if (-not $app.WaitForExit(5000)) { throw 'the upgrade did not close Whirl' }
+foreach ($name in $downloaded) {
+  if (-not (Test-Path (Join-Path $addons $name))) { throw "the upgrade removed the add-on file $name" }
+}
 $app = Start-Process $exe -PassThru
 Start-Sleep -Seconds 3
 
 # A file the installer did not write outlives the uninstaller, and so does its folder.
 $mine = Join-Path $dir 'mine.txt'
 Set-Content $mine 'kept'
+
+$myAddon = Join-Path $addons 'mine.txt'
+Set-Content $myAddon 'kept'
 
 # The uninstaller hands over to a copy of itself, so wait for the files to go.
 Start-Process (Join-Path $dir 'uninstall.exe') -ArgumentList '/S' -Wait
@@ -151,4 +164,21 @@ foreach ($name in $programs) { if (Test-Path (Join-Path $dir $name)) { throw "Un
 if ((Get-ItemProperty $run).Whirl) { throw 'Uninstall left the Run entry' }
 if ((Get-FileHash $config).Hash -ne $before) { throw 'Uninstall changed config.json' }
 if (-not (Test-Path $mine)) { throw 'Uninstall removed a file it did not write' }
+foreach ($name in $downloaded) {
+  if (Test-Path (Join-Path $addons $name)) { throw "Uninstall left the add-on file $name" }
+}
+if (-not (Test-Path $myAddon)) { throw 'Uninstall removed a file in the add-ons folder that it did not put there' }
+# An add-ons folder that only points elsewhere: nothing is removed through it.
+Start-Installer
+$elsewhere = Join-Path $env:TEMP 'whirl-addons-elsewhere'
+New-Item -ItemType Directory -Force $elsewhere | Out-Null
+foreach ($name in $downloaded) { Set-Content (Join-Path $elsewhere $name) 'stand-in' }
+Rename-Item $addons 'addons-kept'
+New-Item -ItemType Junction -Path $addons -Target $elsewhere | Out-Null
+Start-Process (Join-Path $dir 'uninstall.exe') -ArgumentList '/S' -Wait
+for ($i = 0; $i -lt 150 -and ((Test-Path $exe) -or (Test-Path $key)); $i++) { Start-Sleep -Milliseconds 200 }
+if ((Test-Path $exe) -or (Test-Path $key)) { throw 'the second uninstall left the program behind' }
+foreach ($name in $downloaded) {
+  if (-not (Test-Path (Join-Path $elsewhere $name))) { throw "Uninstall removed $name through a junction" }
+}
 Write-Host 'installed, upgraded, uninstalled; config kept'

@@ -48,7 +48,10 @@ impl Watch {
                 if stopped.load(Ordering::SeqCst) {
                     return;
                 }
-                if fresh(&mut was_down, read()) {
+                let now = read();
+                if fresh(&mut was_down, now) {
+                    // Tells a held key from one only reported as pressed since the last look.
+                    tracing::info!("escape read down={} since={}", now.0, now.1);
                     press(Arc::clone(&stopped));
                 }
             }

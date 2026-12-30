@@ -1,6 +1,7 @@
 //! The General and Converter pages: what they show and what a change on them does.
 
 use serde_json::Value as Json;
+use whirl_core::config::PickMode;
 use whirl_core::convert::{Setting, SettingInput};
 use whirl_core::validate::EDITING;
 
@@ -31,6 +32,20 @@ pub fn general(model: &Model) -> Vec<Item> {
         out.push(Item::Error(EDITING.to_owned()));
     }
     push_error(&mut out, model.error_at("hotkey"));
+    let (selected, help) = match model.config().pick {
+        PickMode::Quick => (0, "Hold the shortcut, point at an item and let go."),
+        PickMode::Manual => (1, "Press the shortcut, then click an item. Escape closes."),
+    };
+    out.push(Item::Label("How to pick".into()));
+    out.push(Item::Choice {
+        field: Field::HowToPick,
+        names: vec![
+            "Quick: hold, point, let go".to_owned(),
+            "Manual: press, then click".to_owned(),
+        ],
+        selected: Some(selected),
+    });
+    out.push(Item::Hint(help.to_owned()));
     out.push(Item::Check {
         field: Field::Autostart,
         text: "Start with Windows".into(),
@@ -42,7 +57,12 @@ pub fn general(model: &Model) -> Vec<Item> {
         text: SITE_ICONS_LABEL.into(),
         on: model.config().site_icons,
     });
-    out.push(Item::Hint("Whirl goes online only for this.".to_owned()));
+    let online = if model.addons.shown {
+        "Besides this, Whirl goes online only when you download an add-on."
+    } else {
+        "Whirl goes online only for this."
+    };
+    out.push(Item::Hint(online.to_owned()));
     if model.confirm_reset {
         out.push(Item::Hint(
             "Put the first wheels back? You can undo this change.".to_owned(),
@@ -282,6 +302,14 @@ pub fn set_folder(model: &mut Model, folder: String) {
 
 pub fn change(model: &mut Model, field: Field, value: Value) {
     match (field, value) {
+        (Field::HowToPick, Value::Index(i)) => {
+            let pick = if i == 1 {
+                PickMode::Manual
+            } else {
+                PickMode::Quick
+            };
+            model.editor.apply(None, |c| c.pick = pick);
+        }
         (Field::WebIcons, Value::Index(on)) => {
             model.editor.apply(None, |c| c.site_icons = on == 1);
         }

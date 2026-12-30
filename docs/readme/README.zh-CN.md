@@ -1,4 +1,4 @@
-<!-- source: sha256:2bbf43b844a1 -->
+<!-- source: sha256:7e655bb553c1 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">适用于 Windows 的圆形菜单，在鼠标指针处打开：启动应用、运行命令、处理选中文字和转换文件。</p>
@@ -21,7 +21,7 @@
 
 ## 为什么选择 Whirl
 
-无论鼠标指针在哪里，常用的东西只需按一下键、动一下手就能打开。按下 **Alt+Q**，指向目标，然后选中即可。正在拖拽的文件也能在同一个转盘上直接转换格式，全程在你自己的电脑上完成。
+无论鼠标指针在哪里，常用的东西只需按一下键、动一下手就能打开�按住 **Alt+Q**，指向目标后松开。正在拖拽的文件也能在同一个转盘上直接转换格式，全程在你自己的电脑上完成。
 
 ## 功能
 
@@ -45,7 +45,7 @@
 
 </details>
 
-在 GitHub 的 Windows 机器上于提交 `cb598a5` 时测得：安装包 8.2 MB（8,172,540 字节），安装后 29.3 MB（29,336,772 字节），空闲时专用内存 5.3 MB，转盘打开耗时中位数为 27.7 ms，95 % 的打开操作在 55.2 ms 内完成。你的电脑上结果会有所不同。
+在 GitHub 的 Windows 机器上于提交 `02d6440` 时测得：安装包 8.3 MB（8,330,304 字节），安装后 29.8 MB（29,846,424 字节），空闲时专用内存 5.2 MB，转盘打开耗时中位数为 22.8 ms，95 % 的打开操作在 24.2 ms 内完成。你的电脑上结果会有所不同。
 
 ## 安装
 
@@ -70,11 +70,13 @@ gh attestation verify .\Whirl-<version>-x64-setup.exe --repo akshit-bansal11/whi
 
 ## 快速开始
 
-1. 按下 **Alt+Q**，转盘会在鼠标指针处打开。
+1. 按住 **Alt+Q**，转盘会在鼠标指针处打开。
 2. 将鼠标移到某个位置，或按方向键选择。
-3. 点击或按下 **Enter**。带有子菜单的位置会打开第二圈。
-4. 按 **Escape** 关闭转盘。
-5. 选中一段文字后再按 **Alt+Q**，就会打开针对这段文字的转盘。
+3. 松开按键即可选中。点击或按 **Enter** 也可以。带有子菜单的位置会打开第二圈。
+4. 在中间松开按键，或按 **Escape** 关闭转盘。
+5. 选中一段文字后再按住 **Alt+Q**，就会打开针对这段文字的转盘。
+
+这是 **Quick** 模式。在设置的 **How to pick** 中可以选择 **Manual** 模式：按一次 **Alt+Q**，然后点击。
 
 所有按键说明都在[用户指南](../USER-GUIDE.md#keys)中。
 
@@ -82,9 +84,17 @@ gh attestation verify .\Whirl-<version>-x64-setup.exe --repo akshit-bansal11/whi
 
 1. 在文件资源管理器中开始拖拽一个或多个文件，保持鼠标按键不松开。
 2. 按下 **Alt+Q**，转盘会显示这些文件可以转换成的格式。
-3. 将文件放到某个格式上松开。
+3. 转盘会立即接收文件：松开鼠标按键，然后选择格式。
 
 新文件会保存在原文件旁边，原文件不会被修改，也不会覆盖任何已有文件。支持图片、PDF、视频、音频、字幕、文档、电子表格、数据、压缩包、电子书、字体、3D 模型、地图、联系人和绘图。完整的[格式列表](../USER-GUIDE.md#what-it-converts)和相关限制见用户指南。
+
+## 放大图片
+
+用在你电脑上运行的 AI 模型，把图片的宽和高放大到 2、4、8 或 16 倍。在设置的 **Add-ons**（附加组件）页面下载模型，然后在转换转盘的 **Tools**（工具）页面选择 **Upscale**（放大）。需要支持 Vulkan 的显卡，结果最大为 268 百万像素。
+
+## 从链接下载
+
+拖动链接并按下 **Alt+Q**，转盘就会接收它。可以按链接提供的画质把视频保存为 MP4、WEBM 或 MKV，也可以只把声音保存为 MP3、M4A 或 Opus，或保存字幕。这项功能使用 yt-dlp，你可以在设置的 **Add-ons** 页面下载它。请只下载你有权下载的内容；许多网站在服务条款中禁止下载。
 
 ## 设置
 
@@ -101,9 +111,10 @@ Whirl 首次运行时，转盘上使用标准图标或纯色圆圈的应用会�
 
 ## 安全与隐私
 
-- 没有账号，没有追踪，也没有自动更新器。
-- 你的文件就在你的电脑上转换，不会被上传。
+- 没有账号，没有追踪。Whirl 不会自行更新；下载工具有一个 **Update**（更新）按钮。
+- 你的文件就在你的电脑上转换和放大，不会被上传。
 - Whirl 只会因为一件事自动联网：向你添加到转盘的网站请求该网站的图标。你可以关闭此选项。
+- 只有当你按下 **Download**（下载）或 **Update** 时，才会获取附加组件。只有转盘接收链接之后，才会查询该链接。
 - 对选中文字执行 **Search**（搜索）会打开浏览器，在 Google 中搜索该文字。
 - `config.json` 保存了选中后会执行的命令，请勿使用来自不可信来源的配置文件。
 
@@ -142,5 +153,6 @@ Whirl 是免费的。如果它对你有帮助，并且你想用金钱表达支�
 - 图标来自 [Lucide](https://lucide.dev)（ISC），部分源自 [Feather](https://github.com/feathericons/feather)（MIT）。
 - 转换器使用未经修改的 [FFmpeg](https://ffmpeg.org)，遵循 GNU Lesser General Public License 第 2.1 版或更高版本。源码地址为 [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz)，每个发布版本都会在 `Whirl-<version>-media-sources.zip` 中附带源码。
 - FFmpeg 包含 LAME、libopus、libvorbis、libogg、libvpx、libwebp、dav1d、zlib 和 mingw-w64 运行时，各自遵循其原有的许可证。
+- 附加组件不包含在安装程序中，需要在设置中下载。它们是 yt-dlp（GPL-3.0-or-later）、QuickJS-NG（MIT）、Real-ESRGAN-ncnn-vulkan（MIT）、Real-ESRGAN 模型（BSD-3-Clause），以及 Philip Hofmann 的 4xHFA2k（CC BY 4.0，已转换为 ncnn）。
 - 所有其他许可证都列在随 Whirl 一同安装的 `THIRD-PARTY-NOTICES.txt` 中。可通过托盘菜单中的 **Licences**（许可证）打开。
 - Whirl 的灵感来自 Kando 和 Arc。它与这两者以及 Microsoft 均无隶属关系，也未获得其背书。Windows 是 Microsoft 的商标。

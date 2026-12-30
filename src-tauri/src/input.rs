@@ -6,13 +6,17 @@ use std::time::Duration;
 
 use whirl_core::keys::{Chord, is_extended};
 use win::clipboard;
-use windows::Win32::Foundation::{HWND, LPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
-    KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY,
+    GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYBDINPUT,
+    KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, MOUSE_EVENT_FLAGS, MOUSEEVENTF_ABSOLUTE,
+    MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_VIRTUALDESK, MOUSEINPUT,
+    SendInput, VIRTUAL_KEY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetWindowThreadProcessId, IsWindowVisible,
+    EnumWindows, GetCursorPos, GetSystemMetrics, GetWindowRect, GetWindowThreadProcessId,
+    IsWindowVisible, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_SWAPBUTTON, SM_XVIRTUALSCREEN,
+    SM_YVIRTUALSCREEN, WindowFromPoint,
 };
 use windows::core::BOOL;
 
@@ -20,6 +24,8 @@ use crate::window;
 
 const BLOCKED: &str = "Windows blocked the keystrokes. The app may be running as administrator.";
 pub const NO_RETURN: &str = "Could not return to your window";
+/// An unassigned key.
+const MASK: u16 = 0xE8;
 const BETWEEN_CHORDS: Duration = Duration::from_millis(30);
 
 /// Left and right Alt, Ctrl, Shift and Win. The user may still hold the wheel shortcut.
@@ -147,6 +153,112 @@ fn send(keys: &[Key]) -> Result<(), String> {
     send_batch(keys, send_input)
 }
 
+/// While Alt or Win is down, presses a key that does nothing, so that letting go of it next opens
+/// no menu: the user may still hold the wheel shortcut.
+pub fn mask() {
+    // SAFETY: only reads the keyboard state.
+    let down = |vk| unsafe { GetAsyncKeyState(vk) < 0 };
+    if [0x12, 0x5B, 0x5C].into_iter().any(down) {
+        let tap = events(&Chord {
+            mods: Vec::new(),
+            key: MASK,
+        });
+        // Refused only when the window in front takes no keys at all.
+        let _ = send(&tap);
+    }
+}
+
+fn mouse(flags: MOUSE_EVENT_FLAGS, (dx, dy): (i32, i32)) -> INPUT {
+    INPUT {
+        r#type: INPUT_MOUSE,
+        Anonymous: INPUT_0 {
+            mi: MOUSEINPUT {
+                dx,
+                dy,
+                mouseData: 0,
+                dwFlags: flags,
+                time: 0,
+                dwExtraInfo: 0,
+            },
+        },
+    }
+}
+
+/// A screen coordinate on the 0 to 65535 scale of the whole virtual desktop, rounded up so that
+/// Windows reads the same pixel back.
+fn absolute(at: i32, origin: i32, extent: i32) -> i32 {
+    let extent = i64::from(extent.max(2));
+    ((i64::from(at - origin) * 65536 + extent - 1) / extent) as i32
+}
+
+/// The pointer put at `at`, in screen pixels, on any monitor.
+fn move_to(at: POINT) -> INPUT {
+    // SAFETY: only reads system settings.
+    let metric = |m| unsafe { GetSystemMetrics(m) };
+    mouse(
+        MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
+        (
+            absolute(at.x, metric(SM_XVIRTUALSCREEN), metric(SM_CXVIRTUALSCREEN)),
+            absolute(at.y, metric(SM_YVIRTUALSCREEN), metric(SM_CYVIRTUALSCREEN)),
+        ),
+    )
+}
+
+fn centre(hwnd: isize) -> Option<POINT> {
+    let mut r = RECT::default();
+    // SAFETY: any handle value is accepted, and `r` outlives the call.
+    unsafe { GetWindowRect(HWND(hwnd as *mut _), &mut r) }.ok()?;
+    Some(POINT {
+        x: r.left + (r.right - r.left) / 2,
+        y: r.top + (r.bottom - r.top) / 2,
+    })
+}
+
+/// Whether `hwnd` is the window a click at `at` would reach.
+fn under(at: POINT, hwnd: isize) -> bool {
+    // SAFETY: a plain query.
+    unsafe { WindowFromPoint(at) }.0 as isize == hwnd
+}
+
+fn send_mouse(inputs: &[INPUT]) -> bool {
+    // SAFETY: a valid slice of INPUT and the size of INPUT.
+    let sent = unsafe { SendInput(inputs, size_of::<INPUT>() as i32) };
+    sent as usize == inputs.len()
+}
+
+/// Moves the pointer a pixel over the wheel, the other way with `back`, or to its middle first
+/// when it is not over it.
+pub fn nudge(wheel: isize, back: bool) {
+    let mut at = POINT::default();
+    // SAFETY: fills the point passed in.
+    let read = unsafe { GetCursorPos(&mut at) }.is_ok();
+    if !read || !under(at, wheel) {
+        let Some(middle) = centre(wheel) else {
+            return;
+        };
+        at = middle;
+    }
+    at.x += if back { -1 } else { 1 };
+    // Refused only above an elevated program, where the drag cannot reach us either.
+    let _ = send_mouse(&[move_to(at)]);
+}
+
+/// Lets the drag go in the middle of the wheel: the move and the button-up in one call, so that
+/// nothing comes between them. Nothing is sent unless the wheel is what lies there.
+pub fn release_drag_on(wheel: isize) -> bool {
+    let Some(at) = centre(wheel).filter(|&at| under(at, wheel)) else {
+        return false;
+    };
+    // These are the physical buttons; the primary one is the right one when swapped.
+    // SAFETY: only reads a system setting.
+    let up = if unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0 {
+        MOUSEEVENTF_RIGHTUP
+    } else {
+        MOUSEEVENTF_LEFTUP
+    };
+    send_mouse(&[move_to(at), mouse(up, (0, 0))])
+}
+
 /// Releases held modifiers, then presses the chords in order, looking at the window in front
 /// before each one. The release only lets keys up, so it is sent whatever is in front.
 fn type_chords(
@@ -167,6 +279,7 @@ fn type_chords(
 }
 
 pub fn send_chords(chords: &[Chord], expected: isize) -> Result<(), String> {
+    mask();
     type_chords(chords, expected, foreground, send)
 }
 
@@ -188,11 +301,13 @@ fn paste_with(
 
 pub fn paste(text: &str, expected: isize) -> Result<(), String> {
     let write = || clipboard::write_text(text).map_err(|_| "Could not copy it".to_owned());
+    mask();
     paste_with(expected, foreground, write, send)
 }
 
 /// A key Windows itself acts on, such as mute, so no window is expected.
 pub fn press_system_key(vk: u16) -> Result<(), String> {
+    mask();
     send(&released())?;
     send(&events(&Chord {
         mods: Vec::new(),

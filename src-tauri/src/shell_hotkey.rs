@@ -2,20 +2,21 @@
 //! so other threads ask the shell window's thread, and never wait longer than [`ANSWER`].
 //! At most one shortcut is held: a new one replaces it, and one that fails leaves it in place.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
+use std::thread;
+use std::time::Duration;
 
 use whirl_core::keys::accelerator;
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    HOT_KEY_MODIFIERS, MOD_NOREPEAT, RegisterHotKey, UnregisterHotKey,
+    GetAsyncKeyState, HOT_KEY_MODIFIERS, MOD_NOREPEAT, RegisterHotKey, UnregisterHotKey,
 };
 use windows::Win32::UI::WindowsAndMessaging::{GetWindowThreadProcessId, PostMessageW, WM_APP};
 
 use crate::{shell_tray, shell_window};
 
-const DEBOUNCE: Duration = Duration::from_millis(250);
 /// The longest another thread waits for the window's thread.
 const ANSWER: Duration = Duration::from_secs(2);
 pub const REQUEST: u32 = WM_APP + 2;
@@ -40,14 +41,12 @@ struct State {
     held: Option<Shortcut>,
     /// What `held` replaced, until the replacement is kept or given back.
     previous: Option<Shortcut>,
-    last: Option<Instant>,
     queue: Vec<Request>,
 }
 
 static STATE: Mutex<State> = Mutex::new(State {
     held: None,
     previous: None,
-    last: None,
     queue: Vec::new(),
 });
 
@@ -233,11 +232,29 @@ pub fn register(hotkey: &str) {
     }
 }
 
-/// Whether a press counts, or follows the last one too closely.
+/// The main key has not been up since the last press that counted.
+static STILL_DOWN: AtomicBool = AtomicBool::new(false);
+/// How often the key is looked at until it is up.
+const UP_POLL: Duration = Duration::from_millis(10);
+
+/// Whether `WM_HOTKEY` is a new press. A held key sends more of them: `MOD_NOREPEAT` stops
+/// that only until something else changes what the keyboard reports, so the key is watched here.
 pub fn pressed() -> bool {
-    let now = Instant::now();
-    let previous = lock(&STATE).last.replace(now);
-    previous.is_none_or(|p| now.duration_since(p) >= DEBOUNCE)
+    let Some(vk) = lock(&STATE).held.as_ref().map(|held| held.chord.1) else {
+        return true;
+    };
+    if STILL_DOWN.swap(true, Ordering::SeqCst) {
+        tracing::info!("hotkey repeat ignored");
+        return false;
+    }
+    thread::spawn(move || {
+        // SAFETY: only reads the keyboard state.
+        while unsafe { GetAsyncKeyState(i32::from(vk)) } < 0 {
+            thread::sleep(UP_POLL);
+        }
+        STILL_DOWN.store(false, Ordering::SeqCst);
+    });
+    true
 }
 
 /// Forgets everything when the window goes, which takes its shortcut with it.

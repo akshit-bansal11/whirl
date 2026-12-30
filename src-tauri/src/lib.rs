@@ -6,6 +6,7 @@
     deny(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro)
 )]
 
+pub mod addons;
 pub mod auto_icons;
 mod autostart;
 mod context;
@@ -32,6 +33,7 @@ mod shell_window;
 mod svg;
 mod ui;
 mod uia;
+mod video;
 mod wheel;
 mod window;
 
@@ -91,6 +93,12 @@ impl wheel::Host for Shell {
         }
     }
 
+    fn open_addons(&self) {
+        if let Some(state) = STATE.get() {
+            settings::open_addons(state);
+        }
+    }
+
     fn set_quitting(&self, quitting: bool) {
         shell_window::set_quitting(quitting);
     }
@@ -118,6 +126,7 @@ fn on_command(command: Command) {
     };
     match command {
         Command::Open => wheel::open(state),
+        Command::Hotkey => wheel::press(state),
         Command::Settings => settings::open(state),
         Command::Cancel => wheel::converting::cancel(state),
         Command::Undo => wheel::converting::undo(state),
@@ -161,6 +170,11 @@ fn start() -> bool {
     }
     shell_hotkey::register(&hotkey);
     converter::sweep_leftovers();
+    video::sweep_asks();
+    // What a download left when Whirl or the PC died.
+    if let Some(dir) = addons::folder() {
+        whirl_core::addons::sweep(&dir);
+    }
     auto_icons::start(state, created);
     tracing::info!("ready");
     #[cfg(feature = "e2e")]

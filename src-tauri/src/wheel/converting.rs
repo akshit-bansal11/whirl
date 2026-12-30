@@ -17,6 +17,10 @@ use whirl_core::view::{Mode, Note, Session, WheelModel, convert_session};
 use super::{AppState, Handle, current, lock, notify, show};
 use crate::{converter, drag, shell, ui, window};
 
+mod link;
+
+pub use link::{Open, dropped as link_dropped, enter as link_enter};
+
 const MAX_FILES: usize = 200;
 const NO_FORMAT: &str = "No shared format";
 
@@ -56,6 +60,7 @@ fn bare(session: u32, mode: Mode, title: String, waiting: bool) -> WheelModel {
         sets: Vec::new(),
         active_set: 0,
         note: None,
+        loading: None,
     }
 }
 
@@ -119,7 +124,6 @@ fn build(app: &AppState, state: &AppState, id: u32, mode: Mode) -> bool {
             return false;
         }
     };
-    let count = files.len();
     let Some(exe) = converter::find() else {
         drag::end();
         show_in(state, id, converter::MISSING.to_owned(), false);
@@ -134,7 +138,7 @@ fn build(app: &AppState, state: &AppState, id: u32, mode: Mode) -> bool {
     replace(state, id, waiting);
     let app = app.clone();
     thread::spawn(move || {
-        let menu = converter::menu(&exe, &exts, count);
+        let menu = converter::menu(&exe, &exts, &files);
         app.post(move |app| offer(app, id, menu));
     });
     true
@@ -185,12 +189,71 @@ pub fn drag_enter(app: &AppState, id: u32, paths: Vec<PathBuf>) -> bool {
 pub fn mark_dropped(state: &AppState, paths: &[PathBuf]) -> bool {
     let ready = lock(&state.session)
         .as_ref()
-        .filter(|s| !s.actions.is_empty() && s.files == paths)
+        .filter(|s| {
+            // The formats may still be on their way.
+            (!s.actions.is_empty() || s.model.loading.is_some() || s.model.waiting)
+                && s.files == paths
+        })
         .map(|s| s.model.session);
     if let Some(id) = ready {
         state.dropped.store(id, Ordering::Relaxed);
     }
     ready.is_some()
+}
+
+/// Shows `text` in the middle of the open wheel `id` while its entries are being fetched. The
+/// flag goes up if the wheel closes first. `None` when that wheel is gone. The wheel's thread
+/// only, as `loaded` and `load_failed` are.
+pub fn loading(state: &AppState, id: u32, text: &str) -> Option<Arc<AtomicBool>> {
+    let (mode, title) = lock(&state.session)
+        .as_ref()
+        .filter(|s| s.model.session == id)
+        .map(|s| (s.model.mode, s.model.title.clone()))?;
+    let mut model = bare(id, mode, title, false);
+    model.loading = Some(text.to_owned());
+    let next = Session {
+        model,
+        actions: Default::default(),
+        files: Vec::new(),
+        selection: None,
+    };
+    if !replace(state, id, next) {
+        return None;
+    }
+    let cancel = Arc::new(AtomicBool::new(false));
+    *lock(&state.loading) = Some((id, Arc::clone(&cancel)));
+    Some(cancel)
+}
+
+/// Ends the loading of wheel `id`. False when it was not loading any more.
+fn end_loading(state: &AppState, id: u32) -> bool {
+    lock(&state.loading).take_if(|(of, _)| *of == id).is_some()
+}
+
+/// Puts the entries of `menu` in the loading wheel `id`, in the window it has. False when it
+/// was closed meanwhile.
+pub fn loaded(state: &AppState, id: u32, menu: &Menu) -> bool {
+    // The mode is the session's: a drop in the meantime has changed it.
+    let Some((mode, title)) = lock(&state.session)
+        .as_ref()
+        .filter(|s| s.model.session == id)
+        .map(|s| (s.model.mode, s.model.title.clone()))
+    else {
+        return false;
+    };
+    end_loading(state, id) && replace(state, id, convert_session(menu, title, id, mode))
+}
+
+/// Says why there is nothing to pick, and closes as a result does. False when the wheel was
+/// closed meanwhile.
+pub fn load_failed(state: &AppState, id: u32, text: String) -> bool {
+    if !end_loading(state, id) {
+        return false;
+    }
+    // The note closes on its own timer, not with the drag.
+    drag::end();
+    show_in(state, id, text, false);
+    true
 }
 
 /// The session of a wheel for files that were not dragged, once the shown window has the
@@ -268,6 +331,9 @@ pub fn from_source(app: &AppState, source: ConvertSource) {
 
 /// Starts the conversion of session `id`. The wheel stays and shows its progress.
 pub fn start(app: &AppState, state: &AppState, id: u32, op: ConvertOp) -> Result<(), String> {
+    if let Some(started) = link::start(state, id, &op) {
+        return started;
+    }
     let mut job = lock(&state.job);
     if job.is_some() {
         drop(job);
@@ -309,7 +375,21 @@ pub fn start(app: &AppState, state: &AppState, id: u32, op: ConvertOp) -> Result
     let values = app.config().convert.clone();
     let app = app.clone();
     thread::spawn(move || {
+        // Held until the run has ended, so the model is neither updated nor removed under it.
+        // Taking it reads the files, so not on the wheel's thread.
+        let model = op.option.as_deref().and_then(whirl_core::upscale::option);
+        let held = model
+            .filter(|_| op.to == whirl_core::upscale::OFFER)
+            .map(|(_, model)| crate::addons::hold(model.addon))
+            .transpose();
         let outcome = converter::find().map(|exe| {
+            if let Err(why) = &held {
+                return converter::Outcome {
+                    failed: files.len(),
+                    error: Some(why.clone()),
+                    ..Default::default()
+                };
+            }
             converter::run_conversion(&exe, &op, &files, &values, &cancel, &mut |fraction| {
                 if current(&app) == Some(id) {
                     progress(&app, fraction);
@@ -384,7 +464,9 @@ fn done(app: &AppState, outcome: Option<converter::Outcome>, sources: Vec<PathBu
                 .map(|name| name.to_string_lossy().into_owned())
                 .collect();
             let cancelled = job.cancel.load(Ordering::SeqCst);
-            let mut text = note_text(failed, outcome.error.as_deref(), &saved, cancelled);
+            let mut text = outcome
+                .said
+                .unwrap_or_else(|| note_text(failed, outcome.error.as_deref(), &saved, cancelled));
             if let Some(note) = outcome.note {
                 text = format!("{text}. {note}");
             }
@@ -562,6 +644,69 @@ mod tests {
         fn quit(&self) {}
     }
 
+    fn shown(app: &AppState) -> Option<WheelModel> {
+        lock(&app.session).as_ref().map(|s| s.model.clone())
+    }
+
+    #[test]
+    fn a_loading_wheel_takes_a_drop_and_is_filled_in_place() {
+        let app = crate::wheel::fake::app();
+        let files = vec![PathBuf::from("a.png")];
+        if let Some(open) = lock(&app.session).as_mut() {
+            open.files.clone_from(&files);
+            open.actions.clear();
+        }
+        // Nothing to pick and nothing on the way: a drop is not taken.
+        assert!(!mark_dropped(&app, &files));
+        let cancel = loading(&app, 1, "Asking the site...").expect("loading");
+        let model = shown(&app).expect("open");
+        assert_eq!(model.loading.as_deref(), Some("Asking the site..."));
+        assert!(model.sets.is_empty());
+        assert!(mark_dropped(&app, &files));
+        assert_eq!(app.dropped.load(Ordering::Relaxed), 1);
+
+        assert!(loaded(&app, 1, &crate::wheel::fake::three_levels()));
+        let model = shown(&app).expect("open");
+        assert_eq!((model.session, model.loading), (1, None));
+        assert_eq!(model.sets.len(), 1);
+        assert_eq!(
+            lock(&app.session).as_ref().map(|s| s.files.clone()),
+            Some(files)
+        );
+        // Filled once. Closing it now cancels nothing.
+        assert!(!loaded(&app, 1, &crate::wheel::fake::three_levels()));
+        crate::wheel::close(&app, "test");
+        assert!(!cancel.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn closing_a_loading_wheel_tells_the_caller() {
+        let app = crate::wheel::fake::app();
+        assert!(loading(&app, 2, "Asking").is_none());
+        let cancel = loading(&app, 1, "Asking").expect("loading");
+        crate::wheel::close_wheel(&app, 1, false);
+        assert!(cancel.load(Ordering::SeqCst));
+        assert!(!loaded(&app, 1, &crate::wheel::fake::three_levels()));
+        assert!(!load_failed(&app, 1, "No".to_owned()));
+        assert!(!crate::wheel::fake::is_open(&app));
+    }
+
+    #[test]
+    fn a_failed_load_says_why_and_closes_as_a_result_does() {
+        let app = crate::wheel::fake::app();
+        let cancel = loading(&app, 1, "Asking").expect("loading");
+        assert!(load_failed(&app, 1, "The site did not answer".to_owned()));
+        let model = shown(&app).expect("open");
+        assert_eq!(model.loading, None);
+        assert!(model.sets.is_empty());
+        assert_eq!(
+            model.note.map(|n| n.text).as_deref(),
+            Some("The site did not answer")
+        );
+        crate::wheel::close(&app, "test");
+        assert!(!cancel.load(Ordering::SeqCst));
+    }
+
     #[test]
     fn files_are_kept_only_by_a_wheel_that_has_the_keyboard() {
         let loaded = whirl_core::store::Loaded {
@@ -591,6 +736,7 @@ mod tests {
             note: None,
             created: Vec::new(),
             leftover: None,
+            said: None,
         }
     }
 

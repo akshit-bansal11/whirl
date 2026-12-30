@@ -7,8 +7,8 @@ use whirl_core::view::{
     Context, ItemRef, Mode, Note, ViewItem, ViewSet, WheelModel, config_session,
 };
 use whirl_core::wheel_state::{
-    Event, Intent, Key, State, announcement, clip, current, hit_at, item_name, label_width, opens,
-    shown, step,
+    Event, Intent, Key, State, announcement, clip, current, hit_at, hub_text, item_name,
+    label_width, opens, shown, step,
 };
 
 fn item(label: &str) -> ViewItem {
@@ -21,6 +21,7 @@ fn item(label: &str) -> ViewItem {
         default_child: None,
         direct: false,
         detail: None,
+        off: None,
     }
 }
 
@@ -56,6 +57,7 @@ fn with_sets(sets: Vec<ViewSet>) -> WheelModel {
         sets,
         active_set: 0,
         note: None,
+        loading: None,
     }
 }
 
@@ -113,6 +115,7 @@ fn at(set: &str, slot: u8, child: Option<u8>) -> ItemRef {
         set: set.to_owned(),
         slot,
         child,
+        sub: None,
     }
 }
 
@@ -614,9 +617,13 @@ fn item_at<'a>(state: &'a State, item_ref: &ItemRef) -> Option<&'a ViewItem> {
     let sets = &state.model.as_ref()?.sets;
     let set = sets.iter().find(|set| set.id == item_ref.set)?;
     let item = set.slots.get(usize::from(item_ref.slot))?.as_ref()?;
-    match item_ref.child {
-        Some(child) => item.children.as_ref()?.get(usize::from(child)),
-        None => Some(item),
+    let Some(child) = item_ref.child else {
+        return Some(item);
+    };
+    let child = item.children.as_ref()?.get(usize::from(child))?;
+    match item_ref.sub {
+        Some(sub) => child.children.as_ref()?.get(usize::from(sub)),
+        None => Some(child),
     }
 }
 
@@ -708,17 +715,169 @@ fn pages() -> State {
         set.id = id.to_owned();
     }
     model.sets.truncate(2);
+    model.mode = Mode::Drag;
     start(model)
 }
 
 #[test]
-fn a_page_mark_turns_by_click_rest_and_drop() {
-    let (x, y) = whirl_core::geometry::page_marks(2).nth(1).expect("mark");
-    assert_eq!(hit_at(&pages(), x as f32, y as f32), Hit::Page(1));
-    for event in [Event::Press(Hit::Page(1)), Event::Turn(1)] {
-        let (state, intent) = step(pages(), event);
-        assert_eq!((state.set, intent), (1, Intent::None));
+fn a_drop_in_the_middle_keeps_the_converter_wheel_on_its_page_and_picks_nothing() {
+    let dragging = pages();
+    assert_eq!(hub_text(&dragging)[1..], ["1 of 2", "Drop here for more"]);
+    for hit in [Hit::Hub, Hit::None, Hit::Slot(99)] {
+        let (state, intent) = drop_on(pages(), hit);
+        assert_eq!((state.set, state.dropped, intent), (0, true, Intent::None));
+        assert_eq!(hub_text(&state)[1..], ["1 of 2", "Scroll for more"]);
     }
-    let (state, intent) = drop_on(pages(), Hit::Page(1));
-    assert_eq!((state.set, state.dropped, intent), (1, true, Intent::None));
+    assert_eq!(drop_on(pages(), Hit::Outside).1, Intent::Close);
+}
+
+#[test]
+fn a_converter_wheel_without_a_drag_has_no_dot_area_and_turns_by_wheel_and_page_keys() {
+    let mut model = pages().model.expect("model");
+    model.mode = Mode::Hotkey;
+    let clicked = start(model);
+    let (dropped, _) = drop_on(pages(), Hit::Hub);
+    // Where the page dots were is the middle of the wheel.
+    let (x, y) = (260.0, 306.0);
+    assert_eq!(hit_at(&dropped, x, y), Hit::Hub);
+    assert_eq!(hub_text(&clicked)[1..], ["1 of 2", "Scroll for more"]);
+    for event in [
+        Event::Spin(1.0),
+        Event::Spin(-1.0),
+        Event::Key {
+            key: Key::PageDown,
+            repeat: false,
+        },
+        Event::Key {
+            key: Key::PageUp,
+            repeat: false,
+        },
+    ] {
+        for state in [&clicked, &dropped] {
+            let (turned, intent) = step(state.clone(), event.clone());
+            assert_eq!((turned.set, intent), (1, Intent::None));
+            assert_eq!(hub_text(&turned)[1], "2 of 2");
+        }
+    }
+}
+
+// Quick mode: the shortcut is let go.
+
+fn let_go(state: State, before: impl IntoIterator<Item = Event>) -> Intent {
+    let (state, _) = run(state, before);
+    step(state, Event::LetGo).1
+}
+
+#[test]
+fn letting_go_picks_the_item_pointed_at_or_chosen_by_keys() {
+    let hover = [Event::Hover(Hit::Slot(1))];
+    assert_eq!(let_go(open(), hover), activate("a", 1, None));
+    assert_eq!(
+        let_go(open(), keys([Key::Right, Key::Right])),
+        activate("a", 1, None)
+    );
+    // A child of an open ring, by key.
+    assert_eq!(let_go(open(), [key(Key::Enter)]), activate("a", 0, Some(0)));
+    let child = [
+        Event::Hover(Hit::Slot(0)),
+        Event::Dwell(0),
+        Event::Hover(Hit::Child(1)),
+    ];
+    assert_eq!(let_go(open(), child), activate("a", 0, Some(1)));
+}
+
+#[test]
+fn letting_go_of_nothing_a_submenu_or_a_hold_item_only_closes() {
+    for before in [
+        // A quick tap: nothing moved.
+        vec![],
+        vec![Event::Hover(Hit::Hub)],
+        vec![Event::Hover(Hit::Outside)],
+        vec![Event::Hover(Hit::Slot(1)), Event::Hover(Hit::Outside)],
+        vec![Event::Hover(Hit::Slot(2))],
+        // A submenu, and one whose ring has opened.
+        vec![Event::Hover(Hit::Slot(0))],
+        vec![Event::Hover(Hit::Slot(4)), Event::Dwell(4)],
+        // An item that must be held, pointed at, typed and being held.
+        vec![Event::Hover(Hit::Slot(3))],
+        vec![typed('4')],
+        vec![Event::Press(Hit::Slot(3))],
+    ] {
+        assert_eq!(let_go(open(), before.clone()), Intent::LetGo, "{before:?}");
+    }
+}
+
+#[test]
+fn a_click_picks_at_once_and_letting_go_after_a_close_does_nothing() {
+    let (state, intent) = run(open(), [Event::Press(Hit::Slot(1))]);
+    assert_eq!(intent, activate("a", 1, None));
+    // The wheel is then closed by the program that ran it.
+    assert_eq!(let_go(state, [Event::Closed]), Intent::None);
+}
+
+#[test]
+fn letting_go_leaves_a_drag_wheel_before_and_after_the_drop() {
+    let drag = || {
+        start(WheelModel {
+            mode: Mode::Drag,
+            ..model()
+        })
+    };
+    let over = [Event::Hover(Hit::Slot(1))];
+    assert_eq!(let_go(drag(), over), Intent::None);
+    // Also between the opening and the drag coming over it.
+    let waiting = start(WheelModel {
+        mode: Mode::Drag,
+        waiting: true,
+        sets: Vec::new(),
+        ..model()
+    });
+    assert_eq!(let_go(waiting, []), Intent::None);
+    let dropped = [Event::Drop(Hit::Slot(0))];
+    assert_eq!(let_go(drag(), dropped), Intent::None);
+}
+
+#[test]
+fn letting_go_leaves_a_run_and_a_note() {
+    assert_eq!(let_go(open(), [Event::Progress(0.5)]), Intent::None);
+    assert_eq!(let_go(note(false, model().sets), []), Intent::None);
+}
+
+#[test]
+fn letting_go_after_a_drop_in_the_middle_keeps_the_wheel_to_scroll_and_pick() {
+    let (state, _) = drop_on(pages(), Hit::Hub);
+    let (state, intent) = step(state, Event::LetGo);
+    assert_eq!(intent, Intent::None);
+    let (state, _) = run(state, [Event::Spin(1.0)]);
+    assert_eq!(state.set, 1);
+    assert_eq!(run(state, [key(Key::Enter)]).1, activate("tools", 0, None));
+}
+
+#[test]
+fn letting_go_picks_on_the_third_level_and_not_on_the_child_that_is_open() {
+    let format = parent("MP4", vec![item("Small"), item("Big")]);
+    let model = with_sets(vec![set(
+        "convert",
+        "Convert",
+        vec![Some(parent("Video", vec![format]))],
+    )]);
+    let open = [Event::Press(Hit::Slot(0)), Event::Press(Hit::Child(0))];
+    let (deep, _) = run(start(model), open);
+    assert!(deep.sub.is_some());
+    let (_, intent) = run(deep.clone(), [Event::Hover(Hit::Child(1)), Event::LetGo]);
+    assert!(
+        matches!(&intent, Intent::Activate(r) if r.child == Some(0) && r.sub == Some(0)),
+        "{intent:?}"
+    );
+    let anchor = [Event::Hover(Hit::Child(0))];
+    assert_eq!(let_go(deep, anchor), Intent::LetGo);
+}
+
+#[test]
+fn letting_go_leaves_a_wheel_that_is_loading() {
+    let loading = WheelModel {
+        loading: Some("Asking".to_owned()),
+        ..model()
+    };
+    assert_eq!(let_go(start(loading), []), Intent::None);
 }

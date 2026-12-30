@@ -36,6 +36,8 @@ const EDGE: u32 = 0x3a3a41;
 enum Kind {
     Soft,
     Danger,
+    /// A button of an add-on's row: only the first word of its name is drawn.
+    Row,
     Nav,
     Tile(Tile),
     Bin,
@@ -78,6 +80,7 @@ pub fn face(cmd: Cmd, style: Style, current: bool) -> Face {
             Kind::Bin
         }
         (Cmd::Delete | Cmd::DeleteWheel, _) => Kind::Danger,
+        (_, Style::Row(_)) => Kind::Row,
         _ => Kind::Soft,
     };
     Face {
@@ -260,7 +263,7 @@ pub(super) fn paint(win: &Win, draw: &NMCUSTOMDRAW) {
             // SAFETY: as above.
             unsafe { SelectObject(dc, old) };
         }
-        Kind::Soft | Kind::Danger => {
+        Kind::Soft | Kind::Danger | Kind::Row => {
             let back = if face.current { CURRENT } else { soft };
             // "More" is a tile among the tiles, as high as they are.
             if !face.icon.is_empty() {
@@ -272,7 +275,10 @@ pub(super) fn paint(win: &Win, draw: &NMCUSTOMDRAW) {
             } else {
                 ink
             };
-            if face.icon.is_empty() {
+            if face.kind == Kind::Row {
+                let word = label.split(' ').next().unwrap_or_default();
+                text(dc, word, area, ink, true);
+            } else if face.icon.is_empty() {
                 text(dc, &label, area, ink, true);
             } else {
                 let side = px(20);

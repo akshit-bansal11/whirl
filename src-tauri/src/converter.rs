@@ -68,6 +68,8 @@ pub struct Outcome {
     pub note: Option<String>,
     /// Every new file or folder, for undo.
     pub created: Vec<Created>,
+    /// What to say instead of the usual summary.
+    pub said: Option<String>,
     /// Names every staging folder that still holds something.
     pub leftover: Option<String>,
 }
@@ -79,7 +81,7 @@ pub fn find() -> Option<PathBuf> {
     exe.is_file().then_some(exe)
 }
 
-fn command(program: &Path) -> Command {
+pub(crate) fn command(program: &Path) -> Command {
     let mut command = Command::new(program);
     command
         .creation_flags(CREATE_NO_WINDOW)
@@ -88,9 +90,13 @@ fn command(program: &Path) -> Command {
 }
 
 /// The wheel for files with these extensions.
-pub fn menu(exe: &Path, extensions: &[String], count: usize) -> Result<Menu, String> {
+pub fn menu(exe: &Path, extensions: &[String], files: &[PathBuf]) -> Result<Menu, String> {
     let mut ask = command(exe);
-    ask.args(menu_args(extensions, count));
+    ask.args(menu_args(extensions, files.len()));
+    // For the sizes. Too many to say on one line: the wheel does without them.
+    if files.iter().map(|f| length(f)).sum::<usize>() <= LINE_LIMIT - 200 {
+        ask.arg("--").args(files);
+    }
     let json = answer(ask, MENU_LIMIT)?;
     serde_json::from_str(&json).map_err(|_| BROKEN.to_string())
 }
@@ -103,11 +109,11 @@ pub fn settings_list(exe: &Path) -> Result<String, String> {
 }
 
 /// Half of this PC's memory, at least 2 GB and at most 4 GB, for the converter and all it starts.
-fn memory_limit(physical: u64) -> u64 {
+pub(crate) fn memory_limit(physical: u64) -> u64 {
     (physical / 2).clamp(2 << 30, 4 << 30)
 }
 
-fn physical_memory() -> u64 {
+pub(crate) fn physical_memory() -> u64 {
     let mut status = MEMORYSTATUSEX {
         dwLength: size_of::<MEMORYSTATUSEX>() as u32,
         ..Default::default()
@@ -118,14 +124,14 @@ fn physical_memory() -> u64 {
 }
 
 /// A job that holds the converter and every encoder it starts. Closing it ends them all.
-struct Job {
+pub(crate) struct Job {
     handle: HANDLE,
     /// Where Windows says that the memory limit was hit.
     port: HANDLE,
 }
 
 impl Job {
-    fn holding(child: &Child, memory: u64) -> windows::core::Result<Self> {
+    pub(crate) fn holding(child: &Child, memory: u64) -> windows::core::Result<Self> {
         // SAFETY: a port of its own, tied to no file.
         let port = unsafe { CreateIoCompletionPort(INVALID_HANDLE_VALUE, None, 0, 1) }?;
         // SAFETY: no attributes and no name; both handles are owned by `Job` from here on.
@@ -166,7 +172,7 @@ impl Job {
         Ok(job)
     }
 
-    fn end(&self) {
+    pub(crate) fn end(&self) {
         // SAFETY: the handle is open. A failure is followed by the close, which also ends it.
         let _ = unsafe { TerminateJobObject(self.handle, 1) };
     }
@@ -201,7 +207,7 @@ impl Drop for Job {
 
 /// Starts `command` inside a job. The converter does nothing until it has read its settings from
 /// stdin, and `settings` is sent only once the job holds it, so nothing it starts can escape.
-fn start(
+pub(crate) fn start(
     mut command: Command,
     settings: Vec<u8>,
     hold: impl FnOnce(&Child) -> windows::core::Result<Job>,
@@ -224,7 +230,7 @@ fn start(
 }
 
 /// What `command` prints, from within a job that is ended when `limit` passes.
-fn answer(mut command: Command, limit: Duration) -> Result<String, String> {
+pub(crate) fn answer(mut command: Command, limit: Duration) -> Result<String, String> {
     let failed = || BROKEN.to_string();
     let mut child = command
         .stdout(Stdio::piped())
@@ -342,7 +348,7 @@ pub(crate) fn feed(
 
 /// Gives `keep` each line, until it says no. Bytes that are not UTF-8 are replaced, so one odd
 /// file name cannot stop the reading and leave the converter stuck on a full pipe.
-fn each_line(mut from: impl BufRead, mut keep: impl FnMut(String) -> bool) {
+pub(crate) fn each_line(mut from: impl BufRead, mut keep: impl FnMut(String) -> bool) {
     let mut line = Vec::new();
     while from.read_until(b'\n', &mut line).is_ok_and(|n| n > 0) {
         let text = String::from_utf8_lossy(&line);
@@ -392,25 +398,25 @@ impl Watch {
 }
 
 /// Since when nothing has come from the converter, not counting time the PC slept.
-struct Stall {
+pub(crate) struct Stall {
     seen: Instant,
     looked: Instant,
 }
 
 impl Stall {
-    fn new(now: Instant) -> Stall {
+    pub(crate) fn new(now: Instant) -> Stall {
         Stall {
             seen: now,
             looked: now,
         }
     }
 
-    fn event(&mut self, now: Instant) {
+    pub(crate) fn event(&mut self, now: Instant) {
         self.seen = now;
     }
 
     /// Asked many times a second, so a long gap since the last time is the PC having slept.
-    fn over(&mut self, now: Instant, limit: Duration) -> bool {
+    pub(crate) fn over(&mut self, now: Instant, limit: Duration) -> bool {
         let gap = now.saturating_duration_since(self.looked);
         if gap > Duration::from_secs(60) {
             // A line may have come since the PC woke, so never later than now.
@@ -601,7 +607,7 @@ fn records() -> Option<PathBuf> {
 }
 
 /// A new staging folder in `dest`, and the record of it, which is written first.
-fn create_staging(dest: &Path) -> Result<(PathBuf, PathBuf), String> {
+pub(crate) fn create_staging(dest: &Path) -> Result<(PathBuf, PathBuf), String> {
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
     let name = format!("{}-{n}", std::process::id());
@@ -1092,7 +1098,7 @@ pub(crate) mod tests {
     }
 
     /// A stand-in converter. The fifth argument of a run is the output folder.
-    fn fake(dir: &Temp, script: &str) -> PathBuf {
+    pub(crate) fn fake(dir: &Temp, script: &str) -> PathBuf {
         // Like the converter, it waits for its settings before it does anything.
         let script = format!("@echo off\r\nset /p settings=\r\n{script}\r\n");
         dir.file("fake.cmd", script.as_bytes())
@@ -1545,7 +1551,7 @@ pub(crate) mod tests {
         let dir = Temp::new("damaged");
         let exe = dir.file(EXE, b"not a program");
         assert_eq!(
-            menu(&exe, &["png".to_string()], 1).err(),
+            menu(&exe, &["png".to_string()], &[PathBuf::from("a.png")]).err(),
             Some(BROKEN.to_string())
         );
         let outcome = run(&dir, &exe, &AtomicBool::new(false));

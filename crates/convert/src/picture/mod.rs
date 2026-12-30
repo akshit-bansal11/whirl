@@ -9,6 +9,7 @@ pub(crate) mod meta;
 pub(crate) mod svg;
 #[cfg(test)]
 mod tests;
+pub(crate) mod upscale;
 pub(crate) mod wic;
 
 use std::path::{Path, PathBuf};
@@ -226,15 +227,16 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
     ]));
     all.push(Offer::tool("clean", "Remove info", "Trash2"));
     all.push(Offer::tool("trim", "Trim edges", "Minus"));
+    all.push(upscale::offer());
     // What holds one picture says which one it takes from an animation.
     if inputs.iter().any(|k| k.is_any(&["gif", "jxl"])) {
         for offer in &mut all {
             if offer.id == "pdf" {
                 for choice in &mut offer.options {
                     choice.label = if choice.join {
-                        "One PDF, first frames"
+                        "One PDF, first frames".into()
                     } else {
-                        "Separate, first frames"
+                        "Separate, first frames".into()
                     };
                 }
             }
@@ -830,6 +832,9 @@ fn every_page(job: &Job, ctx: &Ctx, picture: Picture) -> Result<Vec<PathBuf>, Er
 pub fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
     if job.to == "pdf" {
         return crate::pdf::from_pictures(job, ctx);
+    }
+    if job.to == whirl_core::upscale::OFFER {
+        return upscale::run(job, ctx);
     }
     if job.to == "join" {
         return join(job, ctx);

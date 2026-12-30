@@ -19,7 +19,7 @@
 
 ## Why Whirl
 
-The things you use often are one key press and one movement away, wherever your pointer is. Press **Alt+Q**, point, and pick. Files you are dragging can be changed into another format on the same wheel, on your own PC.
+The things you use often are one key press and one movement away, wherever your pointer is. Hold **Alt+Q**, point, and let go. Files you are dragging can be changed into another format on the same wheel, on your own PC.
 
 ## Features
 
@@ -43,7 +43,7 @@ The things you use often are one key press and one movement away, wherever your 
 
 </details>
 
-Measured on GitHub's Windows machines at commit `cb598a5`: installer 8.2 MB (8,172,540 bytes), installed 29.3 MB (29,336,772 bytes), 5.3 MB of private memory when idle, the wheel opens in 27.7 ms (median) and 55.2 ms (95 % of opens). Your PC will differ.
+Measured on GitHub's Windows machines at commit `02d6440`: installer 8.3 MB (8,330,304 bytes), installed 29.8 MB (29,846,424 bytes), 5.2 MB of private memory when idle, the wheel opens in 22.8 ms (median) and 24.2 ms (95 % of opens). Your PC will differ.
 
 ## Install
 
@@ -68,11 +68,13 @@ gh attestation verify .\Whirl-<version>-x64-setup.exe --repo akshit-bansal11/whi
 
 ## Quick start
 
-1. Press **Alt+Q**. The wheel opens at your pointer.
+1. Hold **Alt+Q**. The wheel opens at your pointer.
 2. Point at a place, or press the arrow keys.
-3. Click, or press **Enter**. Places with a submenu open a second ring.
-4. Press **Escape** to close the wheel.
-5. Select some text and press **Alt+Q** again. You get a wheel for that text.
+3. Let go to pick it. A click or **Enter** works too. Places with a submenu open a second ring.
+4. Let go in the middle, or press **Escape**, to close the wheel.
+5. Select some text and hold **Alt+Q** again. You get a wheel for that text.
+
+That is **Quick** mode. In **Manual** mode, set under **How to pick** in Settings, you press **Alt+Q** once and then click.
 
 All the keys are in the [user guide](docs/USER-GUIDE.md#keys).
 
@@ -80,9 +82,17 @@ All the keys are in the [user guide](docs/USER-GUIDE.md#keys).
 
 1. Start dragging one or more files in File Explorer. Keep the mouse button down.
 2. Press **Alt+Q**. The wheel shows what these files can become.
-3. Drop the files on a format.
+3. The wheel takes the files at once: let go of the mouse button and pick a format.
 
 The new files are saved next to the originals. The originals are not changed, and nothing is overwritten. It works with pictures, PDF, video, audio, subtitles, documents, sheets, data, archives, e-books, fonts, 3D models, maps, contacts and drawings. The [full list of formats](docs/USER-GUIDE.md#what-it-converts) and the limits are in the user guide.
+
+## Upscale pictures
+
+Make a picture 2, 4, 8 or 16 times as wide and high with an AI model that runs on your PC. Download a model in Settings, page **Add-ons**, then choose **Upscale** on the **Tools** page of the converter wheel. It needs a graphics card with Vulkan, and the result has at most 268 megapixels.
+
+## Download from a link
+
+Drag a link and press **Alt+Q**: the wheel takes it. Save the video as MP4, WEBM or MKV, in the qualities the link has, or only its sound as MP3, M4A or Opus, or its subtitles. This uses yt-dlp, which you download in Settings, page **Add-ons**. Only download what you have the right to; many sites forbid it in their terms.
 
 ## Settings
 
@@ -99,9 +109,10 @@ The first time Whirl runs, apps on the wheel that have the standard icon or a pl
 
 ## Security and privacy
 
-- No account, no tracking and no updater.
-- Your files are converted on your PC. They are not uploaded.
+- No account and no tracking. Whirl does not update itself; the download tools have an **Update** button.
+- Your files are converted and upscaled on your PC. They are not uploaded.
 - Whirl goes online by itself for one thing: the icon of a website you put on the wheel, asked from that website. You can switch this off.
+- An add-on is fetched only when you press **Download** or **Update**. A link is looked up only after the wheel has taken it.
 - **Search** on selected text opens your browser on Google with that text.
 - `config.json` holds commands that run when you pick them. Do not use one from someone you do not trust.
 
@@ -140,5 +151,6 @@ A star, a bug report or telling someone about it helps as much.
 - Icons from [Lucide](https://lucide.dev) (ISC). Parts of them come from [Feather](https://github.com/feathericons/feather) (MIT).
 - The converter uses [FFmpeg](https://ffmpeg.org), unmodified, under the GNU Lesser General Public License, version 2.1 or later. Its source is [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz), and each release has the sources in `Whirl-<version>-media-sources.zip`.
 - FFmpeg comes with LAME, libopus, libvorbis, libogg, libvpx, libwebp, dav1d, zlib and the mingw-w64 runtime, each under its own licence.
+- The add-ons are not part of the installer; you download them in Settings. They are yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), the Real-ESRGAN models (BSD-3-Clause) and 4xHFA2k by Philip Hofmann (CC BY 4.0, converted to ncnn).
 - All other licences are in `THIRD-PARTY-NOTICES.txt`, which is installed with Whirl. The tray menu item **Licences** opens it.
 - Whirl is inspired by Kando and Arc. It is not affiliated with or endorsed by either of them, or by Microsoft. Windows is a trademark of Microsoft.

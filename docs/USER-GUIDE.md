@@ -4,8 +4,21 @@ Whirl is a round menu for 64-bit Windows 10 and 11. How to install it is in the 
 
 ## Open and close the wheel
 
-- Press **Alt+Q**, or click the Whirl icon in the tray (next to the clock).
-- Press **Alt+Q** again, or **Escape**, to close it.
+There are two ways to pick, chosen under **How to pick** in Settings. A change takes effect the next time the wheel opens.
+
+**Quick** (the default): hold **Alt+Q**, point at an item and let go.
+
+- Letting go of any one key of the shortcut picks the item the pointer is on, or the one you chose with the keys.
+- Letting go in the middle, outside the wheel, on a submenu or with nothing chosen only closes the wheel. So does a quick tap.
+- A click or **Enter** while you hold picks at once.
+- **Restart**, **Shut down** and clearing the clipboard history never run by letting go. Hold the mouse button or **Enter** on them.
+- If a file or link is being dragged when you press the shortcut, the wheel takes it at once: let go of the mouse button. In **Quick** mode, hold the shortcut, point at a format and let go; letting go anywhere else leaves the wheel open for a click. Files you copy or pick never need the shortcut held.
+- **Escape** closes the wheel, also while you hold the keys.
+- Nothing is picked when a Windows security prompt or the lock screen comes up. If you keep the keys down long after picking something that types text or presses keys, it does not run: let go, then try again.
+
+**Manual**: press **Alt+Q** once. The wheel stays open. Pick with a click or the keys, and press **Alt+Q** again, or **Escape**, to close it.
+
+A click on the Whirl icon in the tray (next to the clock) opens a wheel that stays open in both.
 
 The wheel opens at your mouse pointer. You can change the shortcut in Settings.
 
@@ -29,7 +42,7 @@ The first set has Apps, Folders, Run, Convert, Snip, Windows (your open windows)
 
 ## Selected text
 
-Select text in another program and press **Alt+Q**. You get another wheel:
+Select text in another program and open the wheel with **Alt+Q**. You get another wheel:
 
 - **Search** opens Google in your browser with the text.
 - **Copy** puts the text on the clipboard.
@@ -82,18 +95,49 @@ With the keyboard, on the wheel:
 
 - **Open Whirl with**: your shortcut. Click the box and press Ctrl, Alt, Shift or the Windows key together with another key. Shortcuts used for editing everywhere, such as Ctrl+C, are refused.
 - **Start with Windows**.
-- **Get website icons from the site**: switch this off and Whirl does not go online for icons.
+- **Get website icons from the site**: switch this off and Whirl does not go online for icons. Otherwise it goes online only when you download an add-on or drop a link.
 - **Reset wheels...** puts the first wheels back. You can undo it.
+
+### Add-ons
+
+The page **Add-ons** has optional tools. Press **Download** to get one and **Remove** to delete it. Downloads run one after the other. Closing Settings cancels them.
 
 ### Converter
 
 The page **Converter** has **Save new files** (next to the original, in Downloads, or a folder you choose), **Picture quality**, **Video size** and **Remove photo location and camera info**. **All options** shows the rest.
 
+## Download from a link
+
+1. In Settings, open **Add-ons** and download **Download tools** (yt-dlp and QuickJS-NG).
+2. Drag a link, or a selected web address, and keep the mouse button down.
+3. Press **Alt+Q**. The wheel takes the link; let go of the mouse button. Nothing is asked from the site before the wheel has the link.
+4. Pick **Best quality**, **Video**, **Audio** or **Subtitles**. Video goes by container, then height; audio by format, then rate. Only what the link has, and what fits without re-encoding the picture, is offered.
+
+The file goes to your Downloads folder and never replaces one. **Undo** moves it to the Recycle Bin. **Escape** cancels. Live streams, copy-protected videos and videos that need a login cannot be downloaded. If a site stops working, update the download tools.
+
+Only download what you have the right to. Many sites, YouTube among them, forbid downloading in their terms.
+
+## Upscale a picture
+
+Upscaling makes a picture 2, 4, 8 or 16 times as wide and high with an AI model that runs on your PC. It needs a graphics card with Vulkan.
+
+1. Open Settings, then **Add-ons**, and download a model. **Photo and drawings** holds two, **Fast** is small and quick, **High Fidelity** keeps close to the original. The engine comes with the first one.
+2. Drag, copy or pick your pictures as for any conversion, open the page **Tools** and choose **Upscale**, an amount, and a model if you have several. The middle shows the size of the result.
+
+- The result is a new PNG such as `photo (4x).png`. Transparency and the colour profile are kept, other metadata is not. Undo removes it.
+- A result has at most 268 megapixels (16384 x 16384), so 16x takes pictures up to about 1 megapixel, 8x up to 4, and 4x and 2x up to 16.
+- Animated pictures are not offered.
+- A slow graphics chip can take minutes. **Cancel** stops it.
+
 ## Drag to convert
 
 1. Start dragging files in File Explorer and keep the mouse button down.
 2. Press **Alt+Q**.
-3. Drop the files on a format.
+3. The wheel takes the files at once: let go of the mouse button and pick a format.
+
+If the wheel cannot take them, for example when the other program runs as administrator, it says **Waiting** or **Drop the link here**: move onto the wheel and drop by hand.
+
+When there are more formats than fit, the converter has further pages. The middle of the wheel shows which page you are on, such as **1 of 3**. Turn the pages with the mouse wheel or Page Up and Page Down. If you are dropping by hand, those stay with File Explorer while you drag, so first drop the files in the middle of the wheel: it stays open and nothing is converted until you pick.
 
 You can also convert without dragging. The **Convert** place has **Last file** (your newest download), **Copied** (files on the clipboard) and **Pick file**.
 

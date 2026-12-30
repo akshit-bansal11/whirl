@@ -1,6 +1,7 @@
 //! Whirl's built-in converter. Each family of formats is a module; this file holds only the table
 //! of families. `whirl-convert.exe` is the command line of this library.
 
+pub mod addon;
 pub mod contract;
 pub mod docs;
 pub mod icon;
@@ -16,7 +17,7 @@ mod testing;
 pub use contract::{
     Choice, Ctx, Error, Input, Job, Kind, LIMITS, Limits, Offer, Setting, Settings,
 };
-pub use run::{menu, run, settings_from, settings_list};
+pub use run::{menu, menu_for, run, settings_from, settings_list};
 
 /// One family of formats.
 pub struct Family {

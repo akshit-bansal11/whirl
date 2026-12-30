@@ -47,7 +47,6 @@ fn hit_name(hit: Hit) -> String {
         Hit::Hub => "hub".to_owned(),
         Hit::Slot(i) => format!("slot{i}"),
         Hit::Child(i) => format!("child{i}"),
-        Hit::Page(i) => format!("page{i}"),
         Hit::Outside => "outside".to_owned(),
         Hit::None => "none".to_owned(),
     }
@@ -161,6 +160,7 @@ fn view_item(v: &Value) -> ViewItem {
             .and_then(|n| u8::try_from(n).ok()),
         direct: false,
         detail: v["detail"].as_str().map(str::to_owned),
+        off: None,
     }
 }
 
@@ -200,6 +200,7 @@ fn wheel_model(v: &Value) -> WheelModel {
             text: t.to_owned(),
             undo: v["note"]["undo"] == true,
         }),
+        loading: None,
     }
 }
 
@@ -263,6 +264,7 @@ fn event(state: &State, args: &[Value], models: &[Value]) -> Event {
                     set: text(&args[2]).to_owned(),
                     slot: u8::try_from(number(&args[3])).expect("a slot"),
                     child: None,
+                    sub: None,
                 },
                 items,
             }
@@ -318,6 +320,7 @@ fn observe(state: &State, intent: &Intent) -> String {
         Intent::CancelHold => ("cancelHold", None),
         Intent::CancelConvert => ("cancelConvert", None),
         Intent::Close => ("close", None),
+        Intent::LetGo => ("letGo", None),
     };
     let items: Vec<String> = shown(state)
         .iter()

@@ -1,4 +1,4 @@
-<!-- source: sha256:2bbf43b844a1 -->
+<!-- source: sha256:7e655bb553c1 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Ein rundes Menü für Windows, das sich am Mauszeiger öffnet: Apps öffnen, Befehle ausführen, markierten Text bearbeiten und Dateien umwandeln.</p>
@@ -21,7 +21,7 @@
 
 ## Warum Whirl
 
-Die Dinge, die du oft brauchst, sind nur einen Tastendruck und eine Mausbewegung entfernt – egal, wo dein Zeiger gerade ist. Drücke **Alt+Q**, zeige darauf und wähle aus. Dateien, die du gerade ziehst, lassen sich auf demselben Rad direkt auf deinem eigenen PC in ein anderes Format umwandeln.
+Die Dinge, die du oft brauchst, sind nur einen Tastendruck und eine Mausbewegung entfernt – egal, wo dein Zeiger gerade ist. Halte **Alt+Q** gedrückt, zeige darauf und lass los. Dateien, die du gerade ziehst, lassen sich auf demselben Rad direkt auf deinem eigenen PC in ein anderes Format umwandeln.
 
 ## Funktionen
 
@@ -45,7 +45,7 @@ Die Dinge, die du oft brauchst, sind nur einen Tastendruck und eine Mausbewegung
 
 </details>
 
-Gemessen auf GitHubs Windows-Rechnern bei Commit `cb598a5`: Installationsprogramm 8.2 MB (8,172,540 Bytes), installiert 29.3 MB (29,336,772 Bytes), 5.3 MB privater Arbeitsspeicher im Leerlauf; das Rad öffnet sich in 27.7 ms (Median) und 55.2 ms (95 % der Öffnungen). Auf deinem PC können die Werte anders ausfallen.
+Gemessen auf GitHubs Windows-Rechnern bei Commit `02d6440`: Installationsprogramm 8.3 MB (8,330,304 Bytes), installiert 29.8 MB (29,846,424 Bytes), 5.2 MB privater Arbeitsspeicher im Leerlauf; das Rad öffnet sich in 22.8 ms (Median) und 24.2 ms (95 % der Öffnungen). Auf deinem PC können die Werte anders ausfallen.
 
 ## Installation
 
@@ -70,11 +70,13 @@ gh attestation verify .\Whirl-<version>-x64-setup.exe --repo akshit-bansal11/whi
 
 ## Schnellstart
 
-1. Drücke **Alt+Q**. Das Rad öffnet sich an deinem Mauszeiger.
+1. Halte **Alt+Q** gedrückt. Das Rad öffnet sich an deinem Mauszeiger.
 2. Zeige auf einen Platz oder nutze die Pfeiltasten.
-3. Klicke oder drücke **Enter**. Plätze mit einem Untermenü öffnen einen zweiten Ring.
-4. Drücke **Escape**, um das Rad zu schließen.
-5. Markiere etwas Text und drücke wieder **Alt+Q**. Du bekommst ein Rad für diesen Text.
+3. Lass los, um ihn auszuwählen. Ein Klick oder **Enter** geht auch. Plätze mit einem Untermenü öffnen einen zweiten Ring.
+4. Lass in der Mitte los oder drücke **Escape**, um das Rad zu schließen.
+5. Markiere etwas Text und halte wieder **Alt+Q** gedrückt. Du bekommst ein Rad für diesen Text.
+
+Das ist der Modus **Quick**. Im Modus **Manual**, einstellbar unter **How to pick** in den Einstellungen, drückst du **Alt+Q** einmal und klickst dann.
 
 Alle Tasten stehen im [Benutzerhandbuch](../USER-GUIDE.md#keys).
 
@@ -82,9 +84,17 @@ Alle Tasten stehen im [Benutzerhandbuch](../USER-GUIDE.md#keys).
 
 1. Beginne, eine oder mehrere Dateien im Datei-Explorer zu ziehen. Lass die Maustaste gedrückt.
 2. Drücke **Alt+Q**. Das Rad zeigt, in welche Formate sich die Dateien umwandeln lassen.
-3. Lass die Dateien auf einem Format los.
+3. Das Rad nimmt die Dateien sofort: Lass die Maustaste los und wähle ein Format.
 
 Die neuen Dateien werden neben den Originalen gespeichert. Die Originale bleiben unverändert und nichts wird überschrieben. Das funktioniert mit Bildern, PDF, Video, Audio, Untertiteln, Dokumenten, Tabellen, Daten, Archiven, E-Books, Schriftarten, 3D-Modellen, Karten, Kontakten und Zeichnungen. Die [vollständige Formatliste](../USER-GUIDE.md#what-it-converts) und die Einschränkungen findest du im Benutzerhandbuch.
+
+## Bilder hochskalieren
+
+Mach ein Bild mit einem KI-Modell, das auf deinem PC läuft, 2-, 4-, 8- oder 16-mal so breit und hoch. Lade ein Modell in den Einstellungen auf der Seite **Add-ons** (Erweiterungen) herunter und wähle dann **Upscale** (Hochskalieren) auf der Seite **Tools** (Werkzeuge) des Konverter-Rads. Dafür wird eine Grafikkarte mit Vulkan gebraucht, und das Ergebnis hat höchstens 268 Megapixel.
+
+## Aus einem Link herunterladen
+
+Ziehe einen Link und drücke **Alt+Q**: Das Rad nimmt ihn an. Speichere das Video als MP4, WEBM oder MKV in den Qualitäten, die der Link bietet, oder nur den Ton als MP3, M4A oder Opus, oder die Untertitel. Das nutzt yt-dlp, das du in den Einstellungen auf der Seite **Add-ons** herunterlädst. Lade nur herunter, wozu du das Recht hast; viele Websites verbieten es in ihren Nutzungsbedingungen.
 
 ## Einstellungen
 
@@ -101,9 +111,10 @@ Beim ersten Start von Whirl bekommen Apps auf dem Rad, die das Standardsymbol od
 
 ## Sicherheit und Datenschutz
 
-- Kein Konto, kein Tracking und kein Updater.
-- Deine Dateien werden auf deinem PC umgewandelt. Sie werden nicht hochgeladen.
+- Kein Konto und kein Tracking. Whirl aktualisiert sich nicht selbst; die Download-Werkzeuge haben eine Schaltfläche **Update** (Aktualisieren).
+- Deine Dateien werden auf deinem PC umgewandelt und hochskaliert. Sie werden nicht hochgeladen.
 - Whirl geht von sich aus nur für eine einzige Sache online: um das Symbol einer Website, die du auf das Rad gelegt hast, von dieser Website abzurufen. Das kannst du abschalten.
+- Eine Erweiterung wird erst abgerufen, wenn du auf **Download** (Herunterladen) oder **Update** drückst. Ein Link wird erst nachgeschlagen, nachdem das Rad ihn angenommen hat.
 - **Search** (Suchen) auf markiertem Text öffnet deinen Browser mit diesem Text bei Google.
 - `config.json` enthält Befehle, die ausgeführt werden, wenn du sie auswählst. Verwende keine Datei von jemandem, dem du nicht vertraust.
 
@@ -142,5 +153,6 @@ Ein Stern, ein Fehlerbericht oder eine Weiterempfehlung hilft genauso sehr.
 - Symbole von [Lucide](https://lucide.dev) (ISC). Teile davon stammen von [Feather](https://github.com/feathericons/feather) (MIT).
 - Der Konverter nutzt [FFmpeg](https://ffmpeg.org) unverändert unter der GNU Lesser General Public License, Version 2.1 oder neuer. Der Quellcode liegt unter [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz), und jedes Release enthält die Quellen in `Whirl-<version>-media-sources.zip`.
 - FFmpeg bringt LAME, libopus, libvorbis, libogg, libvpx, libwebp, dav1d, zlib und die mingw-w64-Laufzeitbibliothek mit, jeweils unter eigener Lizenz.
+- Die Erweiterungen sind nicht Teil des Installationsprogramms; du lädst sie in den Einstellungen herunter. Es sind yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), die Real-ESRGAN-Modelle (BSD-3-Clause) und 4xHFA2k von Philip Hofmann (CC BY 4.0, in ncnn umgewandelt).
 - Alle weiteren Lizenzen stehen in `THIRD-PARTY-NOTICES.txt`, die zusammen mit Whirl installiert wird. Der Menüeintrag **Licences** (Lizenzen) im Infobereich öffnet die Datei.
 - Whirl ist von Kando und Arc inspiriert. Es steht in keiner Verbindung zu einem der beiden oder zu Microsoft und wird von keinem von ihnen unterstützt. Windows ist eine Marke von Microsoft.

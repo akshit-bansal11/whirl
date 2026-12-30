@@ -104,6 +104,7 @@ mod tests {
                     default_child: None,
                     direct: false,
                     detail: None,
+                    off: None,
                 })
             })
             .collect();
@@ -119,6 +120,7 @@ mod tests {
             }],
             active_set: 0,
             note: None,
+            loading: None,
         };
         step(Wheel::default(), Event::Model(model)).0
     }

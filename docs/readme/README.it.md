@@ -1,4 +1,4 @@
-<!-- source: sha256:2bbf43b844a1 -->
+<!-- source: sha256:7e655bb553c1 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Un menu rotondo per Windows che si apre al puntatore del mouse: apri app, esegui comandi, agisci sul testo selezionato e converti file.</p>
@@ -21,7 +21,7 @@
 
 ## Perché Whirl
 
-Le cose che usi più spesso sono a un tasto e un movimento di distanza, ovunque sia il puntatore. Premi **Alt+Q**, punta e scegli. Puoi convertire i file che stai trascinando in un altro formato sulla stessa ruota, direttamente sul tuo PC.
+Le cose che usi più spesso sono a un tasto e un movimento di distanza, ovunque sia il puntatore. Tieni premuto **Alt+Q**, punta e rilascia. Puoi convertire i file che stai trascinando in un altro formato sulla stessa ruota, direttamente sul tuo PC.
 
 ## Funzionalità
 
@@ -45,7 +45,7 @@ Le cose che usi più spesso sono a un tasto e un movimento di distanza, ovunque 
 
 </details>
 
-Misurato sulle macchine Windows di GitHub al commit `cb598a5`: programma di installazione 8.2 MB (8,172,540 byte), installato 29.3 MB (29,336,772 byte), 5.3 MB di memoria privata a riposo; la ruota si apre in 27.7 ms (mediana) e 55.2 ms (95 % delle aperture). Sul tuo PC i valori saranno diversi.
+Misurato sulle macchine Windows di GitHub al commit `02d6440`: programma di installazione 8.3 MB (8,330,304 byte), installato 29.8 MB (29,846,424 byte), 5.2 MB di memoria privata a riposo; la ruota si apre in 22.8 ms (mediana) e 24.2 ms (95 % delle aperture). Sul tuo PC i valori saranno diversi.
 
 ## Installazione
 
@@ -70,11 +70,13 @@ gh attestation verify .\Whirl-<version>-x64-setup.exe --repo akshit-bansal11/whi
 
 ## Avvio rapido
 
-1. Premi **Alt+Q**. La ruota si apre al puntatore del mouse.
+1. Tieni premuto **Alt+Q**. La ruota si apre al puntatore del mouse.
 2. Punta verso un posto oppure usa i tasti freccia.
-3. Fai clic o premi **Enter**. I posti con un sottomenu aprono un secondo anello.
-4. Premi **Escape** per chiudere la ruota.
-5. Seleziona del testo e premi di nuovo **Alt+Q**. Si apre una ruota dedicata a quel testo.
+3. Rilascia per sceglierlo. Vanno bene anche un clic o **Enter**. I posti con un sottomenu aprono un secondo anello.
+4. Rilascia al centro, oppure premi **Escape**, per chiudere la ruota.
+5. Seleziona del testo e tieni premuto di nuovo **Alt+Q**. Si apre una ruota dedicata a quel testo.
+
+Questa è la modalità **Quick**. Nella modalità **Manual**, da scegliere in **How to pick** nelle impostazioni, premi **Alt+Q** una volta e poi fai clic.
 
 Tutti i tasti sono nella [guida utente](../USER-GUIDE.md#keys).
 
@@ -82,9 +84,17 @@ Tutti i tasti sono nella [guida utente](../USER-GUIDE.md#keys).
 
 1. Inizia a trascinare uno o più file in Esplora file. Tieni premuto il pulsante del mouse.
 2. Premi **Alt+Q**. La ruota mostra in quali formati possono essere convertiti.
-3. Rilascia i file su un formato.
+3. La ruota prende subito i file: rilascia il pulsante del mouse e scegli un formato.
 
 I nuovi file vengono salvati accanto agli originali. Gli originali non vengono modificati e nulla viene sovrascritto. Funziona con immagini, PDF, video, audio, sottotitoli, documenti, fogli di calcolo, dati, archivi, e-book, caratteri, modelli 3D, mappe, contatti e disegni. L'[elenco completo dei formati](../USER-GUIDE.md#what-it-converts) e i limiti sono nella guida utente.
+
+## Ingrandisci le immagini
+
+Rendi un'immagine 2, 4, 8 o 16 volte più larga e più alta con un modello di IA che funziona sul tuo PC. Scarica un modello in Impostazioni, pagina **Add-ons** (Componenti aggiuntivi), poi scegli **Upscale** (Ingrandisci) nella pagina **Tools** (Strumenti) della ruota del convertitore. Serve una scheda grafica con Vulkan e il risultato ha al massimo 268 megapixel.
+
+## Scarica da un link
+
+Trascina un link e premi **Alt+Q**: la ruota lo prende. Salva il video come MP4, WEBM o MKV, nelle qualità disponibili per il link, oppure solo l'audio come MP3, M4A o Opus, o i sottotitoli. Usa yt-dlp, che scarichi in Impostazioni, pagina **Add-ons**. Scarica solo ciò che hai il diritto di scaricare; molti siti lo vietano nei loro termini.
 
 ## Impostazioni
 
@@ -101,9 +111,10 @@ La prima volta che avvii Whirl, le app sulla ruota che hanno l'icona standard o 
 
 ## Sicurezza e privacy
 
-- Nessun account, nessun tracciamento e nessun sistema di aggiornamento.
-- I tuoi file vengono convertiti sul tuo PC. Non vengono caricati online.
+- Nessun account e nessun tracciamento. Whirl non si aggiorna da solo; gli strumenti di download hanno un pulsante **Update** (Aggiorna).
+- I tuoi file vengono convertiti e ingranditi sul tuo PC. Non vengono caricati online.
 - Whirl si collega a internet da solo per una sola cosa: l'icona di un sito web che hai aggiunto alla ruota, richiesta a quel sito web. Puoi disattivare questa opzione.
+- Un componente aggiuntivo viene scaricato solo quando premi **Download** (Scarica) o **Update**. Un link viene consultato solo dopo che la ruota lo ha preso.
 - **Search** (Cerca) sul testo selezionato apre il browser su Google con quel testo.
 - `config.json` contiene comandi che vengono eseguiti quando li scegli. Non usarne uno di qualcuno di cui non ti fidi.
 
@@ -142,5 +153,6 @@ Una stella, una segnalazione di bug o parlarne con qualcuno aiuta altrettanto.
 - Icone da [Lucide](https://lucide.dev) (ISC). Parte di esse proviene da [Feather](https://github.com/feathericons/feather) (MIT).
 - Il convertitore usa [FFmpeg](https://ffmpeg.org), senza modifiche, sotto la GNU Lesser General Public License, versione 2.1 o successiva. Il codice sorgente è [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz) e ogni release include i sorgenti in `Whirl-<version>-media-sources.zip`.
 - FFmpeg include LAME, libopus, libvorbis, libogg, libvpx, libwebp, dav1d, zlib e il runtime mingw-w64, ciascuno sotto la propria licenza.
+- I componenti aggiuntivi non fanno parte del programma di installazione; li scarichi in Impostazioni. Sono yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), i modelli Real-ESRGAN (BSD-3-Clause) e 4xHFA2k di Philip Hofmann (CC BY 4.0, convertito in ncnn).
 - Tutte le altre licenze si trovano in `THIRD-PARTY-NOTICES.txt`, installato insieme a Whirl. La voce **Licences** (Licenze) del menu nell'area di notifica lo apre.
 - Whirl è ispirato a Kando e Arc. Non è affiliato né approvato da nessuno dei due, né da Microsoft. Windows è un marchio di Microsoft.
