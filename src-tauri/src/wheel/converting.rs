@@ -189,7 +189,11 @@ pub fn drag_enter(app: &AppState, id: u32, paths: Vec<PathBuf>) -> bool {
 pub fn mark_dropped(state: &AppState, paths: &[PathBuf]) -> bool {
     let ready = lock(&state.session)
         .as_ref()
-        .filter(|s| (!s.actions.is_empty() || s.model.loading.is_some()) && s.files == paths)
+        .filter(|s| {
+            // The formats may still be on their way.
+            (!s.actions.is_empty() || s.model.loading.is_some() || s.model.waiting)
+                && s.files == paths
+        })
         .map(|s| s.model.session);
     if let Some(id) = ready {
         state.dropped.store(id, Ordering::Relaxed);

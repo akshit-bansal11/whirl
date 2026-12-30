@@ -10,8 +10,8 @@ use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYBDINPUT,
     KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, MOUSE_EVENT_FLAGS, MOUSEEVENTF_ABSOLUTE,
-    MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_VIRTUALDESK,
-    MOUSEINPUT, SendInput, VIRTUAL_KEY,
+    MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_VIRTUALDESK, MOUSEINPUT,
+    SendInput, VIRTUAL_KEY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetCursorPos, GetSystemMetrics, GetWindowRect, GetWindowThreadProcessId,
@@ -226,8 +226,9 @@ fn send_mouse(inputs: &[INPUT]) -> bool {
     sent as usize == inputs.len()
 }
 
-/// Moves the pointer a pixel and back over the wheel, or to its middle when it is not over it.
-pub fn nudge(wheel: isize) {
+/// Moves the pointer a pixel over the wheel, the other way with `back`, or to its middle first
+/// when it is not over it.
+pub fn nudge(wheel: isize, back: bool) {
     let mut at = POINT::default();
     // SAFETY: fills the point passed in.
     let read = unsafe { GetCursorPos(&mut at) }.is_ok();
@@ -237,12 +238,9 @@ pub fn nudge(wheel: isize) {
         };
         at = middle;
     }
-    let beside = POINT {
-        x: at.x + 1,
-        y: at.y,
-    };
+    at.x += if back { -1 } else { 1 };
     // Refused only above an elevated program, where the drag cannot reach us either.
-    let _ = send_mouse(&[move_to(beside), move_to(at)]);
+    let _ = send_mouse(&[move_to(at)]);
 }
 
 /// Lets the drag go in the middle of the wheel: the move and the button-up in one call, so that

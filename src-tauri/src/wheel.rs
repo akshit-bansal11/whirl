@@ -337,7 +337,7 @@ fn toggle(state: &AppState, chord: Option<(u32, u16)>) {
     if dragging {
         tracing::info!("open mode=drag session={id}");
         drag::watch(app, id);
-        drag::nudge(app, id);
+        drag::expect(app, id);
     } else {
         tracing::info!("open mode=hotkey session={id}");
     }

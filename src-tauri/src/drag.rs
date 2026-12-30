@@ -16,6 +16,8 @@ use crate::{input, ui, window};
 const POLL: Duration = Duration::from_millis(30);
 /// How long the drag, then the drop, get to arrive before the wheel asks for a drop by hand.
 const OWN_DROP: Duration = Duration::from_millis(300);
+/// How long the pointer is moved, a pixel there and back, for the drag to be noticed.
+const NUDGE_MS: u64 = 600;
 
 struct Active {
     session: u32,
@@ -74,8 +76,10 @@ pub fn watch(app: &AppState, session: u32) {
     });
     let app = app.clone();
     thread::spawn(move || {
+        let mut back = false;
         loop {
             thread::sleep(POLL);
+            let mut unseen = false;
             let effect = {
                 let mut guard = lock(&ACTIVE);
                 let Some(drag) = guard.as_mut().filter(|d| d.session == session) else {
@@ -91,8 +95,21 @@ pub fn watch(app: &AppState, session: u32) {
                 }
                 let (next, effect) = step(drag.state, DragEvent::Tick(now));
                 drag.state = next;
+                unseen = matches!(next, DragState::Waiting { .. }) && now < NUDGE_MS;
                 effect
             };
+            // Windows tells a drop target of a drag only when the pointer moves.
+            if unseen {
+                let back_now = back;
+                back = !back;
+                app.post(move |_| {
+                    if waiting()
+                        && let Some(hwnd) = window::handle()
+                    {
+                        input::nudge(hwnd, back_now);
+                    }
+                });
+            }
             if effect == DragEffect::Close {
                 app.post(move |app| {
                     if lock(&ACTIVE).as_ref().is_some_and(|d| d.session == session) {
@@ -134,11 +151,8 @@ fn later(app: &AppState, session: u32, task: impl FnOnce(&AppState) + Send + 'st
     });
 }
 
-/// Windows tells a drop target of a drag only when the pointer moves, so it is moved.
-pub fn nudge(app: &AppState, session: u32) {
-    if let Some(hwnd) = window::handle() {
-        input::nudge(hwnd);
-    }
+/// Asks for a drop by hand when the drag has not come over the wheel by itself.
+pub fn expect(app: &AppState, session: u32) {
     later(app, session, move |app| {
         if waiting() {
             wheel::ask_for_drop(app, session);

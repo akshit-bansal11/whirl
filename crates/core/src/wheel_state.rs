@@ -365,7 +365,7 @@ fn hub(state: &State) -> Hub {
     }
     if model.waiting {
         // No words while the wheel is still trying to take the drag by itself.
-        return if model.title.is_empty() {
+        return if model.title.is_empty() || state.taken {
             plain("", "", "")
         } else {
             plain("", "Waiting", "for a file")
