@@ -82,8 +82,12 @@ With the keyboard, on the wheel:
 
 - **Open Whirl with**: your shortcut. Click the box and press Ctrl, Alt, Shift or the Windows key together with another key. Shortcuts used for editing everywhere, such as Ctrl+C, are refused.
 - **Start with Windows**.
-- **Get website icons from the site**: switch this off and Whirl does not go online for icons.
+- **Get website icons from the site**: switch this off and Whirl does not go online for icons. Otherwise it goes online only when you download an add-on.
 - **Reset wheels...** puts the first wheels back. You can undo it.
+
+### Add-ons
+
+The page **Add-ons** has optional tools. Press **Download** to get one and **Remove** to delete it. Downloads run one after the other. Closing Settings cancels them.
 
 ### Converter
 
