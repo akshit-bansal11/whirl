@@ -166,7 +166,8 @@ fn verify(exe: &Path, dir: &Path, list: &[AddOn], addon: &AddOn) -> Result<(), S
         return Ok(());
     }
     let mut ask = converter::command(exe);
-    ask.args(["addon-check", "--id", addon.id, "--dir"]).arg(dir);
+    ask.args(["addon-check", "--id", addon.id, "--dir"])
+        .arg(dir);
     let said = converter::answer(ask, CHECK_LIMIT)?;
     match said.trim() {
         "ok" => {

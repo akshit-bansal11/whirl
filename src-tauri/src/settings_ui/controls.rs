@@ -12,10 +12,11 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     EnableWindow, GetFocus, IsWindowEnabled, SetFocus,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallWindowProcW, CreateWindowExW, DestroyWindow, GWL_EXSTYLE, GWLP_USERDATA, GWLP_WNDPROC, GetClassNameW,
-    GetClientRect, GetWindowLongPtrW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW, HMENU,
-    IsChild, MoveWindow, PostMessageW, SB_VERT, SCROLLINFO, SIF_PAGE, SIF_POS, SIF_RANGE, SW_HIDE,
-    SW_SHOW, SWP_FRAMECHANGED, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SendMessageW, SetWindowPos, SetWindowLongPtrW, SetWindowTextW, ShowWindow, WINDOW_EX_STYLE,
+    CallWindowProcW, CreateWindowExW, DestroyWindow, GWL_EXSTYLE, GWLP_USERDATA, GWLP_WNDPROC,
+    GetClassNameW, GetClientRect, GetWindowLongPtrW, GetWindowRect, GetWindowTextLengthW,
+    GetWindowTextW, HMENU, IsChild, MoveWindow, PostMessageW, SB_VERT, SCROLLINFO, SIF_PAGE,
+    SIF_POS, SIF_RANGE, SW_HIDE, SW_SHOW, SWP_FRAMECHANGED, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+    SendMessageW, SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow, WINDOW_EX_STYLE,
     WINDOW_STYLE, WNDPROC,
 };
 use windows::core::{HSTRING, PCWSTR, Result, w};
