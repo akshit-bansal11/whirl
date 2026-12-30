@@ -3,6 +3,7 @@
 use whirl_core::text::web_address;
 
 use super::BAD_ADDRESS;
+use crate::settings_ui::addons_page::Addons;
 
 use whirl_core::picture_icon::{self, What};
 
@@ -82,6 +83,7 @@ pub struct Model {
     pub all_options: bool,
     /// The user's Downloads folder, if Windows names one.
     pub downloads: Option<String>,
+    pub addons: Addons,
     pub shortcut_refused: bool,
     pub confirm_reset: bool,
     /// Why the last save was refused.
@@ -123,6 +125,7 @@ impl Model {
             options: None,
             all_options: false,
             downloads: None,
+            addons: Addons::default(),
             shortcut_refused: false,
             confirm_reset: false,
             errors: Vec::new(),

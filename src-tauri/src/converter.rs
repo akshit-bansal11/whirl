@@ -79,7 +79,7 @@ pub fn find() -> Option<PathBuf> {
     exe.is_file().then_some(exe)
 }
 
-fn command(program: &Path) -> Command {
+pub(crate) fn command(program: &Path) -> Command {
     let mut command = Command::new(program);
     command
         .creation_flags(CREATE_NO_WINDOW)
@@ -118,14 +118,14 @@ fn physical_memory() -> u64 {
 }
 
 /// A job that holds the converter and every encoder it starts. Closing it ends them all.
-struct Job {
+pub(crate) struct Job {
     handle: HANDLE,
     /// Where Windows says that the memory limit was hit.
     port: HANDLE,
 }
 
 impl Job {
-    fn holding(child: &Child, memory: u64) -> windows::core::Result<Self> {
+    pub(crate) fn holding(child: &Child, memory: u64) -> windows::core::Result<Self> {
         // SAFETY: a port of its own, tied to no file.
         let port = unsafe { CreateIoCompletionPort(INVALID_HANDLE_VALUE, None, 0, 1) }?;
         // SAFETY: no attributes and no name; both handles are owned by `Job` from here on.
@@ -166,7 +166,7 @@ impl Job {
         Ok(job)
     }
 
-    fn end(&self) {
+    pub(crate) fn end(&self) {
         // SAFETY: the handle is open. A failure is followed by the close, which also ends it.
         let _ = unsafe { TerminateJobObject(self.handle, 1) };
     }
@@ -201,7 +201,7 @@ impl Drop for Job {
 
 /// Starts `command` inside a job. The converter does nothing until it has read its settings from
 /// stdin, and `settings` is sent only once the job holds it, so nothing it starts can escape.
-fn start(
+pub(crate) fn start(
     mut command: Command,
     settings: Vec<u8>,
     hold: impl FnOnce(&Child) -> windows::core::Result<Job>,
@@ -224,7 +224,7 @@ fn start(
 }
 
 /// What `command` prints, from within a job that is ended when `limit` passes.
-fn answer(mut command: Command, limit: Duration) -> Result<String, String> {
+pub(crate) fn answer(mut command: Command, limit: Duration) -> Result<String, String> {
     let failed = || BROKEN.to_string();
     let mut child = command
         .stdout(Stdio::piped())
@@ -342,7 +342,7 @@ pub(crate) fn feed(
 
 /// Gives `keep` each line, until it says no. Bytes that are not UTF-8 are replaced, so one odd
 /// file name cannot stop the reading and leave the converter stuck on a full pipe.
-fn each_line(mut from: impl BufRead, mut keep: impl FnMut(String) -> bool) {
+pub(crate) fn each_line(mut from: impl BufRead, mut keep: impl FnMut(String) -> bool) {
     let mut line = Vec::new();
     while from.read_until(b'\n', &mut line).is_ok_and(|n| n > 0) {
         let text = String::from_utf8_lossy(&line);
@@ -1092,7 +1092,7 @@ pub(crate) mod tests {
     }
 
     /// A stand-in converter. The fifth argument of a run is the output folder.
-    fn fake(dir: &Temp, script: &str) -> PathBuf {
+    pub(crate) fn fake(dir: &Temp, script: &str) -> PathBuf {
         // Like the converter, it waits for its settings before it does anything.
         let script = format!("@echo off\r\nset /p settings=\r\n{script}\r\n");
         dir.file("fake.cmd", script.as_bytes())

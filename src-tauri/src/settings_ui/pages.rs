@@ -42,7 +42,12 @@ pub fn general(model: &Model) -> Vec<Item> {
         text: SITE_ICONS_LABEL.into(),
         on: model.config().site_icons,
     });
-    out.push(Item::Hint("Whirl goes online only for this.".to_owned()));
+    let online = if model.addons.shown {
+        "Besides this, Whirl goes online only when you download an add-on."
+    } else {
+        "Whirl goes online only for this."
+    };
+    out.push(Item::Hint(online.to_owned()));
     if model.confirm_reset {
         out.push(Item::Hint(
             "Put the first wheels back? You can undo this change.".to_owned(),

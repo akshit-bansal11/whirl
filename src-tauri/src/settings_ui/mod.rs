@@ -1,6 +1,7 @@
 //! The settings window: plain Win32 controls on a thread of its own. The thread, the window and
 //! everything it holds exist only while the window is open.
 
+mod addons_page;
 mod canvas;
 mod controls;
 mod form;
