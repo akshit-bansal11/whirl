@@ -4,6 +4,11 @@ use super::*;
 
 /// Brings every control in line with the state.
 pub(super) fn refresh(win: &Win) {
+    // A dialog is opened by a control's own notification, which is still being handled: no
+    // control may be made again until it returns.
+    if win.modal.get() {
+        return;
+    }
     let Ok(mut state) = win.state.try_borrow_mut() else {
         return;
     };

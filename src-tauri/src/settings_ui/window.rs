@@ -36,18 +36,18 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyIcon, DestroyWindow, GA_ROOT, GWLP_USERDATA,
-    GetAncestor, GetCursorPos, GetNextDlgTabItem, GetParent, GetWindowLongPtrW, GetWindowRect,
-    HICON, HWND_TOPMOST, IDC_ARROW, IMAGE_ICON, IsChild, IsIconic, IsWindow, KillTimer,
-    LR_DEFAULTCOLOR, LoadCursorW, LoadIconW, LoadImageW, MINMAXINFO, MSG, PostQuitMessage,
-    RegisterClassExW, SM_CXICON, SM_CXSMICON, SM_CYICON, SM_CYSMICON, SPI_GETCLIENTAREAANIMATION,
-    SPI_GETWORKAREA, SW_RESTORE, SW_SHOW, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW,
-    SYSTEM_METRICS_INDEX, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetForegroundWindow, SetTimer,
-    SetWindowLongPtrW, SetWindowPos, ShowWindow, SystemParametersInfoW, WINDOW_EX_STYLE,
-    WINDOW_STYLE, WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN, WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX,
-    WM_CTLCOLORSTATIC, WM_DESTROY, WM_DPICHANGED, WM_DRAWITEM, WM_ERASEBKGND, WM_GETDLGCODE,
-    WM_GETMINMAXINFO, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL,
-    WM_NCDESTROY, WM_NOTIFY, WM_PAINT, WM_QUERYENDSESSION, WM_SIZE, WM_SYSKEYDOWN, WM_TIMER,
-    WM_VSCROLL, WNDCLASSEXW,
+    GetAncestor, GetCursorPos, GetLastActivePopup, GetNextDlgTabItem, GetParent, GetWindowLongPtrW,
+    GetWindowRect, HICON, HWND_TOPMOST, IDC_ARROW, IMAGE_ICON, IsChild, IsIconic, IsWindow,
+    KillTimer, LR_DEFAULTCOLOR, LoadCursorW, LoadIconW, LoadImageW, MINMAXINFO, MSG,
+    PostQuitMessage, RegisterClassExW, SM_CXICON, SM_CXSMICON, SM_CYICON, SM_CYSMICON,
+    SPI_GETCLIENTAREAANIMATION, SPI_GETWORKAREA, SW_RESTORE, SW_SHOW, SWP_NOACTIVATE, SWP_NOSIZE,
+    SWP_NOZORDER, SWP_SHOWWINDOW, SYSTEM_METRICS_INDEX, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
+    SetForegroundWindow, SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+    SystemParametersInfoW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN,
+    WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC, WM_DESTROY, WM_DPICHANGED, WM_DRAWITEM,
+    WM_ERASEBKGND, WM_GETDLGCODE, WM_GETMINMAXINFO, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY, WM_NOTIFY, WM_PAINT, WM_QUERYENDSESSION, WM_SIZE,
+    WM_SYSKEYDOWN, WM_TIMER, WM_VSCROLL, WNDCLASSEXW,
 };
 use windows::core::{HSTRING, PCWSTR, Result, w};
 
@@ -78,8 +78,8 @@ use draw::{animate, colours, custom_draw, draw_wheel_again};
 pub use draw::{paint_canvas, paint_grid, scaled};
 
 use save::{
-    close_window, flush, keep_editing, load, pump, save_what_is_valid, schedule, start_timer,
-    stop_download, stop_timer, work,
+    close_dialog, close_window, flush, keep_editing, load, pump, save_what_is_valid, schedule,
+    start_timer, stop_download, stop_timer, work,
 };
 use view::refresh;
 
@@ -109,6 +109,8 @@ pub const APP_FORGET: u32 = 0x800b;
 const APP_LEFT: u32 = 0x800c;
 /// Show the Add-ons page.
 pub const APP_ADDONS: u32 = 0x800d;
+/// Closes without saving: asked for by a button, whose own code still runs when it asks.
+const APP_DISCARD: u32 = 0x800e;
 
 // Control ids. 1 and 2 are what Enter and Escape send.
 const ID_ENTER: usize = 1;
@@ -128,6 +130,8 @@ const TIMER: usize = 1;
 const REST_TIMER: usize = 2;
 const REST_MS: u32 = 350;
 const ANIMATION_TIMER: usize = 3;
+/// Closes the dialog that is open, so that the window can follow it.
+const DIALOG_TIMER: usize = 4;
 const ANIMATION_MS: f32 = 150.0;
 
 const OVERLAPPED: u32 = 0x00cf_0000;
@@ -263,6 +267,8 @@ struct Win {
     drag: Cell<Option<Drag>>,
     /// A dialog of ours is open.
     modal: Cell<bool>,
+    /// A close that waits for the dialog to be gone.
+    closing: Cell<bool>,
 }
 
 fn win<'a>(window: HWND) -> Option<&'a Win> {
@@ -442,6 +448,7 @@ pub fn create(app: Arc<dyn App>, forced_dpi: Option<u32>, shared: Arc<Shared>) -
         art: RefCell::default(),
         drag: Cell::new(None),
         modal: Cell::new(false),
+        closing: Cell::new(false),
     });
     let pointer = Rc::into_raw(data);
     // SAFETY: freed at WM_NCDESTROY.
@@ -749,6 +756,7 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
             match wparam.0 {
                 REST_TIMER => rest(win),
                 ANIMATION_TIMER => animate(win),
+                DIALOG_TIMER => close_dialog(win),
                 _ => {
                     flush(win);
                     refresh(win);
@@ -867,6 +875,11 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
         WM_QUERYENDSESSION => {
             save_what_is_valid(win);
             LRESULT(1)
+        }
+        APP_DISCARD => {
+            // SAFETY: our own window.
+            let _ = unsafe { DestroyWindow(window) };
+            LRESULT(0)
         }
         WM_CLOSE => {
             close_window(win);
