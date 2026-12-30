@@ -376,7 +376,11 @@ fn an_added_step_keeps_the_refused_text_of_another() {
 #[test]
 fn a_move_that_moves_nothing_keeps_the_refused_text() {
     let mut model = refused_in_a_step();
-    model.move_step(1, 2);
+    let count = match model.face().and_then(|f| f.action) {
+        Some(Action::Combo { steps }) => steps.len(),
+        _ => 0,
+    };
+    model.move_step(count - 1, count);
     assert_eq!(model.typed_at(Some(0)), Some("http:/"));
     model.move_step(1, 0);
     assert!(!model.has_typed());
@@ -412,6 +416,86 @@ fn a_late_picture_goes_to_the_item_it_was_made_for() {
     model.delete(Spot::Slot(1));
     assert!(!model.give_icon(&key, "pic:0123456789abcdef"));
     assert!(model.message.is_some());
+}
+
+const PICTURE: &str = "auto:0123456789abcdef";
+
+/// A website item that already has its site's icon.
+fn with_site_icon() -> Model {
+    let mut model = model();
+    model.add(Tile::Website, Spot::Slot(1));
+    model.type_value(None, "https://one.example/a".to_owned());
+    let what = What::Site("https://one.example/a".to_owned());
+    model.editor.amend(|c| {
+        whirl_core::picture_icon::set_icon(c, &what, "Globe", PICTURE);
+    });
+    assert_eq!(icon_of(&model), PICTURE);
+    model.select(Spot::Slot(2), false);
+    model.select(Spot::Slot(1), false);
+    model
+}
+
+fn icon_of(model: &Model) -> String {
+    model.face().map(|f| f.icon.to_owned()).unwrap_or_default()
+}
+
+#[test]
+fn another_host_takes_the_sites_icon_away_and_undo_brings_both_back() {
+    let mut model = with_site_icon();
+    let before = model.config().clone();
+    // Typed letter by letter, and one step all the same. The switch being off changes nothing.
+    model.editor.amend(|c| c.site_icons = false);
+    for typed in ["https://two.exampl/a", "https://two.example/a"] {
+        model.type_value(None, typed.to_owned());
+        assert_eq!(icon_of(&model), "Globe");
+    }
+    model.undo();
+    assert_eq!(icon_of(&model), PICTURE);
+    let mut before = before;
+    before.site_icons = false;
+    assert_eq!(model.config(), &before);
+}
+
+#[test]
+fn a_site_icon_that_cannot_be_fetched_leaves_the_plain_one() {
+    let mut model = with_site_icon();
+    model.type_value(None, "https://two.example".to_owned());
+    model.field_left();
+    let what = What::Site("https://two.example".to_owned());
+    assert!(model.wanted.contains(&(what.clone(), "Globe".to_owned())));
+    model.arrived(&what, "Globe", Err("No icon.".to_owned()));
+    assert_eq!(icon_of(&model), "Globe");
+}
+
+#[test]
+fn another_path_or_query_keeps_the_sites_icon() {
+    let mut model = with_site_icon();
+    model.type_value(None, "https://ONE.example/b?q=1".to_owned());
+    assert_eq!(icon_of(&model), PICTURE);
+}
+
+#[test]
+fn a_picked_icon_stays_with_another_host() {
+    let mut model = with_site_icon();
+    model.pick_icon("pic:fedcba9876543210");
+    model.type_value(None, "https://two.example".to_owned());
+    assert_eq!(icon_of(&model), "pic:fedcba9876543210");
+}
+
+#[test]
+fn another_program_takes_the_apps_icon_away() {
+    let mut model = model();
+    model.add(Tile::App, Spot::Slot(1));
+    model.set_value(None, r"C:\Menu\one.exe".to_owned(), false);
+    model.editor.amend(|c| {
+        let what = What::App(r"C:\Menu\one.exe".to_owned());
+        for old in ["AppWindow", "Circle"] {
+            whirl_core::picture_icon::set_icon(c, &what, old, PICTURE);
+        }
+    });
+    assert_eq!(icon_of(&model), PICTURE);
+    model.set_value(None, r"C:\Menu\two".to_owned(), true);
+    assert_eq!(icon_of(&model), "AppWindow");
 }
 
 #[test]

@@ -32,6 +32,24 @@ pub struct NewWheel {
     pub program: String,
 }
 
+/// The kind's own icon, if a picture taken from `old` would be wrong for `new`: another site, or
+/// another program or file. A change of path or query leaves a site the same.
+fn stale_icon(old: &Action, new: &Action) -> Option<&'static str> {
+    let host = |address: &str| {
+        let rest = address.split_once("://").map_or(address, |(_, rest)| rest);
+        let end = rest.find(['/', '\\', '?', '#']).unwrap_or(rest.len());
+        rest[..end].trim().to_lowercase()
+    };
+    let tile = match (What::of(old)?, What::of(new)) {
+        (What::Site(a), Some(What::Site(b))) if host(&a) == host(&b) => return None,
+        (What::App(a), Some(What::App(b))) if a.eq_ignore_ascii_case(&b) => return None,
+        // A path half typed looks like a folder's: the old target says what the item is.
+        (What::App(_), Some(What::App(_))) => Tile::of(old),
+        _ => Tile::of(new),
+    };
+    Some(tile.icon())
+}
+
 /// Everything the window shows.
 pub struct Model {
     pub editor: Editor,
@@ -635,6 +653,9 @@ impl Model {
         change: impl FnOnce(&mut Action),
     ) {
         let (wheel, at) = (self.wheel.clone(), self.sel);
+        // A step of a combo has no icon of its own.
+        let old = self.face().and_then(|f| f.action.cloned());
+        let old = old.filter(|_| step.is_none());
         self.editor.apply(tag, |c| {
             let Some(slot) = editor::slot_mut(c, &wheel, at.slot()) else {
                 return;
@@ -643,8 +664,17 @@ impl Model {
                 Spot::Slot(_) => None,
                 Spot::Child(_, i) => Some(i),
             };
-            if let Some(action) = editor::action_mut(slot, ActionAt { child, step }) {
-                change(action);
+            let Some(action) = editor::action_mut(slot, ActionAt { child, step }) else {
+                return;
+            };
+            change(action);
+            // The picture of the old target goes in the same step: the new one may never come.
+            if let Some(plain) = old.as_ref().and_then(|old| stale_icon(old, action)) {
+                Self::face_mut(c, &wheel, at, |_, icon| {
+                    if icon.starts_with("auto:") {
+                        plain.clone_into(icon);
+                    }
+                });
             }
         });
         if step.is_none() {

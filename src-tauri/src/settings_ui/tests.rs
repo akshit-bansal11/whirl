@@ -1965,7 +1965,7 @@ fn a_half_typed_site_is_not_asked_while_closing_is_in_question() {
     until("the question", || named(window, "Keep editing").is_some());
     sleep(Duration::from_millis(1000));
     assert_eq!(*lock(&app.asked), Vec::<String>::new());
-    let _ = super::close();
+    discard();
 }
 
 #[test]
@@ -1984,7 +1984,7 @@ fn what_waits_for_its_icon_is_asked_after_keep_editing() {
     until("the question", || named(window, "Keep editing").is_some());
     click(window, "Keep editing");
     until("the request", || !lock(&app.asked).is_empty());
-    let _ = super::close();
+    discard();
 }
 
 #[test]
@@ -2006,6 +2006,29 @@ fn quit_waits_when_a_save_leaves_the_refused_text() {
     assert!(!quit.is_finished());
     click(window, "Close without saving");
     assert!(quit.join().expect("quit"));
+}
+
+#[test]
+fn a_host_changed_and_closed_at_once_saves_no_old_site_icon() {
+    let _serial = serial();
+    let app = fake("oldsite");
+    let mut config = defaults();
+    let mut item = super::form::Tile::Website.slot();
+    item.icon = "auto:0123456789abcdef".to_owned();
+    config.sets[0].slots[0] = Some(item);
+    store::save(&app.dir, &config).expect("config");
+    *lock(&app.config) = config;
+    let window = open(&app, None);
+    send(window, 0x6, 1, 0);
+    let field = labelled(window, "Address");
+    focus_on(window, field);
+    type_in(field, "https://other.example");
+    post(window, 0x10, 0, 0);
+    until("the window to close", || !open_window(window));
+    assert!(super::close());
+    let saved = String::from_utf8_lossy(&file(&app)).into_owned();
+    assert!(saved.contains("https://other.example"));
+    assert!(!saved.contains("auto:0123456789abcdef"));
 }
 
 #[test]
