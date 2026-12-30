@@ -167,4 +167,17 @@ foreach ($name in $downloaded) {
   if (Test-Path (Join-Path $addons $name)) { throw "Uninstall left the add-on file $name" }
 }
 if (-not (Test-Path $myAddon)) { throw 'Uninstall removed a file in the add-ons folder that it did not put there' }
+# An add-ons folder that only points elsewhere: nothing is removed through it.
+Start-Installer
+$elsewhere = Join-Path $env:TEMP 'whirl-addons-elsewhere'
+New-Item -ItemType Directory -Force $elsewhere | Out-Null
+foreach ($name in $downloaded) { Set-Content (Join-Path $elsewhere $name) 'stand-in' }
+Rename-Item $addons 'addons-kept'
+New-Item -ItemType Junction -Path $addons -Target $elsewhere | Out-Null
+Start-Process (Join-Path $dir 'uninstall.exe') -ArgumentList '/S' -Wait
+for ($i = 0; $i -lt 150 -and ((Test-Path $exe) -or (Test-Path $key)); $i++) { Start-Sleep -Milliseconds 200 }
+if ((Test-Path $exe) -or (Test-Path $key)) { throw 'the second uninstall left the program behind' }
+foreach ($name in $downloaded) {
+  if (-not (Test-Path (Join-Path $elsewhere $name))) { throw "Uninstall removed $name through a junction" }
+}
 Write-Host 'installed, upgraded, uninstalled; config kept'

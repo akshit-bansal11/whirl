@@ -101,10 +101,18 @@ Section "Uninstall"
   Delete "$INSTDIR\uninstall.exe"
   ; The add-ons: each file Whirl downloads by its name (a test of the list checks this), its own
   ; records and half files. An upgrade leaves them all.
-  Delete "$INSTDIR\addons\yt-dlp.exe"
-  Delete "$INSTDIR\addons\*.addon.json"
-  Delete "$INSTDIR\addons\*.whirl-part"
-  RMDir "$INSTDIR\addons"
+  ; Not through a junction or a link (FILE_ATTRIBUTE_REPARSE_POINT): files of the same names
+  ; elsewhere could be anyone's. There are no folders in it.
+  System::Call 'kernel32::GetFileAttributesW(w "$INSTDIR\addons") i .r0'
+  IntOp $1 $0 & 0x400
+  ${If} $0 == -1
+  ${OrIf} $1 = 0
+    Delete "$INSTDIR\addons\yt-dlp.exe"
+    Delete "$INSTDIR\addons\*.addon.json"
+    Delete "$INSTDIR\addons\*.whirl-part"
+    Delete "$INSTDIR\addons\*.whirl-old"
+    RMDir "$INSTDIR\addons"
+  ${EndIf}
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\Whirl.lnk"
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Whirl"
