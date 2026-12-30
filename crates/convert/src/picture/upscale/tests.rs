@@ -161,7 +161,8 @@ fn the_middle_says_the_size_and_what_is_too_large_is_grey() {
     annotate(&mut offer, Some((2000, 1500)), true);
     assert_eq!(offer.options[1].note.as_deref(), Some("8000 x 6000 px"));
     let off: Vec<_> = offer.options.iter().map(|c| c.off.as_deref()).collect();
-    assert_eq!(off, [None, None, Some(TOO_LARGE), Some(TOO_LARGE)]);
+    // 8x of 3 megapixels is 192, which still fits.
+    assert_eq!(off, [None, None, None, Some(TOO_LARGE)]);
     let mut offer = entry(&[&MODELS[2]]);
     annotate(&mut offer, Some((6000, 4000)), true);
     assert_eq!(offer.options[0].off.as_deref(), Some(TOO_LARGE_2X));
