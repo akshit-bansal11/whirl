@@ -6,8 +6,11 @@ use whirl_core::wheel_state::State as Wheel;
 /// The way from each item's place to where it is drawn: the slots, then the ring's places.
 pub type Shift = [(f32, f32); 16];
 
+/// An item's index, its label and icon, and where it is.
+type Placed<'a> = (usize, (&'a str, &'a str), (f32, f32));
+
 /// The items of the picture: index, name and icon, and the middle of where it is.
-fn items(wheel: &Wheel) -> Vec<(usize, (&str, &str), (f32, f32))> {
+fn items(wheel: &Wheel) -> Vec<Placed<'_>> {
     let Some(set) = wheel.model.as_ref().and_then(|m| m.sets.first()) else {
         return Vec::new();
     };

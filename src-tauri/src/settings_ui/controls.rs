@@ -330,6 +330,9 @@ pub struct Control {
     pub text: Option<HWND>,
 }
 
+/// A control and where it goes: x, y, width, height.
+type Place = (HWND, i32, i32, i32, i32);
+
 /// One scrolling column of controls.
 pub struct Column {
     pub panel: HWND,
@@ -445,7 +448,7 @@ impl Column {
         // The scroll bar's room is kept in the panel, so that nothing jumps when it appears.
         let inner = width - 2 * pad - if nav { 0 } else { px(14) };
         let fonts = look.fonts();
-        let mut places: Vec<(HWND, i32, i32, i32, i32)> = Vec::new();
+        let mut places: Vec<Place> = Vec::new();
         let (mut x, mut y, mut row) = (pad, pad, 0);
         if tray {
             (places, y) = self.tray_places(look, width);
@@ -567,7 +570,7 @@ impl Column {
 
     /// The row of new items: as many to a line as fit, each line in the middle, and the bin
     /// alone at the right end. Returns the places and where the last line ends.
-    fn tray_places(&self, look: &Look, width: i32) -> (Vec<(HWND, i32, i32, i32, i32)>, i32) {
+    fn tray_places(&self, look: &Look, width: i32) -> (Vec<Place>, i32) {
         let px = |v| look.px(v);
         let (pad, gap, h, bin) = (px(8), px(6), px(52), px(84));
         let small = look.fonts().small;
@@ -685,19 +688,6 @@ fn scroll_bar(panel: HWND, height: i32, visible: i32, at: i32) {
 /// Keys are pressed into these, not typed.
 fn read_only(field: Field) -> bool {
     matches!(field, Field::Shortcut | Field::Keys | Field::StepKeys(_))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_recorder_is_read_only() {
-        for field in [Field::Shortcut, Field::Keys, Field::StepKeys(1)] {
-            assert!(read_only(field));
-        }
-        assert!(!read_only(Field::Value(None)));
-    }
 }
 
 fn create(look: &Look, panel: HWND, item: &Item, id: usize) -> Result<Control> {
@@ -826,5 +816,18 @@ fn update(item: &Item, control: &Control) {
         Item::Grid {
             icons, selected, ..
         } => super::grid::update(window, icons, *selected),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_recorder_is_read_only() {
+        for field in [Field::Shortcut, Field::Keys, Field::StepKeys(1)] {
+            assert!(read_only(field));
+        }
+        assert!(!read_only(Field::Value(None)));
     }
 }

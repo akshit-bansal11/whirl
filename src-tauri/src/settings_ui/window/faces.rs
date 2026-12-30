@@ -166,7 +166,7 @@ fn icon(win: &Win, dc: HDC, name: &str, (x, y): (i32, i32), side: i32, rgb: u32)
     }
 }
 
-pub fn paint(win: &Win, draw: &NMCUSTOMDRAW) {
+pub(super) fn paint(win: &Win, draw: &NMCUSTOMDRAW) {
     let look = &win.look;
     let px = |v| look.px(v);
     let window = draw.hdr.hwndFrom;
@@ -300,7 +300,7 @@ pub fn chip(dc: HDC, area: RECT, radius: i32, chosen: bool) {
 }
 
 /// The soft frame around each text field of a column, lit where the keyboard is.
-pub fn frames(win: &Win, panel: HWND) {
+pub(super) fn frames(win: &Win, panel: HWND) {
     let mut paint = PAINTSTRUCT::default();
     // SAFETY: between BeginPaint and EndPaint of our own window.
     unsafe {
