@@ -33,6 +33,10 @@ Whirl needs no device and no account. `crates/core` (the config, the wheel's geo
 4. Add a line under **Unreleased** in [CHANGELOG.md](CHANGELOG.md) when a user would notice the change.
 5. Open a pull request against `main`. Its title follows [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) (`feat`, `fix`, `build`, `chore`, `ci`, `docs`, `style`, `refactor`, `perf`, `test`), because the squash merge makes it the commit.
 
+## Translations
+
+A change to `README.md` needs the same change in each file in `docs/readme`, then a new stamp: see [docs/DEVELOPING.md](docs/DEVELOPING.md#translations-of-the-readme).
+
 ## Lock files
 
 `Cargo.lock` is committed and CI builds with it. When a `Cargo.toml` changes and you have no Rust toolchain at hand, the Lock workflow (`.github/workflows/lock.yml`) makes a new lock file on GitHub.
