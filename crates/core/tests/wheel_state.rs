@@ -760,4 +760,3 @@ fn a_converter_wheel_without_a_drag_has_no_dot_area_and_turns_by_wheel_and_page_
         }
     }
 }
-
