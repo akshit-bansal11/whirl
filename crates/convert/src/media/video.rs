@@ -30,6 +30,8 @@ struct Target {
     rates: Option<(u64, u64)>,
     speed: f64,
     mute: bool,
+    /// The stored rotation to write, counter-clockwise. The streams are then only copied.
+    rotation: Option<i32>,
 }
 
 fn extension(ext: &str) -> &'static str {
@@ -181,6 +183,16 @@ fn missing_encoder(codec: &str) -> Error {
     })
 }
 
+/// The rotation a file is to have after this turn, as FFmpeg counts: counter-clockwise.
+fn turned(rotation: i32, option: &str) -> i32 {
+    let turn = match option {
+        "left" => 90,
+        "turn" => 180,
+        _ => 270,
+    };
+    (rotation + turn).rem_euclid(360)
+}
+
 /// Everything before the output's name.
 fn command(
     ctx: &Ctx,
@@ -195,6 +207,11 @@ fn command(
         .video()
         .ok_or_else(|| Error::new("There is no picture in the file"))?;
     let mut all = args(["-fflags", "+genpts"]);
+    if let Some(rotation) = target.rotation {
+        // An input option: it replaces the stored rotation.
+        let option = format!("-display_rotation:{}", video.index);
+        push(&mut all, [&option, &rotation.to_string()]);
+    }
     input(&mut all, ctx, source)?;
     push(&mut all, ["-map", &format!("0:{}", video.index)]);
     if copy_video {
@@ -221,8 +238,11 @@ fn command(
         for (n, stream) in info.audio().enumerate() {
             push(&mut all, ["-map", &format!("0:{}", stream.index)]);
             let codec = format!("-c:a:{n}");
-            let copy =
-                target.speed == 0.0 && target.rates.is_none() && keeps(ext, "Audio", &stream.codec);
+            // A turn stays in its container, so all sound can stay as it is.
+            let copy = target.rotation.is_some()
+                || (target.speed == 0.0
+                    && target.rates.is_none()
+                    && keeps(ext, "Audio", &stream.codec));
             if copy {
                 push(&mut all, [&codec, "copy"]);
                 continue;
@@ -325,12 +345,15 @@ fn encode(
         info.claim()
     };
     let too_large = target.height > 0 && video.width.min(video.height) > target.height;
-    let copy = !target.recompress && !too_large && keeps(target.ext, "Video", &video.codec);
+    let turn = target.rotation.is_some();
+    let copy =
+        turn || (!target.recompress && !too_large && keeps(target.ext, "Video", &video.codec));
     if copy {
         let all = command(ctx, source, info, target, true, false)?;
         match write_checked(ctx, all, out, duration, claim) {
             Ok(path) => return Ok(path),
-            Err(error) if ctx.cancelled() => return Err(error),
+            // A turn is only ever made without loss.
+            Err(error) if turn || ctx.cancelled() => return Err(error),
             // Some streams cannot be moved as they are; recompressing them still works.
             Err(_) => {}
         }
@@ -770,6 +793,7 @@ pub(super) fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
             let out = ctx.output(source, target.ext);
             return encode(ctx, source, &info, &target, &out).map(|p| vec![p]);
         }
+        "rotate" => target.rotation = Some(turned(info.rotation, option)),
         "compress" => {
             (target.ext, target.codec) = ("mp4", "h264");
             target.recompress = true;

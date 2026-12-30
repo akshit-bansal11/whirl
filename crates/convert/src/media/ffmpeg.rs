@@ -57,6 +57,8 @@ pub(super) struct Info {
     /// The duration is only FFmpeg's guess from the bit rate.
     pub guessed: bool,
     pub streams: Vec<Stream>,
+    /// The stored turn the picture is shown with, counter-clockwise, 0 to 359.
+    pub rotation: i32,
     /// Bytes of the file.
     pub size: u64,
 }
@@ -88,7 +90,6 @@ impl Info {
 /// lines read here, so text from the file cannot pose as one.
 pub(super) fn parse(log: &str) -> Info {
     let mut info = Info::default();
-    let mut rotated = false;
     // Streams tied together, a film and its time code, are listed one step further in.
     let mut grouped = false;
     for line in log.lines() {
@@ -108,17 +109,28 @@ pub(super) fn parse(log: &str) -> Info {
             if let Some(stream) = stream(rest) {
                 info.streams.push(stream);
             }
-        } else if line.contains("displaymatrix: rotation of")
-            && (line.contains("90.00") || line.contains("270.00"))
-        {
-            rotated = true;
+        } else if let Some(angle) = rotation(line) {
+            info.rotation = angle;
         }
     }
     // FFmpeg turns the picture upright when it recompresses, so the sides swap.
-    if rotated && let Some(video) = info.streams.iter_mut().find(|s| s.kind == "Video") {
+    if info.rotation % 180 == 90
+        && let Some(video) = info.streams.iter_mut().find(|s| s.kind == "Video") {
         std::mem::swap(&mut video.width, &mut video.height);
     }
     info
+}
+
+/// The angle of a line about a stream's display matrix, however FFmpeg names that. A tag cannot
+/// pose as one: its line starts with the tag's name.
+fn rotation(line: &str) -> Option<i32> {
+    let (head, tail) = line.split_once("rotation of ")?;
+    let head = head.trim_start().to_ascii_lowercase();
+    if !(head.starts_with("display") && head.ends_with("matrix: ")) {
+        return None;
+    }
+    let degrees: f64 = tail.split(' ').next()?.parse().ok()?;
+    Some((degrees.round() as i32).rem_euclid(360))
 }
 
 fn stream(rest: &str) -> Option<Stream> {
