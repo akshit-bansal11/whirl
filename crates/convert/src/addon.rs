@@ -10,8 +10,8 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 use whirl_core::addons::{
-    AddOn, HOSTS, Installed, Keep, LINKED, PART, RECORD, Record, Source, Swap, find, linked,
-    stray, sweep,
+    AddOn, HOSTS, Installed, Keep, LINKED, PART, RECORD, Record, Source, Swap, find, linked, stray,
+    sweep,
 };
 use windows::Win32::Networking::WinHttp::*;
 use windows::Win32::Security::Cryptography::{
