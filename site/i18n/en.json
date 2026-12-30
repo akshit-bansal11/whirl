@@ -42,7 +42,7 @@
   },
   "drag": {
     "heading": "Drag to convert",
-    "lead": "Drag a file from File Explorer, press Alt+Q, and drop it onto a format. Nothing is uploaded, here on this page or in the app. In the app you can also drag a link onto the wheel and save its video, sound or subtitles with yt-dlp, which you download in Settings. Only download what you have the right to; many sites forbid it in their terms.",
+    "lead": "Drag a file from File Explorer, press Alt+Q: the wheel takes it, and you pick a format. Nothing is uploaded, here on this page or in the app. In the app you can also drag a link, press Alt+Q and save its video, sound or subtitles with yt-dlp, which you download in Settings. Only download what you have the right to; many sites forbid it in their terms.",
     "privacyNote": "Files are read locally on your PC, and new files are saved next to the originals, or in a folder you choose, without overwriting anything.",
     "chipsLabel": "Sample files to drag or tap",
     "stageLabel": "Converter wheel drop stage",
@@ -156,7 +156,7 @@
     "item3Title": "Careful logs and text reads",
     "item3Body": "The log is meant to hold no content: no selected text, file paths, commands or addresses. Password fields are not read.",
     "item4Title": "Online only when needed",
-    "item4Body": "By itself, Whirl goes online only to fetch a website's icon, from that website, and you can switch that off. An add-on is fetched only when you press Download or Update, and a link is looked up only after you drop it on the wheel. Search on selected text and web addresses open in your browser."
+    "item4Body": "By itself, Whirl goes online only to fetch a website's icon, from that website, and you can switch that off. An add-on is fetched only when you press Download or Update, and a link is looked up only after the wheel has taken it. Search on selected text and web addresses open in your browser."
   },
   "install": {
     "heading": "Install",

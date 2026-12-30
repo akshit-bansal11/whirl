@@ -160,11 +160,6 @@ fn take(app: &AppState, session: u32) {
         give_up(app, session);
         return;
     }
-    // The end-to-end tests of dropping by hand switch this off.
-    if cfg!(feature = "e2e") && std::env::var_os("WHIRL_E2E_BY_HAND").is_some() {
-        give_up(app, session);
-        return;
-    }
     if let Some(d) = lock(&ACTIVE).as_mut() {
         d.sent = true;
     }

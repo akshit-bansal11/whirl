@@ -1,4 +1,4 @@
-<!-- source: sha256:f0bf3705994e -->
+<!-- source: sha256:a67ff680e9d9 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Windows için fare işaretçinizin olduğu yerde açılan yuvarlak menü: uygulama açın, komut çalıştırın, seçili metin üzerinde işlem yapın ve dosya dönüştürün.</p>
@@ -84,7 +84,7 @@ Tüm tuşlar [kullanıcı kılavuzunda](../USER-GUIDE.md#keys) yer alır.
 
 1. Dosya Gezgini'nde bir veya daha fazla dosyayı sürüklemeye başlayın. Fare düğmesini basılı tutun.
 2. **Alt+Q** tuşlarına basın. Çark, bu dosyaların hangi biçimlere dönüştürülebileceğini gösterir.
-3. Dosyaları bir biçimin üzerine bırakın. Çark açıldıktan sonra tuşları istediğiniz an bırakabilirsiniz.
+3. Çark dosyaları hemen alır: fare düğmesini bırakın ve bir biçim seçin.
 
 Yeni dosyalar orijinallerin yanına kaydedilir. Orijinaller değiştirilmez ve hiçbir dosyanın üzerine yazılmaz. Görseller, PDF, video, ses, altyazı, belgeler, tablolar, veri, arşivler, e-kitaplar, yazı tipleri, 3D modeller, haritalar, kişiler ve çizimlerle çalışır. [Biçimlerin tam listesi](../USER-GUIDE.md#what-it-converts) ve sınırlamalar kullanıcı kılavuzundadır.
 
@@ -94,7 +94,7 @@ Bilgisayarınızda çalışan bir yapay zeka modeliyle bir görseli eni ve boyu 
 
 ## Bağlantıdan indirme
 
-Bir bağlantıyı sürükleyin, **Alt+Q** tuşlarına basın ve çarkın üzerine bırakın. Videoyu bağlantıda bulunan kalitelerde MP4, WEBM veya MKV olarak, yalnızca sesini MP3, M4A veya Opus olarak ya da altyazılarını kaydedin. Bunun için Ayarlar'daki **Add-ons** sayfasından indirdiğiniz yt-dlp kullanılır. Yalnızca hakkınız olan içerikleri indirin; birçok site bunu koşullarında yasaklar.
+Bir bağlantıyı sürükleyip **Alt+Q** tuşlarına basın: çark onu alır. Videoyu bağlantıda bulunan kalitelerde MP4, WEBM veya MKV olarak, yalnızca sesini MP3, M4A veya Opus olarak ya da altyazılarını kaydedin. Bunun için Ayarlar'daki **Add-ons** sayfasından indirdiğiniz yt-dlp kullanılır. Yalnızca hakkınız olan içerikleri indirin; birçok site bunu koşullarında yasaklar.
 
 ## Ayarlar
 
@@ -114,7 +114,7 @@ Whirl ilk kez çalıştığında çarkta standart simgesi veya düz daire olan u
 - Hesap yok ve izleme yok. Whirl kendini güncellemez; indirme araçlarında bir **Update** (Güncelle) düğmesi vardır.
 - Dosyalarınız kendi bilgisayarınızda dönüştürülür ve büyütülür. Hiçbir yere yüklenmezler.
 - Whirl kendi başına tek bir şey için internete bağlanır: çarka eklediğiniz bir web sitesinin simgesini o siteden ister. Bunu kapatabilirsiniz.
-- Bir eklenti yalnızca **Download** (İndir) veya **Update** düğmesine bastığınızda alınır. Bir bağlantı yalnızca çarka bırakıldıktan sonra sorgulanır.
+- Bir eklenti yalnızca **Download** (İndir) veya **Update** düğmesine bastığınızda alınır. Bir bağlantı yalnızca çark onu aldıktan sonra sorgulanır.
 - Seçili metin üzerinde **Search** (Ara), o metinle tarayıcınızda Google'ı açar.
 - `config.json`, seçtiğinizde çalışan komutlar içerir. Güvenmediğiniz birinden gelen dosyayı kullanmayın.
 

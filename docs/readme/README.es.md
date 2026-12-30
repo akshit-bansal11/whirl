@@ -1,4 +1,4 @@
-<!-- source: sha256:f0bf3705994e -->
+<!-- source: sha256:a67ff680e9d9 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Un menú circular para Windows que se abre en el puntero del ratón: abre aplicaciones, ejecuta comandos, actúa sobre texto seleccionado y convierte archivos.</p>
@@ -84,7 +84,7 @@ Todas las teclas están en la [guía del usuario](../USER-GUIDE.md#keys).
 
 1. Empieza a arrastrar uno o más archivos en el Explorador de archivos. Mantén pulsado el botón del ratón.
 2. Pulsa **Alt+Q**. La rueda muestra en qué se pueden convertir esos archivos.
-3. Suelta los archivos sobre un formato. Puedes soltar las teclas en cualquier momento una vez abierta la rueda.
+3. La rueda toma los archivos al momento: suelta el botón del ratón y elige un formato.
 
 Los archivos nuevos se guardan junto a los originales. Los originales no se modifican y no se sobrescribe nada. Funciona con imágenes, PDF, vídeo, audio, subtítulos, documentos, hojas de cálculo, datos, archivos comprimidos, libros electrónicos, fuentes, modelos 3D, mapas, contactos y dibujos. La [lista completa de formatos](../USER-GUIDE.md#what-it-converts) y los límites están en la guía del usuario.
 
@@ -94,7 +94,7 @@ Haz una imagen 2, 4, 8 o 16 veces más ancha y alta con un modelo de IA que se e
 
 ## Descargar desde un enlace
 
-Arrastra un enlace, pulsa **Alt+Q** y suéltalo en la rueda. Guarda el vídeo como MP4, WEBM o MKV, en las calidades que tenga el enlace, o solo el sonido como MP3, M4A u Opus, o sus subtítulos. Esto usa yt-dlp, que descargas en Ajustes, página **Add-ons**. Descarga solo aquello a lo que tengas derecho; muchos sitios lo prohíben en sus condiciones.
+Arrastra un enlace y pulsa **Alt+Q**: la rueda lo toma. Guarda el vídeo como MP4, WEBM o MKV, en las calidades que tenga el enlace, o solo el sonido como MP3, M4A u Opus, o sus subtítulos. Esto usa yt-dlp, que descargas en Ajustes, página **Add-ons**. Descarga solo aquello a lo que tengas derecho; muchos sitios lo prohíben en sus condiciones.
 
 ## Ajustes
 
@@ -114,7 +114,7 @@ La primera vez que se ejecuta Whirl, las aplicaciones de la rueda que tienen el 
 - Sin cuenta y sin seguimiento. Whirl no se actualiza solo; las herramientas de descarga tienen un botón **Update** (Actualizar).
 - Tus archivos se convierten y se escalan en tu PC. No se suben a ningún sitio.
 - Whirl se conecta a internet por su cuenta solo para una cosa: el icono de un sitio web que pongas en la rueda, pedido a ese mismo sitio web. Puedes desactivarlo.
-- Solo se obtiene un complemento cuando pulsas **Download** (Descargar) o **Update**. Solo se consulta un enlace después de que lo hayas soltado en la rueda.
+- Solo se obtiene un complemento cuando pulsas **Download** (Descargar) o **Update**. Solo se consulta un enlace después de que la rueda lo haya tomado.
 - **Search** (Buscar) sobre texto seleccionado abre tu navegador en Google con ese texto.
 - `config.json` contiene comandos que se ejecutan cuando los eliges. No uses uno de alguien en quien no confíes.
 

@@ -8,9 +8,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- Download video, sound and subtitles from a link: drag it, press the shortcut and drop it on the wheel. The download tools come from the new Add-ons page of Settings, which checks every file before it is used.
+- Download video, sound and subtitles from a link: drag it and press the shortcut, and the wheel takes it. The download tools come from the new Add-ons page of Settings, which checks every file before it is used.
 - AI upscaling of pictures, 2x to 16x, with models you download: **Upscale** on the page Tools. It needs a graphics card with Vulkan.
-- A choice of **How to pick** on the General page: **Quick** or **Manual**. **Quick** is the default: the wheel stays open only while the shortcut is held, and letting go picks the item the pointer is on. A click or Enter while holding still works, Escape closes the wheel, and a wheel opened during a file drag stays until the drop however soon the keys are let go. **Manual** is how Whirl worked before: press once, then click.
+- A choice of **How to pick** on the General page: **Quick** or **Manual**. **Quick** is the default: the wheel stays open only while the shortcut is held, and letting go picks the item the pointer is on. A click or Enter while holding still works, Escape closes the wheel, and a file or link being dragged when the shortcut is pressed is taken by the wheel at once, with no drop by hand. **Manual** is how Whirl worked before: press once, then click.
 - A round menu that opens at the mouse pointer with Alt+Q, used by mouse or keyboard, with search by typing. The shortcut can be changed, also with the Windows key.
 - Submenus, wheel sets, a wheel for selected text and wheels for single apps, with one for VS Code.
 - Actions for apps, files, folders, websites, commands, shortcuts, open windows, clipboard history and the system. Restart, Shut down and clearing the clipboard history are held to confirm.

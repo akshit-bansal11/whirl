@@ -1,4 +1,4 @@
-<!-- source: sha256:f0bf3705994e -->
+<!-- source: sha256:a67ff680e9d9 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Ein rundes Menü für Windows, das sich am Mauszeiger öffnet: Apps öffnen, Befehle ausführen, markierten Text bearbeiten und Dateien umwandeln.</p>
@@ -84,7 +84,7 @@ Alle Tasten stehen im [Benutzerhandbuch](../USER-GUIDE.md#keys).
 
 1. Beginne, eine oder mehrere Dateien im Datei-Explorer zu ziehen. Lass die Maustaste gedrückt.
 2. Drücke **Alt+Q**. Das Rad zeigt, in welche Formate sich die Dateien umwandeln lassen.
-3. Lass die Dateien auf einem Format los. Die Tasten kannst du jederzeit loslassen, sobald das Rad offen ist.
+3. Das Rad nimmt die Dateien sofort: Lass die Maustaste los und wähle ein Format.
 
 Die neuen Dateien werden neben den Originalen gespeichert. Die Originale bleiben unverändert und nichts wird überschrieben. Das funktioniert mit Bildern, PDF, Video, Audio, Untertiteln, Dokumenten, Tabellen, Daten, Archiven, E-Books, Schriftarten, 3D-Modellen, Karten, Kontakten und Zeichnungen. Die [vollständige Formatliste](../USER-GUIDE.md#what-it-converts) und die Einschränkungen findest du im Benutzerhandbuch.
 
@@ -94,7 +94,7 @@ Mach ein Bild mit einem KI-Modell, das auf deinem PC läuft, 2-, 4-, 8- oder 16-
 
 ## Aus einem Link herunterladen
 
-Ziehe einen Link, drücke **Alt+Q** und lass ihn auf dem Rad los. Speichere das Video als MP4, WEBM oder MKV in den Qualitäten, die der Link bietet, oder nur den Ton als MP3, M4A oder Opus, oder die Untertitel. Das nutzt yt-dlp, das du in den Einstellungen auf der Seite **Add-ons** herunterlädst. Lade nur herunter, wozu du das Recht hast; viele Websites verbieten es in ihren Nutzungsbedingungen.
+Ziehe einen Link und drücke **Alt+Q**: Das Rad nimmt ihn an. Speichere das Video als MP4, WEBM oder MKV in den Qualitäten, die der Link bietet, oder nur den Ton als MP3, M4A oder Opus, oder die Untertitel. Das nutzt yt-dlp, das du in den Einstellungen auf der Seite **Add-ons** herunterlädst. Lade nur herunter, wozu du das Recht hast; viele Websites verbieten es in ihren Nutzungsbedingungen.
 
 ## Einstellungen
 
@@ -114,7 +114,7 @@ Beim ersten Start von Whirl bekommen Apps auf dem Rad, die das Standardsymbol od
 - Kein Konto und kein Tracking. Whirl aktualisiert sich nicht selbst; die Download-Werkzeuge haben eine Schaltfläche **Update** (Aktualisieren).
 - Deine Dateien werden auf deinem PC umgewandelt und hochskaliert. Sie werden nicht hochgeladen.
 - Whirl geht von sich aus nur für eine einzige Sache online: um das Symbol einer Website, die du auf das Rad gelegt hast, von dieser Website abzurufen. Das kannst du abschalten.
-- Eine Erweiterung wird erst abgerufen, wenn du auf **Download** (Herunterladen) oder **Update** drückst. Ein Link wird erst nachgeschlagen, nachdem du ihn auf dem Rad losgelassen hast.
+- Eine Erweiterung wird erst abgerufen, wenn du auf **Download** (Herunterladen) oder **Update** drückst. Ein Link wird erst nachgeschlagen, nachdem das Rad ihn angenommen hat.
 - **Search** (Suchen) auf markiertem Text öffnet deinen Browser mit diesem Text bei Google.
 - `config.json` enthält Befehle, die ausgeführt werden, wenn du sie auswählst. Verwende keine Datei von jemandem, dem du nicht vertraust.
 

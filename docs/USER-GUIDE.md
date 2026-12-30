@@ -12,7 +12,7 @@ There are two ways to pick, chosen under **How to pick** in Settings. A change t
 - Letting go in the middle, outside the wheel, on a submenu or with nothing chosen only closes the wheel. So does a quick tap.
 - A click or **Enter** while you hold picks at once.
 - **Restart**, **Shut down** and clearing the clipboard history never run by letting go. Hold the mouse button or **Enter** on them.
-- While you drag files you can let go of the keys at any time once the wheel is open: it stays until the drop or the end of the drag. From the drop on, nothing has to be held, and the same is true of files you copy or pick.
+- If a file or link is being dragged when you press the shortcut, the wheel takes it at once: let go of the mouse button. In **Quick** mode, hold the shortcut, point at a format and let go; letting go anywhere else leaves the wheel open for a click. Files you copy or pick never need the shortcut held.
 - **Escape** closes the wheel, also while you hold the keys.
 - Nothing is picked when a Windows security prompt or the lock screen comes up. If you keep the keys down long after picking something that types text or presses keys, it does not run: let go, then try again.
 
@@ -110,7 +110,7 @@ The page **Converter** has **Save new files** (next to the original, in Download
 
 1. In Settings, open **Add-ons** and download **Download tools** (yt-dlp and QuickJS-NG).
 2. Drag a link, or a selected web address, and keep the mouse button down.
-3. Press **Alt+Q** and drop the link on the wheel. Nothing is asked from the site before you drop.
+3. Press **Alt+Q**. The wheel takes the link; let go of the mouse button. Nothing is asked from the site before the wheel has the link.
 4. Pick **Best quality**, **Video**, **Audio** or **Subtitles**. Video goes by container, then height; audio by format, then rate. Only what the link has, and what fits without re-encoding the picture, is offered.
 
 The file goes to your Downloads folder and never replaces one. **Undo** moves it to the Recycle Bin. **Escape** cancels. Live streams, copy-protected videos and videos that need a login cannot be downloaded. If a site stops working, update the download tools.
@@ -133,9 +133,11 @@ Upscaling makes a picture 2, 4, 8 or 16 times as wide and high with an AI model 
 
 1. Start dragging files in File Explorer and keep the mouse button down.
 2. Press **Alt+Q**.
-3. Drop the files on a format. You can let go of the keys at any time once the wheel is open.
+3. The wheel takes the files at once: let go of the mouse button and pick a format.
 
-When there are more formats than fit, the converter has further pages. The middle of the wheel shows which page you are on, such as **1 of 3**. Turn the pages with the mouse wheel or Page Up and Page Down. While you drag, those stay with File Explorer, so first drop the files in the middle of the wheel: it stays open and nothing is converted until you pick.
+If the wheel cannot take them, for example when the other program runs as administrator, it says **Waiting** or **Drop the link here**: move onto the wheel and drop by hand.
+
+When there are more formats than fit, the converter has further pages. The middle of the wheel shows which page you are on, such as **1 of 3**. Turn the pages with the mouse wheel or Page Up and Page Down. If you are dropping by hand, those stay with File Explorer while you drag, so first drop the files in the middle of the wheel: it stays open and nothing is converted until you pick.
 
 You can also convert without dragging. The **Convert** place has **Last file** (your newest download), **Copied** (files on the clipboard) and **Pick file**.
 

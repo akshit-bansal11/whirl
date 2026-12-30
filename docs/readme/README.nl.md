@@ -1,4 +1,4 @@
-<!-- source: sha256:f0bf3705994e -->
+<!-- source: sha256:a67ff680e9d9 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Een rond menu voor Windows dat bij je muisaanwijzer opent: open apps, voer opdrachten uit, werk met geselecteerde tekst en converteer bestanden.</p>
@@ -84,7 +84,7 @@ Alle toetsen staan in de [gebruikershandleiding](../USER-GUIDE.md#keys).
 
 1. Begin één of meer bestanden te slepen in Verkenner. Houd de muisknop ingedrukt.
 2. Druk op **Alt+Q**. Het wiel laat zien wat deze bestanden kunnen worden.
-3. Laat de bestanden los op een formaat. Je mag de toetsen op elk moment loslaten zodra het wiel open is.
+3. Het wiel neemt de bestanden meteen over: laat de muisknop los en kies een formaat.
 
 De nieuwe bestanden worden naast de originelen opgeslagen. De originelen worden niet gewijzigd en er wordt niets overschreven. Het werkt met afbeeldingen, PDF, video, audio, ondertitels, documenten, spreadsheets, data, archieven, e-books, lettertypen, 3D-modellen, kaarten, contacten en tekeningen. De [volledige lijst met formaten](../USER-GUIDE.md#what-it-converts) en de beperkingen staan in de gebruikershandleiding.
 
@@ -94,7 +94,7 @@ Maak een afbeelding 2, 4, 8 of 16 keer zo breed en hoog met een AI-model dat op 
 
 ## Downloaden vanaf een link
 
-Sleep een link, druk op **Alt+Q** en laat hem los op het wiel. Sla de video op als MP4, WEBM of MKV, in de kwaliteiten die de link heeft, of alleen het geluid als MP3, M4A of Opus, of de ondertitels. Dit gebruikt yt-dlp, dat je downloadt in Instellingen, op de pagina **Add-ons**. Download alleen waar je recht op hebt; veel sites verbieden dit in hun voorwaarden.
+Sleep een link en druk op **Alt+Q**: het wiel neemt hem over. Sla de video op als MP4, WEBM of MKV, in de kwaliteiten die de link heeft, of alleen het geluid als MP3, M4A of Opus, of de ondertitels. Dit gebruikt yt-dlp, dat je downloadt in Instellingen, op de pagina **Add-ons**. Download alleen waar je recht op hebt; veel sites verbieden dit in hun voorwaarden.
 
 ## Instellingen
 
@@ -114,7 +114,7 @@ De eerste keer dat Whirl start, krijgen apps op het wiel die het standaardpictog
 - Geen account en geen tracking. Whirl werkt zichzelf niet bij; de downloadtools hebben een knop **Update** (Bijwerken).
 - Je bestanden worden op je pc geconverteerd en vergroot. Ze worden niet geüpload.
 - Whirl gaat maar voor één ding uit zichzelf het internet op: het pictogram van een website die je op het wiel zet, opgevraagd bij die website. Je kunt dit uitzetten.
-- Een add-on wordt alleen opgehaald als je op **Download** (Downloaden) of **Update** drukt. Een link wordt pas opgezocht nadat je die op het wiel hebt losgelaten.
+- Een add-on wordt alleen opgehaald als je op **Download** (Downloaden) of **Update** drukt. Een link wordt pas opgezocht nadat het wiel die heeft overgenomen.
 - **Search** (Zoeken) bij geselecteerde tekst opent je browser op Google met die tekst.
 - `config.json` bevat opdrachten die worden uitgevoerd zodra je ze kiest. Gebruik er geen van iemand die je niet vertrouwt.
 

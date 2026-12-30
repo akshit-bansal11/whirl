@@ -1,4 +1,4 @@
-<!-- source: sha256:f0bf3705994e -->
+<!-- source: sha256:a67ff680e9d9 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Okrągłe menu dla systemu Windows, które otwiera się przy kursorze myszy: otwieraj aplikacje, uruchamiaj polecenia, działaj na zaznaczonym tekście i konwertuj pliki.</p>
@@ -84,7 +84,7 @@ Wszystkie klawisze znajdziesz w [podręczniku użytkownika](../USER-GUIDE.md#key
 
 1. Zacznij przeciągać jeden lub więcej plików w Eksploratorze plików. Trzymaj wciśnięty przycisk myszy.
 2. Naciśnij **Alt+Q**. Koło pokaże, na co można zamienić te pliki.
-3. Upuść pliki na wybrany format. Gdy koło jest już otwarte, klawisze możesz puścić w dowolnej chwili.
+3. Koło od razu przejmuje pliki: puść przycisk myszy i wybierz format.
 
 Nowe pliki zapisują się obok oryginałów. Oryginały nie są zmieniane i nic nie jest nadpisywane. Działa z obrazkami, PDF, wideo, audio, napisami, dokumentami, arkuszami, danymi, archiwami, e-bookami, czcionkami, modelami 3D, mapami, kontaktami i rysunkami. [Pełna lista formatów](../USER-GUIDE.md#what-it-converts) i ograniczenia są w podręczniku użytkownika.
 
@@ -94,7 +94,7 @@ Powiększ obraz 2, 4, 8 lub 16 razy na szerokość i wysokość za pomocą model
 
 ## Pobieraj z linku
 
-Przeciągnij link, naciśnij **Alt+Q** i upuść go na koło. Zapisz wideo jako MP4, WEBM lub MKV, w jakościach dostępnych w linku, albo tylko jego dźwięk jako MP3, M4A lub Opus, albo jego napisy. Wykorzystuje do tego yt-dlp, który pobierasz w Ustawieniach, na stronie **Add-ons**. Pobieraj tylko to, do czego masz prawo; wiele stron zabrania tego w swoim regulaminie.
+Przeciągnij link i naciśnij **Alt+Q**: koło go przejmie. Zapisz wideo jako MP4, WEBM lub MKV, w jakościach dostępnych w linku, albo tylko jego dźwięk jako MP3, M4A lub Opus, albo jego napisy. Wykorzystuje do tego yt-dlp, który pobierasz w Ustawieniach, na stronie **Add-ons**. Pobieraj tylko to, do czego masz prawo; wiele stron zabrania tego w swoim regulaminie.
 
 ## Ustawienia
 
@@ -114,7 +114,7 @@ Przy pierwszym uruchomieniu Whirl aplikacje na kole, które mają standardową i
 - Bez konta i bez śledzenia. Whirl sam się nie aktualizuje; narzędzia do pobierania mają przycisk **Update** (Aktualizuj).
 - Twoje pliki są konwertowane i powiększane na Twoim komputerze. Nie są nigdzie wysyłane.
 - Whirl sam łączy się z internetem tylko w jednym celu: aby pobrać ikonę strony internetowej dodanej do koła, bezpośrednio z tej strony. Możesz to wyłączyć.
-- Dodatek jest pobierany dopiero wtedy, gdy naciśniesz **Download** (Pobierz) lub **Update**. Link jest sprawdzany dopiero po upuszczeniu go na koło.
+- Dodatek jest pobierany dopiero wtedy, gdy naciśniesz **Download** (Pobierz) lub **Update**. Link jest sprawdzany dopiero po przejęciu go przez koło.
 - **Search** (Szukaj) na zaznaczonym tekście otwiera przeglądarkę na Google z tym tekstem.
 - `config.json` zawiera polecenia, które uruchamiają się po ich wybraniu. Nie używaj tego pliku od osoby, której nie ufasz.
 

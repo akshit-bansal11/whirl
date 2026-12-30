@@ -1,4 +1,4 @@
-<!-- source: sha256:f0bf3705994e -->
+<!-- source: sha256:a67ff680e9d9 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Un menu rotondo per Windows che si apre al puntatore del mouse: apri app, esegui comandi, agisci sul testo selezionato e converti file.</p>
@@ -84,7 +84,7 @@ Tutti i tasti sono nella [guida utente](../USER-GUIDE.md#keys).
 
 1. Inizia a trascinare uno o più file in Esplora file. Tieni premuto il pulsante del mouse.
 2. Premi **Alt+Q**. La ruota mostra in quali formati possono essere convertiti.
-3. Rilascia i file su un formato. Puoi lasciare i tasti in qualsiasi momento una volta aperta la ruota.
+3. La ruota prende subito i file: rilascia il pulsante del mouse e scegli un formato.
 
 I nuovi file vengono salvati accanto agli originali. Gli originali non vengono modificati e nulla viene sovrascritto. Funziona con immagini, PDF, video, audio, sottotitoli, documenti, fogli di calcolo, dati, archivi, e-book, caratteri, modelli 3D, mappe, contatti e disegni. L'[elenco completo dei formati](../USER-GUIDE.md#what-it-converts) e i limiti sono nella guida utente.
 
@@ -94,7 +94,7 @@ Rendi un'immagine 2, 4, 8 o 16 volte più larga e più alta con un modello di IA
 
 ## Scarica da un link
 
-Trascina un link, premi **Alt+Q** e rilascialo sulla ruota. Salva il video come MP4, WEBM o MKV, nelle qualità disponibili per il link, oppure solo l'audio come MP3, M4A o Opus, o i sottotitoli. Usa yt-dlp, che scarichi in Impostazioni, pagina **Add-ons**. Scarica solo ciò che hai il diritto di scaricare; molti siti lo vietano nei loro termini.
+Trascina un link e premi **Alt+Q**: la ruota lo prende. Salva il video come MP4, WEBM o MKV, nelle qualità disponibili per il link, oppure solo l'audio come MP3, M4A o Opus, o i sottotitoli. Usa yt-dlp, che scarichi in Impostazioni, pagina **Add-ons**. Scarica solo ciò che hai il diritto di scaricare; molti siti lo vietano nei loro termini.
 
 ## Impostazioni
 
@@ -114,7 +114,7 @@ La prima volta che avvii Whirl, le app sulla ruota che hanno l'icona standard o 
 - Nessun account e nessun tracciamento. Whirl non si aggiorna da solo; gli strumenti di download hanno un pulsante **Update** (Aggiorna).
 - I tuoi file vengono convertiti e ingranditi sul tuo PC. Non vengono caricati online.
 - Whirl si collega a internet da solo per una sola cosa: l'icona di un sito web che hai aggiunto alla ruota, richiesta a quel sito web. Puoi disattivare questa opzione.
-- Un componente aggiuntivo viene scaricato solo quando premi **Download** (Scarica) o **Update**. Un link viene consultato solo dopo che lo hai rilasciato sulla ruota.
+- Un componente aggiuntivo viene scaricato solo quando premi **Download** (Scarica) o **Update**. Un link viene consultato solo dopo che la ruota lo ha preso.
 - **Search** (Cerca) sul testo selezionato apre il browser su Google con quel testo.
 - `config.json` contiene comandi che vengono eseguiti quando li scegli. Non usarne uno di qualcuno di cui non ti fidi.
 

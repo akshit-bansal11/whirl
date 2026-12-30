@@ -82,7 +82,7 @@ All the keys are in the [user guide](docs/USER-GUIDE.md#keys).
 
 1. Start dragging one or more files in File Explorer. Keep the mouse button down.
 2. Press **Alt+Q**. The wheel shows what these files can become.
-3. Drop the files on a format. You can let go of the keys at any time once the wheel is open.
+3. The wheel takes the files at once: let go of the mouse button and pick a format.
 
 The new files are saved next to the originals. The originals are not changed, and nothing is overwritten. It works with pictures, PDF, video, audio, subtitles, documents, sheets, data, archives, e-books, fonts, 3D models, maps, contacts and drawings. The [full list of formats](docs/USER-GUIDE.md#what-it-converts) and the limits are in the user guide.
 
@@ -92,7 +92,7 @@ Make a picture 2, 4, 8 or 16 times as wide and high with an AI model that runs o
 
 ## Download from a link
 
-Drag a link, press **Alt+Q** and drop it on the wheel. Save the video as MP4, WEBM or MKV, in the qualities the link has, or only its sound as MP3, M4A or Opus, or its subtitles. This uses yt-dlp, which you download in Settings, page **Add-ons**. Only download what you have the right to; many sites forbid it in their terms.
+Drag a link and press **Alt+Q**: the wheel takes it. Save the video as MP4, WEBM or MKV, in the qualities the link has, or only its sound as MP3, M4A or Opus, or its subtitles. This uses yt-dlp, which you download in Settings, page **Add-ons**. Only download what you have the right to; many sites forbid it in their terms.
 
 ## Settings
 
@@ -112,7 +112,7 @@ The first time Whirl runs, apps on the wheel that have the standard icon or a pl
 - No account and no tracking. Whirl does not update itself; the download tools have an **Update** button.
 - Your files are converted and upscaled on your PC. They are not uploaded.
 - Whirl goes online by itself for one thing: the icon of a website you put on the wheel, asked from that website. You can switch this off.
-- An add-on is fetched only when you press **Download** or **Update**. A link is looked up only after you have dropped it on the wheel.
+- An add-on is fetched only when you press **Download** or **Update**. A link is looked up only after the wheel has taken it.
 - **Search** on selected text opens your browser on Google with that text.
 - `config.json` holds commands that run when you pick them. Do not use one from someone you do not trust.
 
