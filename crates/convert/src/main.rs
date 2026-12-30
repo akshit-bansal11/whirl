@@ -1,6 +1,8 @@
 //! `whirl-convert menu --count N --ext a,b`, `whirl-convert settings`, `whirl-convert item-icon`,
 //! `whirl-convert icon` with the SVG on stdin,
-//! `whirl-convert run --to ID [--option ID] --out DIR -- files...`, with the settings as one line on stdin
+//! `whirl-convert run --to ID [--option ID] --out DIR -- files...`, with the settings as one line on stdin,
+//! `whirl-convert addon-get --id ID --dir DIR`, after one line on stdin, and
+//! `whirl-convert addon-check --id ID --dir DIR`
 
 use std::ffi::OsString;
 use std::io::{Read, Write};
@@ -9,6 +11,8 @@ use std::process::ExitCode;
 
 use serde_json::json;
 use whirl_convert::Error;
+use whirl_convert::addon::{self, Trust};
+use whirl_core::addons::{ADDONS, Line};
 
 const USAGE: &str = "Unknown command";
 
@@ -64,6 +68,25 @@ fn command(args: &[OsString]) -> Result<(), Error> {
             out(resolve_with(&input, load_fonts, || {
                 line(json!({"event": "drawing"}).to_string());
             })?)
+        }
+        // Only what is in the built-in list, by its id: no address can be given.
+        Some("addon-get") => {
+            let id = text("--id").ok_or_else(usage)?;
+            let dir = PathBuf::from(flag("--dir").ok_or_else(usage)?);
+            // Sent by whirl.exe when its job holds this program.
+            whirl_convert::settings_from(std::io::stdin().lock())?;
+            let say = |said: &Line| line(serde_json::to_string(said).unwrap_or_default());
+            addon::get(ADDONS, id, &dir, Trust::Real, &mut |done, total| {
+                say(&Line::Progress { done, total });
+            })?;
+            say(&Line::Done);
+            Ok(())
+        }
+        Some("addon-check") => {
+            let id = text("--id").ok_or_else(usage)?;
+            let dir = PathBuf::from(flag("--dir").ok_or_else(usage)?);
+            addon::check(ADDONS, id, &dir)?;
+            out("ok".to_owned())
         }
         Some("run") => {
             let files: Vec<PathBuf> = files.iter().skip(1).map(PathBuf::from).collect();

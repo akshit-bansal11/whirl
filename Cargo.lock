@@ -2022,6 +2022,7 @@ dependencies = [
  "tar",
  "tempfile",
  "toml 0.8.23",
+ "whirl-core",
  "windows 0.101.0",
  "windows-core 0.101.0",
  "wuff",

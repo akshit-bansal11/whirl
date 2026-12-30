@@ -120,16 +120,16 @@ fn may_fetch(page: &str, url: &str) -> bool {
 }
 
 #[derive(Debug)]
-struct Address {
-    secure: bool,
-    host: String,
-    port: u16,
+pub(crate) struct Address {
+    pub(crate) secure: bool,
+    pub(crate) host: String,
+    pub(crate) port: u16,
     /// Path and query.
-    path: String,
+    pub(crate) path: String,
 }
 
 /// The parts of an `http` or `https` address without a user name.
-fn parts(url: &str) -> Option<Address> {
+pub(crate) fn parts(url: &str) -> Option<Address> {
     let wide: Vec<u16> = url.encode_utf16().collect();
     let mut c = URL_COMPONENTS {
         dwStructSize: size_of::<URL_COMPONENTS>() as u32,
@@ -178,7 +178,7 @@ fn parts(url: &str) -> Option<Address> {
 }
 
 /// `href` as seen from `base`.
-fn join(base: &str, href: &str) -> Option<String> {
+pub(crate) fn join(base: &str, href: &str) -> Option<String> {
     let mut out = [0u16; 2100];
     let mut length = out.len() as u32;
     // SAFETY: two null-terminated strings and a buffer of the length given.
