@@ -135,7 +135,7 @@ fn build(app: &AppState, state: &AppState, id: u32, mode: Mode) -> bool {
     replace(state, id, waiting);
     let app = app.clone();
     thread::spawn(move || {
-        let menu = converter::menu(&exe, &exts, count);
+        let menu = converter::menu(&exe, &exts, &files);
         app.post(move |app| offer(app, id, menu));
     });
     true
@@ -368,7 +368,21 @@ pub fn start(app: &AppState, state: &AppState, id: u32, op: ConvertOp) -> Result
     let values = app.config().convert.clone();
     let app = app.clone();
     thread::spawn(move || {
+        // Held until the run has ended, so the model is neither updated nor removed under it.
+        // Taking it reads the files, so not on the wheel's thread.
+        let model = op.option.as_deref().and_then(whirl_core::upscale::option);
+        let held = model
+            .filter(|_| op.to == whirl_core::upscale::OFFER)
+            .map(|(_, model)| crate::addons::hold(model.addon))
+            .transpose();
         let outcome = converter::find().map(|exe| {
+            if let Err(why) = &held {
+                return converter::Outcome {
+                    failed: files.len(),
+                    error: Some(why.clone()),
+                    ..Default::default()
+                };
+            }
             converter::run_conversion(&exe, &op, &files, &values, &cancel, &mut |fraction| {
                 if current(&app) == Some(id) {
                     progress(&app, fraction);

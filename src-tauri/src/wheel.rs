@@ -29,6 +29,8 @@ pub trait Host: Send + Sync {
     fn set_converting(&self, converting: bool);
     fn set_undo(&self, available: bool);
     fn open_settings(&self);
+    /// Settings on the Add-ons page.
+    fn open_addons(&self) {}
     /// Quit has started, or was given up.
     fn set_quitting(&self, _quitting: bool) {}
     /// Ends the program. From any thread.
@@ -508,6 +510,12 @@ pub fn activate(app: &AppState, session: u32, item: &ItemRef) -> Result<(), Stri
     }
     let found = lookup(lock(&state.session).as_ref(), session, item)?.clone();
     match found {
+        // Upscale without a model: the page that has them.
+        SessionAction::Convert(op) if op.to == whirl_core::upscale::OFFER && op.option.is_none() => {
+            finish_session(state, "run", false);
+            state.host.open_addons();
+            return Ok(());
+        }
         SessionAction::Convert(op) => return converting::start(app, state, session, op),
         SessionAction::Config(Action::Convert { source }) => {
             finish_session(state, "run", false);

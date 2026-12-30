@@ -107,6 +107,8 @@ pub const APP_DROP: u32 = 0x800a;
 pub const APP_FORGET: u32 = 0x800b;
 /// A field lost the keyboard.
 const APP_LEFT: u32 = 0x800c;
+/// Show the Add-ons page.
+pub const APP_ADDONS: u32 = 0x800d;
 
 // Control ids. 1 and 2 are what Enter and Escape send.
 const ID_ENTER: usize = 1;
@@ -831,6 +833,10 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
             if let Some(code) = editor::key_code(lparam.0 as u8, false) {
                 chord(win, field, mods, &code);
             }
+            LRESULT(0)
+        }
+        APP_ADDONS => {
+            run(win, Cmd::Addons);
             LRESULT(0)
         }
         APP_SHOW => {

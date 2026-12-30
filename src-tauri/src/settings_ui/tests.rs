@@ -70,6 +70,8 @@ struct Fake {
     reentrant: Mutex<Option<bool>>,
     /// Whether the Add-ons page can be reached.
     addons: AtomicBool,
+    /// Offers the real list, for its pictures.
+    real: AtomicBool,
     /// How a download goes: `HANGS`, `WORKS` or `FAILS`.
     download: AtomicU8,
     /// Every download asked for, and "cancelled" for each that was.
@@ -163,6 +165,9 @@ impl App for Fake {
     }
 
     fn addon_list(&self) -> &'static [AddOn] {
+        if self.real.load(Ordering::SeqCst) {
+            return whirl_core::addons::ADDONS;
+        }
         TEST_LIST
     }
 
@@ -235,6 +240,7 @@ fn fake(name: &str) -> Arc<Fake> {
         own: Default::default(),
         reentrant: Mutex::new(None),
         addons: AtomicBool::new(whirl_core::addons::PAGE),
+        real: AtomicBool::new(false),
         download: AtomicU8::new(HANGS),
         downloads: Mutex::new(Vec::new()),
     })
@@ -2276,9 +2282,10 @@ fn add_ons(app: &Arc<Fake>, dpi: Option<u32>) -> HWND {
 }
 
 #[test]
-fn the_add_ons_page_is_hidden_until_a_feature_uses_it() {
+fn the_add_ons_page_can_be_hidden() {
     let _serial = serial();
     let app = fake("hidden");
+    app.addons.store(false, Ordering::SeqCst);
     let window = open(&app, None);
     assert!(named(window, "Converter").is_some());
     assert!(named(window, "Add-ons").is_none());
@@ -2401,6 +2408,22 @@ fn pictures_of_the_add_ons_page() {
             shot("error");
             let _ = super::close();
         }
+    }
+    // The entries Whirl really offers.
+    for (width, height) in [(860, 600), (1280, 800)] {
+        let app = fake("addon-real");
+        app.addons.store(true, Ordering::SeqCst);
+        app.real.store(true, Ordering::SeqCst);
+        let _ = fs::remove_dir_all(app.dir.join("addons"));
+        let window = open(&app, Some(96));
+        click(window, "Add-ons");
+        until("the page", || {
+            named(window, "Download Photo and drawings").is_some()
+        });
+        size(window, width, height, 96);
+        sleep(Duration::from_millis(500));
+        picture(window, &format!("addons-real-{width}x{height}.png"));
+        let _ = super::close();
     }
 }
 

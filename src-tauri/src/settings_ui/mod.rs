@@ -37,6 +37,8 @@ use crate::settings::App;
 pub struct Shared {
     /// 0 until the window is made.
     pub window: AtomicIsize,
+    /// The Add-ons page was asked for.
+    pub addons: AtomicBool,
     /// The person chose to keep editing when asked whether to close.
     pub kept: AtomicBool,
 }
@@ -73,6 +75,19 @@ pub fn is_open() -> bool {
 /// back into this one, so this one never waits for it.
 pub fn open(app: Arc<dyn App>) {
     open_at(app, None);
+}
+
+/// Like `open`, on the Add-ons page.
+pub fn open_addons(app: Arc<dyn App>) {
+    let Some(shared) = open_at(app, None) else {
+        return;
+    };
+    // The flag first: a window that is still being made looks at it once it is there.
+    shared.addons.store(true, Ordering::SeqCst);
+    let window = shared.window.load(Ordering::SeqCst);
+    if window != 0 {
+        post(window, window::APP_ADDONS);
+    }
 }
 
 /// `dpi` overrides the monitor's, for the tests.
@@ -158,6 +173,9 @@ fn run(app: Arc<dyn App>, dpi: Option<u32>, shared: &Arc<Shared>) {
     };
     tracing::info!("settings open");
     shared.window.store(window.0 as isize, Ordering::SeqCst);
+    if shared.addons.swap(false, Ordering::SeqCst) {
+        post(window.0 as isize, window::APP_ADDONS);
+    }
     let mut message = MSG::default();
     // SAFETY: a plain message loop for the windows of this thread.
     unsafe {

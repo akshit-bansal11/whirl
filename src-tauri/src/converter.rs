@@ -88,9 +88,13 @@ pub(crate) fn command(program: &Path) -> Command {
 }
 
 /// The wheel for files with these extensions.
-pub fn menu(exe: &Path, extensions: &[String], count: usize) -> Result<Menu, String> {
+pub fn menu(exe: &Path, extensions: &[String], files: &[PathBuf]) -> Result<Menu, String> {
     let mut ask = command(exe);
-    ask.args(menu_args(extensions, count));
+    ask.args(menu_args(extensions, files.len()));
+    // For the sizes. Too many to say on one line: the wheel does without them.
+    if files.iter().map(|f| length(f)).sum::<usize>() <= LINE_LIMIT - 200 {
+        ask.arg("--").args(files);
+    }
     let json = answer(ask, MENU_LIMIT)?;
     serde_json::from_str(&json).map_err(|_| BROKEN.to_string())
 }
@@ -1545,7 +1549,7 @@ pub(crate) mod tests {
         let dir = Temp::new("damaged");
         let exe = dir.file(EXE, b"not a program");
         assert_eq!(
-            menu(&exe, &["png".to_string()], 1).err(),
+            menu(&exe, &["png".to_string()], &[PathBuf::from("a.png")]).err(),
             Some(BROKEN.to_string())
         );
         let outcome = run(&dir, &exe, &AtomicBool::new(false));
