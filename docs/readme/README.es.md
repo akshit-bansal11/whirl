@@ -1,4 +1,4 @@
-<!-- source: sha256:7fe65adf8d53 -->
+<!-- source: sha256:b6723a03b1e6 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Un menú circular para Windows que se abre en el puntero del ratón: abre aplicaciones, ejecuta comandos, actúa sobre texto seleccionado y convierte archivos.</p>
@@ -83,8 +83,8 @@ Todas las teclas están en la [guía del usuario](../USER-GUIDE.md#keys).
 ## Arrastrar para convertir
 
 1. Empieza a arrastrar uno o más archivos en el Explorador de archivos. Mantén pulsado el botón del ratón.
-2. Mantén pulsado **Alt+Q**. La rueda muestra en qué se pueden convertir esos archivos.
-3. Suelta los archivos sobre un formato y después suelta las teclas.
+2. Pulsa **Alt+Q**. La rueda muestra en qué se pueden convertir esos archivos.
+3. Suelta los archivos sobre un formato. Puedes soltar las teclas en cualquier momento una vez abierta la rueda.
 
 Los archivos nuevos se guardan junto a los originales. Los originales no se modifican y no se sobrescribe nada. Funciona con imágenes, PDF, vídeo, audio, subtítulos, documentos, hojas de cálculo, datos, archivos comprimidos, libros electrónicos, fuentes, modelos 3D, mapas, contactos y dibujos. La [lista completa de formatos](../USER-GUIDE.md#what-it-converts) y los límites están en la guía del usuario.
 

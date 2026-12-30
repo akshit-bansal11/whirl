@@ -1,4 +1,4 @@
-<!-- source: sha256:7fe65adf8d53 -->
+<!-- source: sha256:b6723a03b1e6 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Ein rundes Menü für Windows, das sich am Mauszeiger öffnet: Apps öffnen, Befehle ausführen, markierten Text bearbeiten und Dateien umwandeln.</p>
@@ -83,8 +83,8 @@ Alle Tasten stehen im [Benutzerhandbuch](../USER-GUIDE.md#keys).
 ## Ziehen zum Umwandeln
 
 1. Beginne, eine oder mehrere Dateien im Datei-Explorer zu ziehen. Lass die Maustaste gedrückt.
-2. Halte **Alt+Q** gedrückt. Das Rad zeigt, in welche Formate sich die Dateien umwandeln lassen.
-3. Lass die Dateien auf einem Format los und danach die Tasten.
+2. Drücke **Alt+Q**. Das Rad zeigt, in welche Formate sich die Dateien umwandeln lassen.
+3. Lass die Dateien auf einem Format los. Die Tasten kannst du jederzeit loslassen, sobald das Rad offen ist.
 
 Die neuen Dateien werden neben den Originalen gespeichert. Die Originale bleiben unverändert und nichts wird überschrieben. Das funktioniert mit Bildern, PDF, Video, Audio, Untertiteln, Dokumenten, Tabellen, Daten, Archiven, E-Books, Schriftarten, 3D-Modellen, Karten, Kontakten und Zeichnungen. Die [vollständige Formatliste](../USER-GUIDE.md#what-it-converts) und die Einschränkungen findest du im Benutzerhandbuch.
 

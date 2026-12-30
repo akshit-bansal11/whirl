@@ -81,8 +81,8 @@ All the keys are in the [user guide](docs/USER-GUIDE.md#keys).
 ## Drag to convert
 
 1. Start dragging one or more files in File Explorer. Keep the mouse button down.
-2. Hold **Alt+Q**. The wheel shows what these files can become.
-3. Drop the files on a format, then let go of the keys.
+2. Press **Alt+Q**. The wheel shows what these files can become.
+3. Drop the files on a format. You can let go of the keys at any time once the wheel is open.
 
 The new files are saved next to the originals. The originals are not changed, and nothing is overwritten. It works with pictures, PDF, video, audio, subtitles, documents, sheets, data, archives, e-books, fonts, 3D models, maps, contacts and drawings. The [full list of formats](docs/USER-GUIDE.md#what-it-converts) and the limits are in the user guide.
 

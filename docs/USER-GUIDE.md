@@ -12,7 +12,9 @@ There are two ways to pick, chosen under **How to pick** in Settings. A change t
 - Letting go in the middle, outside the wheel, on a submenu or with nothing chosen only closes the wheel. So does a quick tap.
 - A click or **Enter** while you hold picks at once.
 - **Restart**, **Shut down** and clearing the clipboard history never run by letting go. Hold the mouse button or **Enter** on them.
-- While you drag files, letting go before the drop closes the wheel. From the drop on, nothing has to be held. The same is true of files you copy or pick.
+- While you drag files you can let go of the keys at any time once the wheel is open: it stays until the drop or the end of the drag. From the drop on, nothing has to be held, and the same is true of files you copy or pick.
+- **Escape** closes the wheel, also while you hold the keys.
+- Nothing is picked when a Windows security prompt or the lock screen comes up. If you keep the keys down long after picking something that types text or presses keys, it does not run: let go, then try again.
 
 **Manual**: press **Alt+Q** once. The wheel stays open. Pick with a click or the keys, and press **Alt+Q** again, or **Escape**, to close it.
 
@@ -103,8 +105,8 @@ The page **Converter** has **Save new files** (next to the original, in Download
 ## Drag to convert
 
 1. Start dragging files in File Explorer and keep the mouse button down.
-2. Hold **Alt+Q** (in **Manual** mode, press it once).
-3. Drop the files on a format. Then you can let go of the keys.
+2. Press **Alt+Q**.
+3. Drop the files on a format. You can let go of the keys at any time once the wheel is open.
 
 When there are more formats than fit, the converter has further pages. The middle of the wheel shows which page you are on, such as **1 of 3**. Turn the pages with the mouse wheel or Page Up and Page Down. While you drag, those stay with File Explorer, so first drop the files in the middle of the wheel: it stays open and nothing is converted until you pick.
 

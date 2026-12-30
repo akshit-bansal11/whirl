@@ -7,7 +7,7 @@
 #   E: a real File Explorer drag; the originals stay as they were.
 #   F: after a failed conversion left its note up, a new drag and the shortcut convert.
 # A to G run in Manual mode. In Quick mode:
-#   H: the shortcut let go before the drop closes the wheel.
+#   H: the shortcut let go before the drop, the wheel stays and takes the drop.
 #   I: let go after the drop, the conversion goes on.
 #   J: dropped in the middle and let go, the wheel scrolls and picks.
 . (Join-Path $PSScriptRoot 'drag-lib.ps1')
@@ -211,17 +211,23 @@ try {
   if (-not (Wait-Line $whirlLog $from 'drop target installed windows=[1-9]' 10000)) { throw 'whirl installed no drop target' }
   Set-Content -LiteralPath (Join-Path $folder 'held.json') '{"a":1}' -NoNewline
 
-  # H: let go before the drop.
+  # H: let go before the drop: the wheel stays, and the file lands on it, not behind it.
   Start-Sleep -Seconds 2
   $source = Start-Source (Join-Path $folder 'held.json')
   $from = (Read-Log $whirlLog).Length
   Start-FileDrag 'H' $from (Read-Log $sourceLog).Length -phase 'down'
   Move-Mouse 400 390
   Assert-Line 'H' $whirlLog $from 'menu pages=' 30000
+  Start-Sleep -Milliseconds 500
   Send-Keys 'alt+q' 'up'
-  Assert-Line 'H' $whirlLog $from 'close reason=release'
+  Start-Sleep -Milliseconds 700
+  if ((Read-Log $whirlLog).Substring($from) -match 'close reason=') { $failures.Add('H letting go during the drag closed the wheel') }
+  $at = Find-Label 'YAML'
+  Move-Mouse $at[0] $at[1]
+  Start-Sleep -Milliseconds 400
   Set-Button $false
-  Start-Sleep -Seconds 1
+  Assert-Line 'H' $whirlLog $from 'drag drop files=1'
+  Assert-Line 'H' $whirlLog $from 'convert done converted=1 failed=0' 30000
   Stop-Process -Id $source.Id
 
   # I: drop, then let go. The conversion goes on in its wheel.

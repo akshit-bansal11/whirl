@@ -42,7 +42,7 @@
   },
   "drag": {
     "heading": "Drag to convert",
-    "lead": "Drag a file from File Explorer, hold Alt+Q, and drop it onto a format. Nothing is uploaded, here on this page or in the app.",
+    "lead": "Drag a file from File Explorer, press Alt+Q, and drop it onto a format. Nothing is uploaded, here on this page or in the app.",
     "privacyNote": "Files are read locally on your PC, and new files are saved next to the originals, or in a folder you choose, without overwriting anything.",
     "chipsLabel": "Sample files to drag or tap",
     "stageLabel": "Converter wheel drop stage",
