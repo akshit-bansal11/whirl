@@ -271,7 +271,10 @@ mod tests {
         for (line, angle) in [
             ("      displaymatrix: rotation of -90.00 degrees", Some(270)),
             ("      Display Matrix: rotation of 90.00 degrees", Some(90)),
-            ("      displaymatrix: rotation of -180.00 degrees", Some(180)),
+            (
+                "      displaymatrix: rotation of -180.00 degrees",
+                Some(180),
+            ),
             (
                 "    title           : displaymatrix: rotation of 90.00 degrees",
                 None,
