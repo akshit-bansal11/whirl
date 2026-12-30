@@ -1,4 +1,4 @@
-<!-- source: sha256:2bbf43b844a1 -->
+<!-- source: sha256:7fe65adf8d53 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Ein rundes Menü für Windows, das sich am Mauszeiger öffnet: Apps öffnen, Befehle ausführen, markierten Text bearbeiten und Dateien umwandeln.</p>
@@ -21,7 +21,7 @@
 
 ## Warum Whirl
 
-Die Dinge, die du oft brauchst, sind nur einen Tastendruck und eine Mausbewegung entfernt – egal, wo dein Zeiger gerade ist. Drücke **Alt+Q**, zeige darauf und wähle aus. Dateien, die du gerade ziehst, lassen sich auf demselben Rad direkt auf deinem eigenen PC in ein anderes Format umwandeln.
+Die Dinge, die du oft brauchst, sind nur einen Tastendruck und eine Mausbewegung entfernt – egal, wo dein Zeiger gerade ist. Halte **Alt+Q** gedrückt, zeige darauf und lass los. Dateien, die du gerade ziehst, lassen sich auf demselben Rad direkt auf deinem eigenen PC in ein anderes Format umwandeln.
 
 ## Funktionen
 
@@ -70,19 +70,21 @@ gh attestation verify .\Whirl-<version>-x64-setup.exe --repo akshit-bansal11/whi
 
 ## Schnellstart
 
-1. Drücke **Alt+Q**. Das Rad öffnet sich an deinem Mauszeiger.
+1. Halte **Alt+Q** gedrückt. Das Rad öffnet sich an deinem Mauszeiger.
 2. Zeige auf einen Platz oder nutze die Pfeiltasten.
-3. Klicke oder drücke **Enter**. Plätze mit einem Untermenü öffnen einen zweiten Ring.
-4. Drücke **Escape**, um das Rad zu schließen.
-5. Markiere etwas Text und drücke wieder **Alt+Q**. Du bekommst ein Rad für diesen Text.
+3. Lass los, um ihn auszuwählen. Ein Klick oder **Enter** geht auch. Plätze mit einem Untermenü öffnen einen zweiten Ring.
+4. Lass in der Mitte los oder drücke **Escape**, um das Rad zu schließen.
+5. Markiere etwas Text und halte wieder **Alt+Q** gedrückt. Du bekommst ein Rad für diesen Text.
+
+Das ist der Modus **Quick**. Im Modus **Manual**, einstellbar unter **How to pick** in den Einstellungen, drückst du **Alt+Q** einmal und klickst dann.
 
 Alle Tasten stehen im [Benutzerhandbuch](../USER-GUIDE.md#keys).
 
 ## Ziehen zum Umwandeln
 
 1. Beginne, eine oder mehrere Dateien im Datei-Explorer zu ziehen. Lass die Maustaste gedrückt.
-2. Drücke **Alt+Q**. Das Rad zeigt, in welche Formate sich die Dateien umwandeln lassen.
-3. Lass die Dateien auf einem Format los.
+2. Halte **Alt+Q** gedrückt. Das Rad zeigt, in welche Formate sich die Dateien umwandeln lassen.
+3. Lass die Dateien auf einem Format los und danach die Tasten.
 
 Die neuen Dateien werden neben den Originalen gespeichert. Die Originale bleiben unverändert und nichts wird überschrieben. Das funktioniert mit Bildern, PDF, Video, Audio, Untertiteln, Dokumenten, Tabellen, Daten, Archiven, E-Books, Schriftarten, 3D-Modellen, Karten, Kontakten und Zeichnungen. Die [vollständige Formatliste](../USER-GUIDE.md#what-it-converts) und die Einschränkungen findest du im Benutzerhandbuch.
 

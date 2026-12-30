@@ -1,4 +1,4 @@
-<!-- source: sha256:2bbf43b844a1 -->
+<!-- source: sha256:7fe65adf8d53 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Un menú circular para Windows que se abre en el puntero del ratón: abre aplicaciones, ejecuta comandos, actúa sobre texto seleccionado y convierte archivos.</p>
@@ -21,7 +21,7 @@
 
 ## Por qué Whirl
 
-Las cosas que usas a menudo están a una tecla y un movimiento de distancia, esté donde esté el puntero. Pulsa **Alt+Q**, apunta y elige. Los archivos que estés arrastrando se pueden cambiar a otro formato en la misma rueda, en tu propio PC.
+Las cosas que usas a menudo están a una tecla y un movimiento de distancia, esté donde esté el puntero. Mantén pulsado **Alt+Q**, apunta y suelta. Los archivos que estés arrastrando se pueden cambiar a otro formato en la misma rueda, en tu propio PC.
 
 ## Funciones
 
@@ -70,19 +70,21 @@ gh attestation verify .\Whirl-<version>-x64-setup.exe --repo akshit-bansal11/whi
 
 ## Inicio rápido
 
-1. Pulsa **Alt+Q**. La rueda se abre en el puntero.
+1. Mantén pulsado **Alt+Q**. La rueda se abre en el puntero.
 2. Apunta a un espacio o pulsa las teclas de flecha.
-3. Haz clic o pulsa **Enter**. Los espacios con submenú abren un segundo anillo.
-4. Pulsa **Escape** para cerrar la rueda.
-5. Selecciona algo de texto y vuelve a pulsar **Alt+Q**. Tendrás una rueda para ese texto.
+3. Suelta para elegirlo. También sirve un clic o **Enter**. Los espacios con submenú abren un segundo anillo.
+4. Suelta en el centro, o pulsa **Escape**, para cerrar la rueda.
+5. Selecciona algo de texto y vuelve a mantener pulsado **Alt+Q**. Tendrás una rueda para ese texto.
+
+Ese es el modo **Quick**. En el modo **Manual**, que se elige en **How to pick** en Ajustes, pulsas **Alt+Q** una vez y luego haces clic.
 
 Todas las teclas están en la [guía del usuario](../USER-GUIDE.md#keys).
 
 ## Arrastrar para convertir
 
 1. Empieza a arrastrar uno o más archivos en el Explorador de archivos. Mantén pulsado el botón del ratón.
-2. Pulsa **Alt+Q**. La rueda muestra en qué se pueden convertir esos archivos.
-3. Suelta los archivos sobre un formato.
+2. Mantén pulsado **Alt+Q**. La rueda muestra en qué se pueden convertir esos archivos.
+3. Suelta los archivos sobre un formato y después suelta las teclas.
 
 Los archivos nuevos se guardan junto a los originales. Los originales no se modifican y no se sobrescribe nada. Funciona con imágenes, PDF, vídeo, audio, subtítulos, documentos, hojas de cálculo, datos, archivos comprimidos, libros electrónicos, fuentes, modelos 3D, mapas, contactos y dibujos. La [lista completa de formatos](../USER-GUIDE.md#what-it-converts) y los límites están en la guía del usuario.
 

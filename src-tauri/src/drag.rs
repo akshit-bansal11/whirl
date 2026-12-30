@@ -160,6 +160,8 @@ pub fn dropped(app: &AppState, dragged: Dragged, at: Option<(f64, f64)>) -> bool
         Some((x, y)) if stays => {
             // The drag is over: the wheel now waits for the page to pick.
             end();
+            // From the drop on nothing has to be held.
+            wheel::quick::disarm(app);
             ui::dropped(x, y);
         }
         _ => wheel::close(app, "drop"),

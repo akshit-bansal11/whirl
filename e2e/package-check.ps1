@@ -81,7 +81,8 @@ Start-Sleep -Seconds 20
 Show-Footprint '(a) 20 s after start' $app -Objects
 if (Get-Process whirl-convert, whirl-media -ErrorAction SilentlyContinue) { throw 'a converter process runs while Whirl is idle' }
 foreach ($i in 1..20) {
-  foreach ($half in 1, 2) { Send-Tap 'alt+q'; Start-Sleep -Milliseconds 700 }
+  # A tap opens and closes: letting go of the shortcut on nothing closes the wheel.
+  Send-Tap 'alt+q'; Start-Sleep -Milliseconds 1400
   # Counts that are the same here and after 20 are set up once, not leaked.
   if ($i -eq 1 -or $i -eq 10) { Show-Footprint "after open and close $i" $app -Objects }
 }

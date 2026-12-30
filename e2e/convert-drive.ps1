@@ -14,6 +14,7 @@ $release = (Resolve-Path 'target/release').Path
 $converter = Join-Path $release 'whirl-convert.exe'
 $saved = Join-Path $release 'whirl-convert.real'
 . (Join-Path $PSScriptRoot 'convert-lib.ps1')
+Set-Pick 'manual'
 
 function New-Folder($name, $files) {
   $folder = Join-Path $work $name

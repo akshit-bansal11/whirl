@@ -6,7 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- A downloader for optional add-ons, which checks every file before it is used, and its Settings page. The page is hidden until a feature uses it.
+- Download video, sound and subtitles from a link: drag it, press the shortcut and drop it on the wheel. The download tools come from the new Add-ons page of Settings, which checks every file before it is used.
+- A choice of **How to pick** on the General page: **Quick** or **Manual**.
+
+### Changed
+
+- **Quick** is the default: the wheel stays open only while the shortcut is held, and letting go picks the item the pointer is on. A click or Enter while holding still works. **Manual** is how Whirl worked before: press once, then click.
 
 ## [0.1.0] - 2026-12-29
 

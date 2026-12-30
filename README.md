@@ -19,7 +19,7 @@
 
 ## Why Whirl
 
-The things you use often are one key press and one movement away, wherever your pointer is. Press **Alt+Q**, point, and pick. Files you are dragging can be changed into another format on the same wheel, on your own PC.
+The things you use often are one key press and one movement away, wherever your pointer is. Hold **Alt+Q**, point, and let go. Files you are dragging can be changed into another format on the same wheel, on your own PC.
 
 ## Features
 
@@ -68,19 +68,21 @@ gh attestation verify .\Whirl-<version>-x64-setup.exe --repo akshit-bansal11/whi
 
 ## Quick start
 
-1. Press **Alt+Q**. The wheel opens at your pointer.
+1. Hold **Alt+Q**. The wheel opens at your pointer.
 2. Point at a place, or press the arrow keys.
-3. Click, or press **Enter**. Places with a submenu open a second ring.
-4. Press **Escape** to close the wheel.
-5. Select some text and press **Alt+Q** again. You get a wheel for that text.
+3. Let go to pick it. A click or **Enter** works too. Places with a submenu open a second ring.
+4. Let go in the middle, or press **Escape**, to close the wheel.
+5. Select some text and hold **Alt+Q** again. You get a wheel for that text.
+
+That is **Quick** mode. In **Manual** mode, set under **How to pick** in Settings, you press **Alt+Q** once and then click.
 
 All the keys are in the [user guide](docs/USER-GUIDE.md#keys).
 
 ## Drag to convert
 
 1. Start dragging one or more files in File Explorer. Keep the mouse button down.
-2. Press **Alt+Q**. The wheel shows what these files can become.
-3. Drop the files on a format.
+2. Hold **Alt+Q**. The wheel shows what these files can become.
+3. Drop the files on a format, then let go of the keys.
 
 The new files are saved next to the originals. The originals are not changed, and nothing is overwritten. It works with pictures, PDF, video, audio, subtitles, documents, sheets, data, archives, e-books, fonts, 3D models, maps, contacts and drawings. The [full list of formats](docs/USER-GUIDE.md#what-it-converts) and the limits are in the user guide.
 
