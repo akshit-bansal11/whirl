@@ -6,7 +6,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- Download video, sound and subtitles from a link: drag it, press the shortcut and drop it on the wheel. The download tools come from the new Add-ons page of Settings, which checks every file before it is used.
 - A choice of **How to pick** on the General page: **Quick** or **Manual**.
 
 ### Changed
@@ -17,6 +16,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Download video, sound and subtitles from a link: drag it, press the shortcut and drop it on the wheel. The download tools come from the new Add-ons page of Settings, which checks every file before it is used.
 - A round menu that opens at the mouse pointer with Alt+Q, used by mouse or keyboard, with search by typing. The shortcut can be changed, also with the Windows key.
 - Submenus, wheel sets, a wheel for selected text and wheels for single apps, with one for VS Code.
 - Actions for apps, files, folders, websites, commands, shortcuts, open windows, clipboard history and the system. Restart, Shut down and clearing the clipboard history are held to confirm.

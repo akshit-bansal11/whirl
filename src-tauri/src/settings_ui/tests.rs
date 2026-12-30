@@ -2279,6 +2279,7 @@ fn add_ons(app: &Arc<Fake>, dpi: Option<u32>) -> HWND {
 fn the_add_ons_page_is_hidden_until_a_feature_uses_it() {
     let _serial = serial();
     let app = fake("hidden");
+    app.addons.store(false, Ordering::SeqCst);
     let window = open(&app, None);
     assert!(named(window, "Converter").is_some());
     assert!(named(window, "Add-ons").is_none());
