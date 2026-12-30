@@ -79,6 +79,11 @@ fn say(win: &Win, state: &mut State) {
             }
         }
     }
+    if let Some(model) = &state.model
+        && model.page == Page::Addons
+    {
+        lines.push(model.addons.said.clone());
+    }
     lines.retain(|line| !line.is_empty());
     let said = lines.join(". ");
     if said != state.said {
@@ -97,7 +102,8 @@ fn sync_top(state: &mut State) {
     let top = &state.top;
     let model = state.model.as_ref();
     set_text(top.title, &model.map_or_else(String::new, title));
-    show(top.undo, model.is_some());
+    // There is nothing to undo on a page that changes no setting.
+    show(top.undo, model.is_some_and(|m| m.page != Page::Addons));
     let errors = model.map_or(&[][..], |m| &m.errors);
     let typed = model.is_some_and(Model::has_typed);
     let status = if !errors.is_empty() || typed {
@@ -141,6 +147,7 @@ fn title(model: &Model) -> String {
     match model.page {
         Page::General => "General".to_owned(),
         Page::Converter => "Converter".to_owned(),
+        Page::Addons => "Add-ons".to_owned(),
         Page::Wheels if model.new_wheel.is_some() => "New wheel".to_owned(),
         Page::Wheels => editor::wheel_display_name(model.config(), &model.wheel),
     }
@@ -210,4 +217,18 @@ fn layout(win: &Win, state: &mut State) {
         tray,
     );
     state.tray.layout(look, middle, tray);
+}
+
+/// Only the figures of a download changed: the rest of the window is not painted again.
+pub(super) fn progress(win: &Win) {
+    let Ok(mut state) = win.state.try_borrow_mut() else {
+        return;
+    };
+    let state = &mut *state;
+    if let Some(model) = &state.model
+        && model.page == Page::Addons
+    {
+        let items = form::items(model);
+        state.panel.sync(&win.look, items);
+    }
 }

@@ -120,6 +120,7 @@ jobs:
           - { family: contacts, tests: 'more::contacts::' }
           - { family: cad, tests: 'more::dxf::' }
           - { family: item-icon, tests: 'item_icon::' }
+          - { family: addon, tests: 'addon::' }
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -281,6 +282,74 @@ jobs:
           path: shots/
 
   # The tray, shortcut, single instance and shutdown, driven for real in a program of their own.
+  link-media:
+    name: link media
+    needs: changes
+    if: needs.changes.outputs.shell == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Make the test media
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+          bash e2e/links/fixtures.sh media
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: link-media
+          path: media/
+
+  # The real download tools against a server on the runner. No video site is ever contacted.
+  links:
+    name: links
+    needs: [changes, ffmpeg, link-media]
+    if: ${{ !cancelled() && needs.link-media.result == 'success' && needs.ffmpeg.result == 'success' }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: whirl-media
+          path: tools
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: link-media
+          path: media
+
+      - name: Fetch yt-dlp and QuickJS
+        shell: bash
+        run: |
+          get() { curl -sSfL --retry 5 --retry-all-errors -o "tools/$1" "$2"; echo "$3  tools/$1" | sha256sum -c --strict; }
+          get yt-dlp.exe https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe \
+            4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6
+          get qjs.exe https://github.com/quickjs-ng/quickjs/releases/download/v0.19.0/qjs-windows-x86_64.exe \
+            b1315b129faab4fd7fa466946289f33446917476e86cbb5ad523124318e6628c
+
+      - name: Download from the local server
+        shell: pwsh
+        env:
+          WHIRL_TEST_TOOLS: ${{ github.workspace }}\tools
+          WHIRL_TEST_SITE: http://127.0.0.1:8765
+        run: |
+          $server = Start-Process python -ArgumentList '-I', 'e2e/links/server.py', 'media' -PassThru -NoNewWindow -RedirectStandardError server.log
+          try {
+            cargo test --locked -p whirl --lib the_real_tools -- --ignored --nocapture
+            if ($LASTEXITCODE) { throw 'the download test failed' }
+          } finally { Stop-Process -Id $server.Id }
+
   shell-lite:
     name: shell-lite
     needs: changes
@@ -376,7 +445,7 @@ jobs:
 
   ci-ok:
     if: always()
-    needs: [changes, secrets, core, ffmpeg, convert, convert-media, audit, shell, shell-lite, site, smoke, installer, release-scripts, readme-translations, pr-title]
+    needs: [changes, secrets, core, ffmpeg, convert, convert-media, audit, shell, link-media, links, shell-lite, site, smoke, installer, release-scripts, readme-translations, pr-title]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

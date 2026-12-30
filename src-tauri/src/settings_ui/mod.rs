@@ -1,6 +1,7 @@
 //! The settings window: plain Win32 controls on a thread of its own. The thread, the window and
 //! everything it holds exist only while the window is open.
 
+mod addons_page;
 mod canvas;
 mod controls;
 mod form;
@@ -47,6 +48,17 @@ struct Running {
 
 /// The thread that was started last. Never held while waiting for that thread.
 static OPEN: Mutex<Option<Running>> = Mutex::new(None);
+
+/// The next time the window shows, it shows the Add-ons page.
+static WANT_ADDONS: AtomicBool = AtomicBool::new(false);
+
+pub fn want_addons() {
+    WANT_ADDONS.store(true, Ordering::SeqCst);
+}
+
+fn wanted_addons() -> bool {
+    WANT_ADDONS.swap(false, Ordering::SeqCst)
+}
 
 fn lock() -> MutexGuard<'static, Option<Running>> {
     OPEN.lock().unwrap_or_else(PoisonError::into_inner)

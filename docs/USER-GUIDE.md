@@ -95,12 +95,27 @@ With the keyboard, on the wheel:
 
 - **Open Whirl with**: your shortcut. Click the box and press Ctrl, Alt, Shift or the Windows key together with another key. Shortcuts used for editing everywhere, such as Ctrl+C, are refused.
 - **Start with Windows**.
-- **Get website icons from the site**: switch this off and Whirl does not go online for icons.
+- **Get website icons from the site**: switch this off and Whirl does not go online for icons. Otherwise it goes online only when you download an add-on or drop a link.
 - **Reset wheels...** puts the first wheels back. You can undo it.
+
+### Add-ons
+
+The page **Add-ons** has optional tools. Press **Download** to get one and **Remove** to delete it. Downloads run one after the other. Closing Settings cancels them.
 
 ### Converter
 
 The page **Converter** has **Save new files** (next to the original, in Downloads, or a folder you choose), **Picture quality**, **Video size** and **Remove photo location and camera info**. **All options** shows the rest.
+
+## Download from a link
+
+1. In Settings, open **Add-ons** and download **Download tools** (yt-dlp and QuickJS-NG).
+2. Drag a link, or a selected web address, and keep the mouse button down.
+3. Press **Alt+Q** and drop the link on the wheel. Nothing is asked from the site before you drop.
+4. Pick **Best quality**, **Video**, **Audio** or **Subtitles**. Video goes by container, then height; audio by format, then rate. Only what the link has, and what fits without re-encoding the picture, is offered.
+
+The file goes to your Downloads folder and never replaces one. **Undo** moves it to the Recycle Bin. **Escape** cancels. Live streams, copy-protected videos and videos that need a login cannot be downloaded. If a site stops working, update the download tools.
+
+Only download what you have the right to. Many sites, YouTube among them, forbid downloading in their terms.
 
 ## Drag to convert
 

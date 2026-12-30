@@ -6,6 +6,7 @@
     deny(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro)
 )]
 
+pub mod addons;
 pub mod auto_icons;
 mod autostart;
 mod context;
@@ -32,6 +33,7 @@ mod shell_window;
 mod svg;
 mod ui;
 mod uia;
+mod video;
 mod wheel;
 mod window;
 
@@ -162,6 +164,11 @@ fn start() -> bool {
     }
     shell_hotkey::register(&hotkey);
     converter::sweep_leftovers();
+    video::sweep_asks();
+    // What a download left when Whirl or the PC died.
+    if let Some(dir) = addons::folder() {
+        whirl_core::addons::sweep(&dir);
+    }
     auto_icons::start(state, created);
     tracing::info!("ready");
     #[cfg(feature = "e2e")]

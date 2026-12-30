@@ -63,6 +63,8 @@ pub struct Shared {
     /// The session that took the keyboard after a drop with no ring: a blur leaves it open.
     kept: AtomicU32,
     job: Mutex<Option<converting::Job>>,
+    /// The dragged link of the wheel that shows one.
+    link: Mutex<Option<converting::Open>>,
     /// The session that is loading, and what tells its caller that the wheel has closed.
     loading: Mutex<Option<(u32, Arc<AtomicBool>)>>,
     last: Mutex<Option<converting::Last>>,
@@ -125,6 +127,7 @@ impl AppState {
             dropped: AtomicU32::new(0),
             kept: AtomicU32::new(0),
             job: Mutex::default(),
+            link: Mutex::default(),
             loading: Mutex::default(),
             last: Mutex::default(),
             reader: context::Reader::start(),

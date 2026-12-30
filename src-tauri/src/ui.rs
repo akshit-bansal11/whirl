@@ -733,6 +733,11 @@ pub fn close() {
     });
 }
 
+/// What stands under "Working", as "12 of 240 MB".
+pub fn amount(text: String) {
+    dispatch(Event::Amount(text));
+}
+
 fn cursor() -> Option<(i32, i32)> {
     let mut at = POINT::default();
     // SAFETY: the call fills the point.
