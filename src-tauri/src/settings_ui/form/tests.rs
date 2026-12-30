@@ -510,8 +510,8 @@ fn the_page_name_is_not_said_twice() {
 #[test]
 fn how_to_pick_is_a_choice_under_the_shortcut() {
     let mut model = model();
-    change(&mut model, Field::Pick, Value::Index(1));
+    change(&mut model, Field::HowToPick, Value::Index(1));
     assert_eq!(model.config().pick, whirl_core::config::PickMode::Manual);
-    change(&mut model, Field::Pick, Value::Index(0));
+    change(&mut model, Field::HowToPick, Value::Index(0));
     assert_eq!(model.config().pick, whirl_core::config::PickMode::Quick);
 }

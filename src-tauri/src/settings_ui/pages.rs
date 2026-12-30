@@ -38,7 +38,7 @@ pub fn general(model: &Model) -> Vec<Item> {
     };
     out.push(Item::Label("How to pick".into()));
     out.push(Item::Choice {
-        field: Field::Pick,
+        field: Field::HowToPick,
         names: vec![
             "Quick: hold, point, let go".to_owned(),
             "Manual: press, then click".to_owned(),
@@ -297,7 +297,7 @@ pub fn set_folder(model: &mut Model, folder: String) {
 
 pub fn change(model: &mut Model, field: Field, value: Value) {
     match (field, value) {
-        (Field::Pick, Value::Index(i)) => {
+        (Field::HowToPick, Value::Index(i)) => {
             let pick = if i == 1 {
                 PickMode::Manual
             } else {

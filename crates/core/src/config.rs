@@ -157,9 +157,8 @@ mod tests {
     #[test]
     fn a_missing_or_unknown_way_to_pick_is_quick() {
         let mut json = serde_json::to_value(crate::defaults::defaults()).unwrap();
-        let read = |json: &serde_json::Value| {
-            serde_json::from_value::<Config>(json.clone()).unwrap().pick
-        };
+        let read =
+            |json: &serde_json::Value| serde_json::from_value::<Config>(json.clone()).unwrap().pick;
         assert!(json.get("pick").is_none());
         assert_eq!(read(&json), PickMode::Quick);
         for (word, pick) in [
