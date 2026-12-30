@@ -1862,7 +1862,9 @@ fn thirty_rounds_of_drop_dialog_and_import_leak_nothing() {
             post(dialog_of(window).expect("dialog"), 0x10, 0, 0);
             until("no dialog", || dialog_of(window).is_none());
         }
-        until("the icon button", || button(window, "Change icon").is_some());
+        until("the icon button", || {
+            button(window, "Change icon").is_some()
+        });
         let button = button(window, "Change icon").expect("icon button");
         drop_at(window, &art, centre(button));
         sleep(Duration::from_millis(200));
