@@ -1,4 +1,4 @@
-<!-- source: sha256:7e655bb553c1 -->
+<!-- source: sha256:fd21bab79a59 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">마우스 포인터 위치에서 열리는 Windows용 원형 메뉴. 앱을 열고, 명령어를 실행하고, 선택한 텍스트를 다루고, 파일을 변환할 수 있습니다.</p>
@@ -49,7 +49,7 @@
 
 ## 설치
 
-Whirl은 64비트 Windows 10 또는 11이 필요합니다.
+Whirl은 64비트 Windows 10(버전 1607 이상) 또는 Windows 11이 필요합니다.
 
 1. [릴리스 페이지](https://github.com/akshit-bansal11/whirl/releases/latest)에서 `Whirl-<version>-x64-setup.exe`를 받으세요.
 2. 실행하세요. 설치 파일에 코드 서명이 되어 있지 않아 Windows에서 **Windows의 PC 보호** 창이 뜰 수 있습니다. 이는 Windows가 게시자를 알지 못한다는 뜻입니다. 파일을 신뢰한다면 **추가 정보**를 선택한 다음 **실행**을 선택하세요.

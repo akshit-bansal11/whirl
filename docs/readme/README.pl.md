@@ -1,4 +1,4 @@
-<!-- source: sha256:7e655bb553c1 -->
+<!-- source: sha256:fd21bab79a59 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Okrągłe menu dla systemu Windows, które otwiera się przy kursorze myszy: otwieraj aplikacje, uruchamiaj polecenia, działaj na zaznaczonym tekście i konwertuj pliki.</p>
@@ -49,7 +49,7 @@ Zmierzono na maszynach Windows w serwisie GitHub przy commicie `02d6440`: instal
 
 ## Instalacja
 
-Whirl wymaga 64-bitowego systemu Windows 10 lub 11.
+Whirl wymaga 64-bitowego systemu Windows 10 w wersji 1607 lub nowszej albo Windows 11.
 
 1. Pobierz `Whirl-<version>-x64-setup.exe` ze [strony wydań](https://github.com/akshit-bansal11/whirl/releases/latest).
 2. Uruchom go. Instalator nie jest podpisany cyfrowo, więc Windows może pokazać komunikat **System Windows ochronił ten komputer**. Oznacza to, że Windows nie zna wydawcy. Jeśli ufasz temu plikowi, wybierz **Więcej informacji**, a potem **Uruchom mimo to**.

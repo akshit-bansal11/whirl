@@ -1,4 +1,4 @@
-<!-- source: sha256:7e655bb553c1 -->
+<!-- source: sha256:fd21bab79a59 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Un menu rotondo per Windows che si apre al puntatore del mouse: apri app, esegui comandi, agisci sul testo selezionato e converti file.</p>
@@ -49,7 +49,7 @@ Misurato sulle macchine Windows di GitHub al commit `02d6440`: programma di inst
 
 ## Installazione
 
-Whirl richiede Windows 10 o 11 a 64 bit.
+Whirl richiede Windows 10 (versione 1607 o successiva) o Windows 11, a 64 bit.
 
 1. Scarica `Whirl-<version>-x64-setup.exe` dalla [pagina delle release](https://github.com/akshit-bansal11/whirl/releases/latest).
 2. Avvialo. Il programma di installazione non è firmato digitalmente (code-signed), quindi Windows potrebbe mostrare **Windows ha protetto il PC**. Significa che Windows non conosce l'editore. Se ti fidi del file, scegli **Ulteriori informazioni** e poi **Esegui comunque**.

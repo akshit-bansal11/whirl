@@ -1,4 +1,4 @@
-<!-- source: sha256:7e655bb553c1 -->
+<!-- source: sha256:fd21bab79a59 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Een rond menu voor Windows dat bij je muisaanwijzer opent: open apps, voer opdrachten uit, werk met geselecteerde tekst en converteer bestanden.</p>
@@ -49,7 +49,7 @@ Gemeten op de Windows-machines van GitHub bij commit `02d6440`: installatiebesta
 
 ## Installeren
 
-Whirl vereist 64-bits Windows 10 of 11.
+Whirl vereist 64-bits Windows 10, versie 1607 of nieuwer, of Windows 11.
 
 1. Download `Whirl-<version>-x64-setup.exe` van de [releases-pagina](https://github.com/akshit-bansal11/whirl/releases/latest).
 2. Voer het bestand uit. Het installatiebestand is niet digitaal ondertekend (code-signed), waardoor Windows **Windows heeft uw pc beveiligd** kan tonen. Dit betekent dat Windows de uitgever niet kent. Als je het bestand vertrouwt, kies je **Meer informatie** en daarna **Toch uitvoeren**.

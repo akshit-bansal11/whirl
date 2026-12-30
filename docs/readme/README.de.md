@@ -1,4 +1,4 @@
-<!-- source: sha256:7e655bb553c1 -->
+<!-- source: sha256:fd21bab79a59 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Ein rundes Menü für Windows, das sich am Mauszeiger öffnet: Apps öffnen, Befehle ausführen, markierten Text bearbeiten und Dateien umwandeln.</p>
@@ -49,7 +49,7 @@ Gemessen auf GitHubs Windows-Rechnern bei Commit `02d6440`: Installationsprogram
 
 ## Installation
 
-Whirl braucht 64-Bit-Windows 10 oder 11.
+Whirl braucht 64-Bit-Windows 10 ab Version 1607 oder Windows 11.
 
 1. Lade `Whirl-<version>-x64-setup.exe` von der [Releases-Seite](https://github.com/akshit-bansal11/whirl/releases/latest) herunter.
 2. Starte die Datei. Das Installationsprogramm ist nicht digital signiert, daher zeigt Windows möglicherweise **Der Computer wurde durch Windows geschützt** an. Das bedeutet, dass Windows den Herausgeber nicht kennt. Wenn du der Datei vertraust, wähle **Weitere Informationen** und dann **Trotzdem ausführen**.

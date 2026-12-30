@@ -1,4 +1,4 @@
-<!-- source: sha256:7e655bb553c1 -->
+<!-- source: sha256:fd21bab79a59 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Windows için fare işaretçinizin olduğu yerde açılan yuvarlak menü: uygulama açın, komut çalıştırın, seçili metin üzerinde işlem yapın ve dosya dönüştürün.</p>
@@ -49,7 +49,7 @@ GitHub'ın Windows makinelerinde `02d6440` commit'inde ölçülmüştür: yükle
 
 ## Kurulum
 
-Whirl, 64 bit Windows 10 veya 11 gerektirir.
+Whirl, 64 bit Windows 10 (sürüm 1607 veya üzeri) ya da Windows 11 gerektirir.
 
 1. [Sürümler sayfasından](https://github.com/akshit-bansal11/whirl/releases/latest) `Whirl-<version>-x64-setup.exe` dosyasını indirin.
 2. Çalıştırın. Yükleyici kod imzalı değildir; bu yüzden Windows **Windows kişisel bilgisayarınızı korudu** uyarısını gösterebilir. Bu, Windows'un yayıncıyı tanımadığı anlamına gelir. Dosyaya güveniyorsanız **Ek bilgi** ve ardından **Yine de çalıştır** seçeneğini seçin.

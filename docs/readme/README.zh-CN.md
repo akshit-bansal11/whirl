@@ -1,4 +1,4 @@
-<!-- source: sha256:7e655bb553c1 -->
+<!-- source: sha256:fd21bab79a59 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">适用于 Windows 的圆形菜单，在鼠标指针处打开：启动应用、运行命令、处理选中文字和转换文件。</p>
@@ -49,7 +49,7 @@
 
 ## 安装
 
-Whirl 需要 64 位 Windows 10 或 11。
+Whirl 需要 64 位 Windows 10(1607 版或更高版本)或 Windows 11。
 
 1. 前往[发布页面](https://github.com/akshit-bansal11/whirl/releases/latest)下载 `Whirl-<version>-x64-setup.exe`。
 2. 运行安装包。安装包没有经过代码签名，因此 Windows 可能会显示 **Windows 已保护你的电脑**。这意味着 Windows 无法识别发布者。如果你信任该文件，请选择 **更多信息**，然后选择 **仍要运行**。

@@ -1,4 +1,4 @@
-<!-- source: sha256:7e655bb553c1 -->
+<!-- source: sha256:fd21bab79a59 -->
 <div dir="rtl">
 
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
@@ -51,7 +51,7 @@
 
 ## التثبيت
 
-يتطلب Whirl نظام Windows 10 أو 11 بمعمارية 64 بت.
+يتطلب Whirl نظام Windows 10 (الإصدار 1607 أو أحدث) أو Windows 11 بمعمارية 64 بت.
 
 1. حمّل `Whirl-<version>-x64-setup.exe` من [صفحة الإصدارات](https://github.com/akshit-bansal11/whirl/releases/latest).
 2. شغّله. ملف التثبيت غير موقّع برمجيًا، لذلك قد يعرض Windows رسالة **قام Windows بحماية الكمبيوتر الخاص بك**. وهذا يعني أن Windows لا يعرف الناشر. إذا كنت تثق في الملف، اختر **مزيد من المعلومات**، ثم **التشغيل على أي حال**.

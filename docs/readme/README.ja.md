@@ -1,4 +1,4 @@
-<!-- source: sha256:7e655bb553c1 -->
+<!-- source: sha256:fd21bab79a59 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">マウスポインターの位置で開く Windows 用の円形メニュー。アプリを開いたり、コマンドを実行したり、選択したテキストを操作したり、ファイルを変換したりできます。</p>
@@ -49,7 +49,7 @@
 
 ## インストール
 
-Whirl には 64 ビット版の Windows 10 または 11 が必要です。
+Whirl には 64 ビット版の Windows 10(バージョン 1607 以降)または Windows 11 が必要です。
 
 1. [リリースページ](https://github.com/akshit-bansal11/whirl/releases/latest)から `Whirl-<version>-x64-setup.exe` をダウンロードします。
 2. 実行します。インストーラーにはコード署名がないため、Windows に「**Windows によって PC が保護されました**」と表示されることがあります。これは、発行元が Windows に認識されていないという意味です。ファイルを信頼できる場合は、**詳細情報**、続いて **実行** を選んでください。

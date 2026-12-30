@@ -7,6 +7,7 @@ RequestExecutionLevel user
 
 !include "LogicLib.nsh"
 !include "MUI2.nsh"
+!include "WinVer.nsh"
 
 Name "Whirl"
 OutFile "${OUTFILE}"
@@ -66,6 +67,12 @@ FunctionEnd
 
 ; One place only: a /D= on the command line is ignored.
 Function .onInit
+  ; The programs import functions that came with version 1607 (build 14393) and would not start.
+  ${IfNot} ${AtLeastBuild} 14393
+    MessageBox MB_OK|MB_ICONSTOP "Whirl needs Windows 10 version 1607 or later, or Windows 11." /SD IDOK
+    SetErrorLevel 1
+    Abort
+  ${EndIf}
   StrCpy $INSTDIR "$LOCALAPPDATA\Whirl"
 FunctionEnd
 

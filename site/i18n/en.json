@@ -160,7 +160,7 @@
   },
   "install": {
     "heading": "Install",
-    "lead": "Installs for your user account on 64-bit Windows 10 and 11 with no administrator prompt.",
+    "lead": "Installs for your user account on 64-bit Windows 10 (version 1607 or later) and 11 with no administrator prompt.",
     "step1Title": "1. Download the setup file",
     "step1Body": "Get the 64-bit Windows installer from GitHub Releases. If an older build of Whirl is already running, quit it from its tray icon first.",
     "step2Title": "2. Verify SHA-256",

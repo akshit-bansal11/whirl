@@ -2,7 +2,7 @@
 
 ## Tools
 
-- Windows 10 or 11, 64-bit.
+- Windows 10 (version 1607 or later) or 11, 64-bit.
 - Rust, stable, with `rustfmt` and `clippy`. `rust-toolchain.toml` selects them.
 - Node 24 for `e2e/smoke.mjs` and for the website in `site/`.
 - The installer needs NSIS; `installer/get-nsis.ps1` fetches it.

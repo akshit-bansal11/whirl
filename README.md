@@ -47,7 +47,7 @@ Measured on GitHub's Windows machines at commit `02d6440`: installer 8.3 MB (8,3
 
 ## Install
 
-Whirl needs 64-bit Windows 10 or 11.
+Whirl needs 64-bit Windows 10, version 1607 or later, or Windows 11.
 
 1. Get `Whirl-<version>-x64-setup.exe` from the [releases page](https://github.com/akshit-bansal11/whirl/releases/latest).
 2. Run it. The installer is not code-signed, so Windows may show **Windows protected your PC**. This means Windows does not know the publisher. If you trust the file, choose **More info**, then **Run anyway**.
