@@ -1952,7 +1952,9 @@ fn a_half_typed_site_is_not_asked_while_closing_is_in_question() {
     free(window, &app, 5);
     click_wheel(window, slot_at(window, 5));
     click(window, "Website");
-    until("the second site", || app.config().sets[0].slots[5].is_some());
+    until("the second site", || {
+        app.config().sets[0].slots[5].is_some()
+    });
     sleep(Duration::from_millis(700));
     lock(&app.asked).clear();
     send(window, 0x6, 1, 0);

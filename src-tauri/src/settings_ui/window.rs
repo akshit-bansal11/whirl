@@ -763,10 +763,10 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
             let focus = unsafe { GetFocus() };
             // Nor when another program took the keyboard: it comes back to the field.
             // Nor while "Close without saving?" has it: that is no answer yet.
-            let still =
-                focus.is_invalid()
-                    || win.state.try_borrow().is_ok_and(|state| {
-                        state.asking || state.panel.items.iter().zip(&state.panel.controls).any(
+            let still = focus.is_invalid()
+                || win.state.try_borrow().is_ok_and(|state| {
+                    state.asking
+                        || state.panel.items.iter().zip(&state.panel.controls).any(
                             |(item, control)| {
                                 control.window == focus
                                     && matches!(
@@ -778,7 +778,7 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
                                     )
                             },
                         )
-                    });
+                });
             if !still {
                 edit_model(win, Model::field_left);
             }
