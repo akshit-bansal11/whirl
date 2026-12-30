@@ -8,7 +8,7 @@ use std::sync::atomic::AtomicBool;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
-use crate::{Ctx, Error, FAMILIES, Family, Input, Job, Kind, LIMITS, Offer, Setting, Settings};
+use crate::{Choice, Ctx, Error, FAMILIES, Family, Input, Job, Kind, LIMITS, Offer, Setting, Settings};
 
 const SLOTS: usize = 8;
 /// The most bytes of settings that are read.
@@ -73,10 +73,17 @@ fn offers(kinds: &[Kind], count: usize) -> Vec<(&'static Family, Offer)> {
 
 /// The JSON of the wheel: the pages Formats, More and Tools, each only if it has items.
 pub fn menu(extensions: &[&str], count: usize) -> String {
+    menu_for(extensions, count, &[])
+}
+
+/// Like `menu`, with the files themselves, so that an entry can say what it makes of them.
+pub fn menu_for(extensions: &[&str], count: usize, files: &[PathBuf]) -> String {
     let kinds: Vec<Kind> = extensions.iter().map(|e| Kind::new(e)).collect();
-    let (tools, formats): (Vec<Offer>, Vec<Offer>) = offers(&kinds, count)
+    let mut all: Vec<Offer> = offers(&kinds, count).into_iter().map(|(_, o)| o).collect();
+    crate::picture::upscale::size_up(&mut all, files);
+    let (tools, formats): (Vec<Offer>, Vec<Offer>) = all
         .into_iter()
-        .map(|(_, mut offer)| {
+        .map(|mut offer| {
             offer.options.truncate(SLOTS);
             offer
         })
@@ -126,6 +133,17 @@ pub fn settings_list() -> String {
     Value::Array(list).to_string()
 }
 
+/// The choice with this id that can be run: one without choices of its own, at either level.
+fn choice<'a>(options: &'a [Choice], id: &str) -> Option<&'a Choice> {
+    options.iter().find_map(|c| {
+        if c.options.is_empty() {
+            (c.id == id).then_some(c)
+        } else {
+            choice(&c.options, id)
+        }
+    })
+}
+
 /// Runs the offer `to` on the files. Every line given to `emit` is one JSON event:
 /// `progress` (source, fraction), then `file` (source, state `done` with its outputs, or
 /// `failed` with an error). One input's failure does not stop the others.
@@ -144,10 +162,7 @@ pub fn run(
         .ok_or_else(|| Error::new("These files cannot be converted like that"))?;
     let join = match option {
         Some(id) => {
-            offer
-                .options
-                .iter()
-                .find(|c| c.id == id)
+            choice(&offer.options, id)
                 .ok_or_else(|| Error::new("That option is not known"))?
                 .join
         }

@@ -1,4 +1,4 @@
-//! `whirl-convert menu --count N --ext a,b`, `whirl-convert settings`, `whirl-convert item-icon`,
+//! `whirl-convert menu --count N --ext a,b [-- files...]`, `whirl-convert settings`, `whirl-convert item-icon`,
 //! `whirl-convert icon` with the SVG on stdin,
 //! `whirl-convert run --to ID [--option ID] --out DIR -- files...`, with the settings as one line on stdin,
 //! `whirl-convert addon-get --id ID --dir DIR`, after one line on stdin, and
@@ -54,7 +54,8 @@ fn command(args: &[OsString]) -> Result<(), Error> {
                 .and_then(|c| c.parse().ok())
                 .ok_or_else(usage)?;
             let extensions: Vec<&str> = text("--ext").ok_or_else(usage)?.split(',').collect();
-            out(whirl_convert::menu(&extensions, count))
+            let files: Vec<PathBuf> = files.iter().skip(1).map(PathBuf::from).collect();
+            out(whirl_convert::menu_for(&extensions, count, &files))
         }
         Some("settings") => out(whirl_convert::settings_list()),
         Some("icon") => {

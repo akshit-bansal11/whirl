@@ -106,6 +106,32 @@ pub fn decode(file: &[u8], largest: bool, max_pixels: u64) -> Result<(Img, Vec<u
     read_frame(&factory, &frame, max_pixels)
 }
 
+/// The size of the first picture, turned upright, and how many the file holds. For an icon the
+/// largest. Reads no pixels.
+pub fn dimensions(file: &[u8]) -> Result<(u32, u32, u32), Error> {
+    let factory = factory()?;
+    let decoder = decoder(&factory, file)?;
+    // SAFETY: COM calls on objects that live through this function.
+    let (count, frame) = unsafe {
+        let count = decoder.GetFrameCount().map_err(failed)?;
+        let mut frame = decoder.GetFrame(0).map_err(failed)?;
+        for i in 1..count.min(256) {
+            let next = decoder.GetFrame(i).map_err(failed)?;
+            if size(&next)?.0 > size(&frame)?.0 {
+                frame = next;
+            }
+        }
+        (count, frame)
+    };
+    let (w, h) = size(&frame)?;
+    let turned = (5..=8).contains(&orientation(&frame));
+    Ok(if turned {
+        (h, w, count)
+    } else {
+        (w, h, count)
+    })
+}
+
 /// Every page of a file that has several, such as a scanned TIFF.
 pub fn pages(file: &[u8], max_pixels: u64) -> Result<Vec<(Img, Vec<u8>)>, Error> {
     let factory = factory()?;
