@@ -1,4 +1,4 @@
-<!-- source: sha256:b6723a03b1e6 -->
+<!-- source: sha256:f0bf3705994e -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Okrągłe menu dla systemu Windows, które otwiera się przy kursorze myszy: otwieraj aplikacje, uruchamiaj polecenia, działaj na zaznaczonym tekście i konwertuj pliki.</p>
@@ -88,6 +88,14 @@ Wszystkie klawisze znajdziesz w [podręczniku użytkownika](../USER-GUIDE.md#key
 
 Nowe pliki zapisują się obok oryginałów. Oryginały nie są zmieniane i nic nie jest nadpisywane. Działa z obrazkami, PDF, wideo, audio, napisami, dokumentami, arkuszami, danymi, archiwami, e-bookami, czcionkami, modelami 3D, mapami, kontaktami i rysunkami. [Pełna lista formatów](../USER-GUIDE.md#what-it-converts) i ograniczenia są w podręczniku użytkownika.
 
+## Powiększaj obrazy
+
+Powiększ obraz 2, 4, 8 lub 16 razy na szerokość i wysokość za pomocą modelu AI działającego na Twoim komputerze. Pobierz model w Ustawieniach, na stronie **Add-ons** (Dodatki), a potem wybierz **Upscale** (Powiększ) na stronie **Tools** (Narzędzia) koła konwertera. Wymaga karty graficznej z obsługą Vulkan, a wynik ma co najwyżej 268 megapikseli.
+
+## Pobieraj z linku
+
+Przeciągnij link, naciśnij **Alt+Q** i upuść go na koło. Zapisz wideo jako MP4, WEBM lub MKV, w jakościach dostępnych w linku, albo tylko jego dźwięk jako MP3, M4A lub Opus, albo jego napisy. Wykorzystuje do tego yt-dlp, który pobierasz w Ustawieniach, na stronie **Add-ons**. Pobieraj tylko to, do czego masz prawo; wiele stron zabrania tego w swoim regulaminie.
+
 ## Ustawienia
 
 Kliknij prawym przyciskiem myszy ikonę w zasobniku i wybierz **Settings** (Ustawienia). Przeciągasz kafelek, na przykład App (aplikacja), Website (strona internetowa) lub Submenu (podmenu), na wybrane miejsce na kole, przeciągasz miejsca, aby je przenieść, a upuszczając pozycję na **Bin** (Kosz), usuwasz ją. Na miejsce na kole możesz też upuszczać pliki, programy i linki internetowe. Możesz również zmienić skrót klawiszowy, włączyć **Start with Windows** (Uruchamiaj z systemem Windows) i ustawić sposób zapisywania przekonwertowanych plików. Zmiany zapisują się same, a **Undo** (Cofnij) cofa zmiany w kołach po jednej na raz.
@@ -103,9 +111,10 @@ Przy pierwszym uruchomieniu Whirl aplikacje na kole, które mają standardową i
 
 ## Bezpieczeństwo i prywatność
 
-- Bez konta, bez śledzenia i bez automatycznego aktualizatora.
-- Twoje pliki są konwertowane na Twoim komputerze. Nie są nigdzie wysyłane.
+- Bez konta i bez śledzenia. Whirl sam się nie aktualizuje; narzędzia do pobierania mają przycisk **Update** (Aktualizuj).
+- Twoje pliki są konwertowane i powiększane na Twoim komputerze. Nie są nigdzie wysyłane.
 - Whirl sam łączy się z internetem tylko w jednym celu: aby pobrać ikonę strony internetowej dodanej do koła, bezpośrednio z tej strony. Możesz to wyłączyć.
+- Dodatek jest pobierany dopiero wtedy, gdy naciśniesz **Download** (Pobierz) lub **Update**. Link jest sprawdzany dopiero po upuszczeniu go na koło.
 - **Search** (Szukaj) na zaznaczonym tekście otwiera przeglądarkę na Google z tym tekstem.
 - `config.json` zawiera polecenia, które uruchamiają się po ich wybraniu. Nie używaj tego pliku od osoby, której nie ufasz.
 
@@ -144,5 +153,6 @@ Gwiazdka, zgłoszenie błędu albo polecenie programu komuś innemu pomagają ta
 - Ikony z [Lucide](https://lucide.dev) (ISC). Ich część pochodzi z [Feather](https://github.com/feathericons/feather) (MIT).
 - Konwerter używa niezmodyfikowanego [FFmpeg](https://ffmpeg.org) na licencji GNU Lesser General Public License, wersja 2.1 lub nowsza. Jego kod źródłowy to [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz), a każde wydanie zawiera źródła w pliku `Whirl-<version>-media-sources.zip`.
 - FFmpeg zawiera biblioteki LAME, libopus, libvorbis, libogg, libvpx, libwebp, dav1d, zlib oraz środowisko uruchomieniowe mingw-w64, każdą na własnej licencji.
+- Dodatki nie są częścią instalatora; pobierasz je w Ustawieniach. Są to yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), modele Real-ESRGAN (BSD-3-Clause) oraz 4xHFA2k, którego autorem jest Philip Hofmann (CC BY 4.0, przekonwertowany do ncnn).
 - Wszystkie pozostałe licencje znajdują się w pliku `THIRD-PARTY-NOTICES.txt`, który instaluje się razem z Whirl. Otwiera go pozycja **Licences** (Licencje) w menu zasobnika.
 - Whirl jest inspirowany programami Kando i Arc. Nie jest powiązany z żadnym z nich ani z firmą Microsoft, ani nie jest przez nie wspierany. Windows jest znakiem towarowym firmy Microsoft.

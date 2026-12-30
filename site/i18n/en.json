@@ -42,7 +42,7 @@
   },
   "drag": {
     "heading": "Drag to convert",
-    "lead": "Drag a file from File Explorer, press Alt+Q, and drop it onto a format. Nothing is uploaded, here on this page or in the app.",
+    "lead": "Drag a file from File Explorer, press Alt+Q, and drop it onto a format. Nothing is uploaded, here on this page or in the app. In the app you can also drag a link onto the wheel and save its video, sound or subtitles with yt-dlp, which you download in Settings. Only download what you have the right to; many sites forbid it in their terms.",
     "privacyNote": "Files are read locally on your PC, and new files are saved next to the originals, or in a folder you choose, without overwriting anything.",
     "chipsLabel": "Sample files to drag or tap",
     "stageLabel": "Converter wheel drop stage",
@@ -62,7 +62,7 @@
   },
   "converts": {
     "heading": "What it converts",
-    "lead": "Whirl ships its own built-in converter. It starts only when you convert a file.",
+    "lead": "Whirl ships its own built-in converter. It starts only when you convert a file. It can also upscale pictures 2x, 4x, 8x or 16x with a model you download in Settings, page Add-ons; this needs a graphics card with Vulkan, and the result has at most 268 megapixels.",
     "filterLabel": "Filter file types or output formats",
     "filterPlaceholder": "For example jpg or pdf",
     "colKind": "Files",
@@ -138,7 +138,7 @@
   },
   "light": {
     "heading": "Light",
-    "lead": "Whirl is written in Rust and draws directly with Windows Direct2D and Win32. There is no web engine inside, and the converter runs only while converting a file.",
+    "lead": "Whirl is written in Rust and draws directly with Windows Direct2D and Win32. There is no web engine inside, and the converter runs only while converting a file. The models and tools for upscaling and link downloads are not part of the installer; you download them in Settings if you want them.",
     "installerLabel": "Installer",
     "installedLabel": "Installed on disk",
     "memoryLabel": "Idle private memory",
@@ -155,8 +155,8 @@
     "item2Body": "The converter opens your files read-only and uses no network.",
     "item3Title": "Careful logs and text reads",
     "item3Body": "The log is meant to hold no content: no selected text, file paths, commands or addresses. Password fields are not read.",
-    "item4Title": "Online only for website icons",
-    "item4Body": "Whirl goes online only to fetch a website's icon, from that website, and you can switch that off. Search on selected text and web addresses open in your browser."
+    "item4Title": "Online only when needed",
+    "item4Body": "By itself, Whirl goes online only to fetch a website's icon, from that website, and you can switch that off. An add-on is fetched only when you press Download or Update, and a link is looked up only after you drop it on the wheel. Search on selected text and web addresses open in your browser."
   },
   "install": {
     "heading": "Install",
@@ -207,7 +207,7 @@
     "sectionWheel": "Wheel & Triggers",
     "sectionWheelBody": "Hold Alt+Q (configurable, including Win key) to open an 8-slot wheel at the mouse pointer, point at an item and let go. That is Quick mode; in Manual mode you press Alt+Q once, then click. Supports nested submenus (rings up to 8 items), up to 8 wheel sets, up to 32 per-app wheels (VS Code included), and an automatic Selected text wheel via Windows UI Automation.",
     "sectionConvert": "Built-in Local Converter",
-    "sectionConvertBody": "Drag files from File Explorer onto the wheel (or pick Last file, Copied or Pick file) to convert locally without overwriting originals: pictures, PDF, video, audio, subtitles, documents, slides, sheets, structured data, archives, e-books (no DRM), fonts, 3D models, maps, contacts/calendars, and text DXF drawings.",
+    "sectionConvertBody": "Drag files from File Explorer onto the wheel (or pick Last file, Copied or Pick file) to convert locally without overwriting originals: pictures, PDF, video, audio, subtitles, documents, slides, sheets, structured data, archives, e-books (no DRM), fonts, 3D models, maps, contacts/calendars, and text DXF drawings. With add-ons downloaded in Settings it also upscales pictures (2x to 16x, needs a graphics card with Vulkan, result at most 268 megapixels) and saves the video, sound or subtitles of a link dropped on the wheel, with yt-dlp. Only download what you have the right to; many sites forbid it in their terms.",
     "sectionNumbers": "Measured Footprint",
     "sectionPrivacy": "Privacy & Security",
     "sectionInstall": "Install & Verification",

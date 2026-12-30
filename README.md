@@ -86,6 +86,14 @@ All the keys are in the [user guide](docs/USER-GUIDE.md#keys).
 
 The new files are saved next to the originals. The originals are not changed, and nothing is overwritten. It works with pictures, PDF, video, audio, subtitles, documents, sheets, data, archives, e-books, fonts, 3D models, maps, contacts and drawings. The [full list of formats](docs/USER-GUIDE.md#what-it-converts) and the limits are in the user guide.
 
+## Upscale pictures
+
+Make a picture 2, 4, 8 or 16 times as wide and high with an AI model that runs on your PC. Download a model in Settings, page **Add-ons**, then choose **Upscale** on the **Tools** page of the converter wheel. It needs a graphics card with Vulkan, and the result has at most 268 megapixels.
+
+## Download from a link
+
+Drag a link, press **Alt+Q** and drop it on the wheel. Save the video as MP4, WEBM or MKV, in the qualities the link has, or only its sound as MP3, M4A or Opus, or its subtitles. This uses yt-dlp, which you download in Settings, page **Add-ons**. Only download what you have the right to; many sites forbid it in their terms.
+
 ## Settings
 
 Right-click the tray icon and choose **Settings**. You drag a tile, such as App, Website or Submenu, onto a place on the wheel, drag places to move them, and drop one on the **Bin** to remove it. Files, programs and web links can be dropped onto a place too. You can also change the shortcut, turn on **Start with Windows** and set how converted files are saved. Changes save by themselves, and **Undo** takes back changes to your wheels one at a time.
@@ -101,9 +109,10 @@ The first time Whirl runs, apps on the wheel that have the standard icon or a pl
 
 ## Security and privacy
 
-- No account, no tracking and no updater.
-- Your files are converted on your PC. They are not uploaded.
+- No account and no tracking. Whirl does not update itself; the download tools have an **Update** button.
+- Your files are converted and upscaled on your PC. They are not uploaded.
 - Whirl goes online by itself for one thing: the icon of a website you put on the wheel, asked from that website. You can switch this off.
+- An add-on is fetched only when you press **Download** or **Update**. A link is looked up only after you have dropped it on the wheel.
 - **Search** on selected text opens your browser on Google with that text.
 - `config.json` holds commands that run when you pick them. Do not use one from someone you do not trust.
 
@@ -142,5 +151,6 @@ A star, a bug report or telling someone about it helps as much.
 - Icons from [Lucide](https://lucide.dev) (ISC). Parts of them come from [Feather](https://github.com/feathericons/feather) (MIT).
 - The converter uses [FFmpeg](https://ffmpeg.org), unmodified, under the GNU Lesser General Public License, version 2.1 or later. Its source is [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz), and each release has the sources in `Whirl-<version>-media-sources.zip`.
 - FFmpeg comes with LAME, libopus, libvorbis, libogg, libvpx, libwebp, dav1d, zlib and the mingw-w64 runtime, each under its own licence.
+- The add-ons are not part of the installer; you download them in Settings. They are yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), the Real-ESRGAN models (BSD-3-Clause) and 4xHFA2k by Philip Hofmann (CC BY 4.0, converted to ncnn).
 - All other licences are in `THIRD-PARTY-NOTICES.txt`, which is installed with Whirl. The tray menu item **Licences** opens it.
 - Whirl is inspired by Kando and Arc. It is not affiliated with or endorsed by either of them, or by Microsoft. Windows is a trademark of Microsoft.

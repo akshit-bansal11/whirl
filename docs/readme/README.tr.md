@@ -1,4 +1,4 @@
-<!-- source: sha256:b6723a03b1e6 -->
+<!-- source: sha256:f0bf3705994e -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Windows için fare işaretçinizin olduğu yerde açılan yuvarlak menü: uygulama açın, komut çalıştırın, seçili metin üzerinde işlem yapın ve dosya dönüştürün.</p>
@@ -88,6 +88,14 @@ Tüm tuşlar [kullanıcı kılavuzunda](../USER-GUIDE.md#keys) yer alır.
 
 Yeni dosyalar orijinallerin yanına kaydedilir. Orijinaller değiştirilmez ve hiçbir dosyanın üzerine yazılmaz. Görseller, PDF, video, ses, altyazı, belgeler, tablolar, veri, arşivler, e-kitaplar, yazı tipleri, 3D modeller, haritalar, kişiler ve çizimlerle çalışır. [Biçimlerin tam listesi](../USER-GUIDE.md#what-it-converts) ve sınırlamalar kullanıcı kılavuzundadır.
 
+## Görselleri büyütme
+
+Bilgisayarınızda çalışan bir yapay zeka modeliyle bir görseli eni ve boyu 2, 4, 8 veya 16 kat olacak şekilde büyütün. Ayarlar'daki **Add-ons** (Eklentiler) sayfasından bir model indirin, ardından dönüştürücü çarkının **Tools** (Araçlar) sayfasında **Upscale** (Büyüt) seçeneğini seçin. Vulkan destekli bir ekran kartı gerekir ve sonuç en fazla 268 megapiksel olur.
+
+## Bağlantıdan indirme
+
+Bir bağlantıyı sürükleyin, **Alt+Q** tuşlarına basın ve çarkın üzerine bırakın. Videoyu bağlantıda bulunan kalitelerde MP4, WEBM veya MKV olarak, yalnızca sesini MP3, M4A veya Opus olarak ya da altyazılarını kaydedin. Bunun için Ayarlar'daki **Add-ons** sayfasından indirdiğiniz yt-dlp kullanılır. Yalnızca hakkınız olan içerikleri indirin; birçok site bunu koşullarında yasaklar.
+
 ## Ayarlar
 
 Sistem tepsisindeki simgeye sağ tıklayın ve **Settings** (Ayarlar) seçeneğini seçin. App (Uygulama), Website (Web sitesi) veya Submenu (Alt menü) gibi bir kutucuğu çarktaki bir yuvaya sürükleyebilir, yuvaları sürükleyerek taşıyabilir ve birini kaldırmak için **Bin** (Çöp) üzerine bırakabilirsiniz. Dosyalar, programlar ve web bağlantıları da bir yuvaya bırakılabilir. Ayrıca kısayolu değiştirebilir, **Start with Windows** (Windows ile başlat) seçeneğini açabilir ve dönüştürülen dosyaların nasıl kaydedileceğini ayarlayabilirsiniz. Değişiklikler kendiliğinden kaydedilir ve **Undo** (Geri Al) çarklarınızdaki değişiklikleri tek tek geri alır.
@@ -103,9 +111,10 @@ Whirl ilk kez çalıştığında çarkta standart simgesi veya düz daire olan u
 
 ## Güvenlik ve gizlilik
 
-- Hesap yok, izleme yok ve otomatik güncelleyici yok.
-- Dosyalarınız kendi bilgisayarınızda dönüştürülür. Hiçbir yere yüklenmezler.
+- Hesap yok ve izleme yok. Whirl kendini güncellemez; indirme araçlarında bir **Update** (Güncelle) düğmesi vardır.
+- Dosyalarınız kendi bilgisayarınızda dönüştürülür ve büyütülür. Hiçbir yere yüklenmezler.
 - Whirl kendi başına tek bir şey için internete bağlanır: çarka eklediğiniz bir web sitesinin simgesini o siteden ister. Bunu kapatabilirsiniz.
+- Bir eklenti yalnızca **Download** (İndir) veya **Update** düğmesine bastığınızda alınır. Bir bağlantı yalnızca çarka bırakıldıktan sonra sorgulanır.
 - Seçili metin üzerinde **Search** (Ara), o metinle tarayıcınızda Google'ı açar.
 - `config.json`, seçtiğinizde çalışan komutlar içerir. Güvenmediğiniz birinden gelen dosyayı kullanmayın.
 
@@ -144,5 +153,6 @@ Bir yıldız vermek, bir hata bildirmek veya başkalarına anlatmak da aynı öl
 - Simgeler [Lucide](https://lucide.dev) (ISC) kaynaklıdır. Bir kısmı [Feather](https://github.com/feathericons/feather) (MIT) projesinden gelir.
 - Dönüştürücü, değiştirilmemiş [FFmpeg](https://ffmpeg.org) yazılımını GNU Lesser General Public License, sürüm 2.1 veya sonrası altında kullanır. Kaynak kodu [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz) dosyasındadır ve her sürümde kaynaklar `Whirl-<version>-media-sources.zip` içinde yer alır.
 - FFmpeg; her biri kendi lisansı altında olan LAME, libopus, libvorbis, libogg, libvpx, libwebp, dav1d, zlib ve mingw-w64 çalışma zamanı ile birlikte gelir.
+- Eklentiler yükleyicinin parçası değildir; onları Ayarlar'dan indirirsiniz. Bunlar yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), Real-ESRGAN modelleri (BSD-3-Clause) ve Philip Hofmann'dan 4xHFA2k (CC BY 4.0, ncnn biçimine dönüştürülmüş) şeklindedir.
 - Diğer tüm lisanslar Whirl ile birlikte kurulan `THIRD-PARTY-NOTICES.txt` dosyasındadır. Sistem tepsisi menüsündeki **Licences** (Lisanslar) öğesi bu dosyayı açar.
 - Whirl, Kando ve Arc'tan esinlenmiştir. İkisiyle de ya da Microsoft ile bağlantılı değildir ve onlar tarafından desteklenmemektedir. Windows, Microsoft'un ticari markasıdır.
