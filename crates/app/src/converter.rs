@@ -74,8 +74,9 @@ pub struct Outcome {
 /// The converter beside this program, and nowhere else: a file of its name found elsewhere could
 /// be anyone's.
 pub fn find() -> Option<PathBuf> {
-    let exe = std::env::current_exe().ok()
-        ?.parent()?
+    let exe = std::env::current_exe()
+        .ok()?
+        .parent()?
         .join(format!("{EXE}{}", std::env::consts::EXE_SUFFIX));
     exe.is_file().then_some(exe)
 }

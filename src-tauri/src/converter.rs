@@ -9,11 +9,11 @@ use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use serde_json::{Map, Value};
-use whirl_core::convert::{ConvertOp, Menu};
+use whirl_app::converter::{self as app, Files, Processes, Tree};
 pub(crate) use whirl_app::converter::{
     MISSING, Outcome, Stall, command, each_line, find, fits, memory_limit,
 };
-use whirl_app::converter::{self as app, Files, Processes, Tree};
+use whirl_core::convert::{ConvertOp, Menu};
 use win::ComGuard;
 use windows::Win32::Foundation::{
     CloseHandle, E_ABORT, ERROR_INVALID_PARAMETER, HANDLE, INVALID_HANDLE_VALUE, WAIT_OBJECT_0,
@@ -133,15 +133,7 @@ pub fn run_conversion(
     cancelled: &AtomicBool,
     on_fraction: &mut dyn FnMut(f64),
 ) -> Outcome {
-    app::run_conversion(
-        &Windows,
-        exe,
-        op,
-        files,
-        values,
-        cancelled,
-        on_fraction,
-    )
+    app::run_conversion(&Windows, exe, op, files, values, cancelled, on_fraction)
 }
 
 pub(crate) fn physical_memory() -> u64 {
@@ -533,7 +525,9 @@ pub(crate) mod tests {
     fn only_the_program_beside_this_one_is_found() {
         let beside = std::env::current_exe().ok();
         let beside = beside.as_deref().and_then(Path::parent);
-        assert!(find().is_none_or(|exe| exe.parent() == beside && exe.ends_with(format!("{EXE}.exe"))));
+        assert!(
+            find().is_none_or(|exe| exe.parent() == beside && exe.ends_with(format!("{EXE}.exe")))
+        );
     }
 
     fn assert_two_saved(dir: &Temp, outcome: &Outcome) {
