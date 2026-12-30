@@ -98,7 +98,12 @@ impl Editor {
         for past in &mut self.past {
             change(past);
         }
-        self.draft != before
+        let changed = self.draft != before;
+        // What is typed after it arrived is a new step: Undo brings the old text back with it.
+        if changed {
+            self.tag = None;
+        }
+        changed
     }
 
     /// True when there was something to go back to.
