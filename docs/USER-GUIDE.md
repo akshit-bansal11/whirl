@@ -95,7 +95,7 @@ The page **Converter** has **Save new files** (next to the original, in Download
 2. Press **Alt+Q**.
 3. Drop the files on a format.
 
-When there are more formats than fit, the converter has further pages. While you drag, rest on a dot in the middle of the wheel to turn to its page. Otherwise turn them with the mouse wheel or Page Up and Page Down; the middle shows which page you are on, such as **2 of 3**.
+When there are more formats than fit, the converter has further pages. The middle of the wheel shows which page you are on, such as **1 of 3**. Turn the pages with the mouse wheel or Page Up and Page Down. While you drag, those stay with File Explorer, so first drop the files in the middle of the wheel: it stays open and nothing is converted until you pick.
 
 You can also convert without dragging. The **Convert** place has **Last file** (your newest download), **Copied** (files on the clipboard) and **Pick file**.
 

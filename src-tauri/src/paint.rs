@@ -16,7 +16,7 @@ use whirl_core::picture_icon;
 use whirl_core::view::Mode;
 use whirl_core::view::{ViewItem, WheelModel};
 use whirl_core::wheel_state::{
-    Event, State, hub_text, label_width, marks, note_of, outer_text, shown, step,
+    Event, State, hub_text, label_width, note_of, outer_text, shown, step,
 };
 use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Direct2D::Common::{
@@ -1558,25 +1558,13 @@ fn paint(canvas: &mut Canvas<'_>, state: &State, frame: Frame, colours: &Colours
     let c = C as f32;
     canvas.text(&top, (c, c - 16.0), 13.0, false, colours.sub, 1.0)?;
     canvas.text(&middle, (c, c + 6.0), 18.0, true, colours.text, 1.0)?;
-    canvas.text(&low, (c, c + 27.0), 13.0, false, colours.sub, 1.0)?;
-    for (i, (x, y)) in geometry::page_marks(marks(state)).enumerate() {
-        let (x, y) = (x as f32, y as f32);
-        let colour = if i == state.set {
-            colours.text
-        } else {
-            colours.sub
-        };
-        let brush = canvas.colour(colour, 1.0);
-        // SAFETY: drawing on our own target.
-        unsafe {
-            canvas.target.FillEllipse(&circle(x, y, 4.0), brush);
-            if state.mark == Some(i) {
-                canvas
-                    .target
-                    .DrawEllipse(&circle(x, y, 8.0), brush, 1.5, None);
-            }
-        }
-    }
+    // "… for more" is wider than the hub at that height, so it takes a second line.
+    let (low, more) = match low.strip_suffix(" for more") {
+        Some(low) => (low, "for more"),
+        None => (low.as_str(), ""),
+    };
+    canvas.text(low, (c, c + 27.0), 13.0, false, colours.sub, 1.0)?;
+    canvas.text(more, (c, c + 42.0), 13.0, false, colours.sub, 1.0)?;
     Ok(())
 }
 
