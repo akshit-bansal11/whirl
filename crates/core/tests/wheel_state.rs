@@ -827,3 +827,13 @@ fn letting_go_leaves_a_run_and_a_note() {
     assert_eq!(let_go(open(), [Event::Progress(0.5)]), Intent::None);
     assert_eq!(let_go(note(false, model().sets), []), Intent::None);
 }
+
+#[test]
+fn letting_go_after_a_drop_in_the_middle_keeps_the_wheel_to_scroll_and_pick() {
+    let (state, _) = drop_on(pages(), Hit::Hub);
+    let (state, intent) = step(state, Event::LetGo);
+    assert_eq!(intent, Intent::None);
+    let (state, _) = run(state, [Event::Spin(1.0)]);
+    assert_eq!(state.set, 1);
+    assert_eq!(run(state, [key(Key::Enter)]).1, activate("tools", 0, None));
+}

@@ -9,6 +9,7 @@
 # A to G run in Manual mode. In Quick mode:
 #   H: the shortcut let go before the drop closes the wheel.
 #   I: let go after the drop, the conversion goes on.
+#   J: dropped in the middle and let go, the wheel scrolls and picks.
 . (Join-Path $PSScriptRoot 'drag-lib.ps1')
 $pictures = Join-Path $PSScriptRoot 'out'
 . (Join-Path $PSScriptRoot 'convert-lib.ps1')
@@ -241,6 +242,32 @@ try {
   Assert-Line 'I' $whirlLog $from 'note=Some'
   if ((Read-Log $whirlLog).Substring($from) -match 'close reason=release') { $failures.Add('I letting go after the drop closed the wheel') }
   Stop-Process -Id $source.Id
+
+  # J: dropped in the middle and let go, the wheel waits: scrolled to another page, then picked.
+  Start-Sleep -Seconds 2
+  $paged = 'j1.json', 'j2.json' | ForEach-Object { Join-Path $folder $_ }
+  $paged | ForEach-Object { Set-Content -LiteralPath $_ '{"a":1}' -NoNewline }
+  $source = Start-Source $paged
+  $from = (Read-Log $whirlLog).Length
+  Start-FileDrag 'J' $from (Read-Log $sourceLog).Length -phase 'down'
+  Move-Mouse 400 390
+  Assert-Line 'J' $whirlLog $from 'menu pages=[2-9]' 30000
+  Start-Sleep -Milliseconds 500
+  Set-Button $false
+  Assert-Line 'J' $whirlLog $from 'drag drop files=2'
+  Send-Keys 'alt+q' 'up'
+  Start-Sleep -Milliseconds 700
+  $mark = (Read-Log $whirlLog).Length
+  & (Join-Path $PSScriptRoot 'mouse.ps1') -Turn -120
+  Assert-Line 'J' $whirlLog $mark 'state session='
+  Send-Keys 'right'
+  Send-Keys 'enter'
+  Start-Sleep -Milliseconds 300
+  # A second Enter takes the first choice of an entry that has a ring.
+  Send-Keys 'enter'
+  Assert-Line 'J' $whirlLog $from 'run kind=convert' 10000
+  if ((Read-Log $whirlLog).Substring($from) -match 'close reason=release') { $failures.Add('J letting go after the drop closed the wheel') }
+  Stop-Process -Id $source.Id
 } finally {
   Set-Button $false
   foreach ($process in $source, $whirl) {
@@ -257,4 +284,4 @@ if ($failures.Count -gt 0) {
   Write-Host "FAILED: $($failures -join '; ')"
   exit 1
 }
-Write-Host 'PASS: A, B, C, D, E, F, G, H, I'
+Write-Host 'PASS: A, B, C, D, E, F, G, H, I, J'
