@@ -1,4 +1,4 @@
-<!-- source: sha256:7fe65adf8d53 -->
+<!-- source: sha256:b6723a03b1e6 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">マウスポインターの位置で開く Windows 用の円形メニュー。アプリを開いたり、コマンドを実行したり、選択したテキストを操作したり、ファイルを変換したりできます。</p>
@@ -83,8 +83,8 @@ gh attestation verify .\Whirl-<version>-x64-setup.exe --repo akshit-bansal11/whi
 ## ドラッグして変換
 
 1. エクスプローラーで 1 つ以上のファイルをドラッグし始めます。マウスボタンは押したままにします。
-2. **Alt+Q** を押し続けます。そのファイルを変換できる形式がホイールに表示されます。
-3. 変換したい形式の上にファイルをドロップしてから、キーを離します。
+2. **Alt+Q** を押します。そのファイルを変換できる形式がホイールに表示されます。
+3. 変換したい形式の上にファイルをドロップします。ホイールが開いた後は、キーはいつ離してもかまいません。
 
 新しいファイルは元のファイルと同じ場所に保存されます。元のファイルは変更されず、何も上書きされません。画像、PDF、動画、音声、字幕、文書、表計算、データ、アーカイブ、電子書籍、フォント、3D モデル、地図、連絡先、図面に対応しています。[対応形式の一覧](../USER-GUIDE.md#what-it-converts)と制限事項はユーザーガイドにあります。
 

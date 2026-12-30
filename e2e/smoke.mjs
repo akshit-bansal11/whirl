@@ -121,6 +121,12 @@ function notepadIds() {
   return out.split(/\s+/).filter(Boolean).map(Number);
 }
 
+function frontWindow() {
+  return powershell(
+    `Add-Type -Namespace W -Name H -MemberDefinition '[DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow();'; [W.H]::GetForegroundWindow()`,
+  );
+}
+
 // Printed for the record only: a runner does not promise which window is in front.
 function foregroundName() {
   return powershell(
@@ -390,6 +396,29 @@ async function checkQuick() {
     keys("alt", "up");
     keys("q", "up");
     await expectPick(from, "an item chosen by keys", "run", 1, before);
+
+    // Escape with Alt held is Windows' Alt+Esc, which switches windows unless the wheel takes it.
+    const others = [spawn("notepad.exe"), spawn("notepad.exe")];
+    try {
+      await sleep(2000);
+      const front = frontWindow();
+      from = await holdWheel("escape");
+      keys("esc");
+      const closed = await waitForMatch(from, CLOSE_RE, 3000, "close reason= (escape)");
+      keys("alt+q", "up");
+      await sleep(1000);
+      const after = frontWindow();
+      if (closed.match[1] !== "esc" || after !== front) {
+        throw new Error(
+          `Escape while holding: reason=${closed.match[1]}, front ${front} then ${after}\n${readLog().slice(from)}`,
+        );
+      }
+      console.log(`quick ok: Escape while holding, front=${front}`);
+    } finally {
+      for (const other of others) {
+        stopChild(other);
+      }
+    }
 
     before = none();
     from = await holdWheel("click");

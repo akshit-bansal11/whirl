@@ -22,9 +22,10 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::WindowsAndMessaging::{
     GetCursorPos, KillTimer, SC_KEYMENU, SPI_GETCLIENTAREAANIMATION, SPI_GETHIGHCONTRAST,
     SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetTimer, SystemParametersInfoW, WA_INACTIVE, WM_ACTIVATE,
-    WM_APP, WM_CAPTURECHANGED, WM_CHAR, WM_CLOSE, WM_DPICHANGED, WM_GETOBJECT, WM_KEYDOWN,
-    WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_SETTINGCHANGE,
-    WM_SYSCHAR, WM_SYSCOLORCHANGE, WM_SYSCOMMAND, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER,
+    WM_APP, WM_CAPTURECHANGED, WM_CHAR, WM_CLOSE, WM_DPICHANGED, WM_GETOBJECT, WM_HOTKEY,
+    WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL,
+    WM_SETTINGCHANGE, WM_SYSCHAR, WM_SYSCOLORCHANGE, WM_SYSCOMMAND, WM_SYSKEYDOWN, WM_SYSKEYUP,
+    WM_TIMER,
 };
 use windows::core::BOOL;
 
@@ -717,8 +718,32 @@ pub fn close() {
     });
 }
 
+fn cursor() -> Option<(i32, i32)> {
+    let mut at = POINT::default();
+    // SAFETY: the call fills the point.
+    unsafe { GetCursorPos(&mut at) }.ok().map(|()| (at.x, at.y))
+}
+
+/// Highlights what is under the pointer at `at` on the screen, if it has moved since it was last
+/// seen. A choice made by keys stays while the mouse rests.
+fn catch_up(at: (i32, i32)) {
+    let moved = with(|ui| {
+        let new = std::mem::replace(&mut ui.mouse, Some(at)) != Some(at);
+        let origin = ui.bounds.filter(|_| new)?;
+        Some(ui.units(f64::from(at.0 - origin.x), f64::from(at.1 - origin.y)))
+    })
+    .flatten();
+    if let Some((x, y)) = moved {
+        pointer(x, y);
+    }
+}
+
 /// The Quick shortcut was let go.
 pub fn let_go() {
+    // A move still in the queue counts.
+    if let Some(at) = cursor() {
+        catch_up(at);
+    }
     let _ = with(Ui::stop_dwell);
     dispatch(Event::LetGo);
 }
@@ -823,6 +848,10 @@ fn by_code(code: u16, mods: u32) -> Option<char> {
 fn key_down(code: u16, repeat: bool) {
     let _ = with(|ui| ui.swallow = false);
     if let Some((mods, vk)) = quick() {
+        // A key was used last: the mouse counts again once it moves from here.
+        if let Some(at) = cursor() {
+            let _ = with(|ui| ui.mouse = Some(at));
+        }
         // The shortcut's own key repeats for as long as it is held.
         if repeat && code == vk {
             return;
@@ -1078,6 +1107,11 @@ pub fn message(hwnd: isize, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
             watch_escape(active);
             return None;
         }
+        WM_HOTKEY if wparam.0 == wheel::quick::ESCAPE as usize => {
+            if let Some(app) = app() {
+                escaped(&app);
+            }
+        }
         WM_CLOSE => {
             if let Some(app) = app() {
                 wheel::close(&app, "request");
@@ -1158,6 +1192,35 @@ mod tests {
         }
         converting::disarm_job(&app);
         assert!(said());
+    }
+
+    #[test]
+    fn a_move_not_yet_heard_of_counts_when_the_shortcut_is_let_go() {
+        let _app = open();
+        // A point of the wheel over the second slot.
+        let (px, py) = with(|ui| {
+            (0..520)
+                .step_by(10)
+                .flat_map(|x| (0..520).step_by(10).map(move |y| (x, y)))
+                .find(|&(x, y)| hit_at(&ui.state, x as f32, y as f32) == Hit::Slot(1))
+        })
+        .flatten()
+        .expect("slot");
+        let _ = with(|ui| {
+            ui.bounds = Some(Bounds {
+                x: 1000 - px,
+                y: 1000 - py,
+                size: SIZE as u32,
+            });
+            ui.mouse = Some((1000, 1000));
+            ui.state.on = Some(3);
+        });
+        // It rests: a choice by keys stays.
+        catch_up((1000, 1000));
+        assert_eq!(with(|ui| ui.state.on), Some(Some(3)));
+        let _ = with(|ui| ui.mouse = Some((0, 0)));
+        catch_up((1000, 1000));
+        assert_eq!(with(|ui| ui.state.on), Some(Some(1)));
     }
 
     #[test]

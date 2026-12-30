@@ -809,7 +809,7 @@ fn a_click_picks_at_once_and_letting_go_after_a_close_does_nothing() {
 }
 
 #[test]
-fn letting_go_before_a_drop_closes_and_after_it_leaves_the_wheel() {
+fn letting_go_leaves_a_drag_wheel_before_and_after_the_drop() {
     let drag = || {
         start(WheelModel {
             mode: Mode::Drag,
@@ -817,7 +817,15 @@ fn letting_go_before_a_drop_closes_and_after_it_leaves_the_wheel() {
         })
     };
     let over = [Event::Hover(Hit::Slot(1))];
-    assert_eq!(let_go(drag(), over), Intent::LetGo);
+    assert_eq!(let_go(drag(), over), Intent::None);
+    // Also between the opening and the drag coming over it.
+    let waiting = start(WheelModel {
+        mode: Mode::Drag,
+        waiting: true,
+        sets: Vec::new(),
+        ..model()
+    });
+    assert_eq!(let_go(waiting, []), Intent::None);
     let dropped = [Event::Drop(Hit::Slot(0))];
     assert_eq!(let_go(drag(), dropped), Intent::None);
 }
