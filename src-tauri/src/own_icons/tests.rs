@@ -319,14 +319,20 @@ fn an_icon_is_kept_unless_the_settings_can_be_read_and_do_not_use_it() {
 
 /// The fonts are read outside the drawing's time, and everything else inside it.
 #[test]
-fn a_heavy_drawing_with_letters_ends_at_the_drawing_limit() {
+fn the_drawing_limit_applies_from_the_helpers_mark() {
     let path = r#"<path d="M1 1C2 9 9 2 12 12S20 3 22 22L3 20Z"/>"#.repeat(8_000);
     let svg = format!(
         r#"<svg viewBox="0 0 24 24"><text y="20" font-family="No Such Font">Wh</text>{path}</svg>"#
     );
-    // No time at all for the drawing: however fast the machine, it is not over in that.
+    // No time at all for the drawing: that it ends at once, long before the whole limit, shows
+    // that the helper's mark starts the drawing limit.
     let (all, drawing) = (Duration::from_secs(60), Duration::ZERO);
     let started = std::time::Instant::now();
     assert!(converter::feed(&helper(), "icon", svg.into_bytes(), all, drawing).is_none());
     assert!(started.elapsed() < all);
+    // With time enough for it, a small drawing with letters is made.
+    let svg = r#"<svg viewBox="0 0 24 24"><text y="20">Wh</text><path d="M1 1h9v9z"/></svg>"#;
+    let enough = Duration::from_secs(20);
+    let made = converter::feed(&helper(), "icon", svg.into(), all, enough);
+    assert!(made.is_some_and(|(out, _)| !out.is_empty()));
 }

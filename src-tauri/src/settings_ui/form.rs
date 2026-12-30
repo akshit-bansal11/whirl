@@ -790,15 +790,19 @@ pub fn change(model: &mut Model, field: Field, value: Value) {
         (Field::Pick(step), Value::Index(i)) => model.pick_of(step, i),
         (Field::Steps, Value::Index(i)) => model.step = i,
         (Field::StepKind(step), Value::Index(i)) => {
-            model.drop_typed_steps();
+            let mut changed = false;
             model.action(Some(step), None, |action| {
                 let current = editor::kind_of(action);
                 if let Some(&(kind, _)) = editor::kind_options(current, true).get(i)
                     && kind != current
                 {
                     *action = editor::default_action(kind);
+                    changed = true;
                 }
             });
+            if changed {
+                model.drop_typed_steps(Some(step));
+            }
         }
         (Field::Search, Value::Text(text)) => model.search = text,
         (Field::Program, Value::Index(i)) => {

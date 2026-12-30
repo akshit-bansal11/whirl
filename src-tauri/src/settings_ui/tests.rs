@@ -1842,6 +1842,8 @@ fn an_own_icon_is_removed_with_nothing_borrowed() {
     let _ = super::close();
 }
 
+/// GDI and USER handles stay flat. Private bytes may grow: the heap and the folder dialog keep what
+/// they loaded, and measured over 60 rounds the growth levels off. 30 rounds grew by 1 to 4 MB.
 #[test]
 fn thirty_rounds_of_drop_dialog_and_import_leak_nothing() {
     let _serial = serial();
@@ -1878,8 +1880,12 @@ fn thirty_rounds_of_drop_dialog_and_import_leak_nothing() {
         round();
     }
     sleep(Duration::from_secs(3));
-    let (end, bytes) = (objects(), private_bytes());
-    println!("rounds end: gdi={} user={} private={bytes}", end.0, end.1);
+    let (end, after) = (objects(), private_bytes());
+    println!("rounds end: gdi={} user={} private={after}", end.0, end.1);
+    assert!(
+        after <= bytes + 10_000_000,
+        "private bytes {bytes} -> {after}"
+    );
     assert!(
         end.0 <= start.0 + 20 && end.1 <= start.1 + 20,
         "{start:?} to {end:?}"
@@ -1938,6 +1944,95 @@ fn quit_is_called_off_when_the_edit_it_asked_about_is_saved() {
     assert!(!quit.join().expect("quit"));
     assert!(open_window(window));
     let _ = super::close();
+}
+
+#[test]
+fn a_half_typed_site_is_not_asked_while_closing_is_in_question() {
+    let _serial = serial();
+    let app = fake("asked");
+    let window = open(&app, None);
+    add(window, &app, "Website");
+    type_in(labelled(window, "Address"), "https:/");
+    free(window, &app, 5);
+    click_wheel(window, slot_at(window, 5));
+    click(window, "Website");
+    until("the second site", || {
+        app.config().sets[0].slots[5].is_some()
+    });
+    sleep(Duration::from_millis(700));
+    lock(&app.asked).clear();
+    send(window, 0x6, 1, 0);
+    let field = labelled(window, "Address");
+    focus_on(window, field);
+    type_in(field, "https://exa");
+    key(field, 0x1b);
+    until("the question", || named(window, "Keep editing").is_some());
+    sleep(Duration::from_millis(1000));
+    assert_eq!(*lock(&app.asked), Vec::<String>::new());
+    discard();
+}
+
+#[test]
+fn what_waits_for_its_icon_is_asked_after_keep_editing() {
+    let _serial = serial();
+    let app = fake("kept");
+    let window = open(&app, None);
+    add(window, &app, "Website");
+    type_in(labelled(window, "Address"), "https:/");
+    free(window, &app, 5);
+    sleep(Duration::from_millis(700));
+    lock(&app.asked).clear();
+    // Closed before the save that would ask.
+    drop_at(window, "https://example.org", slot_at(window, 5));
+    post(window, 0x10, 0, 0);
+    until("the question", || named(window, "Keep editing").is_some());
+    click(window, "Keep editing");
+    until("the request", || !lock(&app.asked).is_empty());
+    discard();
+}
+
+#[test]
+fn quit_waits_when_a_save_leaves_the_refused_text() {
+    let _serial = serial();
+    let app = fake("still");
+    let window = open(&app, None);
+    add(window, &app, "Website");
+    type_in(labelled(window, "Address"), "https:/");
+    let quit = std::thread::spawn(super::close);
+    until("the question", || named(window, "Keep editing").is_some());
+    // Another edit is saved; the refused address is still not.
+    type_in(labelled(window, "Name"), "Other");
+    until("the save", || {
+        String::from_utf8_lossy(&file(&app)).contains("Other")
+    });
+    sleep(Duration::from_millis(500));
+    assert!(named(window, "Keep editing").is_some());
+    assert!(!quit.is_finished());
+    click(window, "Close without saving");
+    assert!(quit.join().expect("quit"));
+}
+
+#[test]
+fn a_host_changed_and_closed_at_once_saves_no_old_site_icon() {
+    let _serial = serial();
+    let app = fake("oldsite");
+    let mut config = defaults();
+    let mut item = super::form::Tile::Website.slot();
+    item.icon = "auto:0123456789abcdef".to_owned();
+    config.sets[0].slots[0] = Some(item);
+    store::save(&app.dir, &config).expect("config");
+    *lock(&app.config) = config;
+    let window = open(&app, None);
+    send(window, 0x6, 1, 0);
+    let field = labelled(window, "Address");
+    focus_on(window, field);
+    type_in(field, "https://other.example");
+    post(window, 0x10, 0, 0);
+    until("the window to close", || !open_window(window));
+    assert!(super::close());
+    let saved = String::from_utf8_lossy(&file(&app)).into_owned();
+    assert!(saved.contains("https://other.example"));
+    assert!(!saved.contains("auto:0123456789abcdef"));
 }
 
 #[test]
