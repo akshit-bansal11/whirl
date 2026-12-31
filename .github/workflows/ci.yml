@@ -38,6 +38,7 @@ jobs:
       site: ${{ steps.f.outputs.site }}
       smoke: ${{ steps.f.outputs.smoke }}
       build: ${{ steps.f.outputs.build }}
+      macpack: ${{ steps.f.outputs.macpack }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -317,7 +318,7 @@ jobs:
   # The same program for Linux and macOS, in its own workflow so the Windows jobs do not wait for it.
   media-unix:
     needs: changes
-    if: needs.changes.outputs.convert == 'true'
+    if: needs.changes.outputs.convert == 'true' || needs.changes.outputs.macpack == 'true'
     uses: ./.github/workflows/media-unix.yml
 
   # The converter's families, grouped on few machines, each family still its own run of the tests
@@ -867,6 +868,12 @@ jobs:
     with:
       ffmpeg: false
 
+  # The macOS app as it ships. A release has its own job for it.
+  installer-macos:
+    needs: [changes, media-unix]
+    if: ${{ !cancelled() && github.workflow == 'CI' && needs.changes.outputs.macpack == 'true' && needs.media-unix.result == 'success' }}
+    uses: ./.github/workflows/build-macos.yml
+
   # Three checks of a few seconds each, on one machine.
   checks:
     name: checks (release scripts, translations, title)
@@ -905,7 +912,7 @@ jobs:
     # the one of the push run.
     name: ${{ (github.event_name == 'pull_request' && github.head_ref == 'next' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository) && 'NOT TESTED HERE, the push run of next decides' || 'ci-ok' }}
     if: always()
-    needs: [changes, secrets, core, macos, mac-app, render, ffmpeg, media-unix, linux-app, convert, convert-unix, convert-oldest, convert-media, audit, shell, link-media, links, shell-lite, site, smoke, installer, checks, upscale]
+    needs: [changes, secrets, core, macos, mac-app, render, ffmpeg, media-unix, linux-app, convert, convert-unix, convert-oldest, convert-media, audit, shell, link-media, links, shell-lite, site, smoke, installer, installer-macos, checks, upscale]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
