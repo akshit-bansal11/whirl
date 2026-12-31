@@ -34,3 +34,5 @@ has site '^(site/|assets/brand/|\.github/workflows/(ci|site|site-deploy)\.yml)'
 has smoke '^(src-tauri/|crates/(app|convert|core|render|shell-test)/|installer/|e2e/|\.cargo/|Cargo\.|rust-toolchain|\.github/workflows/(ci|smoke)\.yml)'
 # The installer: ci.yml builds it for these.
 has build '^(installer/|about\.toml|about\.hbs|scripts/notices\.ps1|scripts/licences/|\.github/workflows/(build|release)\.yml)'
+# The macOS package.
+has macpack '^(crates/(app|convert|core|desktop|render)/|Cargo\.|rust-toolchain|about\.|media-build/|scripts/(mac/|notices\.ps1|licences/|changes)|\.github/workflows/(ci|build-macos|media-unix|release)\.yml)'

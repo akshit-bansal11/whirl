@@ -158,7 +158,7 @@ impl Display for X11 {
         let front = front as u32;
         let ours = front == x::get().wheel();
         let selection = selection(front).filter(|_| !ours);
-        let exe = launch::program_of(front).map(|name| name.to_lowercase());
+        let exe = launch::name_of(front).map(|name| name.to_lowercase());
         (selection, exe)
     }
 

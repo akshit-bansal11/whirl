@@ -1,9 +1,10 @@
 # Writes THIRD-PARTY-NOTICES.txt from the cargo-about output and the texts in scripts/licences,
 # then fails if a crate in the program is not listed. Run in CI, from the repo root:
-#   pwsh scripts/notices.ps1 <cargo-about output>
-param([Parameter(Mandatory)][string]$Rust)
+#   pwsh scripts/notices.ps1 <cargo-about output> [-Mac]
+param([Parameter(Mandatory)][string]$Rust, [switch]$Mac)
 $ErrorActionPreference = 'Stop'
-$target = 'x86_64-pc-windows-msvc'
+$targets = @(if ($Mac) { 'aarch64-apple-darwin', 'x86_64-apple-darwin' } else { 'x86_64-pc-windows-msvc' })
+$programs = @(if ($Mac) { '-p', 'whirl-desktop', '-p', 'whirl-convert', '--features', 'whirl-desktop/app' } else { '-p', 'whirl', '-p', 'whirl-convert' })
 $cratesIo = 'registry+https://github.com/rust-lang/crates.io-index'
 $rule = '=' * 80
 
@@ -16,8 +17,10 @@ function Get-LicenceFiles($dir) {
 
 # Crates that publish no licence file have their repository's text in scripts/licences.
 $unpackaged = @{ 'webview2-com' = 'webview2-rs.txt'; 'webview2-com-macros' = 'webview2-rs.txt'; 'webview2-com-sys' = 'webview2-rs.txt'; 'wuff' = 'wuff.txt'; 'alloc-stdlib' = 'alloc-stdlib.txt' }
+# The objc2 repository's MIT licence, one of those each of these may be used under.
+foreach ($name in 'block2', 'dispatch2', 'objc2', 'objc2-core-foundation', 'objc2-encode', 'objc2-foundation') { $unpackaged[$name] = 'objc2.txt' }
 
-$json = cargo metadata --format-version 1 --locked --filter-platform $target
+$json = cargo metadata --format-version 1 --locked --filter-platform $targets[0]
 if ($LASTEXITCODE -ne 0) { throw 'cargo metadata failed' }
 $metadata = $json | ConvertFrom-Json
 $packages = $metadata.packages
@@ -50,8 +53,10 @@ $lines = (Read-Text $Rust) -split "`n" | ForEach-Object {
 $rustText = $lines -join "`n"
 
 # The crates really built for the target, as cargo itself sees them.
-$tree = cargo tree -p whirl -p whirl-convert --locked --target $target -e normal --prefix none
-if ($LASTEXITCODE -ne 0) { throw 'cargo tree failed' }
+$tree = foreach ($target in $targets) {
+  cargo tree @programs --locked --target $target -e normal --prefix none
+  if ($LASTEXITCODE -ne 0) { throw 'cargo tree failed' }
+}
 $crates = @($tree | ForEach-Object { if ($_ -match '^(\S+) v(\S+)' -and $Matches[1] -notin $own) { "$($Matches[1]) $($Matches[2])" } } | Sort-Object -Unique)
 if (-not $crates.Count) { throw 'no crates found' }
 
@@ -86,6 +91,24 @@ if ($launcher -and ($crates -match '^launcher-core ')) {
 # whirl-media.exe is FFmpeg with the libraries below, built by media-build/build.sh.
 $sources = (Get-Content media-build/urls.txt | ForEach-Object { '  ' + ($_ -split ' ')[1] }) -join "`n"
 $configure = (Get-Content media-build/configure.txt) -join ' '
+if ($Mac) {
+  $configure += ' ' + ((Get-Content media-build/configure-macos.txt) -join ' ')
+  $out += New-Section 'FFmpeg and its libraries (whirl-media)' @"
+whirl-media is a separate program: FFmpeg, unmodified, under the GNU Lesser General Public License
+version 2.1 or later, built without GPL or nonfree parts. It links LAME (LGPL), libopus, libvorbis, libogg,
+libvpx, libwebp
+and dav1d (BSD), and the system's zlib. H.264 and HEVC are encoded by macOS.
+
+Each Whirl release carries these sources as Whirl-<version>-media-sources-macos.zip. They come from:
+$sources
+
+The build scripts, which let you rebuild and replace the program, are in the media-build folder of
+Whirl's source: https://github.com/akshit-bansal11/whirl
+
+FFmpeg was configured with the following; the lines starting with @ are what macOS changes:
+  $configure
+"@
+} else {
 $out += New-Section 'FFmpeg and its libraries (whirl-media.exe)' @"
 whirl-media.exe is a separate program: FFmpeg, unmodified, under the GNU Lesser General Public License
 version 2.1 or later, built without GPL or nonfree parts. It links LAME (LGPL), libopus, libvorbis, libogg,
@@ -101,11 +124,12 @@ Whirl's source: https://github.com/akshit-bansal11/whirl
 FFmpeg was configured with:
   $configure
 "@
-foreach ($text in Get-ChildItem scripts/licences/media/*.txt | Sort-Object Name) {
+}
+foreach ($text in Get-ChildItem scripts/licences/media/*.txt | Where-Object { -not ($Mac -and $_.BaseName -in 'mingw-w64-runtime', 'zlib') } | Sort-Object Name) {
   $out += New-Section "Licence: $($text.BaseName)" (Read-Text $text.FullName)
 }
-# Not in the installer: what the person can download on the Add-ons page.
-$out += New-Section 'Optional downloads: upscaling' @'
+# Not in the installer: what the person can download on the Add-ons page, which macOS has not got.
+if (-not $Mac) { $out += New-Section 'Optional downloads: upscaling' @'
 These are not part of Whirl. Whirl downloads them only when asked, from their own projects.
 
 - Real-ESRGAN-ncnn-vulkan (upscaling engine): MIT licence, Copyright (c) 2021 Xintao Wang, Copyright (c) 2019 nihui.
@@ -116,6 +140,7 @@ These are not part of Whirl. Whirl downloads them only when asked, from their ow
   (https://creativecommons.org/licenses/by/4.0/), converted to ncnn.
   https://github.com/upscayl/custom-models
 '@
+}
 $out += New-Section 'Rust standard library' (Get-Vendored 'rust-std.txt')
 
 [System.IO.File]::WriteAllText((Join-Path $PWD 'THIRD-PARTY-NOTICES.txt'), ($out -join "`n`n") + "`n")

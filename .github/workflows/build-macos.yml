@@ -1,0 +1,132 @@
+name: Build (macOS)
+
+# Builds, packages and checks the macOS app. Called by ci.yml and release.yml, after media-unix.yml
+# in the same run. It reads no secret and publishes nothing: the package is signed with a
+# certificate made in the run. The artifact "installer-macos" holds the .dmg, the sources of
+# whirl-media and SHA256SUMS; "macos-stage" holds what release.yml signs again.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    name: installer (macos)
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+      # What ships from a tag is built from nothing.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        with:
+          shared-key: macos-package
+          cache-on-failure: true
+
+      - name: Install cargo-about
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-about@0.9.3
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: whirl-media-macos-arm64
+          path: media-arm64
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: whirl-media-macos-x64
+          path: media-x64
+
+      # The same for both processors: the same files, fetched by the same list.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: whirl-media-sources-macos-arm64
+          path: stage
+
+      - name: Generate the third-party notices
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force .tmp | Out-Null
+          $about = (Get-Content about.toml) -replace '^targets = .*', 'targets = ["aarch64-apple-darwin", "x86_64-apple-darwin"]'
+          Set-Content .tmp/about.toml $about
+          cargo about generate --fail --locked --workspace -m Cargo.toml -c .tmp/about.toml -o .tmp/rust-notices.txt about.hbs
+          if ($LASTEXITCODE -ne 0) { throw 'cargo about failed' }
+          ./scripts/notices.ps1 -Rust .tmp/rust-notices.txt -Mac
+          if (-not (Select-String -LiteralPath THIRD-PARTY-NOTICES.txt -Pattern 'Julian R Seward' -Quiet)) { throw 'the bzip2 licence text is missing' }
+          Copy-Item THIRD-PARTY-NOTICES.txt stage
+
+      - name: Build for both processors
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            cargo build --locked --release --target "$target" -p whirl-desktop -p whirl-convert \
+              --features whirl-desktop/app
+          done
+          for program in whirl whirl-convert; do
+            lipo -create -output "stage/$program" target/{aarch64,x86_64}-apple-darwin/release/"$program"
+          done
+          lipo -create -output stage/whirl-media media-arm64/whirl-media media-x64/whirl-media
+
+      # The same app logging where things are on screen, to drive it; and the program that drives.
+      - name: Build the driven app
+        run: |
+          cargo build --locked --release --target aarch64-apple-darwin -p whirl-desktop -p whirl-convert \
+            --features whirl-desktop/e2e --bins --example poke
+          cp -R stage driven
+          cp target/aarch64-apple-darwin/release/{whirl,whirl-convert} driven/
+
+      - name: Package both with one throwaway certificate
+        run: |
+          bash scripts/mac/cert.sh "$RUNNER_TEMP/cert" 2
+          SIGN_P12=$(base64 < "$RUNNER_TEMP/cert/whirl-signing.p12")
+          SIGN_P12_PASSWORD=$(cat "$RUNNER_TEMP/cert/password.txt")
+          export SIGN_P12 SIGN_P12_PASSWORD
+          bash scripts/mac/package.sh stage dist
+          bash scripts/mac/package.sh driven dist-driven
+
+      # macOS knows an app again, and keeps what the person allowed it, by this requirement.
+      - name: Two different builds, one identity
+        run: |
+          requirement() { codesign -d -r- "$1" 2>/dev/null | sed -n 's/^designated => //p'; }
+          hash() { codesign -dv --verbose=4 "$1" 2>&1 | sed -n 's/^CDHash=//p'; }
+          a=$(requirement dist/Whirl.app)
+          b=$(requirement dist-driven/Whirl.app)
+          echo "shipped: $(hash dist/Whirl.app) $a"
+          echo "driven:  $(hash dist-driven/Whirl.app) $b"
+          [ "$(hash dist/Whirl.app)" != "$(hash dist-driven/Whirl.app)" ]
+          [ -n "$a" ] && [ "$a" = "$b" ]
+          grep -q 'certificate leaf = H"' <<<"$a"
+          codesign --verify -R="$a" dist-driven/Whirl.app
+
+      - name: Install, start, convert and quit
+        timeout-minutes: 5
+        run: bash scripts/mac/check.sh dist/*.dmg target/aarch64-apple-darwin/release/examples/poke
+
+      # The whole drive of the mac app job, on the signed and hardened bundle: a drop converts.
+      - name: Drive the packaged app
+        timeout-minutes: 8
+        run: |
+          mv "$HOME/Library/Application Support/Whirl" "$RUNNER_TEMP/first-run"
+          APP="$PWD/dist-driven/Whirl.app" bash crates/desktop/ci/drive.sh target/aarch64-apple-darwin/release driven-out
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer-macos
+          path: |
+            dist/*.dmg
+            dist/*.zip
+            dist/SHA256SUMS
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-stage
+          path: stage/

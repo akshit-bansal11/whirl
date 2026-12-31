@@ -5,12 +5,14 @@
     deny(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro)
 )]
 
+// The settings of both systems, which only the run that drives the app uses until it has a window.
+#[cfg(all(unix, feature = "e2e"))]
+mod icons;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]
 mod mac;
-// The macOS app is to use it too; until then its tests run there.
-#[cfg(any(target_os = "linux", all(test, unix)))]
+#[cfg(unix)]
 mod single;
 
 fn main() {

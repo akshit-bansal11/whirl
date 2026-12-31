@@ -242,6 +242,9 @@ impl Shell for Linux {
         let (selection, exe) = display().front(foreground);
         let config = app.config();
         let context = choose(&config, selection.as_deref(), exe.as_deref());
+        if matches!(context, whirl_core::view::Context::App(_)) {
+            tracing::info!("context kind=app");
+        }
         let mut session = config_session(&config, context, id, Mode::Hotkey);
         session.selection = selection;
         session
