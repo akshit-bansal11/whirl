@@ -90,8 +90,20 @@ fn check(expected: isize, front: (isize, bool)) -> Result<(), String> {
     }
 }
 
+/// The key-ups of the modifiers that are still down, and of no other: the window in front saw Alt
+/// go down and, the wheel having had the keyboard since, not come up. An Alt let go out of nowhere
+/// then opens its menu, which takes the keys that follow.
+fn released_of(down: impl Fn(u16) -> bool) -> Vec<Key> {
+    MODIFIERS
+        .into_iter()
+        .filter(|&vk| down(vk))
+        .map(|vk| Key { vk, up: true })
+        .collect()
+}
+
 fn released() -> Vec<Key> {
-    MODIFIERS.map(|vk| Key { vk, up: true }).to_vec()
+    // SAFETY: only reads the keyboard state.
+    released_of(|vk| unsafe { GetAsyncKeyState(i32::from(vk)) < 0 })
 }
 
 /// Modifiers down, the key tapped, modifiers up in reverse order.
@@ -619,8 +631,11 @@ mod tests {
     }
 
     #[test]
-    fn every_modifier_is_released_first() {
-        assert!(released().iter().all(|k| k.up));
-        assert_eq!(released().len(), MODIFIERS.len());
+    fn only_the_modifiers_still_down_are_released() {
+        let all = released_of(|_| true);
+        assert!(all.iter().all(|k| k.up));
+        assert_eq!(all.len(), MODIFIERS.len());
+        assert_eq!(released_of(|vk| vk == 0x5B), [Key { vk: 0x5B, up: true }]);
+        assert!(released_of(|_| false).is_empty());
     }
 }
