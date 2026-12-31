@@ -67,7 +67,10 @@ mod tests {
         fs::create_dir_all(&dir).expect("folder");
         let socket = path(None, &dir);
         assert_eq!(path(Some("run".into()), &dir), socket);
-        assert_eq!(path(Some("/run/u".into()), &dir), Path::new("/run/u/whirl.sock"));
+        assert_eq!(
+            path(Some("/run/u".into()), &dir),
+            Path::new("/run/u/whirl.sock")
+        );
         // What a crash leaves behind.
         drop(UnixListener::bind(&socket).expect("first"));
         let (send, heard) = mpsc::channel();

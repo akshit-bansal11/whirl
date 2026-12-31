@@ -150,8 +150,7 @@ fn ours(file: &Path) -> Option<bool> {
 
 fn starts(file: &Path) -> bool {
     ours(file) == Some(true)
-        && desktop::text(file)
-            .is_some_and(|text| desktop::value(&text, "Hidden") != Some("true"))
+        && desktop::text(file).is_some_and(|text| desktop::value(&text, "Hidden") != Some("true"))
 }
 
 /// Writes or removes the autostart file. A file that Whirl did not write is left as it is.
@@ -347,12 +346,20 @@ mod tests {
             let text = format!("[Desktop Entry]\nType=Application\nExec=true\n{rest}\n");
             fs::write(dir.join("applications").join(id), text).expect("file");
         };
-        write(&shared, "b.desktop", "Name=Bee\nName[de]=Biene\nName[de_AT]=Imme");
+        write(
+            &shared,
+            "b.desktop",
+            "Name=Bee\nName[de]=Biene\nName[de_AT]=Imme",
+        );
         write(&shared, "sub/a.desktop", "Name=ant");
         write(&shared, "none.desktop", "Name=N\nNoDisplay=true");
         write(&shared, "gone.desktop", "Name=G");
         write(&mine, "gone.desktop", "Name=G\nHidden=true");
-        write(&shared, "try.desktop", "Name=T\nTryExec=no-such-program-here");
+        write(
+            &shared,
+            "try.desktop",
+            "Name=T\nTryExec=no-such-program-here",
+        );
         // A link back to where it lies does not run in a circle.
         let sub = shared.join("applications/sub");
         std::os::unix::fs::symlink(&sub, sub.join("again")).expect("link");
@@ -363,7 +370,11 @@ mod tests {
         assert!(names("C").starts_with(&["ant".to_owned()]));
         assert!(names("de_DE.UTF-8").contains(&"Biene".to_owned()));
         assert!(names("de_AT.UTF-8").contains(&"Imme".to_owned()));
-        assert!(!names("C").iter().any(|n| ["N", "G", "T"].contains(&n.as_str())));
+        assert!(
+            !names("C")
+                .iter()
+                .any(|n| ["N", "G", "T"].contains(&n.as_str()))
+        );
         let _ = fs::remove_dir_all(&mine);
         let _ = fs::remove_dir_all(&shared);
     }

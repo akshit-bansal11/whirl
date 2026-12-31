@@ -237,7 +237,8 @@ stop
 
 # The program in a folder whose name a shell or a careless reader would take apart.
 echo "== start at sign-in"
-odd="$work/an \"odd\" \$place; 100%"
+# No %: GLib looks for the program before it undoes %%, so it finds none. The unit test has it.
+odd="$work/an \"odd\" \$place;"
 mkdir -p "$odd"
 cp "$bin/whirl" "$odd/whirl"
 entry=$XDG_CONFIG_HOME/autostart/whirl.desktop
@@ -250,11 +251,12 @@ cat "$entry"
 before=$(count "x11: ready")
 gio launch "$entry" > "$out/autostart.log" 2>&1 &
 check "the desktop's own reader starts it from the file" seen "x11: ready" $((before + 1))
-pkill -f '100%/whirl$'
+pkill -f 'place;/whirl$'
 sleep 1
+before=$(count "autostart=false")
 WHIRL_E2E_AUTOSTART=off "$bin/whirl" --settings &
 pid=$!
-check "is turned off" seen "autostart=false"
+check "is turned off" seen "autostart=false" $((before + 1))
 check "and its file is gone" test ! -e "$entry"
 stop
 
