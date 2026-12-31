@@ -51,7 +51,10 @@ impl State {
 
     fn is_wheel(&self, surface: &wl_surface::WlSurface) -> bool {
         let shared = self.wayland.shared();
-        shared.overlay.as_ref().is_some_and(|o| o.parent == *surface)
+        shared
+            .overlay
+            .as_ref()
+            .is_some_and(|o| o.parent == *surface)
     }
 }
 
@@ -319,7 +322,12 @@ impl Dispatch<wl_buffer::WlBuffer, Arc<AtomicBool>> for State {
     ) {
         if let wl_buffer::Event::Release = event {
             busy.store(false, Ordering::Release);
-            let stale = state.wayland.shared().overlay.as_ref().is_some_and(|o| o.stale);
+            let stale = state
+                .wayland
+                .shared()
+                .overlay
+                .as_ref()
+                .is_some_and(|o| o.stale);
             if stale {
                 state.tell(Event::Redraw);
             }

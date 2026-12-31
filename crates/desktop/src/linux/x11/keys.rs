@@ -7,7 +7,7 @@ use whirl_app::settings::TAKEN;
 use whirl_core::keys::accelerator;
 use x11rb::protocol::xproto::*;
 
-pub use super::super::keys::{CONTROL, MOD1, MOD4, SHIFT, char_of, named, syms, x_mods};
+pub use super::super::keys::{CONTROL, MOD1, MOD4, SHIFT, syms, x_mods};
 use super::x;
 
 const LOCK: u16 = 2;

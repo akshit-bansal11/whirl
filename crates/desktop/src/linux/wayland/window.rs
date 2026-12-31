@@ -185,12 +185,7 @@ impl Overlay {
         let middle = bounds.size as i32 / 2;
         for y in -r..r {
             let half = f64::from((r * r - y * y).max(0)).sqrt() as i32;
-            region.add(
-                bounds.x + middle - half,
-                bounds.y + middle + y,
-                half * 2,
-                1,
-            );
+            region.add(bounds.x + middle - half, bounds.y + middle + y, half * 2, 1);
         }
         self.parent.set_input_region(Some(&region));
         region.destroy();
@@ -212,9 +207,8 @@ impl Overlay {
 
     pub fn take_keyboard(&mut self, globals: &Globals) {
         self.keyboard = true;
-        self.layer.set_keyboard_interactivity(
-            zwlr_layer_surface_v1::KeyboardInteractivity::Exclusive,
-        );
+        self.layer
+            .set_keyboard_interactivity(zwlr_layer_surface_v1::KeyboardInteractivity::Exclusive);
         self.input(globals);
         self.parent.commit();
     }
@@ -223,10 +217,7 @@ impl Overlay {
         let Some(bounds) = self.bounds else {
             return;
         };
-        let free = |b: &Option<Buffer>| {
-            b.as_ref()
-                .is_none_or(|b| !b.busy.load(Ordering::Acquire))
-        };
+        let free = |b: &Option<Buffer>| b.as_ref().is_none_or(|b| !b.busy.load(Ordering::Acquire));
         let Some(slot) = self.buffers.iter_mut().find(|b| free(b)) else {
             self.stale = true;
             return;
@@ -271,4 +262,3 @@ impl Drop for Overlay {
         self.parent.destroy();
     }
 }
-

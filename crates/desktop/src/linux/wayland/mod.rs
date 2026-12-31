@@ -17,9 +17,7 @@ use std::time::Duration;
 
 use wayland_client::backend::ObjectId;
 use wayland_client::globals::{GlobalList, registry_queue_init};
-use wayland_client::protocol::{
-    wl_compositor, wl_output, wl_seat, wl_shm, wl_subcompositor,
-};
+use wayland_client::protocol::{wl_compositor, wl_output, wl_seat, wl_shm, wl_subcompositor};
 use wayland_client::{Connection, EventQueue, QueueHandle};
 use wayland_protocols::wp::fractional_scale::v1::client::wp_fractional_scale_manager_v1;
 use wayland_protocols::wp::viewporter::client::wp_viewporter;

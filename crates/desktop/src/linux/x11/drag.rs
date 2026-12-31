@@ -18,8 +18,8 @@ use x11rb::protocol::xtest::ConnectionExt as _;
 use x11rb::{CURRENT_TIME, NONE};
 
 use super::super::files;
-use super::x;
 use super::keys;
+use super::x;
 use crate::linux::ui;
 
 const POLL: Duration = Duration::from_millis(30);

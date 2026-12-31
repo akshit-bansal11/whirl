@@ -98,7 +98,14 @@ mod tests {
         listen(&socket, move |word| send.send(word).expect("told")).expect("listens");
         let mode = fs::metadata(&socket).expect("socket").permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
-        for junk in ["settingsx", "quit", "", "opens", "open\n", "releasereleaserelease"] {
+        for junk in [
+            "settingsx",
+            "quit",
+            "",
+            "opens",
+            "open\n",
+            "releasereleaserelease",
+        ] {
             let mut stream = UnixStream::connect(&socket).expect("connects");
             stream.write_all(junk.as_bytes()).expect("writes");
         }
