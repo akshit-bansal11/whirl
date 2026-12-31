@@ -52,6 +52,7 @@ hold() { "$poke" kd:58:$opt kd:12:$opt; }
 letgo() { "$poke" ku:12:$opt ku:58:0; }
 
 sw_vers
+otool -l "$bin/whirl" | grep -A4 LC_BUILD_VERSION
 uname -m
 # A first start writes the default settings. The Snip slice, which macOS has none of, becomes
 # one that opens an app.

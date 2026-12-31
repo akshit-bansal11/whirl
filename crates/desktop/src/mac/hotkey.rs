@@ -220,7 +220,7 @@ extern "C" fn handler(_next: Ref, event: Ref, _data: *mut c_void) -> i32 {
                 app.post(quick::key_up);
             }
         } else if kind == PRESSED {
-            tracing::info!("escape without the keyboard");
+            tracing::info!("escape by hotkey");
             on_main(ui::escape);
         }
     });
