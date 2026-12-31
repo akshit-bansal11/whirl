@@ -23,6 +23,7 @@ pub mod quick;
 pub mod run;
 pub mod session;
 pub mod settings;
+pub mod settings_ui;
 pub mod svg;
 #[cfg(test)]
 mod testing;

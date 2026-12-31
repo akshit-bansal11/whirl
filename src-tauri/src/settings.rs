@@ -93,6 +93,14 @@ impl App for Shell {
         converter_options()
     }
 
+    fn apps(&self) -> Result<Vec<AppChoice>, String> {
+        list_apps()
+    }
+
+    fn downloads(&self) -> Option<String> {
+        system::downloads()
+    }
+
     fn programs(&self) -> Vec<String> {
         system::programs()
     }

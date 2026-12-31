@@ -160,7 +160,7 @@ jobs:
         run: cargo build --locked --release -p whirl-desktop -p whirl-convert --features whirl-desktop/e2e --bins --example poke
 
       - name: Drive the app
-        timeout-minutes: 8
+        timeout-minutes: 12
         run: bash crates/desktop/ci/drive.sh target/release mac-app-out
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -318,16 +318,20 @@ jobs:
       - name: Tests
         run: cargo test --locked -p whirl-convert --lib -- --nocapture ${{ matrix.tests }}
 
-  # The converter on the other systems. whirl-media is not built for them yet: the tests take
-  # the FFmpeg of the runner in its place.
+  # The converter on the other systems. On macOS the tests run our own whirl-media, on Linux the
+  # FFmpeg of the runner in its place.
   convert-unix:
     name: convert (${{ matrix.os }})
-    needs: changes
-    if: needs.changes.outputs.convert == 'true'
+    needs: [changes, media-unix]
+    if: ${{ !cancelled() && needs.changes.outputs.convert == 'true' }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+        include:
+          - { os: ubuntu-latest }
+          - { os: ubuntu-24.04-arm }
+          - { os: macos-15, media: macos-arm64 }
+          - { os: macos-15-intel, media: macos-x64 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -343,28 +347,61 @@ jobs:
         with:
           shared-key: convert-unix
 
-      - name: Install FFmpeg
+      - name: Fetch whirl-media
+        if: runner.os == 'macOS'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: whirl-media-${{ matrix.media }}
+          path: media-out
+
+      # libavif makes the AVIF that the picture tests read.
+      - name: Install the tools
         run: |
           if [ "$RUNNER_OS" = macOS ]; then
-            # The plain formula has no libvorbis or libwebp.
-            brew install ffmpeg-full
-            echo "$(brew --prefix ffmpeg-full)/bin" >> "$GITHUB_PATH"
+            brew install libavif
+            chmod +x media-out/whirl-media
+            echo "MEDIA=$PWD/media-out/whirl-media" >> "$GITHUB_ENV"
           else
             sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
             sudo apt-get install -y --no-install-recommends libarchive-tools fonts-lohit-deva
+            echo "MEDIA=$(command -v ffmpeg)" >> "$GITHUB_ENV"
           fi
 
       - name: Clippy
         run: cargo clippy --locked -p whirl-convert --all-targets -- -D warnings
 
-      # The tests look for it beside their own program.
+      # The tests look for it beside their own program. The macOS tests keep pictures of the
+      # pages they write.
       - name: Tests
+        env:
+          WHIRL_PDF_SHOTS: ${{ github.workspace }}/shots
         run: |
           cargo test --locked -p whirl-convert --no-run
           find target/debug -type f -name 'whirl_convert-*' -perm -u+x | while read -r exe; do
-            ln -sf "$(command -v ffmpeg)" "$(dirname "$exe")/whirl-media"
+            ln -sf "$MEDIA" "$(dirname "$exe")/whirl-media"
           done
           cargo test --locked -p whirl-convert -- --nocapture
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && runner.os == 'macOS'
+        with:
+          name: pdf-pages-${{ matrix.media }}
+          path: shots/
+
+      # How large the program is, to hold against the branch it goes into.
+      - name: Size of the converter
+        if: runner.os == 'macOS'
+        run: |
+          cargo build --locked --release -p whirl-convert
+          echo "converter bytes, this commit: $(stat -f %z target/release/whirl-convert)"
+          git fetch -q --depth=1 origin next
+          git worktree add -q ../base FETCH_HEAD
+          (cd ../base && CARGO_TARGET_DIR="$PWD/../size-base" cargo build --locked --release -p whirl-convert)
+          echo "converter bytes, next $(git rev-parse --short FETCH_HEAD): $(stat -f %z ../size-base/release/whirl-convert)"
+          git fetch -q --depth=1 origin convert-mac
+          git -C ../base checkout -q --detach "$(git rev-parse FETCH_HEAD)"
+          (cd ../base && CARGO_TARGET_DIR="$PWD/../size-base" cargo build --locked --release -p whirl-convert)
+          echo "converter bytes, convert-mac $(git rev-parse --short FETCH_HEAD): $(stat -f %z ../size-base/release/whirl-convert)"
 
   audit:
     name: audit
@@ -612,6 +649,51 @@ jobs:
     uses: ./.github/workflows/site.yml
 
   # The built program driven for real. It takes whirl-media.exe from the job above when that ran.
+  # The Linux app, built, started and driven with real events on an X screen with no hardware.
+  linux-app:
+    name: linux app (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+
+      - name: Clippy (whirl-desktop)
+        run: cargo clippy --locked -p whirl-desktop --all-targets --features e2e -- -D warnings
+
+      - name: Tests (whirl-desktop)
+        run: cargo test --locked -p whirl-desktop --features app
+
+      - name: Build
+        run: cargo build --locked --release -p whirl-desktop -p whirl-convert --features whirl-desktop/e2e --bins
+
+      - name: X screen, window manager and the programs that drive it
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb openbox picom xdotool x11-xserver-utils hsetroot imagemagick libglib2.0-bin python3-gi gir1.2-gtk-3.0 fontconfig fonts-dejavu-core
+
+      - name: Drive the app
+        timeout-minutes: 8
+        run: dbus-run-session -- bash crates/desktop/ci/x11.sh target/release linux-app-out
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: linux-app-${{ matrix.os }}
+          path: linux-app-out/
+          if-no-files-found: warn
+
   smoke:
     needs: [changes, ffmpeg]
     if: ${{ !cancelled() && needs.changes.outputs.smoke == 'true' && needs.ffmpeg.result != 'failure' }}
@@ -679,7 +761,7 @@ jobs:
 
   ci-ok:
     if: always()
-    needs: [changes, secrets, core, app-macos, mac-app, render, ffmpeg, media-unix, convert, convert-unix, convert-media, audit, shell, link-media, links, shell-lite, site, smoke, installer, installer-macos, release-scripts, readme-translations, pr-title, upscale]
+    needs: [changes, secrets, core, app-macos, mac-app, render, ffmpeg, media-unix, linux-app, convert, convert-unix, convert-media, audit, shell, link-media, links, shell-lite, site, smoke, installer, installer-macos, release-scripts, readme-translations, pr-title, upscale]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

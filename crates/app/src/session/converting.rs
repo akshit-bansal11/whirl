@@ -445,7 +445,8 @@ fn done(app: &AppState, outcome: Option<converter::Outcome>, sources: Vec<PathBu
     let failed_run = outcome
         .as_ref()
         .is_none_or(|o| !job.cancel.load(Ordering::SeqCst) && (o.failed > 0 || o.error.is_some()));
-    // None: it worked, and the new file is the answer.
+    let mut worked = false;
+    // None: it worked with nothing to say, and the new file is the answer.
     let text = match outcome {
         None => Some(converter::MISSING.to_owned()),
         Some(outcome) => {
@@ -459,20 +460,23 @@ fn done(app: &AppState, outcome: Option<converter::Outcome>, sources: Vec<PathBu
                 .map(|name| name.to_string_lossy().into_owned())
                 .collect();
             let cancelled = job.cancel.load(Ordering::SeqCst);
-            let mut text = outcome
-                .said
-                .unwrap_or_else(|| note_text(failed, outcome.error.as_deref(), &saved, cancelled));
-            if let Some(note) = outcome.note {
-                text = format!("{text}. {note}");
-            }
-            let worked = !failed_run && !cancelled && made > 0 && outcome.leftover.is_none();
-            if let Some(leftover) = outcome.leftover {
-                text = format!("{text}. {leftover}");
-            }
+            worked = !failed_run && !cancelled && made > 0 && outcome.leftover.is_none();
+            // A run that worked says only what the converter remarked on, if anything.
+            let text = if worked {
+                outcome.note
+            } else {
+                let mut text = outcome.said.unwrap_or_else(|| {
+                    note_text(failed, outcome.error.as_deref(), &saved, cancelled)
+                });
+                for more in [outcome.note, outcome.leftover].into_iter().flatten() {
+                    text = format!("{text}. {more}");
+                }
+                Some(text)
+            };
             let mut last = state.last();
             remember(&mut last, outcome.created, sources);
             app.host().set_undo(last.is_some());
-            (!worked).then_some(text)
+            text
         }
     };
     match (current(state), text) {
@@ -480,7 +484,8 @@ fn done(app: &AppState, outcome: Option<converter::Outcome>, sources: Vec<PathBu
         (Some(open), None) if open == job.session => super::close(state, "done"),
         // Another wheel is open: the tray still offers undo.
         (Some(_), _) | (None, None) => {}
-        (None, Some(_)) if job.hushed && !failed_run => {}
+        // Once the wheel is closed, a run that worked stays quiet.
+        (None, Some(_)) if (job.hushed || worked) && !failed_run => {}
         (None, Some(text)) => reshow(state, job.bounds, text),
     }
 }
@@ -541,10 +546,13 @@ pub(super) fn wind_down(app: &AppState) {
 
 /// Ends the running conversion. Groups already finished stay, and undo covers them.
 pub fn cancel(app: &impl Handle) {
-    if let Some(state) = app.state()
-        && let Some(job) = state.job().as_ref()
-    {
-        job.cancel.store(true, Ordering::SeqCst);
+    if let Some(state) = app.state() {
+        let job = state.job();
+        // Says whether a click on the hub got here, and whether there was a run to end.
+        tracing::info!(target: "whirl_lib::wheel::converting", "cancel asked running={}", job.is_some());
+        if let Some(job) = job.as_ref() {
+            job.cancel.store(true, Ordering::SeqCst);
+        }
     }
 }
 
@@ -762,6 +770,39 @@ mod tests {
             });
             done(&app, Some(worked), Vec::new());
             assert!(!is_open(&app));
+        }
+    }
+
+    #[test]
+    fn a_run_that_worked_with_a_remark_says_it_only_in_an_open_wheel() {
+        for open in [true, false] {
+            let app = fake_app().0;
+            arm_job(&app);
+            if let Some(job) = app.job().as_mut() {
+                job.session = 1;
+                job.bounds = Some(Bounds {
+                    x: 0,
+                    y: 0,
+                    size: 520,
+                });
+            }
+            if !open {
+                crate::session::close(&app, "test");
+            }
+            let name = format!("whirl-remark-{open}-{}", std::process::id());
+            let file = std::env::temp_dir().join(name);
+            fs::write(&file, b"x").expect("write");
+            let mut worked = outcome(0);
+            worked.note = Some("Values only".to_owned());
+            worked.created.push(Created {
+                print: whirl_core::undo::fingerprint(&file).expect("fingerprint"),
+                path: file.clone(),
+            });
+            done(&app, Some(worked), Vec::new());
+            let _ = fs::remove_file(&file);
+            let note = shown(&app).and_then(|m| m.note).map(|n| n.text);
+            assert_eq!(note.as_deref(), open.then_some("Values only"));
+            assert_eq!(is_open(&app), open);
         }
     }
 

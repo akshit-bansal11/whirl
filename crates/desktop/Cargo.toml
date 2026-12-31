@@ -25,3 +25,12 @@ tracing.workspace = true
 whirl-app.workspace = true
 whirl-core.workspace = true
 whirl-render.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+tracing.workspace = true
+whirl-app.workspace = true
+whirl-core.workspace = true
+whirl-render.workspace = true
+x11rb = { version = "0.13", features = ["randr", "shape", "xkb", "xtest"] }
+zbus = "5"
