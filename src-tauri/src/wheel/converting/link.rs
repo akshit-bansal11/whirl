@@ -10,22 +10,11 @@ use whirl_core::links::{self, GET_TOOLS, LOCAL, Link, Plan};
 use whirl_core::view::{Mode, Session, convert_session};
 use windows::Win32::Globalization::GetUserDefaultLocaleName;
 
-use super::{
-    Job, bare, done, end_loading, load_failed, loaded, loading, progress, replace, show_in,
-};
+use super::{bare, done, load_failed, loaded, loading, progress, replace, show_in};
 use crate::converter::Outcome;
 use crate::video::{self, Unready};
-use crate::wheel::{AppState, close, current, lock};
+use crate::wheel::{AppState, Job, OpenLink, close, current};
 use crate::{drag, shell, ui, window};
-
-/// The link of the open wheel.
-pub struct Open {
-    session: u32,
-    url: String,
-    title: String,
-    /// What the entries download, once the site has answered.
-    plans: Vec<Plan>,
-}
 
 const ASKING: &str = "Asking the site...";
 
@@ -52,7 +41,7 @@ pub fn enter(app: &AppState, id: u32, link: Link) -> bool {
         return false;
     };
     // The same drag came back: the wheel is already drawn for it.
-    if lock(&app.link)
+    if app.link()
         .as_ref()
         .is_some_and(|open| open.session == id && open.url == url)
     {
@@ -71,7 +60,7 @@ pub fn enter(app: &AppState, id: u32, link: Link) -> bool {
     if !replace(app, id, next) {
         return false;
     }
-    *lock(&app.link) = Some(Open {
+    *app.link() = Some(OpenLink {
         session: id,
         url,
         title: host,
@@ -86,14 +75,14 @@ pub fn dropped(app: &AppState, link: &Link) -> bool {
     let Link::Web(url) = link else {
         return false;
     };
-    let id = lock(&app.link)
+    let id = app.link()
         .as_ref()
         .filter(|open| open.url == *url)
         .map(|open| open.session);
     let Some(id) = id.filter(|id| current(app) == Some(*id)) else {
         return false;
     };
-    app.dropped.store(id, Ordering::Relaxed);
+    app.set_dropped(id);
     let Some(cancel) = loading(app, id, ASKING) else {
         return false;
     };
@@ -123,7 +112,7 @@ fn offer(app: &AppState, id: u32, answer: Result<Option<links::Listing>, String>
         Ok(Some(listing)) => {
             let (menu, plans) = links::menu(&listing, &language());
             let title = {
-                let mut open = lock(&app.link);
+                let mut open = app.link();
                 let Some(open) = open.as_mut().filter(|o| o.session == id) else {
                     return;
                 };
@@ -133,7 +122,7 @@ fn offer(app: &AppState, id: u32, answer: Result<Option<links::Listing>, String>
                 open.plans = plans;
                 open.title.clone()
             };
-            if end_loading(app, id) {
+            if app.end_loading(id) {
                 replace(app, id, convert_session(&menu, title, id, Mode::Drag));
             }
         }
@@ -143,7 +132,7 @@ fn offer(app: &AppState, id: u32, answer: Result<Option<links::Listing>, String>
 /// A pick on the wheel `id`. `None` when that wheel is not one of a link.
 pub(super) fn start(app: &AppState, id: u32, op: &ConvertOp) -> Option<Result<(), String>> {
     let (url, title, plan) = {
-        let open = lock(&app.link);
+        let open = app.link();
         let open = open.as_ref().filter(|o| o.session == id)?;
         // "Best quality" has no option and is the first plan.
         let at = op.option.as_deref().map_or(Some(0), |o| o.parse().ok());
@@ -152,20 +141,20 @@ pub(super) fn start(app: &AppState, id: u32, op: &ConvertOp) -> Option<Result<()
     };
     if op.to == GET_TOOLS {
         close(app, "run");
-        app.host.open_addons();
+        app.host().open_addons();
         return Some(Ok(()));
     }
     let Some(plan) = plan else {
         return Some(Err("Unknown item".to_owned()));
     };
-    let mut job = lock(&app.job);
+    let mut job = app.job();
     if job.is_some() {
         drop(job);
         show_in(app, id, "Still converting".to_owned(), false);
         return Some(Ok(()));
     }
     // No second start from this wheel.
-    if let Some(open) = lock(&app.session)
+    if let Some(open) = app.session()
         .as_mut()
         .filter(|s| s.model.session == id)
     {
@@ -179,8 +168,8 @@ pub(super) fn start(app: &AppState, id: u32, op: &ConvertOp) -> Option<Result<()
         hushed: false,
     });
     drop(job);
-    app.dropped.store(0, Ordering::Relaxed);
-    app.host.set_converting(true);
+    app.set_dropped(0);
+    app.host().set_converting(true);
     ui::progress(0.0);
     ui::amount(String::new());
     tracing::info!("run kind=download");

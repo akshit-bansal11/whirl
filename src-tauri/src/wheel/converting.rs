@@ -14,31 +14,15 @@ use whirl_core::layout::Bounds;
 use whirl_core::undo::{Created, plan};
 use whirl_core::view::{Mode, Note, Session, WheelModel, convert_session};
 
-use super::{AppState, Handle, current, lock, notify, show};
+use super::{AppState, Handle, Job, Last, current, notify};
 use crate::{converter, drag, shell, ui, window};
 
 mod link;
 
-pub use link::{Open, dropped as link_dropped, enter as link_enter};
+pub use link::{dropped as link_dropped, enter as link_enter};
 
 const MAX_FILES: usize = 200;
 const NO_FORMAT: &str = "No shared format";
-
-/// The conversion that is running.
-pub struct Job {
-    /// The wheel that started it.
-    session: u32,
-    cancel: Arc<AtomicBool>,
-    bounds: Option<Bounds>,
-    /// Escape closed its wheel: the result does not come back by itself, unless it failed.
-    hushed: bool,
-}
-
-/// What the last conversion made, for undo.
-pub struct Last {
-    created: Vec<Created>,
-    sources: Vec<PathBuf>,
-}
 
 fn title(files: &[PathBuf]) -> String {
     match files {
@@ -68,7 +52,7 @@ fn bare(session: u32, mode: Mode, title: String, waiting: bool) -> WheelModel {
 fn replace(state: &AppState, id: u32, mut next: Session) -> bool {
     let model = next.model.clone();
     {
-        let mut open = lock(&state.session);
+        let mut open = state.session();
         let Some(open) = open.as_mut().filter(|s| s.model.session == id) else {
             return false;
         };
@@ -81,7 +65,7 @@ fn replace(state: &AppState, id: u32, mut next: Session) -> bool {
 
 /// Turns the open session `id` into a note.
 fn show_in(state: &AppState, id: u32, text: String, undo: bool) {
-    let mode = lock(&state.session)
+    let mode = state.session()
         .as_ref()
         .map_or(Mode::Hotkey, |s| s.model.mode);
     let mut model = bare(id, mode, "Whirl".to_owned(), false);
@@ -97,7 +81,7 @@ fn show_in(state: &AppState, id: u32, text: String, undo: bool) {
 
 /// Checks the files of session `id` and draws the wheel for them. False when they are refused.
 fn build(app: &AppState, state: &AppState, id: u32, mode: Mode) -> bool {
-    let Some(files) = lock(&state.session)
+    let Some(files) = state.session()
         .as_ref()
         .filter(|s| s.model.session == id)
         .map(|s| s.files.clone())
@@ -147,7 +131,7 @@ fn build(app: &AppState, state: &AppState, id: u32, mode: Mode) -> bool {
 /// The menu arrived. Dropped when another wheel is open by now.
 fn offer(app: &AppState, id: u32, menu: Result<Menu, String>) {
     let state = app;
-    let Some((mode, files)) = lock(&state.session)
+    let Some((mode, files)) = state.session()
         .as_ref()
         .filter(|s| s.model.session == id)
         .map(|s| (s.model.mode, s.files.clone()))
@@ -172,7 +156,7 @@ fn offer(app: &AppState, id: u32, menu: Result<Menu, String>) {
 pub fn drag_enter(app: &AppState, id: u32, paths: Vec<PathBuf>) -> bool {
     let state = app;
     {
-        let mut open = lock(&state.session);
+        let mut open = state.session();
         let Some(open) = open.as_mut().filter(|s| s.model.session == id) else {
             return false;
         };
@@ -187,7 +171,7 @@ pub fn drag_enter(app: &AppState, id: u32, paths: Vec<PathBuf>) -> bool {
 
 /// The files were released on the wheel. True when it stays to take the pick.
 pub fn mark_dropped(state: &AppState, paths: &[PathBuf]) -> bool {
-    let ready = lock(&state.session)
+    let ready = state.session()
         .as_ref()
         .filter(|s| {
             // The formats may still be on their way.
@@ -196,7 +180,7 @@ pub fn mark_dropped(state: &AppState, paths: &[PathBuf]) -> bool {
         })
         .map(|s| s.model.session);
     if let Some(id) = ready {
-        state.dropped.store(id, Ordering::Relaxed);
+        state.set_dropped(id);
     }
     ready.is_some()
 }
@@ -205,7 +189,7 @@ pub fn mark_dropped(state: &AppState, paths: &[PathBuf]) -> bool {
 /// flag goes up if the wheel closes first. `None` when that wheel is gone. The wheel's thread
 /// only, as `loaded` and `load_failed` are.
 pub fn loading(state: &AppState, id: u32, text: &str) -> Option<Arc<AtomicBool>> {
-    let (mode, title) = lock(&state.session)
+    let (mode, title) = state.session()
         .as_ref()
         .filter(|s| s.model.session == id)
         .map(|s| (s.model.mode, s.model.title.clone()))?;
@@ -221,33 +205,28 @@ pub fn loading(state: &AppState, id: u32, text: &str) -> Option<Arc<AtomicBool>>
         return None;
     }
     let cancel = Arc::new(AtomicBool::new(false));
-    *lock(&state.loading) = Some((id, Arc::clone(&cancel)));
+    state.set_loading(id, Arc::clone(&cancel));
     Some(cancel)
-}
-
-/// Ends the loading of wheel `id`. False when it was not loading any more.
-fn end_loading(state: &AppState, id: u32) -> bool {
-    lock(&state.loading).take_if(|(of, _)| *of == id).is_some()
 }
 
 /// Puts the entries of `menu` in the loading wheel `id`, in the window it has. False when it
 /// was closed meanwhile.
 pub fn loaded(state: &AppState, id: u32, menu: &Menu) -> bool {
     // The mode is the session's: a drop in the meantime has changed it.
-    let Some((mode, title)) = lock(&state.session)
+    let Some((mode, title)) = state.session()
         .as_ref()
         .filter(|s| s.model.session == id)
         .map(|s| (s.model.mode, s.model.title.clone()))
     else {
         return false;
     };
-    end_loading(state, id) && replace(state, id, convert_session(menu, title, id, mode))
+    state.end_loading(id) && replace(state, id, convert_session(menu, title, id, mode))
 }
 
 /// Says why there is nothing to pick, and closes as a result does. False when the wheel was
 /// closed meanwhile.
 pub fn load_failed(state: &AppState, id: u32, text: String) -> bool {
-    if !end_loading(state, id) {
+    if !state.end_loading(id) {
         return false;
     }
     // The note closes on its own timer, not with the drag.
@@ -268,12 +247,12 @@ fn take_files(
     if current(state).is_some() {
         return None;
     }
-    *lock(&state.t0) = None;
+    state.clear_t0();
     if !claim(show()?) {
         return None;
     }
     let id = state.next_session();
-    *lock(&state.session) = Some(Session {
+    *state.session() = Some(Session {
         model: bare(id, Mode::Hotkey, title(&files), true),
         actions: Default::default(),
         files,
@@ -285,7 +264,7 @@ fn take_files(
 /// Opens a hotkey wheel on files that were not dragged. The wheel's thread only.
 pub fn open_for(app: &AppState, files: Vec<PathBuf>) {
     if !app.quitting()
-        && let Some(id) = take_files(app, files, show, super::claim_keyboard)
+        && let Some(id) = take_files(app, files, || app.show(), |wheel| app.claim_keyboard(wheel))
     {
         build(app, app, id, Mode::Hotkey);
     }
@@ -323,7 +302,7 @@ pub fn from_source(app: &AppState, source: ConvertSource) {
         app.post(move |app| match files {
             // The picker was cancelled.
             Ok(files) if files.is_empty() => {}
-            Ok(files) => super::open_for(app, files),
+            Ok(files) => open_for(app, files),
             Err(text) => notify(app, text),
         });
     });
@@ -334,14 +313,14 @@ pub fn start(app: &AppState, state: &AppState, id: u32, op: ConvertOp) -> Result
     if let Some(started) = link::start(state, id, &op) {
         return started;
     }
-    let mut job = lock(&state.job);
+    let mut job = state.job();
     if job.is_some() {
         drop(job);
         show_in(state, id, "Still converting".to_owned(), false);
         return Ok(());
     }
     let files = {
-        let mut open = lock(&state.session);
+        let mut open = state.session();
         let open = open
             .as_mut()
             .filter(|s| s.model.session == id)
@@ -367,8 +346,8 @@ pub fn start(app: &AppState, state: &AppState, id: u32, op: ConvertOp) -> Result
         hushed: false,
     });
     drop(job);
-    state.dropped.store(0, Ordering::Relaxed);
-    app.host.set_converting(true);
+    state.set_dropped(0);
+    app.host().set_converting(true);
     ui::progress(0.0);
     tracing::info!("run kind=convert");
     // Read now: a change in Settings does not alter a run that has started.
@@ -404,7 +383,7 @@ pub fn start(app: &AppState, state: &AppState, id: u32, op: ConvertOp) -> Result
 /// Escape is closing the wheel: when it shows the running conversion, the result stays away.
 pub fn hush(app: &AppState) {
     let open = current(app);
-    if let Some(job) = lock(&app.job).as_mut()
+    if let Some(job) = app.job().as_mut()
         && open == Some(job.session)
     {
         job.hushed = true;
@@ -444,10 +423,10 @@ fn remember(last: &mut Option<Last>, created: Vec<Created>, sources: Vec<PathBuf
 
 fn done(app: &AppState, outcome: Option<converter::Outcome>, sources: Vec<PathBuf>) {
     let state = app;
-    let Some(job) = lock(&state.job).take() else {
+    let Some(job) = state.job().take() else {
         return;
     };
-    app.host.set_converting(false);
+    app.host().set_converting(false);
     let failed = outcome
         .as_ref()
         .is_none_or(|o| !job.cancel.load(Ordering::SeqCst) && (o.failed > 0 || o.error.is_some()));
@@ -474,9 +453,9 @@ fn done(app: &AppState, outcome: Option<converter::Outcome>, sources: Vec<PathBu
                 text = format!("{text}. {leftover}");
             }
             let undo = !outcome.created.is_empty();
-            let mut last = lock(&state.last);
+            let mut last = state.last();
             remember(&mut last, outcome.created, sources);
-            app.host.set_undo(last.is_some());
+            app.host().set_undo(last.is_some());
             (text, undo)
         }
     };
@@ -494,14 +473,14 @@ fn reshow(state: &AppState, bounds: Option<Bounds>, text: String, undo: bool) {
     let Some(bounds) = bounds else {
         return;
     };
-    *lock(&state.t0) = None;
+    state.clear_t0();
     if !ui::show(bounds) {
         return;
     }
     let id = state.next_session();
     let mut model = bare(id, Mode::Hotkey, "Whirl".to_owned(), false);
     model.note = Some(Note { text, undo });
-    *lock(&state.session) = Some(Session {
+    *state.session() = Some(Session {
         model: model.clone(),
         actions: Default::default(),
         files: Vec::new(),
@@ -514,7 +493,7 @@ fn reshow(state: &AppState, bounds: Option<Bounds>, text: String, undo: bool) {
 const QUIT_WAIT: Duration = Duration::from_secs(10);
 
 fn running(app: &AppState) -> bool {
-    lock(&app.job).is_some()
+    app.job().is_some()
 }
 
 /// The tray's Quit.
@@ -524,7 +503,7 @@ pub fn quit(app: &impl Handle) {
 
 pub(super) fn wind_down(app: &AppState) {
     if !running(app) {
-        app.host.quit();
+        app.host().quit();
         return;
     }
     cancel(app);
@@ -539,13 +518,13 @@ pub(super) fn wind_down(app: &AppState) {
         while running(&app) && Instant::now() < end {
             thread::sleep(Duration::from_millis(100));
         }
-        app.host.quit();
+        app.host().quit();
     });
 }
 
 #[cfg(test)]
 pub(crate) fn arm_undo(app: &AppState) {
-    *lock(&app.last) = Some(Last {
+    *app.last() = Some(Last {
         created: Vec::new(),
         sources: Vec::new(),
     });
@@ -554,7 +533,7 @@ pub(crate) fn arm_undo(app: &AppState) {
 /// A conversion that runs until the test drops it.
 #[cfg(test)]
 pub(crate) fn arm_job(app: &AppState) {
-    *lock(&app.job) = Some(Job {
+    *app.job() = Some(Job {
         session: 0,
         cancel: Arc::default(),
         bounds: None,
@@ -564,18 +543,18 @@ pub(crate) fn arm_job(app: &AppState) {
 
 #[cfg(test)]
 pub(crate) fn disarm_job(app: &AppState) {
-    *lock(&app.job) = None;
+    *app.job() = None;
 }
 
 #[cfg(test)]
 pub(crate) fn undo_armed(app: &AppState) -> bool {
-    lock(&app.last).is_some()
+    app.last().is_some()
 }
 
 /// Ends the running conversion. Groups already finished stay, and undo covers them.
 pub fn cancel(app: &impl Handle) {
     if let Some(state) = app.state()
-        && let Some(job) = lock(&state.job).as_ref()
+        && let Some(job) = state.job().as_ref()
     {
         job.cancel.store(true, Ordering::SeqCst);
     }
@@ -589,10 +568,10 @@ pub fn undo(app: &impl Handle) {
     if state.quitting() {
         return;
     }
-    let Some(last) = lock(&state.last).take() else {
+    let Some(last) = state.last().take() else {
         return;
     };
-    state.host.set_undo(false);
+    state.host().set_undo(false);
     let app = state.clone();
     thread::spawn(move || {
         let (gone, kept) = plan(&last.created, &last.sources);
@@ -612,13 +591,13 @@ fn undone(app: &AppState, result: Result<usize, String>, last: Last) {
     tracing::info!("undo done failed={}", u8::from(again));
     if again {
         // Nothing is forgotten, unless a newer conversion has taken its place.
-        let mut slot = lock(&state.last);
+        let mut slot = state.last();
         if slot.is_none() {
             *slot = Some(last);
-            app.host.set_undo(true);
+            app.host().set_undo(true);
         }
     }
-    let note = lock(&state.session)
+    let note = state.session()
         .as_ref()
         .map(|s| (s.model.session, s.model.note.is_some()));
     match note {
@@ -636,7 +615,7 @@ mod tests {
 
     struct NoHost;
 
-    impl super::super::Host for NoHost {
+    impl crate::wheel::Host for NoHost {
         fn set_tooltip(&self, _: &str) {}
         fn set_converting(&self, _: bool) {}
         fn set_undo(&self, _: bool) {}
@@ -645,14 +624,14 @@ mod tests {
     }
 
     fn shown(app: &AppState) -> Option<WheelModel> {
-        lock(&app.session).as_ref().map(|s| s.model.clone())
+        app.session().as_ref().map(|s| s.model.clone())
     }
 
     #[test]
     fn a_loading_wheel_takes_a_drop_and_is_filled_in_place() {
         let app = crate::wheel::fake::app();
         let files = vec![PathBuf::from("a.png")];
-        if let Some(open) = lock(&app.session).as_mut() {
+        if let Some(open) = app.session().as_mut() {
             open.files.clone_from(&files);
             open.actions.clear();
         }
@@ -663,14 +642,14 @@ mod tests {
         assert_eq!(model.loading.as_deref(), Some("Asking the site..."));
         assert!(model.sets.is_empty());
         assert!(mark_dropped(&app, &files));
-        assert_eq!(app.dropped.load(Ordering::Relaxed), 1);
+        assert_eq!(app.dropped(), 1);
 
         assert!(loaded(&app, 1, &crate::wheel::fake::three_levels()));
         let model = shown(&app).expect("open");
         assert_eq!((model.session, model.loading), (1, None));
         assert_eq!(model.sets.len(), 1);
         assert_eq!(
-            lock(&app.session).as_ref().map(|s| s.files.clone()),
+            app.session().as_ref().map(|s| s.files.clone()),
             Some(files)
         );
         // Filled once. Closing it now cancels nothing.
@@ -714,11 +693,11 @@ mod tests {
             problem: None,
             bytes: None,
         };
-        let state = AppState::new(loaded, Box::new(NoHost));
+        let state = crate::wheel::new(loaded, Box::new(NoHost));
         let files = || vec![PathBuf::from("a.png")];
         assert_eq!(take_files(&state, files(), || None, |_| true), None);
         assert_eq!(take_files(&state, files(), || Some(1), |_| false), None);
-        assert!(lock(&state.session).is_none());
+        assert!(state.session().is_none());
         let id = take_files(&state, files(), || Some(1), |_| true);
         assert!(id.is_some());
         assert_eq!(current(&state), id);
@@ -745,7 +724,7 @@ mod tests {
         for (failures, comes_back) in [(0, false), (1, true)] {
             let app = crate::wheel::fake::app();
             arm_job(&app);
-            if let Some(job) = lock(&app.job).as_mut() {
+            if let Some(job) = app.job().as_mut() {
                 job.session = 1;
                 job.bounds = Some(Bounds {
                     x: 0,
@@ -755,13 +734,13 @@ mod tests {
             }
             hush(&app);
             crate::wheel::close(&app, "esc");
-            let running = lock(&app.job)
+            let running = app.job()
                 .as_ref()
                 .is_some_and(|job| job.hushed && !job.cancel.load(Ordering::SeqCst));
             assert!(running, "the conversion was stopped");
             done(&app, Some(outcome(failures)), Vec::new());
             // Without a window nothing can be shown: the session is what a note would leave.
-            let back = lock(&app.session).is_some();
+            let back = app.session().is_some();
             assert!(!back || comes_back, "the note came back");
         }
     }
@@ -801,7 +780,7 @@ mod tests {
     #[test]
     fn quit_cancels_a_conversion_and_waits_for_it() {
         struct Quits(Arc<AtomicBool>);
-        impl super::super::Host for Quits {
+        impl crate::wheel::Host for Quits {
             fn set_tooltip(&self, _: &str) {}
             fn set_converting(&self, _: bool) {}
             fn set_undo(&self, _: bool) {}
@@ -818,9 +797,9 @@ mod tests {
                 bytes: None,
             };
             let quit = Arc::new(AtomicBool::new(false));
-            let state = AppState::new(loaded, Box::new(Quits(Arc::clone(&quit))));
+            let state = crate::wheel::new(loaded, Box::new(Quits(Arc::clone(&quit))));
             let cancel = Arc::new(AtomicBool::new(false));
-            *lock(&state.job) = Some(Job {
+            *state.job() = Some(Job {
                 session: 1,
                 cancel: Arc::clone(&cancel),
                 bounds: None,
@@ -832,7 +811,7 @@ mod tests {
             thread::sleep(Duration::from_millis(300));
             assert!(!quit.load(Ordering::SeqCst));
             if !stuck {
-                *lock(&state.job) = None;
+                *state.job() = None;
             }
             while !quit.load(Ordering::SeqCst) && asked.elapsed() < QUIT_WAIT * 2 {
                 thread::sleep(Duration::from_millis(50));
