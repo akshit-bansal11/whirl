@@ -27,3 +27,6 @@ windows-core = "0.101"
 
 [features]
 e2e = []
+
+[dev-dependencies]
+whirl-render.workspace = true

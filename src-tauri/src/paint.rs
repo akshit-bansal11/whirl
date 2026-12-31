@@ -8,17 +8,21 @@ use std::ffi::c_void;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use whirl_core::geometry::{
-    self, C, HUB, HUE, ICON, OUTER, R, SIZE, THIN, THIN_FONT, THIN_ICON, encode, from_oklab,
-    outer_label, pt, sector, shade, thin_line, to_oklab,
+#[cfg(any(test, feature = "e2e"))]
+pub use whirl_app::look::places;
+use whirl_app::look::{
+    self, Drawn, Matrix, NOTE_BASELINE, NOTE_FONT, NOTE_LINE, NOTE_SIDE, PICTURE_GROW,
+    PICTURE_SIDE, Rgba, STILL, about, about_centre, chain, lit, place_of, plain,
+    ring_sectors, sectors, slot_angle, slot_sectors,
 };
+use whirl_core::geometry::{C, HUB, R, SIZE, pt, sector};
+#[cfg(test)]
+use whirl_core::geometry::{OUTER, THIN};
 use whirl_core::picture_icon;
 #[cfg(test)]
 use whirl_core::view::Mode;
-use whirl_core::view::{ViewItem, WheelModel};
-use whirl_core::wheel_state::{
-    Event, State, clip, fan_of, hub_text, label_width, note_of, outer_text, shown, step,
-};
+use whirl_core::view::WheelModel;
+use whirl_core::wheel_state::{Event, State, hub_text, note_of, shown, step};
 use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Direct2D::Common::{
     D2D_RECT_F, D2D_SIZE_F, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BEZIER_SEGMENT, D2D1_COLOR_F,
@@ -83,14 +87,6 @@ macro_rules! point_of {
     }};
 }
 
-/// A picture is drawn this much larger than a built-in icon, whose strokes leave a margin.
-const PICTURE_GROW: f32 = 1.15;
-/// The side of a stored picture.
-const PICTURE_SIDE: u32 = 96;
-const NOTE_SIDE: f32 = 224.0;
-const NOTE_FONT: f32 = 15.0;
-const NOTE_LINE: f32 = NOTE_FONT * 1.45;
-
 /// The slate colours of `tokens.css`, or the system's in a contrast theme.
 #[derive(Clone, Copy)]
 pub struct Colours {
@@ -106,111 +102,73 @@ pub struct Colours {
     contrast: Option<(D2D1_COLOR_F, D2D1_COLOR_F)>,
 }
 
-pub fn rgb(value: u32) -> D2D1_COLOR_F {
-    let channel = |shift: u32| ((value >> shift) & 0xff) as f32 / 255.0;
+fn d2d(colour: Rgba) -> D2D1_COLOR_F {
     D2D1_COLOR_F {
-        r: channel(16),
-        g: channel(8),
-        b: channel(0),
-        a: 1.0,
+        r: colour.r,
+        g: colour.g,
+        b: colour.b,
+        a: colour.a,
     }
 }
 
-fn white(alpha: f32) -> D2D1_COLOR_F {
-    D2D1_COLOR_F {
-        r: 1.0,
-        g: 1.0,
-        b: 1.0,
-        a: alpha,
+pub fn rgb(value: u32) -> D2D1_COLOR_F {
+    d2d(look::rgb(value))
+}
+
+fn shared(colours: &Colours) -> look::Colours {
+    let one = |c: D2D1_COLOR_F| Rgba {
+        r: c.r,
+        g: c.g,
+        b: c.b,
+        a: c.a,
+    };
+    look::Colours {
+        disc: one(colours.disc),
+        hub: one(colours.hub),
+        text: one(colours.text),
+        sub: one(colours.sub),
+        groove: one(colours.groove),
+        rim: one(colours.rim),
+        dim: one(colours.dim),
+        contrast: colours.contrast.map(|(a, b)| (one(a), one(b))),
+    }
+}
+
+impl From<look::Colours> for Colours {
+    fn from(c: look::Colours) -> Self {
+        Self {
+            disc: d2d(c.disc),
+            hub: d2d(c.hub),
+            text: d2d(c.text),
+            sub: d2d(c.sub),
+            groove: d2d(c.groove),
+            rim: d2d(c.rim),
+            dim: d2d(c.dim),
+            contrast: c.contrast.map(|(a, b)| (d2d(a), d2d(b))),
+        }
     }
 }
 
 impl Colours {
     pub fn slate() -> Self {
-        Self {
-            disc: rgb(0x1d1d1f),
-            hub: rgb(0x060607),
-            text: rgb(0xf4f4f5),
-            sub: rgb(0xa5a5ab),
-            groove: white(15.0 / 255.0),
-            rim: white(36.0 / 255.0),
-            dim: rgb(0x7a7a80),
-            contrast: None,
-        }
+        look::Colours::slate().into()
     }
 
     pub fn system() -> Self {
         let colour = |index: SYS_COLOR_INDEX| {
             // SAFETY: only reads a system setting.
             let bgr = unsafe { GetSysColor(index) };
-            rgb(((bgr & 0xff) << 16) | (bgr & 0xff00) | ((bgr >> 16) & 0xff))
+            look::rgb(((bgr & 0xff) << 16) | (bgr & 0xff00) | ((bgr >> 16) & 0xff))
         };
-        let (canvas, text) = (colour(COLOR_WINDOW), colour(COLOR_WINDOWTEXT));
-        Self {
-            disc: canvas,
-            hub: canvas,
-            text,
-            sub: text,
-            groove: D2D1_COLOR_F::default(),
-            rim: text,
-            dim: colour(COLOR_GRAYTEXT),
-            contrast: Some((colour(COLOR_HIGHLIGHT), colour(COLOR_HIGHLIGHTTEXT))),
-        }
+        look::Colours::contrasting(
+            colour(COLOR_WINDOW),
+            colour(COLOR_WINDOWTEXT),
+            colour(COLOR_GRAYTEXT),
+            colour(COLOR_HIGHLIGHT),
+            colour(COLOR_HIGHLIGHTTEXT),
+        )
+        .into()
     }
-}
-
-/// `color-mix(in oklab, hue 42%, disc)`, the fill of a selected sector.
-fn selected_fill(hue: D2D1_COLOR_F, disc: D2D1_COLOR_F) -> D2D1_COLOR_F {
-    // As 0xRRGGBB, the form the shared colour maths takes.
-    let oklab = |c: D2D1_COLOR_F| {
-        let byte = |v: f32| (v * 255.0).round() as u32;
-        to_oklab(geometry::linear(
-            (byte(c.r) << 16) | (byte(c.g) << 8) | byte(c.b),
-        ))
-    };
-    let (h, d) = (oklab(hue), oklab(disc));
-    let [r, g, b] = from_oklab([0, 1, 2].map(|i| h[i] * 0.42 + d[i] * 0.58));
-    D2D1_COLOR_F {
-        r: encode(r) as f32,
-        g: encode(g) as f32,
-        b: encode(b) as f32,
-        a: 1.0,
-    }
-}
-
-/// An affine transform `[m11, m12, m21, m22, dx, dy]`, applied to row vectors.
-type Matrix = [f32; 6];
-
-/// `first`, then `then`.
-fn chain(first: Matrix, then: Matrix) -> Matrix {
-    let [a, b, c, d, e, f] = first;
-    let [g, h, i, j, k, l] = then;
-    [
-        a * g + b * i,
-        a * h + b * j,
-        c * g + d * i,
-        c * h + d * j,
-        e * g + f * i + k,
-        e * h + f * j + l,
-    ]
-}
-
-/// Scales by `k` and turns by `degrees`, both about the centre of the wheel.
-fn about_centre(k: f32, degrees: f32) -> Matrix {
-    let c = C as f32;
-    about((c, c), k, degrees)
-}
-
-/// Scales by `k` and turns by `degrees`, both about `(x, y)`.
-fn about((x, y): (f32, f32), k: f32, degrees: f32) -> Matrix {
-    let (sin, cos) = degrees.to_radians().sin_cos();
-    chain(
-        chain(
-            [1.0, 0.0, 0.0, 1.0, -x, -y],
-            [k * cos, k * sin, -k * sin, k * cos, 0.0, 0.0],
-        ),
-        [1.0, 0.0, 0.0, 1.0, x, y],
-    )
 }
 
 /// A memory bitmap with premultiplied alpha, and the render target that draws on it.
@@ -264,19 +222,6 @@ struct NoteBox {
     top: f32,
 }
 
-/// One drawn sector.
-struct Drawn<'a> {
-    item: Option<&'a ViewItem>,
-    /// Its colour, `0xRRGGBB`.
-    hue: u32,
-    selected: bool,
-    r: (f64, f64),
-    a: (f64, f64),
-    gap: f64,
-    /// The child whose options follow it.
-    anchor: bool,
-}
-
 /// The factories and the text formats. They are kept once made.
 pub struct Painter {
     d2d: ID2D1Factory,
@@ -314,18 +259,6 @@ fn family(write: &IDWriteFactory, wanted: PCWSTR, fallback: PCWSTR) -> PCWSTR {
         }
     }
     fallback
-}
-
-/// `text` on one line and in its own order: line breaks, other control characters and
-/// direction overrides, with which a window title could pose as another, become spaces.
-fn plain(text: &str) -> String {
-    text.chars()
-        .map(|c| match c {
-            '\u{2028}' | '\u{2029}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' => ' ',
-            c if c.is_control() => ' ',
-            c => c,
-        })
-        .collect()
 }
 
 /// A PNG of the one size as pixels of `side`, ready for Direct2D. `png` is read while the result
@@ -507,7 +440,7 @@ impl Canvas<'_> {
 
     /// The hold and progress ring, filled clockwise from the top.
     fn arc(&self, fraction: f32, colour: D2D1_COLOR_F) -> Result<()> {
-        let r = HUB - 6.0;
+        let r = look::ARC;
         if fraction >= 0.999 {
             self.ring(r, 5.0, colour, 1.0);
         } else if fraction > 0.0 {
@@ -678,18 +611,12 @@ impl Canvas<'_> {
                 sink.EndFigure(D2D1_FIGURE_END_CLOSED);
             }
         })?;
-        let hue = match colours.contrast {
-            Some(_) => colours.text,
-            None => rgb(drawn.hue),
-        };
+        let look_colours = shared(colours);
         let Some(item) = drawn.item else {
             if self.part == CONTENT {
                 return Ok(());
             }
-            let edge = match colours.contrast {
-                Some(_) => colours.text,
-                None => colours.groove,
-            };
+            let edge = d2d(look::empty_edge(&look_colours));
             // SAFETY: drawing on our own target.
             unsafe {
                 self.target
@@ -699,27 +626,9 @@ impl Canvas<'_> {
             }
             return Ok(());
         };
-        let hue = match (item.icon.as_str(), colours.contrast) {
-            ("+", None) => colours.sub,
-            _ => hue,
-        };
-        // A contrast theme changes at once; the other colours fade.
-        let (fill, edge, ink) = match (drawn.selected, colours.contrast) {
-            (true, Some((highlight, on))) => (highlight, highlight, on),
-            (false, Some(_)) => (colours.disc, hue, hue),
-            (_, None) => (
-                mix(colours.disc, selected_fill(hue, colours.disc), lit),
-                mix(hue, colours.text, lit),
-                mix(hue, colours.text, lit),
-            ),
-        };
+        let style = look::style(drawn, item, &look_colours, lit);
+        let (fill, edge, ink) = (d2d(style.fill), d2d(style.edge), d2d(style.ink));
         let off = item.off.is_some();
-        // Highlighted or not, it has no colour: the outline alone says where the highlight is.
-        let (fill, edge, ink) = match off {
-            true if drawn.selected => (colours.disc, colours.text, colours.dim),
-            true => (colours.disc, colours.dim, colours.dim),
-            false => (fill, edge, ink),
-        };
         let rim = self.path(|sink| {
             // SAFETY: as above.
             unsafe {
@@ -728,11 +637,7 @@ impl Canvas<'_> {
                 sink.EndFigure(D2D1_FIGURE_END_OPEN);
             }
         })?;
-        let width = match colours.contrast {
-            Some(_) if drawn.selected => 5.0,
-            Some(_) => 2.0,
-            None => 2.0 + 3.0 * lit,
-        };
+        let width = style.width;
         // SAFETY: drawing on our own target.
         if self.part != CONTENT {
             unsafe {
@@ -743,9 +648,9 @@ impl Canvas<'_> {
         if self.part != CONTENT {
             unsafe {
                 // A contrast theme outlines the whole sector as well.
-                if colours.contrast.is_some() {
+                if let Some(outline) = style.outline {
                     self.target
-                        .DrawGeometry(&body, self.colour(colours.text, opacity), 1.0, None);
+                        .DrawGeometry(&body, self.colour(d2d(outline), opacity), 1.0, None);
                 }
                 self.target
                     .DrawGeometry(&rim, self.colour(edge, opacity), width, None);
@@ -788,26 +693,9 @@ impl Canvas<'_> {
     }
 }
 
-fn mix(from: D2D1_COLOR_F, to: D2D1_COLOR_F, by: f32) -> D2D1_COLOR_F {
-    let channel = |a: f32, b: f32| a + (b - a) * by;
-    D2D1_COLOR_F {
-        r: channel(from.r, to.r),
-        g: channel(from.g, to.g),
-        b: channel(from.b, to.b),
-        a: channel(from.a, to.a),
-    }
-}
-
-/// How far a sector is lit.
-fn lit(drawn: &Drawn<'_>, key: Lit, pose: &Pose) -> f32 {
-    let moving = pose.lit.iter().flatten().find(|l| l.0 == key);
-    let whole = if drawn.selected { 1.0 } else { 0.0 };
-    moving.map_or(whole, |l| l.1)
-}
-
 /// The pages and rings, from the oldest to the newest.
 fn menu(canvas: &mut Canvas<'_>, state: &State, pose: &Pose, colours: &Colours) -> Result<()> {
-    let still = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+    let still = STILL;
     for old in pose.old.iter().flatten() {
         let Some(set) = state.model.as_ref().and_then(|m| m.sets.get(old.set)) else {
             continue;
@@ -884,10 +772,6 @@ fn menu(canvas: &mut Canvas<'_>, state: &State, pose: &Pose, colours: &Colours) 
     Ok(())
 }
 
-fn slot_angle(slot: usize, count: usize) -> f64 {
-    360.0 / count.max(1) as f64 * slot as f64
-}
-
 /// A ring that is `out` of the way out of its slot: it turns about the middle of the wheel from
 /// the slot's angle and grows to its full radius. Icons and labels stay upright.
 fn fan(
@@ -899,23 +783,7 @@ fn fan(
     colours: &Colours,
 ) -> Result<()> {
     for (i, drawn) in kids.iter().enumerate() {
-        let mid = (drawn.a.0 + drawn.a.1) / 2.0;
-        let away = (from - mid + 180.0).rem_euclid(360.0) - 180.0;
-        let turned = away as f32 * 0.65 * (1.0 - out);
-        let local = about_centre(0.92 + 0.08 * out, turned);
-        let upright = drawn.item.map_or(local, |item| {
-            let place = place_of(drawn, item);
-            let (x, y) = (place.x, (place.icon_y + place.text_y) / 2.0);
-            let [a, b, c, d, e, f] = local;
-            [
-                1.0,
-                0.0,
-                0.0,
-                1.0,
-                a * x + c * y + e - x,
-                b * x + d * y + f - y,
-            ]
-        });
+        let (local, upright) = look::fan_turn(drawn, from, out);
         // A ring on its way back has nothing that slides.
         let (dx, dy) = pose
             .and_then(|_| canvas.shift.get(8 + i).copied())
@@ -932,159 +800,6 @@ fn fan(
         canvas.sector(drawn, colours, opacity, lit, (local, upright))?;
     }
     Ok(())
-}
-
-/// Where a sector's icon and label go.
-pub struct Place {
-    /// The middle of the icon.
-    pub x: f32,
-    pub icon_y: f32,
-    /// The middle of the label and its baseline, before the turn about the icon.
-    pub text_x: f32,
-    pub text_y: f32,
-    /// Degrees clockwise.
-    pub turn: f32,
-    pub font: f32,
-    pub icon: f32,
-    pub label: String,
-}
-
-fn place_of(drawn: &Drawn<'_>, item: &ViewItem) -> Place {
-    if drawn.r.1 == THIN {
-        let mut label = outer_text(item);
-        let mut line = thin_line(drawn.a.0, drawn.a.1, label_width(&label));
-        if line.chars < label_width(&label) {
-            label = match line.chars {
-                0 => String::new(),
-                fit => clip(&label, fit),
-            };
-            line = thin_line(drawn.a.0, drawn.a.1, label_width(&label));
-        }
-        Place {
-            x: line.x as f32,
-            icon_y: line.y as f32,
-            text_x: line.text_x as f32,
-            text_y: line.text_y as f32,
-            turn: line.turn as f32,
-            font: THIN_FONT as f32,
-            icon: THIN_ICON as f32,
-            label,
-        }
-    } else if drawn.gap > 2.0 {
-        let label = outer_text(item);
-        let at = outer_label(drawn.a.0, drawn.a.1, label_width(&label));
-        Place {
-            x: at.x as f32,
-            icon_y: at.icon_y as f32,
-            text_x: at.x as f32,
-            text_y: at.text_y as f32,
-            turn: 0.0,
-            font: at.font as f32,
-            icon: ICON as f32,
-            label,
-        }
-    } else {
-        let (r0, r1) = drawn.r;
-        let (x, y) = pt((r0 + r1) / 2.0 + r1 * 0.03, (drawn.a.0 + drawn.a.1) / 2.0);
-        Place {
-            x: x as f32,
-            icon_y: y as f32 - 10.0,
-            text_x: x as f32,
-            text_y: y as f32 + 18.0,
-            turn: 0.0,
-            font: 13.0,
-            icon: 24.0,
-            label: item.label.clone(),
-        }
-    }
-}
-
-/// The sectors of the slots, and of the open ring.
-fn sectors(state: &State) -> (Vec<Drawn<'_>>, Vec<Drawn<'_>>) {
-    let items: Vec<_> = shown(state)
-        .iter()
-        .map(|s| s.as_ref().map(|s| s.item))
-        .collect();
-    let on = state.on.filter(|_| state.kid.is_none());
-    let slots = slot_sectors(&items, state.ring, on);
-    let kids = state.ring.map_or_else(Vec::new, |ring| {
-        ring_sectors(&items, ring, state.sub, state.kid)
-    });
-    (slots, kids)
-}
-
-fn shave(n: usize) -> f64 {
-    if n > 1 { 0.0 } else { 0.05 }
-}
-
-fn slot_sectors<'a>(
-    items: &[Option<&'a ViewItem>],
-    ring: Option<usize>,
-    on: Option<usize>,
-) -> Vec<Drawn<'a>> {
-    let count = items.len();
-    let width = 360.0 / count as f64;
-    items
-        .iter()
-        .enumerate()
-        .map(|(i, &item)| Drawn {
-            item,
-            hue: HUE[i % HUE.len()],
-            selected: Some(i) == ring || Some(i) == on,
-            r: (HUB + 4.0, R),
-            a: (
-                (i as f64 - 0.5) * width,
-                (i as f64 + 0.5) * width - shave(count),
-            ),
-            gap: if count > 1 { 1.5 } else { 0.0 },
-            anchor: false,
-        })
-        .collect()
-}
-
-fn ring_sectors<'a>(
-    items: &[Option<&'a ViewItem>],
-    ring: usize,
-    sub: Option<usize>,
-    kid: Option<usize>,
-) -> Vec<Drawn<'a>> {
-    let Some((held, fan)) = fan_of(items, ring, sub) else {
-        return Vec::new();
-    };
-    let n = held.len();
-    // The child whose options are showing keeps the plain colour: the shades are for them.
-    let first = usize::from(sub.is_some());
-    let outer = if sub.is_some() { THIN } else { OUTER };
-    held.into_iter()
-        .enumerate()
-        .map(|(i, item)| Drawn {
-            item: Some(item),
-            hue: match i.checked_sub(first) {
-                Some(at) => shade(ring, at, n - first),
-                None => HUE[ring % HUE.len()],
-            },
-            selected: Some(i) == kid || (sub.is_some() && i == 0),
-            r: (geometry::G, outer),
-            a: (
-                fan.start + (i as f64 - 0.5) * fan.width,
-                fan.start + (i as f64 + 0.5) * fan.width - shave(n),
-            ),
-            gap: 5.0,
-            anchor: sub.is_some() && i == 0,
-        })
-        .collect()
-}
-
-/// Where each sector on screen puts its label, for the tests of this module and of the e2e
-/// state line.
-#[cfg(any(test, feature = "e2e"))]
-pub fn places(state: &State) -> (Vec<Option<Place>>, Vec<Place>) {
-    let (slots, kids) = sectors(state);
-    let of = |d: &Drawn<'_>| d.item.map(|item| place_of(d, item));
-    (
-        slots.iter().map(of).collect(),
-        kids.iter().filter_map(of).collect(),
-    )
 }
 
 fn circle(x: f32, y: f32, r: f32) -> D2D1_ELLIPSE {
@@ -1238,7 +953,7 @@ impl Painter {
         let target = surface.target.clone();
         // SAFETY: the brush belongs to this target and is dropped with the canvas.
         let brush = unsafe { target.CreateSolidColorBrush(&colour, None)? };
-        let still = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+        let still = STILL;
         let mut canvas = Canvas {
             painter: self,
             pictures: surface.pictures.clone(),
@@ -1383,15 +1098,12 @@ impl Painter {
         unsafe {
             layout.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER)?;
             layout.SetWordWrapping(DWRITE_WORD_WRAPPING_EMERGENCY_BREAK)?;
-            layout.SetLineSpacing(
-                DWRITE_LINE_SPACING_METHOD_UNIFORM,
-                NOTE_LINE,
-                NOTE_LINE * 0.76,
-            )?;
+            layout.SetLineSpacing(DWRITE_LINE_SPACING_METHOD_UNIFORM, NOTE_LINE, NOTE_BASELINE)?;
             layout.GetMetrics(&mut metrics)?;
         }
         let top = C as f32 - metrics.height.min(NOTE_SIDE) / 2.0;
         Ok(NoteBox { text: layout, top })
+    }
     }
 
     /// Draws the wheel of `state` over the whole of `surface`.
@@ -1449,15 +1161,11 @@ fn paint(canvas: &mut Canvas<'_>, state: &State, frame: Frame, colours: &Colours
     let Some(model) = state.model.as_ref() else {
         return Ok(());
     };
-    let still = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+    let still = STILL;
     canvas.transform(still);
     // Barely there, but Windows gives the mouse to any pixel that is not fully clear: the gaps
     // between ring and slots belong to the wheel.
-    let reach = if state.ring.is_some() || frame.pose.closing.is_some() {
-        OUTER + 2.0
-    } else {
-        R + 4.0
-    };
+    let reach = look::reach(state.ring.is_some() || frame.pose.closing.is_some());
     canvas.disc(
         reach,
         D2D1_COLOR_F {
@@ -1503,15 +1211,15 @@ fn paint(canvas: &mut Canvas<'_>, state: &State, frame: Frame, colours: &Colours
     let c = C as f32;
     canvas.text(&top, (c, c - 16.0), 13.0, false, colours.sub, 1.0)?;
     canvas.text(&middle, (c, c + 6.0), 18.0, true, colours.text, 1.0)?;
-    // "… for more" is wider than the hub at that height, so it takes a second line.
-    let (low, more) = match low.strip_suffix(" for more") {
-        Some(low) => (low, "for more"),
-        None => (low.as_str(), ""),
-    };
+    let (low, more) = look::hub_low(&low);
     canvas.text(low, (c, c + 27.0), 13.0, false, colours.sub, 1.0)?;
     canvas.text(more, (c, c + 42.0), 13.0, false, colours.sub, 1.0)?;
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "paint_compare.rs"]
+mod compare;
 
 #[cfg(test)]
 mod tests {
@@ -1532,6 +1240,7 @@ mod tests {
 
     use whirl_core::config::{Action, Body, Slot};
     use whirl_core::geometry::Hit;
+    use whirl_core::wheel_state::label_width;
 
     use super::*;
     use crate::motion::{Motion, View};
