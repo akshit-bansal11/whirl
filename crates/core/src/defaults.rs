@@ -58,29 +58,29 @@ fn everyday(system: System) -> SetDef {
         "everyday",
         "Everything",
         vec![
-            ring("Apps", "LayoutGrid", apps(system)),
-            ring("Folders", "Folder", folders(system)),
+            ring("Apps", "lib:apps", apps(system)),
+            ring("Folders", "lib:folder", folders(system)),
             run_ring(system),
             ring(
                 "Convert",
-                "Repeat",
+                "lib:swap",
                 vec![
                     child(
                         "Last file",
-                        "FileDown",
+                        "lib:file-down",
                         convert(ConvertSource::LastDownload),
                     ),
-                    child("Copied", "Files", convert(ConvertSource::ClipboardFiles)),
-                    child("Pick file", "FolderOpen", convert(ConvertSource::Pick)),
+                    child("Copied", "lib:copy", convert(ConvertSource::ClipboardFiles)),
+                    child("Pick file", "lib:folder-open", convert(ConvertSource::Pick)),
                 ],
             ),
             match system {
-                System::Windows | System::Mac => leaf("Snip", "Scan", Action::Snip),
+                System::Windows | System::Mac => leaf("Snip", "lib:crop", Action::Snip),
                 System::Linux => None,
             },
-            slot("Windows", "AppWindow", Body::OpenWindows),
+            slot("Windows", "lib:app-window", Body::OpenWindows),
             clips(system),
-            ring("System", "Settings", system_ring(system)),
+            ring("System", "lib:laptop", system_ring(system)),
         ],
     )
 }
@@ -88,44 +88,44 @@ fn everyday(system: System) -> SetDef {
 fn apps(system: System) -> Vec<Child> {
     match system {
         System::Windows => vec![
-            child("Notepad", "StickyNote", open("notepad.exe")),
-            child("Calc", "Calculator", open("calc.exe")),
-            child("Terminal", "Terminal", open("powershell.exe")),
-            child("Tasks", "Activity", open("taskmgr.exe")),
-            child("Explorer", "Folder", open("explorer.exe")),
+            child("Notepad", "lib:sticky-note", open("notepad.exe")),
+            child("Calc", "lib:calculator", open("calc.exe")),
+            child("Terminal", "lib:terminal", open("powershell.exe")),
+            child("Tasks", "lib:activity", open("taskmgr.exe")),
+            child("Explorer", "lib:folder", open("explorer.exe")),
         ],
         System::Mac => vec![
             child(
                 "TextEdit",
-                "StickyNote",
+                "lib:sticky-note",
                 open("/System/Applications/TextEdit.app"),
             ),
             child(
                 "Calc",
-                "Calculator",
+                "lib:calculator",
                 open("/System/Applications/Calculator.app"),
             ),
             child(
                 "Terminal",
-                "Terminal",
+                "lib:terminal",
                 open("/System/Applications/Utilities/Terminal.app"),
             ),
             child(
                 "Tasks",
-                "Activity",
+                "lib:activity",
                 open("/System/Applications/Utilities/Activity Monitor.app"),
             ),
             child(
                 "Finder",
-                "Folder",
+                "lib:folder",
                 open("/System/Library/CoreServices/Finder.app"),
             ),
         ],
         // The `xdg:` names are for the Linux app to look up: each desktop has its own programs.
         System::Linux => vec![
-            child("Browser", "Globe", open("xdg:browser")),
-            child("Terminal", "Terminal", open("xdg:terminal")),
-            child("Files", "Folder", open("~/")),
+            child("Browser", "lib:globe", open("xdg:browser")),
+            child("Terminal", "lib:terminal", open("xdg:terminal")),
+            child("Files", "lib:folder", open("~/")),
         ],
     }
 }
@@ -148,14 +148,14 @@ fn folders(system: System) -> Vec<Child> {
         ],
     };
     let mut all = vec![
-        child("Downloads", "Download", open(downloads)),
-        child("Documents", "FileText", open(documents)),
-        child("Pictures", "Image", open(pictures)),
-        child("Desktop", "Monitor", open(desktop)),
+        child("Downloads", "lib:download", open(downloads)),
+        child("Documents", "lib:docs", open(documents)),
+        child("Pictures", "lib:gallery", open(pictures)),
+        child("Desktop", "lib:monitor", open(desktop)),
     ];
     // Only Windows has a folder of the recent files.
     if system == System::Windows {
-        all.push(child("Recent", "Clock", open("shell:Recent")));
+        all.push(child("Recent", "lib:history", open("shell:Recent")));
     }
     all
 }
@@ -163,51 +163,51 @@ fn folders(system: System) -> Vec<Child> {
 fn run_ring(system: System) -> Option<Slot> {
     let children = match system {
         System::Windows => vec![
-            child("Flush DNS", "RefreshCw", run("ipconfig /flushdns")),
-            child("IP info", "Network", run("cmd /k ipconfig")),
-            child("Run box", "Play", keys("Win+R")),
-            child("Cleanup", "Sparkles", run("cleanmgr")),
+            child("Flush DNS", "lib:reconnect", run("ipconfig /flushdns")),
+            child("IP info", "lib:network", run("cmd /k ipconfig")),
+            child("Run box", "lib:play", keys("Win+R")),
+            child("Cleanup", "lib:sparkles", run("cleanmgr")),
         ],
         // Command+Space is Spotlight.
         System::Mac => vec![
             child(
                 "IP info",
-                "Network",
+                "lib:network",
                 open("x-apple.systempreferences:com.apple.preference.network"),
             ),
-            child("Run box", "Play", keys("Win+Space")),
+            child("Run box", "lib:play", keys("Win+Space")),
         ],
         // Nothing here is the same on every desktop.
         System::Linux => return None,
     };
-    ring("Run", "Terminal", children)
+    ring("Run", "lib:terminal", children)
 }
 
 fn clips(system: System) -> Option<Slot> {
     let clear = child(
         "Clear all",
-        "Trash2",
+        "lib:trash",
         system_command(SystemCommand::ClearClipboardHistory),
     );
     let children = match system {
-        System::Windows => vec![child("History", "History", keys("Win+V")), clear],
+        System::Windows => vec![child("History", "lib:history", keys("Win+V")), clear],
         // macOS keeps no history, so this empties the clipboard.
         System::Mac => vec![clear],
         System::Linux => return None,
     };
-    ring("Clips", "Clipboard", children)
+    ring("Clips", "lib:clipboard", children)
 }
 
 fn system_ring(system: System) -> Vec<Child> {
     use SystemCommand as S;
     let all = [
-        ("Dark mode", "Moon", S::DarkMode),
-        ("Mute", "VolumeX", S::Mute),
-        ("Wi-Fi", "Wifi", S::Wifi),
-        ("Lock", "Lock", S::Lock),
-        ("Sleep", "Moon", S::Sleep),
-        ("Restart", "Power", S::Restart),
-        ("Shut down", "PowerOff", S::ShutDown),
+        ("Dark mode", "lib:theme", S::DarkMode),
+        ("Mute", "lib:volume-mute", S::Mute),
+        ("Wi-Fi", "lib:wifi", S::Wifi),
+        ("Lock", "lib:lock", S::Lock),
+        ("Sleep", "lib:moon", S::Sleep),
+        ("Restart", "lib:refresh", S::Restart),
+        ("Shut down", "lib:power", S::ShutDown),
     ];
     all.into_iter()
         .filter(|&(_, _, command)| match system {
@@ -222,21 +222,21 @@ fn system_ring(system: System) -> Vec<Child> {
 fn more(system: System) -> SetDef {
     use SystemCommand as S;
     let emoji = match system {
-        System::Windows => leaf("Emoji", "Smile", keys("Win+.")),
+        System::Windows => leaf("Emoji", "lib:smile", keys("Win+.")),
         // Control+Command+Space is the character viewer.
-        System::Mac => leaf("Emoji", "Smile", keys("Ctrl+Win+Space")),
+        System::Mac => leaf("Emoji", "lib:smile", keys("Ctrl+Win+Space")),
         System::Linux => None,
     };
     // Whirl's own settings window is only on Windows so far.
     let settings = match system {
-        System::Windows => leaf("Settings", "Wrench", system_command(S::WhirlSettings)),
+        System::Windows => leaf("Settings", "lib:settings", system_command(S::WhirlSettings)),
         System::Mac | System::Linux => None,
     };
     let of_the_system = match system {
-        System::Windows => leaf("Windows", "Monitor", open("ms-settings:")),
+        System::Windows => leaf("Windows", "lib:sliders", open("ms-settings:")),
         System::Mac => leaf(
             "Mac",
-            "Monitor",
+            "lib:sliders",
             open("x-apple.systempreferences:com.apple.preference"),
         ),
         System::Linux => None,
@@ -246,9 +246,9 @@ fn more(system: System) -> SetDef {
         "More",
         vec![
             emoji,
-            leaf("Play", "Play", system_command(S::PlayPause)),
-            leaf("Next", "SkipForward", system_command(S::NextTrack)),
-            leaf("Previous", "SkipBack", system_command(S::PreviousTrack)),
+            leaf("Play", "lib:play", system_command(S::PlayPause)),
+            leaf("Next", "lib:next", system_command(S::NextTrack)),
+            leaf("Previous", "lib:previous", system_command(S::PreviousTrack)),
             settings,
             of_the_system,
         ],
@@ -260,19 +260,19 @@ fn text() -> SetDef {
         "text",
         "Selected text",
         vec![
-            leaf("Search", "Search", text_op(TextOp::Search)),
-            leaf("Copy", "Copy", text_op(TextOp::Copy)),
+            leaf("Search", "lib:search", text_op(TextOp::Search)),
+            leaf("Copy", "lib:copy", text_op(TextOp::Copy)),
             ring(
                 "Case",
-                "CaseSensitive",
+                "lib:case-sensitive",
                 vec![
-                    child("UPPER", "CaseUpper", text_op(TextOp::Upper)),
-                    child("lower", "CaseLower", text_op(TextOp::Lower)),
-                    child("Title", "CaseSensitive", text_op(TextOp::Title)),
-                    child("kebab", "Minus", text_op(TextOp::Kebab)),
+                    child("UPPER", "lib:case-upper", text_op(TextOp::Upper)),
+                    child("lower", "lib:case-lower", text_op(TextOp::Lower)),
+                    child("Title", "lib:text", text_op(TextOp::Title)),
+                    child("kebab", "lib:minus", text_op(TextOp::Kebab)),
                 ],
             ),
-            leaf("Count", "Hash", text_op(TextOp::Count)),
+            leaf("Count", "lib:hash", text_op(TextOp::Count)),
         ],
     )
 }
@@ -284,14 +284,14 @@ fn vscode() -> AppWheel {
             "vscode",
             "VS Code",
             vec![
-                leaf("Run", "Play", keys("Ctrl+F5")),
-                leaf("Test", "FlaskConical", keys("Ctrl+; A")),
-                leaf("Source", "GitBranch", keys("Ctrl+Shift+G")),
-                leaf("Format", "AlignLeft", keys("Shift+Alt+F")),
-                leaf("Terminal", "Terminal", keys("Ctrl+`")),
-                leaf("Find", "Search", keys("Ctrl+Shift+F")),
-                leaf("Debug", "Bug", keys("F5")),
-                leaf("Rename", "PenLine", keys("F2")),
+                leaf("Run", "lib:play", keys("Ctrl+F5")),
+                leaf("Test", "lib:flask", keys("Ctrl+; A")),
+                leaf("Source", "lib:git-branch", keys("Ctrl+Shift+G")),
+                leaf("Format", "lib:align-left", keys("Shift+Alt+F")),
+                leaf("Terminal", "lib:terminal", keys("Ctrl+`")),
+                leaf("Find", "lib:search", keys("Ctrl+Shift+F")),
+                leaf("Debug", "lib:bug", keys("F5")),
+                leaf("Rename", "lib:pen-line", keys("F2")),
             ],
         ),
     }

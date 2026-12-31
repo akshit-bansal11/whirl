@@ -31,8 +31,8 @@ pub struct Drawn {
 pub type Cache = RefCell<HashMap<String, Option<Rc<Drawn>>>>;
 
 impl Canvas<'_> {
-    /// Draws `name` on the 24 x 24 grid if it is a library icon or a readable own one. False
-    /// leaves it to the built-in icons, whose fallback a damaged one gets too.
+    /// Draws `name` on the 24 x 24 grid if it is a library icon or a readable own one.
+    /// False draws nothing: the name is unknown or the file damaged.
     pub(super) fn stored(&self, name: &str, colour: D2D1_COLOR_F, opacity: f32) -> Result<bool> {
         let kind = icon_name::parse(name);
         if !matches!(kind, Some(IconName::Library(_) | IconName::Own(_))) {

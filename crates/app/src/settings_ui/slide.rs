@@ -97,7 +97,7 @@ mod tests {
             .map(|name| {
                 Some(ViewItem {
                     label: (*name).to_owned(),
-                    icon: "Folder".to_owned(),
+                    icon: "lib:folder".to_owned(),
                     hold: false,
                     lazy: false,
                     children: None,

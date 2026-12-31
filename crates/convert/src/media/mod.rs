@@ -148,29 +148,29 @@ fn all(inputs: &[Kind], of: &[&str]) -> bool {
 fn joining(mut offer: Offer) -> Offer {
     offer.join = true;
     offer.options(&[
-        ("selected", "As selected", "ListOrdered"),
-        ("name", "By name", "ArrowDownAZ"),
-        ("date", "Oldest first", "CalendarArrowDown"),
+        ("selected", "As selected", "lib:list-ordered"),
+        ("name", "By name", "lib:sort-az"),
+        ("date", "Oldest first", "lib:calendar-arrow-down"),
     ])
 }
 
 const LEVELS: &[(&str, &str, &str)] = &[
-    ("light", "Light", "SignalLow"),
-    ("medium", "Medium", "SignalMedium"),
-    ("strong", "Strong", "SignalHigh"),
+    ("light", "Light", "lib:signal-low"),
+    ("medium", "Medium", "lib:signal-medium"),
+    ("strong", "Strong", "lib:signal-high"),
 ];
 const CODECS: &[(&str, &str, &str)] = &[
-    ("h264", "H.264", "FileVideo"),
-    ("hevc", "HEVC", "Film"),
-    ("av1", "AV1", "Clapperboard"),
+    ("h264", "H.264", "lib:video"),
+    ("hevc", "HEVC", "lib:film"),
+    ("av1", "AV1", "lib:clapperboard"),
 ];
 const SPEEDS: &[(&str, &str, &str)] = &[
-    ("0.5", "0.5x", "Snail"),
-    ("0.75", "0.75x", "Turtle"),
-    ("1.25", "1.25x", "Footprints"),
-    ("1.5", "1.5x", "Rabbit"),
-    ("2", "2x", "FastForward"),
-    ("4", "4x", "Rocket"),
+    ("0.5", "0.5x", "lib:snail"),
+    ("0.75", "0.75x", "lib:turtle"),
+    ("1.25", "1.25x", "lib:footprints"),
+    ("1.5", "1.5x", "lib:rabbit"),
+    ("2", "2x", "lib:fast-forward"),
+    ("4", "4x", "lib:rocket"),
 ];
 
 fn needs_choice(mut offer: Offer) -> Offer {
@@ -188,13 +188,13 @@ fn offers_with(inputs: &[Kind], count: usize, encoders: Encoders) -> Vec<Offer> 
     let tool = Offer::tool;
     if all(inputs, SUBTITLES) {
         return [
-            ("srt", "SRT", "Captions"),
-            ("vtt", "VTT", "Globe"),
-            ("ass", "ASS", "Palette"),
-            ("txt", "Text", "FileText"),
-            ("smi", "SMI", "MessageSquare"),
-            ("lrc", "LRC", "Music"),
-            ("ttml", "TTML", "FileCode"),
+            ("srt", "SRT", "lib:captions"),
+            ("vtt", "VTT", "lib:globe"),
+            ("ass", "ASS", "lib:palette"),
+            ("txt", "Text", "lib:docs"),
+            ("smi", "SMI", "lib:message-square"),
+            ("lrc", "LRC", "lib:music"),
+            ("ttml", "TTML", "lib:file-code"),
         ]
         .into_iter()
         .map(|(id, label, icon)| format(id, label, icon))
@@ -210,14 +210,14 @@ fn offers_with(inputs: &[Kind], count: usize, encoders: Encoders) -> Vec<Offer> 
     let can = |codec: &str| name_of(encoders, codec).is_some();
     let has_h264 = can("h264");
     let codecs: Vec<_> = CODECS.iter().copied().filter(|c| can(c.0)).collect();
-    let mp3 = format("mp3", "MP3", "FileMusic");
-    let m4a = format("m4a", "M4A", "FileAudio")
-        .options(&[("aac", "AAC", "AudioLines"), ("alac", "Lossless", "Gem")]);
-    let wav = format("wav", "WAV", "AudioWaveform");
+    let mp3 = format("mp3", "MP3", "lib:file-music");
+    let m4a = format("m4a", "M4A", "lib:file-audio")
+        .options(&[("aac", "AAC", "lib:music"), ("alac", "Lossless", "lib:gem")]);
+    let wav = format("wav", "WAV", "lib:sound-wave");
     let mut offers = Vec::new();
     if video {
         if !codecs.is_empty() {
-            let mut mp4 = format("mp4", "MP4", "FileVideo");
+            let mut mp4 = format("mp4", "MP4", "lib:file-video");
             // One codec left needs no ring.
             if codecs.len() > 1 {
                 mp4 = mp4.options(&codecs);
@@ -227,44 +227,44 @@ fn offers_with(inputs: &[Kind], count: usize, encoders: Encoders) -> Vec<Offer> 
             offers.push(mp4);
         }
         offers.extend([
-            format("gif", "GIF", "ImagePlay"),
+            format("gif", "GIF", "lib:image-play"),
             mp3,
-            format("mkv", "MKV", "Film"),
-            format("webm", "WEBM", "Globe"),
-            format("mov", "MOV", "Clapperboard"),
+            format("mkv", "MKV", "lib:film"),
+            format("webm", "WEBM", "lib:globe"),
+            format("mov", "MOV", "lib:clapperboard"),
             m4a,
             wav,
-            format("avi", "AVI", "Video"),
-            format("webp", "WEBP", "FileImage"),
-            format("audio", "Sound as it is", "Headphones"),
-            format("frames", "Pictures", "Images").options(&[
-                ("second", "One a second", "Clock"),
-                ("ten", "One in 10 s", "Timer"),
-                ("all", "Every frame", "Images"),
+            format("avi", "AVI", "lib:video"),
+            format("webp", "WEBP", "lib:file-image"),
+            format("audio", "Sound as it is", "lib:headphones"),
+            format("frames", "Pictures", "lib:gallery").options(&[
+                ("second", "One a second", "lib:clock"),
+                ("ten", "One in 10 s", "lib:timer"),
+                ("all", "Every frame", "lib:gallery"),
             ]),
-            format("subtitles", "Subtitles", "Captions"),
+            format("subtitles", "Subtitles", "lib:captions"),
         ]);
-        offers.push(tool("compress", "Compress", "Minimize2").options(LEVELS));
+        offers.push(tool("compress", "Compress", "lib:collapse").options(LEVELS));
         offers.push(needs_choice(
-            tool("share", "For sharing", "Share2").options(&[
-                ("email", "E-mail", "Mail"),
-                ("discord", "Discord", "MessageCircle"),
+            tool("share", "For sharing", "lib:share").options(&[
+                ("email", "E-mail", "lib:mail"),
+                ("discord", "Discord", "lib:message"),
             ]),
         ));
-        offers.push(needs_choice(tool("resize", "Resize", "Scaling").options(
+        offers.push(needs_choice(tool("resize", "Resize", "lib:resize").options(
             &[
-                ("1080", "1080p", "Tv"),
-                ("720", "720p", "Monitor"),
-                ("480", "480p", "Smartphone"),
+                ("1080", "1080p", "lib:tv"),
+                ("720", "720p", "lib:monitor"),
+                ("480", "480p", "lib:phone"),
             ],
         )));
         offers.extend([crate::turns::rotate(), crate::turns::flip()]);
-        offers.push(tool("mute", "Mute", "VolumeX"));
+        offers.push(tool("mute", "Mute", "lib:volume-mute"));
         if count > 1 && has_h264 {
-            offers.push(joining(tool("join", "Join", "Files")));
+            offers.push(joining(tool("join", "Join", "lib:combine")));
         }
         offers.push(needs_choice(
-            tool("speed", "Speed", "Gauge").options(SPEEDS),
+            tool("speed", "Speed", "lib:speedometer").options(SPEEDS),
         ));
         if !has_h264 {
             // A MOV and a shared file are made with H.264 only.
@@ -285,23 +285,23 @@ fn offers_with(inputs: &[Kind], count: usize, encoders: Encoders) -> Vec<Offer> 
             mp3,
             m4a,
             wav,
-            format("flac", "FLAC", "Gem"),
-            format("ogg", "OGG", "Disc3"),
-            format("opus", "OPUS", "Radio"),
-            format("m4r", "Ringtone", "Bell"),
-            format("aac", "AAC", "Music"),
-            format("aiff", "AIFF", "AudioLines"),
+            format("flac", "FLAC", "lib:equalizer"),
+            format("ogg", "OGG", "lib:vinyl"),
+            format("opus", "OPUS", "lib:broadcast"),
+            format("m4r", "Ringtone", "lib:bell"),
+            format("aac", "AAC", "lib:music"),
+            format("aiff", "AIFF", "lib:waveform"),
         ]);
         // Mixed video and audio: only the sound of each.
         if all(inputs, AUDIO) {
-            offers.push(tool("compress", "Compress", "Minimize2").options(LEVELS));
+            offers.push(tool("compress", "Compress", "lib:collapse").options(LEVELS));
             if count > 1 {
-                offers.push(joining(tool("join", "Join", "Files")));
+                offers.push(joining(tool("join", "Join", "lib:combine")));
             }
-            offers.push(tool("mono", "Mono", "Mic"));
-            offers.push(tool("loudness", "Even loudness", "Volume2"));
+            offers.push(tool("mono", "Mono", "lib:speaker"));
+            offers.push(tool("loudness", "Even loudness", "lib:volume-up"));
             offers.push(needs_choice(
-                tool("speed", "Speed", "Gauge").options(SPEEDS),
+                tool("speed", "Speed", "lib:speedometer").options(SPEEDS),
             ));
         }
     }

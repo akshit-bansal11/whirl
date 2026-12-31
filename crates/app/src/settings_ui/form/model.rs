@@ -5,6 +5,7 @@ use whirl_core::text::web_address;
 use super::BAD_ADDRESS;
 use crate::settings_ui::addons_page::Addons;
 
+use whirl_core::icon_name;
 use whirl_core::picture_icon::{self, What};
 
 use super::*;
@@ -532,8 +533,9 @@ impl Model {
             return;
         };
         let automatic = face.icon.starts_with("auto:")
-            || face.icon == Tile::of(action).icon()
-            || ["AppWindow", "Globe", "Folder", "Circle"].contains(&face.icon);
+            || icon_name::current(face.icon) == Tile::of(action).icon()
+            || ["lib:app-window", "lib:globe", "lib:folder", "lib:circle"]
+                .contains(&icon_name::current(face.icon));
         let icon = face.icon.to_owned();
         let Some(key) = self.key() else {
             return;

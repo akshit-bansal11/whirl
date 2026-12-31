@@ -1,4 +1,4 @@
-<!-- source: sha256:fd21bab79a59 -->
+<!-- source: sha256:091a1fabf13b -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Een rond menu voor Windows dat bij je muisaanwijzer opent: open apps, voer opdrachten uit, werk met geselecteerde tekst en converteer bestanden.</p>
@@ -150,7 +150,7 @@ Een ster, een bugmelding of het aan iemand vertellen helpt net zo goed.
 
 ## Bronvermelding
 
-- Pictogrammen van [Lucide](https://lucide.dev) (ISC). Delen daarvan komen uit [Feather](https://github.com/feathericons/feather) (MIT).
+- Pictogrammen uit de pictogrammenbibliotheek van het project. Sommige zijn opnieuw getekend naar [Lucide](https://lucide.dev) (ISC), waarvan delen uit [Feather](https://github.com/feathericons/feather) (MIT) komen.
 - De converter gebruikt [FFmpeg](https://ffmpeg.org), ongewijzigd, onder de GNU Lesser General Public License, versie 2.1 of later. De broncode is [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz) en elke release bevat de broncode in `Whirl-<version>-media-sources.zip`.
 - FFmpeg wordt geleverd met LAME, libopus, libvorbis, libogg, libvpx, libwebp, dav1d, zlib en de mingw-w64-runtime, elk onder de eigen licentie.
 - De add-ons maken geen deel uit van het installatiebestand; je downloadt ze in Instellingen. Het zijn yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), de modellen van Real-ESRGAN (BSD-3-Clause) en 4xHFA2k van Philip Hofmann (CC BY 4.0, omgezet naar ncnn).

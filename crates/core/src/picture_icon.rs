@@ -60,8 +60,8 @@ pub(crate) fn shown(icon: &str, action: Option<&Action>) -> String {
         return icon.to_owned();
     }
     match action.and_then(What::of) {
-        Some(What::Site(_)) => format!("{icon}|Globe"),
-        _ => format!("{icon}|AppWindow"),
+        Some(What::Site(_)) => format!("{icon}|lib:globe"),
+        _ => format!("{icon}|lib:app-window"),
     }
 }
 
@@ -125,7 +125,11 @@ pub fn shipped_apps(config: &Config) -> Vec<(What, String)> {
         let program = matches!(action, Action::Switch { .. })
             || target.starts_with("shell:appsfolder\\")
             || [".exe", ".lnk"].iter().any(|end| target.ends_with(end));
-        let untouched = icon == "Circle" || shipped.contains(&(icon, action));
+        let stored = icon_name::current(icon);
+        let untouched = stored == "lib:circle"
+            || shipped
+                .iter()
+                .any(|(their, a)| *a == action && icon_name::current(their) == stored);
         let entry = (What::App(name), icon.to_owned());
         if program && untouched && !found.contains(&entry) {
             found.push(entry);
@@ -139,7 +143,7 @@ pub fn shipped_apps(config: &Config) -> Vec<(What, String)> {
 pub fn websites_without_icon(config: &Config) -> Vec<(What, String)> {
     let mut found = Vec::new();
     for (icon, action) in items(config) {
-        if matches!(icon, "Circle" | "Globe")
+        if matches!(icon_name::current(icon), "lib:circle" | "lib:globe")
             && let Some(what @ What::Site(_)) = What::of(action)
             && !found.contains(&(what.clone(), icon.to_owned()))
         {
@@ -249,9 +253,9 @@ mod tests {
         children[0].icon = "Star".into();
         assert_eq!(shipped_apps(&config).len(), 4);
         let notepad = What::App("notepad.exe".into());
-        assert!(!set_icon(&mut config, &notepad, "StickyNote", NAME));
+        assert!(!set_icon(&mut config, &notepad, "lib:sticky-note", NAME));
         let calc = What::App("calc.exe".into());
-        assert!(set_icon(&mut config, &calc, "Calculator", NAME));
+        assert!(set_icon(&mut config, &calc, "lib:calculator", NAME));
         assert_eq!(shipped_apps(&config).len(), 3);
         // The plain circle is no choice: such an app is upgraded too, a folder is not.
         for (at, target) in [(1, "C:\\x\\a.exe"), (2, "shell:Downloads")] {
@@ -285,8 +289,8 @@ mod tests {
         let site = Action::Open {
             target: "https://a.example".into(),
         };
-        assert_eq!(shown(NAME, Some(&site)), format!("{NAME}|Globe"));
-        assert_eq!(shown(NAME, None), format!("{NAME}|AppWindow"));
+        assert_eq!(shown(NAME, Some(&site)), format!("{NAME}|lib:globe"));
+        assert_eq!(shown(NAME, None), format!("{NAME}|lib:app-window"));
         assert_eq!(shown("Globe", Some(&site)), "Globe");
     }
 

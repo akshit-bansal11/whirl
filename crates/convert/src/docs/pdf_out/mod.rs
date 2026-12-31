@@ -71,9 +71,9 @@ fn off() -> Option<String> {
 
 pub fn offers(inputs: &[Kind]) -> Option<Offer> {
     (!inputs.is_empty() && inputs.iter().all(|k| reads(k.ext()))).then(|| {
-        let offer = Offer::format("pdf", "PDF", "FileText").options(&[
-            ("a4", "Clean A4", "RectangleVertical"),
-            ("letter", "Clean Letter", "ScrollText"),
+        let offer = Offer::format("pdf", "PDF", "lib:docs").options(&[
+            ("a4", "Clean A4", "lib:rectangle-vertical"),
+            ("letter", "Clean Letter", "lib:scroll-text"),
         ]);
         Offer {
             off: off(),

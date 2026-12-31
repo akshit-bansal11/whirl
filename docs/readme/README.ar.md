@@ -1,4 +1,4 @@
-<!-- source: sha256:fd21bab79a59 -->
+<!-- source: sha256:091a1fabf13b -->
 <div dir="rtl">
 
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
@@ -152,7 +152,7 @@ Whirl مجاني. إذا كان مفيدًا لك وأردت دعمه ماديً
 
 ## شكر وتقدير
 
-- الأيقونات من [Lucide](https://lucide.dev) (ISC). وأجزاء منها مأخوذة من [Feather](https://github.com/feathericons/feather) (MIT).
+- الأيقونات من مكتبة أيقونات المشروع. بعضها معاد رسمه عن [Lucide](https://lucide.dev) (ISC)، وأجزاء منها مأخوذة من [Feather](https://github.com/feathericons/feather) (MIT).
 - يستخدم المحوّل [FFmpeg](https://ffmpeg.org)، دون أي تعديل، بموجب ترخيص GNU Lesser General Public License الإصدار 2.1 أو أحدث. شيفرته المصدرية متاحة في [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz)، ويحتوي كل إصدار على الشيفرة المصدرية في `Whirl-<version>-media-sources.zip`.
 - يأتي FFmpeg مع LAME وlibopus وlibvorbis وlibogg وlibvpx وlibwebp وdav1d وzlib وبيئة تشغيل mingw-w64، ولكل منها ترخيصه الخاص.
 - الإضافات ليست جزءًا من ملف التثبيت؛ بل تنزّلها من الإعدادات. وهي yt-dlp (GPL-3.0-or-later)، وQuickJS-NG (MIT)، وReal-ESRGAN-ncnn-vulkan (MIT)، ونماذج Real-ESRGAN (BSD-3-Clause)، و4xHFA2k من إعداد Philip Hofmann (CC BY 4.0، محوَّل إلى ncnn).

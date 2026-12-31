@@ -175,7 +175,7 @@ fn new_child(action: Action) -> Child {
     Child {
         id: new_id(),
         label: "Item".to_owned(),
-        icon: "Circle".to_owned(),
+        icon: "lib:circle".to_owned(),
         action,
     }
 }
@@ -338,7 +338,7 @@ pub fn set_slot_type(c: &mut Config, set: &str, index: usize, wanted: SlotType) 
         None => Slot {
             id: new_id(),
             label: "New".to_owned(),
-            icon: "Circle".to_owned(),
+            icon: "lib:circle".to_owned(),
             body,
         },
     };
@@ -504,67 +504,6 @@ pub const CONVERT_SOURCES: [(ConvertSource, &str); 3] = [
     (ConvertSource::ClipboardFiles, "Clipboard files"),
 ];
 
-/// The icons a slot can have.
-pub const ICON_NAMES: [&str; 58] = [
-    "LayoutGrid",
-    "Folder",
-    "Terminal",
-    "Repeat",
-    "Scan",
-    "AppWindow",
-    "Clipboard",
-    "Settings",
-    "StickyNote",
-    "Calculator",
-    "Activity",
-    "Download",
-    "FileText",
-    "Image",
-    "Clock",
-    "Monitor",
-    "RefreshCw",
-    "Network",
-    "Play",
-    "Sparkles",
-    "FileDown",
-    "Files",
-    "FolderOpen",
-    "History",
-    "Trash2",
-    "Moon",
-    "VolumeX",
-    "Wifi",
-    "Lock",
-    "Power",
-    "PowerOff",
-    "Smile",
-    "SkipForward",
-    "SkipBack",
-    "Wrench",
-    "Search",
-    "Copy",
-    "CaseSensitive",
-    "CaseUpper",
-    "CaseLower",
-    "Minus",
-    "Hash",
-    "FlaskConical",
-    "GitBranch",
-    "AlignLeft",
-    "Bug",
-    "PenLine",
-    "Video",
-    "Music",
-    "Minimize2",
-    "MapPinOff",
-    "Equal",
-    "Sparkle",
-    "Circle",
-    "Undo2",
-    "Globe",
-    "Mail",
-    "Code",
-];
 
 /// The stored shortcut ("Alt+KeyQ") as printed on the keys ("Alt+Q"). Display only.
 pub fn shortcut_label(stored: &str) -> String {
@@ -599,33 +538,6 @@ pub fn shortcut_label(stored: &str) -> String {
     stored.split('+').map(cap).collect::<Vec<_>>().join("+")
 }
 
-/// Built-in icons that the library draws as well. They are still drawn, but not offered again.
-const IN_LIBRARY: [&str; 24] = [
-    "LayoutGrid",
-    "Folder",
-    "Terminal",
-    "Settings",
-    "Download",
-    "FileText",
-    "Clock",
-    "Monitor",
-    "RefreshCw",
-    "Play",
-    "Moon",
-    "VolumeX",
-    "Wifi",
-    "Lock",
-    "Power",
-    "SkipForward",
-    "SkipBack",
-    "Search",
-    "Hash",
-    "Trash2",
-    "Undo2",
-    "Globe",
-    "Mail",
-    "Code",
-];
 
 /// One icon a person can pick.
 pub struct IconChoice {
@@ -636,26 +548,20 @@ pub struct IconChoice {
     pub words: String,
 }
 
-/// Every built-in icon on offer: the library first, then those it has nothing for.
+/// Every built-in icon on offer.
 pub fn icon_choices() -> Vec<IconChoice> {
-    let choice = |name: String, extra: &str| {
-        let label = icon_label(&name);
-        let words = format!("{} {extra}", label.to_lowercase())
-            .trim_end()
-            .to_owned();
-        IconChoice { name, label, words }
-    };
-    let library = LIBRARY
+    LIBRARY
         .iter()
-        .map(|(name, words)| choice(format!("lib:{name}"), words));
-    let others = ICON_NAMES
-        .iter()
-        .filter(|name| !IN_LIBRARY.contains(name))
-        .map(|name| choice((*name).to_owned(), ""));
-    library.chain(others).collect()
+        .map(|(name, words)| {
+            let name = format!("lib:{name}");
+            let label = icon_label(&name);
+            let words = format!("{} {words}", label.to_lowercase());
+            IconChoice { name, label, words }
+        })
+        .collect()
 }
 
-/// An icon's stored name ("LayoutGrid") in plain words ("Layout grid"). Display only.
+/// An icon's stored name ("lib:sticky-note") in plain words ("Sticky note"). Display only.
 pub fn icon_label(name: &str) -> String {
     let kind = icon_name::parse(name);
     if let Some(IconName::Own(_)) = kind {
@@ -678,20 +584,7 @@ pub fn icon_label(name: &str) -> String {
             }
         };
     }
-    let mut label = String::new();
-    let mut lower_before = false;
-    for c in name.trim_end_matches(|c: char| c.is_ascii_digit()).chars() {
-        if lower_before && c.is_ascii_uppercase() {
-            label.push(' ');
-        }
-        lower_before = c.is_ascii_lowercase();
-        if label.is_empty() {
-            label.extend(c.to_uppercase());
-        } else {
-            label.extend(c.to_lowercase());
-        }
-    }
-    label
+    name.to_owned()
 }
 
 /// The name a shortcut stores for the key at this place on the keyboard (its scan code, and

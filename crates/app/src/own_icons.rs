@@ -347,7 +347,7 @@ mod tests {
 
     #[test]
     fn every_library_icon_is_read_and_stays_on_the_grid() {
-        assert_eq!(DRAWINGS.len(), 143);
+        assert_eq!(DRAWINGS.len(), 322);
         for ((strokes, fills), (name, _)) in DRAWINGS.iter().zip(whirl_core::library_names::LIBRARY)
         {
             let mut segments = 0;

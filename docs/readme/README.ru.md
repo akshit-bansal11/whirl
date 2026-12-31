@@ -1,4 +1,4 @@
-<!-- source: sha256:fd21bab79a59 -->
+<!-- source: sha256:091a1fabf13b -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Круглое меню для Windows, которое открывается у указателя мыши: запускайте приложения, выполняйте команды, работайте с выделенным текстом и конвертируйте файлы.</p>
@@ -150,7 +150,7 @@ Whirl бесплатен. Если он вам полезен и вы хотит
 
 ## Благодарности
 
-- Иконки из [Lucide](https://lucide.dev) (ISC). Часть из них взята из [Feather](https://github.com/feathericons/feather) (MIT).
+- Иконки из библиотеки иконок проекта. Некоторые перерисованы из [Lucide](https://lucide.dev) (ISC), часть которых взята из [Feather](https://github.com/feathericons/feather) (MIT).
 - В конвертере используется неизменённый [FFmpeg](https://ffmpeg.org) по лицензии GNU Lesser General Public License версии 2.1 или новее. Его исходный код — [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz), а в каждом релизе исходники также лежат в `Whirl-<version>-media-sources.zip`.
 - Вместе с FFmpeg поставляются LAME, libopus, libvorbis, libogg, libvpx, libwebp, dav1d, zlib и среда выполнения mingw-w64 — каждый компонент под своей лицензией.
 - Дополнения не входят в установщик; вы скачиваете их в настройках. Это yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), модели Real-ESRGAN (BSD-3-Clause) и 4xHFA2k от Philip Hofmann (CC BY 4.0, преобразовано в ncnn).

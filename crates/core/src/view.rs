@@ -205,7 +205,7 @@ pub fn add_windows(
             open.actions.insert(at, SessionAction::Focus(*hwnd));
             ViewItem {
                 label: program_name(exe),
-                icon: "AppWindow".to_owned(),
+                icon: "lib:app-window".to_owned(),
                 hold: false,
                 lazy: false,
                 children: None,

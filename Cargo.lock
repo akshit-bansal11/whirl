@@ -2524,6 +2524,7 @@ dependencies = [
  "unicode-bidi",
  "unicode-script",
  "whirl-app",
+ "whirl-convert",
  "whirl-core",
 ]
 

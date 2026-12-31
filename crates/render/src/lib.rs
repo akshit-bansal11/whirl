@@ -218,7 +218,7 @@ impl Scene<'_> {
             local,
         } = ink;
         // A picture comes with the icon that stands in for it: "auto:0123456789abcdef|Globe".
-        let (name, stand_in) = name.split_once('|').unwrap_or((name, "AppWindow"));
+        let (name, stand_in) = name.split_once('|').unwrap_or((name, "lib:app-window"));
         let name = match picture_icon::id(name) {
             Some(id) => {
                 // A picture keeps its own colours, so it is faded instead.
@@ -684,5 +684,54 @@ impl Renderer {
 impl Default for Renderer {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod icon_sheet {
+    use super::*;
+    use tiny_skia::{Color, Pixmap, PixmapPaint, Transform};
+
+    /// Every shipped icon with its name, at 24 and 12 pixels on the wheel's dark ground, for a
+    /// person to look at.
+    #[test]
+    fn a_sheet_of_every_icon() {
+        const COLUMNS: usize = 14;
+        const CELL: (f32, f32) = (150.0, 62.0);
+        let names = whirl_core::library_names::LIBRARY;
+        let rows = names.len().div_ceil(COLUMNS);
+        let side = (COLUMNS as f32 * CELL.0).max(rows as f32 * CELL.1) as u32;
+        let colours = Colours::slate();
+        let mut renderer = Renderer::new();
+        let mut surface = Surface::new(side).expect("surface");
+        let mut scene = Scene {
+            renderer: &mut renderer,
+            items: Vec::new(),
+            base: STILL,
+            scale: 1.0,
+            system: false,
+            shift: [(0.0, 0.0); 16],
+            part: ALL,
+        };
+        let with = ink(colours.text, 1.0, STILL);
+        for (at, (name, _)) in names.iter().enumerate() {
+            let x = (at % COLUMNS) as f32 * CELL.0 + CELL.0 / 2.0;
+            let y = (at / COLUMNS) as f32 * CELL.1;
+            let stored = format!("lib:{name}");
+            scene.icon(&stored, (x - 14.0, y + 20.0), 24.0, 1.0, with);
+            scene.icon(&stored, (x + 18.0, y + 20.0), 12.0, 1.0, with);
+            scene.text(name, (x, y + 50.0), 11.0, false, with);
+        }
+        surface.show(scene.items);
+        let mut under = Pixmap::new(side, side).expect("picture");
+        let disc = colours.disc;
+        under.fill(Color::from_rgba(disc.r, disc.g, disc.b, 1.0).expect("colour"));
+        let over = surface.pixmap().expect("pixels").as_ref();
+        let how = PixmapPaint::default();
+        under.draw_pixmap(0, 0, over, &how, Transform::identity(), None);
+        let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target/pictures-portable");
+        std::fs::create_dir_all(&out).expect("folder");
+        under.save_png(out.join("icon-sheet.png")).expect("png");
     }
 }

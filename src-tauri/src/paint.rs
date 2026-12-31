@@ -64,7 +64,6 @@ use windows::core::{BOOL, HSTRING, Interface, PCWSTR, Result, w};
 
 pub use whirl_app::frame::Frame;
 
-use crate::icons::{ICONS, Shape};
 use crate::motion::{Lit, Pose};
 use crate::svg::{self, Segment};
 
@@ -230,9 +229,8 @@ pub struct Painter {
     wheel_font: PCWSTR,
     ui_font: PCWSTR,
     formats: HashMap<(bool, u32, bool), IDWriteTextFormat>,
-    /// Icon outlines by their path data, and measured labels: a frame of a movement would
-    /// otherwise make them all again. Kept while the wheel is open.
-    paths: HashMap<&'static str, ID2D1PathGeometry>,
+    /// Measured labels: a frame of a movement would otherwise measure them all again. Kept
+    /// while the wheel is open.
     labels: HashMap<(String, u32, bool), (IDWriteTextLayout, f32, f32)>,
     /// Where the pictures of items are.
     pub pictures_dir: Option<PathBuf>,
@@ -533,66 +531,20 @@ impl Canvas<'_> {
         local: Matrix,
     ) -> Result<()> {
         // A picture comes with the icon that stands in for it: "auto:0123456789abcdef|Globe".
-        let (name, stand_in) = name.split_once('|').unwrap_or((name, "AppWindow"));
+        let (name, stand_in) = name.split_once('|').unwrap_or((name, "lib:app-window"));
         let name = match picture_icon::id(name) {
             Some(id) if self.picture(id, (x, y), side, opacity, local) => return Ok(()),
             Some(_) => stand_in,
             None => name,
-        };
-        let find = |wanted: &str| ICONS.iter().find(|(name, _)| *name == wanted);
-        let Some((_, shapes)) = find(name).or_else(|| find("Circle")) else {
-            return Ok(());
         };
         let k = side / 24.0;
         self.transform(chain(
             [k, 0.0, 0.0, k, x - side / 2.0, y - side / 2.0],
             local,
         ));
-        if self.stored(name, colour, opacity)? {
-            self.transform(local);
-            return Ok(());
-        }
-        let round = self.painter.round.clone();
-        for shape in *shapes {
-            let brush = self.colour(colour, opacity);
-            match *shape {
-                Shape::Circle(cx, cy, r) => {
-                    // SAFETY: drawing on our own target.
-                    unsafe {
-                        self.target
-                            .DrawEllipse(&circle(cx, cy, r), brush, 2.0, &round)
-                    };
-                }
-                Shape::Rect(left, top, width, height, corner) => {
-                    let rect = D2D1_ROUNDED_RECT {
-                        rect: D2D_RECT_F {
-                            left,
-                            top,
-                            right: left + width,
-                            bottom: top + height,
-                        },
-                        radiusX: corner,
-                        radiusY: corner,
-                    };
-                    // SAFETY: drawing on our own target.
-                    unsafe { self.target.DrawRoundedRectangle(&rect, brush, 2.0, &round) };
-                }
-                Shape::Path(d) => {
-                    let path = match self.painter.paths.get(d) {
-                        Some(path) => path.clone(),
-                        None => {
-                            let path = self.path(|sink| trace(sink, &svg::parse(d)))?;
-                            self.painter.paths.insert(d, path.clone());
-                            path
-                        }
-                    };
-                    // SAFETY: drawing on our own target.
-                    unsafe {
-                        self.target
-                            .DrawGeometry(&path, self.colour(colour, opacity), 2.0, &round)
-                    };
-                }
-            }
+        // A missing name, or a damaged own icon, is drawn as the circle.
+        if !self.stored(name, colour, opacity)? {
+            self.stored("lib:circle", colour, opacity)?;
         }
         self.transform(local);
         Ok(())
@@ -932,7 +884,6 @@ impl Painter {
                 wheel_font: family(&write, w!("Cascadia Mono"), w!("Consolas")),
                 ui_font: family(&write, w!("Segoe UI Variable Text"), w!("Segoe UI")),
                 formats: HashMap::new(),
-                paths: HashMap::new(),
                 labels: HashMap::new(),
                 pictures_dir: crate::auto_icons::dir(),
                 wic: Default::default(),
@@ -1067,7 +1018,6 @@ impl Painter {
 
     /// Frees what only an open wheel needs.
     pub fn trim(&mut self) {
-        self.paths = HashMap::new();
         self.labels = HashMap::new();
     }
 
@@ -1399,7 +1349,10 @@ mod tests {
         for item in model.sets.iter().flat_map(|s| s.slots.iter().flatten()) {
             for item in std::iter::once(item).chain(item.children.iter().flatten()) {
                 assert!(
-                    ICONS.iter().any(|(name, _)| *name == item.icon),
+                    matches!(
+                        whirl_core::icon_name::parse(&item.icon),
+                        Some(whirl_core::icon_name::IconName::Library(_))
+                    ),
                     "{}",
                     item.icon
                 );
