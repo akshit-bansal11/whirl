@@ -143,7 +143,7 @@ fn handle(app: &AppState, event: Event, down: &mut HashSet<u8>) {
         },
         Event::ButtonRelease(e) => {
             if e.detail == 1 {
-                ui::release((e.event_x, e.event_y));
+                ui::release();
             }
         }
         Event::MotionNotify(e) => ui::moved((e.event_x, e.event_y), (e.root_x, e.root_y)),
