@@ -83,7 +83,6 @@ fn page_tools() {
     assert_eq!(pages(&two.run("merge", None).expect("merge")[0]), 6);
 }
 
-#[cfg(any(windows, target_os = "macos"))]
 #[test]
 fn pages_to_pictures() {
     let bench = Bench::new(&[("a.pdf", &three())]);
@@ -150,7 +149,6 @@ fn compress_is_never_bigger() {
     }
 }
 
-#[cfg(any(windows, target_os = "macos"))]
 #[test]
 fn grey_pages_are_grey_and_paper_stays_white() {
     let bench = Bench::new(&[("a.pdf", &pdf(&[page(48, 48)], Paper::A4, 100.0))]);
