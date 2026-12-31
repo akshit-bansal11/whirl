@@ -128,11 +128,13 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
         ]),
     );
     all.push(Offer::tool("clean", "Remove info", "lib:eraser"));
-    all.push(Offer::tool("grey", "Greyscale", "lib:greyscale").options(&[(
-        "look",
-        "Looks and prints grey; colour data stays",
-        "lib:greyscale",
-    )]));
+    all.push(
+        Offer::tool("grey", "Greyscale", "lib:greyscale").options(&[(
+            "look",
+            "Looks and prints grey; colour data stays",
+            "lib:greyscale",
+        )]),
+    );
     all.push(
         Offer::tool("sheet", "Pages a sheet", "lib:grid")
             .options(&[("two", "2", "lib:columns"), ("four", "4", "lib:grid-2x2")]),
