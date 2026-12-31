@@ -137,12 +137,6 @@ impl Ui {
         (unit(x), unit(y))
     }
 
-    fn on_undo(&self, (x, y): (f32, f32)) -> bool {
-        renderer(|renderer| renderer.undo_button(&self.view.state)).is_some_and(
-            |[left, top, right, bottom]| (left..=right).contains(&x) && (top..=bottom).contains(&y),
-        )
-    }
-
     fn draw(&mut self) {
         let (Some(bounds), Some(session)) = (self.bounds, self.view.model_session()) else {
             return;
@@ -275,7 +269,7 @@ fn carry_out(effect: Effect) {
                 let _ = session::activate(&app, session, &item);
             } else {
                 // Its release never arrived.
-                run(Input::Release { on_undo: false });
+                run(Input::Release);
             }
         }
         Effect::CancelHold => session::cancel_hold(&app),
@@ -392,19 +386,13 @@ pub fn drag_over(at: (i16, i16)) {
 }
 
 pub fn press(at: (i16, i16)) {
-    let Some((x, y)) = with(|ui| ui.units(at)) else {
-        return;
-    };
-    let on_undo = with(|ui| ui.on_undo((x, y))) == Some(true);
-    run(Input::Press { x, y, on_undo });
+    if let Some((x, y)) = with(|ui| ui.units(at)) {
+        run(Input::Press { x, y });
+    }
 }
 
-pub fn release(at: (i16, i16)) {
-    let on_undo = with(|ui| {
-        let at = ui.units(at);
-        ui.on_undo(at)
-    }) == Some(true);
-    run(Input::Release { on_undo });
+pub fn release() {
+    run(Input::Release);
 }
 
 pub fn secondary() {
@@ -439,6 +427,14 @@ pub fn key_down(code: u8, state: u16, repeat: bool) {
         // A key was used last: the mouse counts again once it moves from here.
         let ((px, py), _) = x.pointer();
         let _ = with(|ui| ui.view.mouse = Some((px.into(), py.into())));
+    }
+    // Ctrl+Z takes the last conversion back. A held key does it once.
+    let held = state & (keys::CONTROL | keys::MOD1 | keys::SHIFT);
+    if keys::char_of(sym).is_some_and(|c| c.eq_ignore_ascii_case(&'z')) && held == keys::CONTROL {
+        if !repeat {
+            run(Input::Undo);
+        }
+        return;
     }
     if let Some(key) = keys::named(sym) {
         // Escape closes even while Control or Super is down.
