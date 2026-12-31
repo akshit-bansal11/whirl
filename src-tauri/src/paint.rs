@@ -1,7 +1,3 @@
-    let read = || -> Result<()> {
-        // SAFETY: plain COM calls with valid out pointers; each name's buffer has room for its
-        // NUL.
-        unsafe {
 //! Draws the wheel with Direct2D's software renderer on a memory bitmap. No Direct3D device is
 //! made: that alone would cost tens of megabytes. Sizes and colours are those of the wheel units,
 //! a 520 x 520 square.

@@ -373,7 +373,11 @@ mod tests {
             (serde_json::json!(null), 100, 100, 100),
         ] {
             assert_eq!(read("fontSize", value.clone()).font_size, font, "{value}");
-            assert_eq!(read("wheelSize", value.clone()).wheel_size, wheel, "{value}");
+            assert_eq!(
+                read("wheelSize", value.clone()).wheel_size,
+                wheel,
+                "{value}"
+            );
             assert_eq!(read("iconSize", value.clone()).icon_size, icon, "{value}");
         }
         let weight = |value: serde_json::Value| read("iconWeight", value).icon_weight;

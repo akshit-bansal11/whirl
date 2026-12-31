@@ -505,13 +505,7 @@ pub fn slot_label(a0: f64, a1: f64, label: &str, width: Measure<'_>) -> Fitted {
 }
 
 /// [`slot_label`] in the user's sizes. Other sizes may also move the block in or out.
-pub fn slot_label_sized(
-    a0: f64,
-    a1: f64,
-    label: &str,
-    sizes: Sizes,
-    width: Measure<'_>,
-) -> Fitted {
+pub fn slot_label_sized(a0: f64, a1: f64, label: &str, sizes: Sizes, width: Measure<'_>) -> Fitted {
     let (r0, r1) = (HUB + 4.0, R);
     let r = (r0 + r1) / 2.0 + r1 * 0.03;
     let mid = (a0 + a1) / 2.0;
@@ -560,13 +554,7 @@ pub fn ring_label(a0: f64, a1: f64, label: &str, width: Measure<'_>) -> Fitted {
 }
 
 /// [`ring_label`] in the user's sizes.
-pub fn ring_label_sized(
-    a0: f64,
-    a1: f64,
-    label: &str,
-    sizes: Sizes,
-    width: Measure<'_>,
-) -> Fitted {
+pub fn ring_label_sized(a0: f64, a1: f64, label: &str, sizes: Sizes, width: Measure<'_>) -> Fitted {
     let old = |text: &str| {
         let at = outer_label(a0, a1, label_width(text));
         Fitted {
@@ -1041,7 +1029,12 @@ mod tests {
     #[test]
     fn every_size_keeps_every_label_and_icon_inside_its_slice() {
         let mut wide = |text: &str, font: f64| 1.5 * text_width(text, font);
-        let labels = ["Go", "Screenshot", "Sound as it is", "Pneumonoultramicroscopic"];
+        let labels = [
+            "Go",
+            "Screenshot",
+            "Sound as it is",
+            "Pneumonoultramicroscopic",
+        ];
         for (text, icon) in [(0.8, 0.75), (0.8, 1.5), (1.4, 0.75), (1.4, 1.5)] {
             let sizes = Sizes { text, icon };
             for n in 1..=SLOTS {

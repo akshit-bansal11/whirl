@@ -112,7 +112,13 @@ fn look(out: &mut Vec<Item>, model: &Model) {
         selected: Some(at.map_or(0, |at| at + 1)),
     });
     size_choice(out, Field::FontSize, "Font size", FONT_SIZE, look.font_size);
-    size_choice(out, Field::WheelSize, "Wheel size", WHEEL_SIZE, look.wheel_size);
+    size_choice(
+        out,
+        Field::WheelSize,
+        "Wheel size",
+        WHEEL_SIZE,
+        look.wheel_size,
+    );
     size_choice(out, Field::IconSize, "Icon size", ICON_SIZE, look.icon_size);
     out.push(Item::Label("Icon weight".into()));
     out.push(Item::Choice {
@@ -483,7 +489,10 @@ mod tests {
         }
         let look = model.config().look();
         assert_eq!(look.font, "Arial");
-        assert_eq!((look.font_size, look.wheel_size, look.icon_size), (140, 80, 105));
+        assert_eq!(
+            (look.font_size, look.wheel_size, look.icon_size),
+            (140, 80, 105)
+        );
         assert_eq!(look.icon_weight, IconWeight::Bold);
         assert!(!look.icon_motion);
     }
