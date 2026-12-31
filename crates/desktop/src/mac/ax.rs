@@ -1,6 +1,6 @@
 //! What Accessibility is used to read and do: the selected text, whether a password field has
 //! the keyboard, the windows of a program and raising one. Without the permission every call
-//! here answers with nothing.
+//! here answers with nothing. What another program hands over is looked at before it is used.
 
 use std::sync::{Mutex, PoisonError};
 
@@ -14,6 +14,7 @@ unsafe extern "C" {
     fn AXUIElementSetAttributeValue(element: Ref, attribute: Ref, value: Ref) -> i32;
     fn AXUIElementPerformAction(element: Ref, action: Ref) -> i32;
     fn AXUIElementSetMessagingTimeout(element: Ref, seconds: f32) -> i32;
+    fn AXUIElementGetTypeID() -> usize;
 }
 
 #[link(name = "Carbon", kind = "framework")]
@@ -27,12 +28,40 @@ unsafe extern "C" {
     static CF_TRUE: Ref;
     fn CFRetain(object: Ref) -> Ref;
     fn CFRelease(object: Ref);
+    fn CFGetTypeID(object: Ref) -> usize;
+    fn CFStringGetTypeID() -> usize;
+    fn CFArrayGetTypeID() -> usize;
 }
 
 /// How long the program in front has to answer when the wheel opens.
 const SELECTION_WAIT: f32 = 0.06;
 /// How long any other question waits for a program that hangs.
 const WAIT: f32 = 0.25;
+
+// Errors of `AXError.h`.
+const WRONG_TYPE: i32 = -25201;
+const UNSUPPORTED: i32 = -25205;
+const NOT_IMPLEMENTED: i32 = -25208;
+const NO_VALUE: i32 = -25212;
+
+/// What the field with the keyboard is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Field {
+    Password,
+    Plain,
+    /// The program did not say in time, or not in a way that can be read.
+    Unknown,
+}
+
+/// What an answer for the field's subrole, or an error on the way to it, says. A program that
+/// offers no field or no subrole at all, as many terminals do, is not a password field.
+fn judge(subrole: Result<&str, i32>) -> Field {
+    match subrole {
+        Ok("AXSecureTextField") => Field::Password,
+        Ok(_) | Err(NO_VALUE | UNSUPPORTED | NOT_IMPLEMENTED) => Field::Plain,
+        Err(_) => Field::Unknown,
+    }
+}
 
 /// An object that was made or copied for us, released when dropped.
 struct Owned(Ref);
@@ -52,52 +81,81 @@ fn owned(object: Ref) -> Option<Owned> {
     (!object.is_null()).then_some(Owned(object))
 }
 
+/// Whether `object`, which is not null, is of the kind `kind` numbers.
+fn is_a(object: Ref, kind: unsafe extern "C" fn() -> usize) -> bool {
+    // SAFETY: a live CoreFoundation object; `kind` only names a type.
+    unsafe { CFGetTypeID(object) == kind() }
+}
+
 /// A string as CoreFoundation takes it: the same object.
 fn cf(string: &objc2_foundation::NSString) -> Ref {
     std::ptr::from_ref(string).cast()
 }
 
-fn attribute(element: Ref, name: &str) -> Option<Owned> {
+fn attribute(element: Ref, name: &str) -> Result<Owned, i32> {
     let mut value: Ref = std::ptr::null();
     let name = ns(name);
     // SAFETY: a live element and a string; the call fills `value` with an object of our own.
     let status = unsafe { AXUIElementCopyAttributeValue(element, cf(&name), &mut value) };
-    if status == 0 { owned(value) } else { None }
+    if status == 0 {
+        owned(value).ok_or(NO_VALUE)
+    } else {
+        Err(status)
+    }
 }
 
-fn string(element: Ref, name: &str) -> Option<String> {
+fn string(element: Ref, name: &str) -> Result<String, i32> {
     let value = attribute(element, name)?;
-    // These attributes are strings.
-    text(value.0 as Id)
+    if !is_a(value.0, CFStringGetTypeID) {
+        return Err(WRONG_TYPE);
+    }
+    text(value.0 as Id).ok_or(NO_VALUE)
 }
 
 /// The element that has the keyboard.
-fn focused(wait: f32) -> Option<Owned> {
+fn focused(wait: f32) -> Result<Owned, i32> {
     // SAFETY: makes the element of the whole system; the time set on it holds for every question.
-    let system = owned(unsafe { AXUIElementCreateSystemWide() })?;
+    let system = owned(unsafe { AXUIElementCreateSystemWide() }).ok_or(WRONG_TYPE)?;
     // SAFETY: a live element.
     unsafe { AXUIElementSetMessagingTimeout(system.0, wait) };
-    attribute(system.0, "AXFocusedUIElement")
+    let element = attribute(system.0, "AXFocusedUIElement")?;
+    if is_a(element.0, AXUIElementGetTypeID) {
+        Ok(element)
+    } else {
+        Err(WRONG_TYPE)
+    }
 }
 
-fn is_secure(element: Ref) -> bool {
-    string(element, "AXSubrole").as_deref() == Some("AXSecureTextField")
-}
-
-/// A password field has the keyboard: nothing is typed or pasted into it, or read from it.
-pub fn password() -> bool {
+/// The system keeps what is typed from other programs: a password is being entered.
+fn secure_input() -> bool {
     // SAFETY: only asks; a password field turns this on in AppKit and in the browsers.
-    let secure = unsafe { IsSecureEventInputEnabled() } != 0;
-    secure || focused(WAIT).is_some_and(|element| is_secure(element.0))
+    unsafe { IsSecureEventInputEnabled() != 0 }
+}
+
+/// Whether a password field has the keyboard.
+pub fn field() -> Field {
+    if secure_input() {
+        return Field::Password;
+    }
+    match focused(WAIT) {
+        Ok(element) => judge(string(element.0, "AXSubrole").as_deref().map_err(|&e| e)),
+        Err(error) => judge(Err(error)),
+    }
 }
 
 /// The selected text of the program in front. Nothing read here is logged.
 pub fn selection() -> Option<String> {
-    let element = focused(SELECTION_WAIT)?;
-    if is_secure(element.0) {
+    if secure_input() {
         return None;
     }
-    string(element.0, "AXSelectedText").filter(|text| !text.trim().is_empty())
+    let element = focused(SELECTION_WAIT).ok()?;
+    let subrole = string(element.0, "AXSubrole");
+    if judge(subrole.as_deref().map_err(|&e| e)) != Field::Plain {
+        return None;
+    }
+    string(element.0, "AXSelectedText")
+        .ok()
+        .filter(|text| !text.trim().is_empty())
 }
 
 /// The windows last listed: their program and element.
@@ -105,7 +163,10 @@ static LISTED: Mutex<Vec<(i32, Owned)>> = Mutex::new(Vec::new());
 
 /// Forgets the windows of an earlier list.
 pub fn forget() {
-    LISTED.lock().unwrap_or_else(PoisonError::into_inner).clear();
+    LISTED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clear();
 }
 
 /// The windows of the program `pid` that have a title: each as its number in the list, and the
@@ -117,15 +178,23 @@ pub fn windows(pid: i32) -> Vec<(usize, String)> {
     };
     // SAFETY: a live element.
     unsafe { AXUIElementSetMessagingTimeout(program.0, WAIT) };
-    let Some(all) = attribute(program.0, "AXWindows") else {
+    let Ok(all) = attribute(program.0, "AXWindows") else {
         return Vec::new();
     };
+    if !is_a(all.0, CFArrayGetTypeID) {
+        return Vec::new();
+    }
     let mut listed = LISTED.lock().unwrap_or_else(PoisonError::into_inner);
     items(all.0 as Id)
         .into_iter()
         .filter_map(|window| {
             let window: Ref = window.cast_const().cast();
-            let title = string(window, "AXTitle").filter(|title| !title.trim().is_empty())?;
+            if window.is_null() || !is_a(window, AXUIElementGetTypeID) {
+                return None;
+            }
+            let title = string(window, "AXTitle")
+                .ok()
+                .filter(|title| !title.trim().is_empty())?;
             // SAFETY: an element of the array, kept beyond it.
             let kept = owned(unsafe { CFRetain(window) })?;
             listed.push((pid, kept));
@@ -146,4 +215,22 @@ pub fn raise(number: usize) -> Option<i32> {
         AXUIElementPerformAction(window.0, cf(&action))
     };
     (raised == 0).then_some(*pid)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_field_that_does_not_answer_is_not_typed_into() {
+        assert_eq!(judge(Ok("AXSecureTextField")), Field::Password);
+        assert_eq!(judge(Ok("AXSearchField")), Field::Plain);
+        for none in [NO_VALUE, UNSUPPORTED, NOT_IMPLEMENTED] {
+            assert_eq!(judge(Err(none)), Field::Plain);
+        }
+        // Could not complete, a failure, an element that is gone, a value of another type.
+        for error in [-25204, -25200, -25202, WRONG_TYPE] {
+            assert_eq!(judge(Err(error)), Field::Unknown);
+        }
+    }
 }

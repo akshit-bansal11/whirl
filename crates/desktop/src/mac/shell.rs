@@ -47,6 +47,19 @@ pub(super) fn front() -> (i32, Option<String>) {
     })
 }
 
+/// The process numbers of every running program, without Whirl.
+pub(super) fn running() -> Vec<i32> {
+    // SAFETY: reads the list of running programs and the number of each.
+    unsafe {
+        let all: Id = msg_send![workspace(), runningApplications];
+        items(all)
+            .into_iter()
+            .map(|program| msg_send![program, processIdentifier])
+            .filter(|&number: &i32| number.unsigned_abs() != std::process::id())
+            .collect()
+    }
+}
+
 /// The programs that have a place in the Dock, without Whirl.
 pub(super) fn programs() -> Vec<(i32, String)> {
     // SAFETY: reads the list of running programs and three properties of each.

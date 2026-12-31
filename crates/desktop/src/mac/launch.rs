@@ -12,9 +12,9 @@ use whirl_app::run::{Launch, Launched};
 use whirl_core::config::SystemCommand;
 use whirl_core::keys::{self, Chord};
 
-use super::shell::{activate, front, programs, workspace};
-use super::sys::{Id, items, ns};
-use super::{access, input, system};
+use super::shell::{activate, front, programs, running, workspace};
+use super::sys::{Id, items, ns, text};
+use super::{access, input, launched, system};
 
 const FAILED: &str = "Could not open it";
 /// The system's own tool for pictures of the screen, which holds its own permission.
@@ -72,10 +72,9 @@ pub fn empty_clipboard() {
     });
 }
 
-/// Puts `text` on the pasteboard, with the type `also` beside it.
+/// Puts `text` on the emptied pasteboard, with the type `also` beside it.
 fn put(text: &str, also: Option<&str>) -> bool {
-    empty_clipboard();
-    // SAFETY: sets strings on the pasteboard that was just emptied.
+    // SAFETY: sets strings on a pasteboard the caller emptied.
     unsafe {
         let written: bool =
             msg_send![board(), setString: &*ns(text), forType: &*ns("public.utf8-plain-text")];
@@ -114,11 +113,39 @@ fn change_count() -> isize {
     unsafe { msg_send![board(), changeCount] }
 }
 
+/// A password manager marks what it copies with this; no copy of it is kept.
+const CONCEALED: &str = "org.nspasteboard.ConcealedType";
+/// `NSPasteboardContentsCurrentHostOnly`: not offered to the person's other devices.
+const THIS_MAC: usize = 1;
+
+/// Empties the pasteboard for contents that stay on this Mac.
+fn empty_here() {
+    // SAFETY: empties the general pasteboard with an option of its own.
+    unsafe {
+        let _: isize = msg_send![board(), prepareForNewContentsWithOptions: THIS_MAC];
+    }
+}
+
+fn may_keep(types: &[String]) -> bool {
+    !types.iter().any(|kind| kind == CONCEALED)
+}
+
+/// A copy of what the pasteboard holds, to be put back; none of what is marked as concealed.
+fn kept() -> Option<Id> {
+    // SAFETY: reads the types on the pasteboard.
+    let types: Id = unsafe { msg_send![board(), types] };
+    let types: Vec<String> = items(types).into_iter().filter_map(text).collect();
+    may_keep(&types).then(keep)
+}
+
 /// Pastes `text` into `expected` and gives the clipboard back what it held.
 fn paste(text: &str, expected: isize) -> Result<(), String> {
     access::needed()?;
     autoreleasepool(|_| {
-        let before = keep();
+        // Before the clipboard is touched; the key press looks again.
+        input::check(expected)?;
+        let before = kept();
+        empty_here();
         if !put(text, Some(TRANSIENT)) {
             return Err("Could not paste it".to_owned());
         }
@@ -130,8 +157,8 @@ fn paste(text: &str, expected: isize) -> Result<(), String> {
         }
         // What someone else copied meanwhile stays.
         if change_count() == ours {
-            empty_clipboard();
-            if !items(before).is_empty() {
+            empty_here();
+            if let Some(before) = before.filter(|&before| !items(before).is_empty()) {
                 // SAFETY: the items made above, written once.
                 let _: bool = unsafe { msg_send![board(), writeObjects: before] };
             }
@@ -150,11 +177,12 @@ fn own(window: isize) -> bool {
 
 impl Launch for Apps {
     fn open(&self, target: &str) -> Result<Launched, String> {
+        autoreleasepool(|_| launched::opening(url(target)));
         open(target)
     }
 
     fn run_typed(&self, command: &str) -> Result<Launched, String> {
-        system::run_typed(command)
+        system::run_typed(command, launched::running)
     }
 
     fn snip(&self) -> Result<Launched, String> {
@@ -186,15 +214,19 @@ impl Launch for Apps {
         own(window)
     }
 
-    fn is_visible(&self, _window: isize) -> bool {
-        true
+    /// The shared rule asks this of a new front program before typing into it: only the one that
+    /// was launched counts.
+    fn is_visible(&self, window: isize) -> bool {
+        window < 0 && launched::is((-window) as i32)
     }
 
+    /// Every program there is, also those with no place in the Dock: one of them coming to the
+    /// front is not a new one.
     fn windows(&self) -> Result<Vec<isize>, String> {
         autoreleasepool(|_| {
-            Ok(programs()
+            Ok(running()
                 .into_iter()
-                .map(|(number, _)| -(number as isize))
+                .map(|number| -(number as isize))
                 .collect())
         })
     }
@@ -209,9 +241,22 @@ impl Launch for Apps {
 
     fn set_clipboard(&self, text: &str) -> Result<(), String> {
         autoreleasepool(|_| {
+            empty_clipboard();
             put(text, None)
                 .then_some(())
                 .ok_or_else(|| "Could not copy it".to_owned())
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_password_managers_entry_is_not_kept() {
+        let plain = "public.utf8-plain-text".to_owned();
+        assert!(may_keep(std::slice::from_ref(&plain)));
+        assert!(!may_keep(&[plain, CONCEALED.to_owned()]));
     }
 }

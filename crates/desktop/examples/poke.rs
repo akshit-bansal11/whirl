@@ -168,8 +168,7 @@ mod mac {
     fn value() {
         // SAFETY: the element of the whole system.
         let system = unsafe { AXUIElementCreateSystemWide() };
-        let held =
-            attribute(system, "AXFocusedUIElement").and_then(|e| attribute(e, "AXValue"));
+        let held = attribute(system, "AXFocusedUIElement").and_then(|e| attribute(e, "AXValue"));
         if let Some(held) = held {
             // SAFETY: the value of a text field is a string.
             let held = unsafe { &*held.cast::<NSString>() };

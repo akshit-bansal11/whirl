@@ -9,6 +9,7 @@ mod files;
 mod hotkey;
 mod input;
 mod launch;
+mod launched;
 mod panel;
 mod picker;
 mod shell;

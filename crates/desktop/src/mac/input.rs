@@ -12,10 +12,12 @@ use whirl_app::run::NO_RETURN;
 use whirl_core::keys::Chord;
 
 use super::sys::{Id, Ref};
-use super::{access, ax, hotkey, shell};
+use super::ax::{self, Field};
+use super::{access, hotkey, shell};
 
 const PASSWORD: &str = "Whirl does not type into password fields";
 const NO_KEY: &str = "macOS has no such key";
+const UNCHECKED: &str = "Could not check the text field, so nothing was typed";
 const BETWEEN_CHORDS: Duration = Duration::from_millis(30);
 
 #[link(name = "CoreGraphics", kind = "framework")]
@@ -78,17 +80,21 @@ fn press((mods, key): &(Vec<(u16, u64)>, u16)) {
     }
 }
 
-/// Fails unless the expected program, which is not Whirl, is in front with no password field.
-fn check(expected: isize) -> Result<(), String> {
+/// Fails unless the expected program, which is not Whirl, is in front, with a field that is surely
+/// no password field.
+pub(super) fn check(expected: isize) -> Result<(), String> {
     let now = -(shell::front().0 as isize);
     if expected >= 0 || now != expected {
         return Err(NO_RETURN.to_owned());
     }
-    if ax::password() {
-        tracing::info!("not typed: password field");
-        return Err(PASSWORD.to_owned());
+    match ax::field() {
+        Field::Plain => Ok(()),
+        Field::Password => {
+            tracing::info!("not typed: password field");
+            Err(PASSWORD.to_owned())
+        }
+        Field::Unknown => Err(UNCHECKED.to_owned()),
     }
-    Ok(())
 }
 
 /// Presses the chords in order, looking before each one.

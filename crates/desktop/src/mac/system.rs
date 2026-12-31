@@ -112,7 +112,8 @@ pub fn run(command: SystemCommand) -> Result<(), String> {
 
 /// Runs a typed command by the shell, and reports only what fails at once. The program is waited
 /// for, so that none stays behind as a zombie.
-pub fn run_typed(typed: &str) -> Result<Launched, String> {
+/// `started` is told the process group of the command.
+pub fn run_typed(typed: &str, started: impl FnOnce(i32)) -> Result<Launched, String> {
     let failed = || "The command failed".to_owned();
     let mut command = Command::new("/bin/sh");
     command
@@ -122,6 +123,9 @@ pub fn run_typed(typed: &str) -> Result<Launched, String> {
         .stderr(Stdio::null());
     std::os::unix::process::CommandExt::process_group(&mut command, 0);
     let mut child = command.spawn().map_err(|_| failed())?;
+    if let Ok(group) = i32::try_from(child.id()) {
+        started(group);
+    }
     let end = Instant::now() + START_WAIT;
     while Instant::now() < end {
         match child.try_wait() {
@@ -165,7 +169,7 @@ mod tests {
 
     #[test]
     fn a_typed_command_that_fails_says_so() {
-        assert_eq!(run_typed("true"), Ok(Launched::Done));
-        assert!(run_typed("false").is_err());
+        assert_eq!(run_typed("true", drop), Ok(Launched::Done));
+        assert!(run_typed("false", drop).is_err());
     }
 }
