@@ -215,7 +215,8 @@ fn only_https_to_a_listed_host_is_asked() {
         assert!(allowed(&format!("https://{host}/a"), Trust::Real).is_some());
     }
     // And the certificate checks of Windows are never turned off.
-    assert!(!include_str!("../addon.rs").contains(concat!("SECURITY_", "FLAG")));
+    #[cfg(windows)]
+    assert!(!include_str!("winhttp.rs").contains(concat!("SECURITY_", "FLAG")));
 }
 
 #[test]
@@ -361,6 +362,7 @@ fn an_update_replaces_the_file() {
     assert_eq!(fs::read(dir.path().join("m.bin")).expect("file"), FILE);
 }
 
+#[cfg(windows)]
 #[test]
 fn an_update_that_meets_a_locked_file_changes_nothing() {
     use std::os::windows::fs::OpenOptionsExt;
@@ -393,6 +395,7 @@ fn an_update_that_meets_a_locked_file_changes_nothing() {
     }
 }
 
+#[cfg(windows)]
 #[test]
 fn nothing_is_installed_through_a_junction() {
     let list = one(ok(FILE), FILE);

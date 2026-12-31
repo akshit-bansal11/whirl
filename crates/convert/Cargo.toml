@@ -42,6 +42,8 @@ windows-core = "0.101"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+# Already in the tree: the sum of a downloaded file, where Windows has its own.
+sha2 = "0.11"
 
 # The text engine of the PDFs written on Linux, as `whirl-render` has it.
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]

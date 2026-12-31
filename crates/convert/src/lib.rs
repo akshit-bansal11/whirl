@@ -1,57 +1,16 @@
 //! Whirl's built-in converter. Each family of formats is a module; this file holds only the table
 //! of families. `whirl-convert.exe` is the command line of this library.
 
-#[cfg(windows)]
 pub mod addon;
-
-/// Downloading add-ons is not on this system yet.
-#[cfg(not(windows))]
-pub mod addon {
-    use std::path::Path;
-
-    use whirl_core::addons::AddOn;
-
-    use crate::Error;
-    use crate::contract::not_here;
-
-    pub enum Trust {
-        Real,
-    }
-
-    pub fn get(
-        _: &[AddOn],
-        _: &str,
-        _: &Path,
-        _: Trust,
-        _: &mut dyn FnMut(u64, u64),
-    ) -> Result<(), Error> {
-        Err(not_here())
-    }
-
-    pub fn check(_: &[AddOn], _: &str, _: &Path) -> Result<(), Error> {
-        Err(not_here())
-    }
-}
 pub mod contract;
+#[cfg(unix)]
+mod curl;
 pub mod docs;
 pub mod icon;
-#[cfg(any(windows, target_os = "macos"))]
 pub mod item_icon;
-
-/// The icons of apps and websites are not made by this program on this system.
-#[cfg(not(any(windows, target_os = "macos")))]
-pub mod item_icon {
-    use std::io::BufRead;
-
-    use crate::Error;
-    use crate::contract::not_here;
-
-    pub fn run(_: impl BufRead) -> Result<Vec<u8>, Error> {
-        Err(not_here())
-    }
-}
 pub mod media;
 pub mod more;
+mod net;
 pub mod pdf;
 pub mod picture;
 mod run;
