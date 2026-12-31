@@ -195,11 +195,8 @@ pub(super) fn command(win: &Win, id: usize, code: u32, control: HWND) {
     match (id, code) {
         (ID_ENTER, CLICKED) => return enter(win),
         (ID_KEEP, CLICKED) => return keep_editing(win),
-        (ID_DISCARD, CLICKED) => {
-            // SAFETY: our own window.
-            let _ = unsafe { DestroyWindow(win.window) };
-            return;
-        }
+        // Posted: destroyed here, the button would go while its own click is being handled.
+        (ID_DISCARD, CLICKED) => return post(win.window, APP_DISCARD, 0, 0),
         (ID_ESCAPE, CLICKED) => return escape(win),
         (ID_UNDO, CLICKED) => return undo(win),
         (ID_RELOAD, CLICKED) => {
@@ -289,6 +286,18 @@ fn pick(win: &Win, folder: bool) -> Option<String> {
     win.modal.set(true);
     let picked = system::pick(window, folder);
     win.modal.set(false);
+    // What was left out while the dialog was open.
+    post(window, APP_REFRESH, 0, 0);
+    // Posted: the click that opened the dialog is still being handled.
+    let dpi = win.waiting_dpi.replace(0);
+    if dpi != 0 {
+        post(window, WM_DPICHANGED, dpi as usize, 0);
+    }
+    if win.closing.replace(false) {
+        // SAFETY: our own timer.
+        let _ = unsafe { KillTimer(Some(window), DIALOG_TIMER) };
+        post(window, WM_CLOSE, 0, 0);
+    }
     // SAFETY: only asks whether the handle is still a window.
     picked.filter(|_| unsafe { IsWindow(Some(window)) }.as_bool())
 }
@@ -315,9 +324,7 @@ fn escape(win: &Win) {
             .try_borrow()
             .is_ok_and(|s| !s.pending && s.model.as_ref().is_some_and(Model::has_typed));
         if typed {
-            // SAFETY: our own window.
-            let _ = unsafe { DestroyWindow(win.window) };
-            return;
+            return post(win.window, APP_DISCARD, 0, 0);
         }
         return keep_editing(win);
     }

@@ -1845,6 +1845,15 @@ fn quit_while_a_folder_dialog_is_open() {
     add(window, &app, "File or folder");
     click(window, "Browse folder...");
     until("the dialog", || dialog_of(window).is_some());
+    // WM_CLOSE. The window stays until its dialog is gone, and then follows.
+    send(window, 0x10, 0, 0);
+    assert!(open_window(window));
+    until("the window to close", || !open_window(window));
+    assert!(super::close());
+    let window = open(&app, None);
+    add(window, &app, "File or folder");
+    click(window, "Browse folder...");
+    until("the dialog", || dialog_of(window).is_some());
     assert!(super::close());
     let again = open(&app, None);
     assert!(named(again, "Undo").is_some());
