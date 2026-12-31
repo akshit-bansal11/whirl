@@ -97,15 +97,15 @@ impl Collection {
 
 pub(super) fn offers(inputs: &[Kind]) -> Vec<Offer> {
     [
-        ("geojson", "GeoJSON"),
-        ("kml", "KML"),
-        ("gpx", "GPX"),
-        ("kmz", "KMZ"),
-        ("csv", "CSV"),
+        ("geojson", "GeoJSON", "Map"),
+        ("kml", "KML", "MapPin"),
+        ("gpx", "GPX", "Route"),
+        ("kmz", "KMZ", "MapPinned"),
+        ("csv", "CSV", "Table"),
     ]
     .into_iter()
-    .filter(|(id, _)| !inputs.iter().all(|k| k.ext() == *id))
-    .map(|(id, label)| Offer::format(id, label, "FileText"))
+    .filter(|(id, _, _)| !inputs.iter().all(|k| k.ext() == *id))
+    .map(|(id, label, icon)| Offer::format(id, label, icon))
     .collect()
 }
 

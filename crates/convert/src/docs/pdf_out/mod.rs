@@ -58,7 +58,10 @@ pub fn reads(kind: &str) -> bool {
 pub fn offers(inputs: &[Kind]) -> Option<Offer> {
     (!inputs.is_empty() && inputs.iter().all(|k| reads(k.ext()))).then(|| {
         Offer::format("pdf", "PDF", "FileText")
-            .options(&[("a4", "Clean A4"), ("letter", "Clean Letter")])
+            .options(&[
+                ("a4", "Clean A4", "RectangleVertical"),
+                ("letter", "Clean Letter", "ScrollText"),
+            ])
     })
 }
 

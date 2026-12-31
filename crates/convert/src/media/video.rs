@@ -30,8 +30,8 @@ struct Target {
     rates: Option<(u64, u64)>,
     speed: f64,
     mute: bool,
-    /// The stored rotation to write, counter-clockwise. None leaves it to the source.
-    rotation: Option<i32>,
+    /// The filters of Rotate or Flip, which always make new pixels. Empty otherwise.
+    turn: &'static str,
 }
 
 fn extension(ext: &str) -> &'static str {
@@ -59,7 +59,7 @@ fn keeps(ext: &str, kind: &str, codec: &str) -> bool {
         ("mp4", "Video") => &["h264", "hevc", "av1", "mpeg4"],
         ("mp4", _) => &["aac", "mp3", "ac3", "eac3", "alac"],
         ("mov", "Video") => &["h264", "hevc", "mpeg4", "prores", "mjpeg"],
-        ("mov", _) => &["aac", "mp3", "ac3", "alac", "pcm_s16le"],
+        ("mov", _) => &["aac", "mp3", "ac3", "alac", "pcm_s16le", "pcm_s24le"],
         ("webm", "Video") => &["vp8", "vp9", "av1"],
         ("webm", _) => &["opus", "vorbis"],
         ("avi", "Video") => &["mpeg4", "msmpeg4v3", "mjpeg"],
@@ -71,6 +71,17 @@ fn keeps(ext: &str, kind: &str, codec: &str) -> bool {
 
 /// The short side is at most `height`; nothing is made larger, and both sides end up even.
 fn filters(target: &Target) -> String {
+    let pixels = if matches!(target.codec, "vp9" | "mpeg4") {
+        "format=yuv420p"
+    } else {
+        "format=nv12"
+    };
+    if !target.turn.is_empty() {
+        // FFmpeg has applied the stored turn already. Pixels end up square, by stretching the
+        // short direction, so that no player has to do it and nothing is thrown away.
+        let square = "scale=w='ceil(iw*max(sar,1)/2)*2':h='ceil(ih*max(1/sar,1)/2)*2':out_range=tv";
+        return [target.turn, square, "setsar=1", pixels].join(",");
+    }
     let mut chain = Vec::new();
     if target.speed > 0.0 {
         chain.push(format!("setpts=PTS/{}", target.speed));
@@ -87,12 +98,19 @@ fn filters(target: &Target) -> String {
         chain.push("scale=out_range=tv".into());
     }
     chain.push("pad=ceil(iw/2)*2:ceil(ih/2)*2".into());
-    chain.push(if matches!(target.codec, "vp9" | "mpeg4") {
-        "format=yuv420p".into()
-    } else {
-        "format=nv12".into()
-    });
+    chain.push(pixels.into());
     chain.join(",")
+}
+
+/// The filter of one choice of Rotate or Flip.
+fn turn(tool: &str, option: &str) -> &'static str {
+    match (tool, option) {
+        ("rotate", "l90") => "transpose=cclock",
+        ("rotate", "r90") => "transpose=clock",
+        ("rotate", _) => "hflip,vflip",
+        (_, "v") => "vflip",
+        _ => "hflip",
+    }
 }
 
 /// Bits a second for this picture: by its size and rate, never much above the original's.
@@ -183,16 +201,6 @@ fn missing_encoder(codec: &str) -> Error {
     })
 }
 
-/// The rotation a file is to have after this turn, as FFmpeg counts: counter-clockwise.
-fn turned(rotation: i32, option: &str) -> i32 {
-    let turn = match option {
-        "left" => 90,
-        "turn" => 180,
-        _ => 270,
-    };
-    (rotation + turn).rem_euclid(360)
-}
-
 /// Everything before the output's name.
 fn command(
     ctx: &Ctx,
@@ -207,12 +215,6 @@ fn command(
         .video()
         .ok_or_else(|| Error::new("There is no picture in the file"))?;
     let mut all = args(["-fflags", "+genpts"]);
-    if let Some(rotation) = target.rotation {
-        // An input option: it replaces the stored rotation. Copied, the file keeps the new one;
-        // encoded, FFmpeg turns the pixels by it.
-        let option = format!("-display_rotation:{}", video.index);
-        push(&mut all, [&option, &rotation.to_string()]);
-    }
     input(&mut all, ctx, source)?;
     push(&mut all, ["-map", &format!("0:{}", video.index)]);
     if copy_video {
@@ -221,9 +223,14 @@ fn command(
             push(&mut all, ["-tag:v", "hvc1"]);
         }
     } else {
-        let rate = target
+        let mut rate = target
             .rates
             .map_or_else(|| bit_rate(info, target), |(v, _)| v);
+        // New pixels for a turn: never fewer bits than the picture had.
+        if !target.turn.is_empty() {
+            let whole = info.size as f64 * 8.0 / info.duration.max(0.1);
+            rate = rate.max(if video.rate > 0 { video.rate } else { whole as u64 });
+        }
         push(&mut all, ["-filter:v:0", &filters(target)]);
         all.extend(encoder(target.codec, rate, hardware));
         push(
@@ -239,11 +246,8 @@ fn command(
         for (n, stream) in info.audio().enumerate() {
             push(&mut all, ["-map", &format!("0:{}", stream.index)]);
             let codec = format!("-c:a:{n}");
-            // A turn that copies the picture stays in its container, so all sound can stay.
-            let copy = (copy_video && target.rotation.is_some())
-                || (target.speed == 0.0
-                    && target.rates.is_none()
-                    && keeps(ext, "Audio", &stream.codec));
+            let copy =
+                target.speed == 0.0 && target.rates.is_none() && keeps(ext, "Audio", &stream.codec);
             if copy {
                 push(&mut all, [&codec, "copy"]);
                 continue;
@@ -316,6 +320,10 @@ fn command(
         push(&mut all, ["-movflags", "+faststart"]);
     }
     push(&mut all, ["-map_metadata", "0"]);
+    // Under this name FFmpeg would pick a writer that takes fewer codecs.
+    if !target.turn.is_empty() && crate::Kind::of(source).ext() == "m4v" {
+        push(&mut all, ["-f", "mp4"]);
+    }
     Ok(all)
 }
 
@@ -346,15 +354,12 @@ fn encode(
         info.claim()
     };
     let too_large = target.height > 0 && video.width.min(video.height) > target.height;
-    let turn = target.rotation.is_some();
-    let copy =
-        !target.recompress && !too_large && (turn || keeps(target.ext, "Video", &video.codec));
+    let copy = !target.recompress && !too_large && keeps(target.ext, "Video", &video.codec);
     if copy {
         let all = command(ctx, source, info, target, true, false)?;
         match write_checked(ctx, all, out, duration, claim) {
             Ok(path) => return Ok(path),
-            // A turn is only ever made without loss.
-            Err(error) if turn || ctx.cancelled() => return Err(error),
+            Err(error) if ctx.cancelled() => return Err(error),
             // Some streams cannot be moved as they are; recompressing them still works.
             Err(_) => {}
         }
@@ -794,12 +799,10 @@ pub(super) fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
             let out = ctx.output(source, target.ext);
             return encode(ctx, source, &info, &target, &out).map(|p| vec![p]);
         }
-        "rotate" => {
-            target.rotation = Some(turned(info.rotation, option));
-            (target.height, target.fps) = (0, 0);
-            // Only these containers store a rotation; the others get new pixels.
-            let stored = crate::Kind::of(source).is_any(&["mp4", "m4v", "mov", "mkv"]);
-            target.recompress = !stored;
+        "rotate" | "flip" => {
+            target.turn = turn(job.to, option);
+            (target.height, target.fps, target.quality) = (0, 0, 1.0);
+            target.recompress = true;
         }
         "compress" => {
             (target.ext, target.codec) = ("mp4", "h264");
@@ -829,7 +832,11 @@ pub(super) fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
             target.recompress = !option.is_empty() || chosen_quality || target.fps > 0;
         }
     }
-    let out = ctx.output(source, target.ext);
+    let name = match job.to {
+        "rotate" | "flip" if crate::Kind::of(source).ext() == "m4v" => "m4v",
+        _ => target.ext,
+    };
+    let out = ctx.output(source, name);
     let path = encode(ctx, source, &info, &target, &out)?;
     // Compressing that makes a file larger is no help to anyone.
     if job.to == "compress" && fs::metadata(&path)?.len() >= info.size {
@@ -850,27 +857,16 @@ mod tests {
     use crate::media::ffmpeg::parse;
 
     #[test]
-    fn adds_the_turn_to_the_stored_rotation() {
-        for (stored, right, left, half) in [
-            (0, 270, 90, 180),
-            (90, 0, 180, 270),
-            (180, 90, 270, 0),
-            (270, 180, 0, 90),
-        ] {
-            let got = ["right", "left", "turn"].map(|option| turned(stored, option));
-            assert_eq!(got, [right, left, half], "stored {stored}");
-        }
-    }
-
-    #[test]
-    fn a_turn_is_an_input_option_and_copies_the_streams() {
+    fn a_turn_makes_new_pixels_and_leaves_the_stored_rotation_to_ffmpeg() {
         let info = parse(
-            "  Stream #0:0: Video: h264, yuv420p, 320x240\n  Stream #0:1: Audio: pcm_s24le, 48000 Hz\n",
+            "  Duration: 00:00:02.00, start: 0.000000, bitrate: 9000 kb/s\n  Stream #0:0: Video: h264, yuv420p, 320x240, 8000 kb/s, 25 fps\n  Stream #0:1: Audio: pcm_s24le, 48000 Hz\n",
         );
         let target = Target {
             ext: "mov",
             codec: "h264",
-            rotation: Some(270),
+            recompress: true,
+            quality: 1.0,
+            turn: turn("rotate", "r90"),
             ..Target::default()
         };
         let cancel = AtomicBool::new(false);
@@ -883,16 +879,16 @@ mod tests {
             beaten: &Default::default(),
             note: &|_| {},
         };
-        let all = command(&ctx, Path::new("a.mov"), &info, &target, true, false).expect("command");
+        let all = command(&ctx, Path::new("a.mov"), &info, &target, false, false).expect("command");
         let line = all
             .iter()
             .map(|a| a.to_string_lossy())
             .collect::<Vec<_>>()
             .join(" ");
-        let turn = line.find("-display_rotation:0 270 ").expect("turn");
-        assert!(turn < line.find("-i file:").expect("input"), "{line}");
-        assert!(line.contains("-c:v copy"), "{line}");
+        assert!(!line.contains("-display_rotation"), "{line}");
+        assert!(line.contains("transpose=clock,scale="), "{line}");
+        assert!(line.contains("setsar=1"), "{line}");
+        assert!(line.contains("-b:v 8000000"), "{line}");
         assert!(line.contains("-c:a:0 copy"), "{line}");
-        assert!(line.contains("-map_metadata 0"), "{line}");
     }
 }
