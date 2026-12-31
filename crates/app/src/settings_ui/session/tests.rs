@@ -609,3 +609,12 @@ fn a_file_that_cannot_be_read_stops_the_download() {
     w.session.load(None);
     assert!(w.app.cancelled.load(Ordering::SeqCst));
 }
+
+#[test]
+fn a_shutdown_writes_an_icon_that_had_just_arrived() {
+    let mut w = website("icon-shutdown");
+    w.session.work(w.arrival());
+    w.name("");
+    w.session.shutdown();
+    assert_eq!(icon(&w.file()), "auto:0123456789abcdef");
+}

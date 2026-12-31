@@ -280,9 +280,6 @@ impl Session {
         let asks = model.wanted != waiting;
         let mut out = Vec::new();
         if *model.config() != before {
-            if validate(model.config()).is_ok() {
-                self.valid = Some(model.config().clone());
-            }
             self.schedule(&mut out);
         } else if asks {
             out.push(Effect::Start(Timer::Save, AUTOSAVE_MS));
@@ -297,6 +294,9 @@ impl Session {
         self.saved = false;
         if let Some(model) = &mut self.model {
             model.errors.clear();
+            if validate(model.config()).is_ok() {
+                self.valid = Some(model.config().clone());
+            }
         }
         out.push(Effect::Start(Timer::Save, AUTOSAVE_MS));
     }
