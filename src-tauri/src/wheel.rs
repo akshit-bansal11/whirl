@@ -767,7 +767,7 @@ pub(crate) mod fake {
     /// A menu three levels deep with things that cannot be used. No feature offers it.
     pub fn three_levels() -> whirl_core::convert::Menu {
         serde_json::from_str(
-            r#"{"pages":[{"title":"Formats","items":[
+            r#"{"pages":[{"title":"Convert","items":[
             {"id":"up","label":"Upscale","icon":"Image","choose":true,"options":[
                 {"id":"2x","label":"2x","options":[{"id":"2x:a","label":"Photo"}]},
                 {"id":"4x","label":"4x","note":"8000 x 6000 px","options":[

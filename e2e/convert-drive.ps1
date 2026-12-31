@@ -1,6 +1,6 @@
 # Converts real files by dragging them onto the wheel, with the built-in converter. Needs an e2e
 # build of whirl and whirl-convert.
-#   1: two JSON files: dropped in the middle, the wheel turns to Tools by mouse wheel and Page keys, and
+#   1: two JSON files: dropped in the middle, the wheel turns to Edit by mouse wheel and Page keys, and
 #      a click on Format makes two new files; Undo removes only those.
 #   2: a stand-in converter with three pages: a drop on a choice waits for it.
 #   3: with whirl-convert.exe gone the wheel says so and starts nothing.
@@ -59,7 +59,7 @@ try {
   Move-Mouse 400 390
   Assert-Line '1' $whirlLog $from 'menu pages=2 items=9' 30000
   Start-Sleep -Milliseconds 500
-  Assert-Equal '1 formats' 'YAML,CSV,XML,TOML,JSONL' (Get-Labels)
+  Assert-Equal '1 formats' 'YAML,CSV,XML,TOML,JSONL,ZIP,7Z' (Get-Labels)
   Assert-Line '1' $whirlLog $from 'hub=\[2 files\|1 of 2\|Drop here for more\]'
   Save-Screen '1-drag.png'
   # The corners of the large window must show what was there before the wheel opened.
@@ -80,7 +80,7 @@ try {
   Send-Keys 'pgdn'
   Assert-Line '1' $whirlLog $mark 'set=tools ' 5000
   Start-Sleep -Milliseconds 500
-  Assert-Equal '1 tools' 'Format,Minify,ZIP,7Z' (Get-Labels)
+  Assert-Equal '1 tools' 'Format,Minify' (Get-Labels)
   Save-Screen '1-tools.png'
   Invoke-Click 'Format'
   Assert-Line '1' $whirlLog $from 'convert done converted=2 failed=0' 60000
@@ -101,13 +101,13 @@ try {
   # 2
   Move-Item -LiteralPath $converter $saved -Force
   $menu = @{ pages = @(
-      @{ title = 'Formats'; items = @(
+      @{ title = 'Convert'; items = @(
           @{ id = 'png'; label = 'PNG'; icon = 'Image' },
           @{ id = 'jpg'; label = 'JPG'; icon = 'Image'; options = @(@{ id = 'small'; label = 'Small' }, @{ id = 'balanced'; label = 'Balanced' }, @{ id = 'best'; label = 'Best' }) },
           @{ id = 'pdf'; label = 'PDF'; icon = 'FileText'; choose = $true; options = @(@{ id = 'one'; label = 'One PDF'; join = $true }, @{ id = 'each'; label = 'Separate' }) },
           @{ id = 'webp'; label = 'WEBP'; icon = 'Image' }) },
-      @{ title = 'More'; items = @(@{ id = 'bmp'; label = 'BMP'; icon = 'Image' }, @{ id = 'tiff'; label = 'TIFF'; icon = 'Image' }) },
-      @{ title = 'Tools'; items = @(@{ id = 'half'; label = 'Half'; icon = 'Minimize2' }, @{ id = 'rotate'; label = 'Rotate'; icon = 'RefreshCw' }) }) }
+      @{ title = 'Convert 2'; items = @(@{ id = 'bmp'; label = 'BMP'; icon = 'Image' }, @{ id = 'tiff'; label = 'TIFF'; icon = 'Image' }) },
+      @{ title = 'Edit'; items = @(@{ id = 'half'; label = 'Half'; icon = 'Minimize2' }, @{ id = 'rotate'; label = 'Rotate'; icon = 'RefreshCw' }) }) }
   Set-Content -LiteralPath (Join-Path $release 'menu.json') ($menu | ConvertTo-Json -Depth 8 -Compress) -Encoding Ascii
   Add-Type -OutputType ConsoleApplication -OutputAssembly $converter -TypeDefinition @'
 public static class Program {

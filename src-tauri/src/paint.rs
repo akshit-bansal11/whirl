@@ -8,13 +8,16 @@ use std::ffi::c_void;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use whirl_core::geometry::{self, C, HUB, HUE, ICON, OUTER, R, SIZE, outer_label, pt, sector};
+use whirl_core::geometry::{
+    self, C, HUB, HUE, ICON, OUTER, R, SIZE, THIN, THIN_FONT, THIN_ICON, encode, from_oklab,
+    outer_label, pt, sector, shade, thin_line, to_oklab,
+};
 use whirl_core::picture_icon;
 #[cfg(test)]
 use whirl_core::view::Mode;
 use whirl_core::view::{ViewItem, WheelModel};
 use whirl_core::wheel_state::{
-    Event, State, fan_of, hub_text, label_width, note_of, outer_text, shown, step,
+    Event, State, clip, fan_of, hub_text, label_width, note_of, outer_text, shown, step,
 };
 use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Direct2D::Common::{
@@ -159,42 +162,19 @@ impl Colours {
 
 /// `color-mix(in oklab, hue 42%, disc)`, the fill of a selected sector.
 fn selected_fill(hue: D2D1_COLOR_F, disc: D2D1_COLOR_F) -> D2D1_COLOR_F {
-    let linear = |c: f32| {
-        if c <= 0.040_45 {
-            c / 12.92
-        } else {
-            ((c + 0.055) / 1.055).powf(2.4)
-        }
-    };
-    let encode = |c: f32| {
-        let c = c.clamp(0.0, 1.0);
-        if c <= 0.003_130_8 {
-            c * 12.92
-        } else {
-            1.055 * c.powf(1.0 / 2.4) - 0.055
-        }
-    };
+    // As 0xRRGGBB, the form the shared colour maths takes.
     let oklab = |c: D2D1_COLOR_F| {
-        let (r, g, b) = (linear(c.r), linear(c.g), linear(c.b));
-        let l = (0.412_221_46 * r + 0.536_332_55 * g + 0.051_445_995 * b).cbrt();
-        let m = (0.211_903_5 * r + 0.680_699_5 * g + 0.107_396_96 * b).cbrt();
-        let s = (0.088_302_46 * r + 0.281_718_85 * g + 0.629_978_7 * b).cbrt();
-        [
-            0.210_454_26 * l + 0.793_617_8 * m - 0.004_072_047 * s,
-            1.977_998_5 * l - 2.428_592_2 * m + 0.450_593_7 * s,
-            0.025_904_037 * l + 0.782_771_77 * m - 0.808_675_77 * s,
-        ]
+        let byte = |v: f32| (v * 255.0).round() as u32;
+        to_oklab(geometry::linear(
+            (byte(c.r) << 16) | (byte(c.g) << 8) | byte(c.b),
+        ))
     };
     let (h, d) = (oklab(hue), oklab(disc));
-    let at = |i: usize| h[i] * 0.42 + d[i] * 0.58;
-    let (light, a, b) = (at(0), at(1), at(2));
-    let l = (light + 0.396_337_78 * a + 0.215_803_76 * b).powi(3);
-    let m = (light - 0.105_561_346 * a - 0.063_854_17 * b).powi(3);
-    let s = (light - 0.089_484_18 * a - 1.291_485_5 * b).powi(3);
+    let [r, g, b] = from_oklab([0, 1, 2].map(|i| h[i] * 0.42 + d[i] * 0.58));
     D2D1_COLOR_F {
-        r: encode(4.076_741_7 * l - 3.307_711_6 * m + 0.230_969_94 * s),
-        g: encode(-1.268_438 * l + 2.609_757_4 * m - 0.341_319_38 * s),
-        b: encode(-0.004_196_086_3 * l - 0.703_418_6 * m + 1.707_614_7 * s),
+        r: encode(r) as f32,
+        g: encode(g) as f32,
+        b: encode(b) as f32,
         a: 1.0,
     }
 }
@@ -219,13 +199,18 @@ fn chain(first: Matrix, then: Matrix) -> Matrix {
 /// Scales by `k` and turns by `degrees`, both about the centre of the wheel.
 fn about_centre(k: f32, degrees: f32) -> Matrix {
     let c = C as f32;
+    about((c, c), k, degrees)
+}
+
+/// Scales by `k` and turns by `degrees`, both about `(x, y)`.
+fn about((x, y): (f32, f32), k: f32, degrees: f32) -> Matrix {
     let (sin, cos) = degrees.to_radians().sin_cos();
     chain(
         chain(
-            [1.0, 0.0, 0.0, 1.0, -c, -c],
+            [1.0, 0.0, 0.0, 1.0, -x, -y],
             [k * cos, k * sin, -k * sin, k * cos, 0.0, 0.0],
         ),
-        [1.0, 0.0, 0.0, 1.0, c, c],
+        [1.0, 0.0, 0.0, 1.0, x, y],
     )
 }
 
@@ -284,7 +269,8 @@ struct NoteBox {
 /// One drawn sector.
 struct Drawn<'a> {
     item: Option<&'a ViewItem>,
-    hue: usize,
+    /// Its colour, `0xRRGGBB`.
+    hue: u32,
     selected: bool,
     r: (f64, f64),
     a: (f64, f64),
@@ -696,7 +682,7 @@ impl Canvas<'_> {
         })?;
         let hue = match colours.contrast {
             Some(_) => colours.text,
-            None => rgb(HUE[drawn.hue % HUE.len()]),
+            None => rgb(drawn.hue),
         };
         let Some(item) = drawn.item else {
             if self.part == CONTENT {
@@ -778,6 +764,8 @@ impl Canvas<'_> {
         // A picture keeps its own colours, so it is faded instead.
         let faded = if off { opacity * 0.5 } else { opacity };
         let place = place_of(drawn, item);
+        // The line of the thin ring turns along the arc.
+        let upright = chain(about((place.x, place.icon_y), 1.0, place.turn), upright);
         self.transform(upright);
         self.icon(
             &item.icon,
@@ -793,7 +781,7 @@ impl Canvas<'_> {
         )?;
         self.text(
             &place.label,
-            (place.x, place.text_y),
+            (place.text_x, place.text_y),
             place.font,
             false,
             ink,
@@ -950,22 +938,49 @@ fn fan(
 
 /// Where a sector's icon and label go.
 pub struct Place {
+    /// The middle of the icon.
     pub x: f32,
     pub icon_y: f32,
+    /// The middle of the label and its baseline, before the turn about the icon.
+    pub text_x: f32,
     pub text_y: f32,
+    /// Degrees clockwise.
+    pub turn: f32,
     pub font: f32,
     pub icon: f32,
     pub label: String,
 }
 
 fn place_of(drawn: &Drawn<'_>, item: &ViewItem) -> Place {
-    if drawn.gap > 2.0 {
+    if drawn.r.1 == THIN {
+        let mut label = outer_text(item);
+        let mut line = thin_line(drawn.a.0, drawn.a.1, label_width(&label));
+        if line.chars < label_width(&label) {
+            label = match line.chars {
+                0 => String::new(),
+                fit => clip(&label, fit),
+            };
+            line = thin_line(drawn.a.0, drawn.a.1, label_width(&label));
+        }
+        Place {
+            x: line.x as f32,
+            icon_y: line.y as f32,
+            text_x: line.text_x as f32,
+            text_y: line.text_y as f32,
+            turn: line.turn as f32,
+            font: THIN_FONT as f32,
+            icon: THIN_ICON as f32,
+            label,
+        }
+    } else if drawn.gap > 2.0 {
         let label = outer_text(item);
         let at = outer_label(drawn.a.0, drawn.a.1, label_width(&label));
         Place {
             x: at.x as f32,
             icon_y: at.icon_y as f32,
+            text_x: at.x as f32,
             text_y: at.text_y as f32,
+            turn: 0.0,
             font: at.font as f32,
             icon: ICON as f32,
             label,
@@ -976,7 +991,9 @@ fn place_of(drawn: &Drawn<'_>, item: &ViewItem) -> Place {
         Place {
             x: x as f32,
             icon_y: y as f32 - 10.0,
+            text_x: x as f32,
             text_y: y as f32 + 18.0,
+            turn: 0.0,
             font: 13.0,
             icon: 24.0,
             label: item.label.clone(),
@@ -1014,7 +1031,7 @@ fn slot_sectors<'a>(
         .enumerate()
         .map(|(i, &item)| Drawn {
             item,
-            hue: i,
+            hue: HUE[i % HUE.len()],
             selected: Some(i) == ring || Some(i) == on,
             r: (HUB + 4.0, R),
             a: (
@@ -1037,14 +1054,19 @@ fn ring_sectors<'a>(
         return Vec::new();
     };
     let n = held.len();
+    // The child whose options are showing keeps the plain colour: the shades are for them.
+    let first = usize::from(sub.is_some());
+    let outer = if sub.is_some() { THIN } else { OUTER };
     held.into_iter()
         .enumerate()
         .map(|(i, item)| Drawn {
             item: Some(item),
-            // The options of a child all have its colour.
-            hue: ring + sub.unwrap_or(i) + 1,
+            hue: match i.checked_sub(first) {
+                Some(at) => shade(ring, at, n - first),
+                None => HUE[ring % HUE.len()],
+            },
             selected: Some(i) == kid || (sub.is_some() && i == 0),
-            r: (geometry::G, OUTER),
+            r: (geometry::G, outer),
             a: (
                 fan.start + (i as f64 - 0.5) * fan.width,
                 fan.start + (i as f64 + 0.5) * fan.width - shave(n),
@@ -1849,11 +1871,11 @@ mod tests {
             after.iter().map(|p| p.label.as_str()).collect::<Vec<_>>(),
             ["4x", "Photo", "Anime", "Sharp"]
         );
-        // The child stays where it was.
-        assert_eq!(
-            (after[0].x, after[0].icon_y),
-            (before[1].x, before[1].icon_y)
-        );
+        // The child stays at its angle, and the ring is the thin one.
+        let (was, is) = (sectors(&second).1, sectors(&third).1);
+        assert!((is[0].a.0 - was[1].a.0).abs() < 1e-9);
+        assert_eq!((was[1].r.1, is[0].r.1), (OUTER, THIN));
+        assert!(before.iter().all(|p| p.turn == 0.0));
 
         let mut loading = three_levels(&[]);
         if let Some(model) = loading.model.as_mut() {
@@ -1946,6 +1968,71 @@ mod tests {
         ] {
             let surface = render(&mut painter, &state, 780);
             write_png(&out.join(format!("{name}.png")), 780, 780, surface.pixels());
+        }
+    }
+
+    /// The second level of two slots and the third from the top, right, bottom and left, dark
+    /// and light, for a person to look at.
+    #[test]
+    fn the_shades_and_the_thin_ring_are_drawn() {
+        let entry = |slot: usize| {
+            let amounts = ["1x", "2x", "3x", "4x", "6x", "8x"].map(|amount| {
+                let models = ["Photo", "Drawings", "Fast", "Fidelity"].map(
+                    |name| serde_json::json!({"id": format!("{amount}:{name}"), "label": name}),
+                );
+                serde_json::json!({"id": amount, "label": amount, "options": models})
+            });
+            serde_json::json!({
+                "id": format!("up{slot}"), "label": "Upscale", "icon": "Sparkles",
+                "choose": true, "options": amounts
+            })
+        };
+        let entries: Vec<_> = (0..8).map(entry).collect();
+        let menu = serde_json::json!({"pages": [{"title": "Tools", "items": entries}]});
+        let menu: whirl_core::convert::Menu = serde_json::from_value(menu).expect("menu");
+        // The app has no light theme of its own: Windows' light contrast theme stands for one.
+        let light = Colours {
+            disc: rgb(0xffffff),
+            hub: rgb(0xffffff),
+            text: rgb(0x000000),
+            sub: rgb(0x000000),
+            groove: D2D1_COLOR_F::default(),
+            rim: rgb(0x000000),
+            dim: rgb(0x600000),
+            contrast: Some((rgb(0x37006e), rgb(0xffffff))),
+        };
+        let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/pictures");
+        std::fs::create_dir_all(&out).expect("folder");
+        let mut painter = Painter::new().expect("painter");
+        for (theme, colours) in [("dark", Colours::slate()), ("light", light)] {
+            for (name, slot, third) in [
+                ("shades-slot-top", 0, false),
+                ("shades-slot-right", 2, false),
+                ("thin-top", 0, true),
+                ("thin-right", 2, true),
+                ("thin-bottom", 4, true),
+                ("thin-left", 6, true),
+            ] {
+                let model =
+                    whirl_core::view::convert_session(&menu, "photo.jpg".into(), 1, Mode::Hotkey);
+                let mut state = step(State::default(), Event::Model(model.model)).0;
+                state = step(state, Event::Hover(Hit::Slot(slot))).0;
+                state = step(state, Event::Dwell(slot)).0;
+                if third {
+                    state = step(state, Event::DwellChild(1)).0;
+                }
+                assert_eq!(state.sub.is_some(), third, "{name}");
+                let surface = painter.surface(780).expect("surface");
+                painter
+                    .draw(&surface, &state, Frame::default(), &colours)
+                    .expect("draw");
+                write_png(
+                    &out.join(format!("{name}-{theme}.png")),
+                    780,
+                    780,
+                    surface.pixels(),
+                );
+            }
         }
     }
 

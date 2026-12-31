@@ -592,6 +592,7 @@ impl Plans {
         MenuChoice {
             id,
             label,
+            icon: None,
             join: false,
             options: Vec::new(),
             off: None,
@@ -604,6 +605,7 @@ fn group(id: &str, label: &str, options: Vec<MenuChoice>, off: Option<String>) -
     MenuChoice {
         id: id.to_owned(),
         label: label.to_owned(),
+        icon: None,
         join: false,
         options,
         off,
