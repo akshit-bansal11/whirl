@@ -12,8 +12,11 @@ pub mod converter;
 pub mod frame;
 pub mod icons;
 pub mod library_icons;
+pub mod logfile;
 pub mod motion;
 pub mod own_icons;
+pub mod places;
+pub mod settings;
 pub mod svg;
 #[cfg(test)]
 mod testing;
