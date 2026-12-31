@@ -61,7 +61,7 @@ pub fn between(old: &Wheel, now: &Shift, new: &Wheel) -> Shift {
     let mut moved = Vec::new();
     for &(i, name, at) in &new {
         // A plus is a place, not a thing: it stays.
-        if name.1 == super::canvas::PLUS {
+        if name.1 == super::PLUS {
             continue;
         }
         match find(i, name, true) {
