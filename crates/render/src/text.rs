@@ -5,7 +5,9 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use fontdb::{Database, Family, ID, Query, Weight};
-use harfrust::{Direction, ShapeOptions, ShaperData, ShaperInstance, Tag, UnicodeBuffer, Variation};
+use harfrust::{
+    Direction, ShapeOptions, ShaperData, ShaperInstance, Tag, UnicodeBuffer, Variation,
+};
 use skrifa::MetadataProvider;
 use skrifa::instance::Size;
 use skrifa::outline::{DrawSettings, OutlinePen};
@@ -33,7 +35,13 @@ fn families(role: Role) -> &'static [&'static str] {
 /// The system font.
 #[cfg(target_os = "macos")]
 fn families(_: Role) -> &'static [&'static str] {
-    &[".SF NS", "System Font", "SF Pro Text", "Helvetica Neue", "Helvetica"]
+    &[
+        ".SF NS",
+        "System Font",
+        "SF Pro Text",
+        "Helvetica Neue",
+        "Helvetica",
+    ]
 }
 
 /// Tried after the desktop's sans-serif, which `fontconfig` names.

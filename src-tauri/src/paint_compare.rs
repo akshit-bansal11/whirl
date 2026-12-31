@@ -65,7 +65,10 @@ fn the_two_painters_draw_the_same_wheel() {
                 })
             };
             let (mut sum, mut far, mut counted) = (0u64, 0u32, 0u32);
-            let pairs = ours.data().chunks_exact(4).zip(theirs.data().chunks_exact(4));
+            let pairs = ours
+                .data()
+                .chunks_exact(4)
+                .zip(theirs.data().chunks_exact(4));
             for (i, (a, b)) in pairs.enumerate() {
                 if in_text(i % side, i / side) {
                     continue;
@@ -120,7 +123,10 @@ fn ink(picture: &Pixmap, area: whirl_render::Rect) -> Option<[f32; 4]> {
     let mut out: Option<[f32; 4]> = None;
     for y in area.y..(area.y + area.height).min(side) {
         for x in area.x..(area.x + area.width).min(side) {
-            let far = pixel(x, y).iter().zip(ground).any(|(a, b)| a.abs_diff(*b) > 60);
+            let far = pixel(x, y)
+                .iter()
+                .zip(ground)
+                .any(|(a, b)| a.abs_diff(*b) > 60);
             if far {
                 let (x, y) = (x as f32, y as f32);
                 let b = out.unwrap_or([x, y, x, y]);

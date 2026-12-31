@@ -62,7 +62,8 @@ fn path_data(segments: &[Segment]) -> String {
     d
 }
 
-const STROKE: &str = r##"fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round""##;
+const STROKE: &str =
+    r##"fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round""##;
 
 /// The elements of the icon `name` on the 24 x 24 grid, and whether it keeps its colours.
 fn body(name: &str, own_dir: Option<&Path>, system: bool) -> Option<(String, bool)> {

@@ -56,14 +56,25 @@ fn draws_the_right_colours_at_each_scale() {
         let surface = drawn(&mut renderer, &state, size);
         assert_eq!(at(&surface, 2.0, 2.0), [0; 4], "outside is clear at {size}");
         assert_eq!(at(&surface, 260.0, 260.0 - 174.5)[3], 1, "gap at {size}");
-        assert_eq!(at(&surface, 260.0, 260.0 - 215.0), [0; 4], "no ring at {size}");
-        assert_eq!(at(&surface, 204.0, 260.0), [0x06, 0x06, 0x07, 255], "hub at {size}");
+        assert_eq!(
+            at(&surface, 260.0, 260.0 - 215.0),
+            [0; 4],
+            "no ring at {size}"
+        );
+        assert_eq!(
+            at(&surface, 204.0, 260.0),
+            [0x06, 0x06, 0x07, 255],
+            "hub at {size}"
+        );
         let disc = at(&surface, 360.0, 160.0);
         assert_eq!(disc[3], 255);
         assert!(disc[0].abs_diff(0x1d) <= 8, "disc {disc:?} at {size}");
         // The rim of the first slot, in its hue #f2b632.
         let rim = at(&surface, 260.0, 260.0 - 171.0);
-        assert!(rim[0] > 200 && rim[1] > 140 && rim[2] < 100, "rim {rim:?} at {size}");
+        assert!(
+            rim[0] > 200 && rim[1] > 140 && rim[2] < 100,
+            "rim {rim:?} at {size}"
+        );
     }
 }
 
@@ -72,7 +83,10 @@ fn pictures_of_every_state() {
     let mut renderer = Renderer::new();
     for (name, state, sizes) in pictured() {
         for &size in sizes {
-            save(&format!("{name}-{size}"), &drawn(&mut renderer, &state, size));
+            save(
+                &format!("{name}-{size}"),
+                &drawn(&mut renderer, &state, size),
+            );
         }
     }
     let contrast = Colours::contrasting(
@@ -87,7 +101,12 @@ fn pictures_of_every_state() {
         ..Frame::default()
     };
     let mut surface = Surface::new(780).expect("surface");
-    renderer.draw(&mut surface, &wheel(&[Key::Right, Key::Up]), frame, &contrast);
+    renderer.draw(
+        &mut surface,
+        &wheel(&[Key::Right, Key::Up]),
+        frame,
+        &contrast,
+    );
     save("contrast-780", &surface);
     let mut holding = wheel(&[Key::Right]);
     holding.progress = Some(0.7);
@@ -191,8 +210,18 @@ fn drawing_only_what_changed_gives_the_same_picture() {
     let colours = Colours::slate();
     let mut kept = Surface::new(780).expect("surface");
     for (name, before, after, times) in [
-        ("ring", wheel(&[]), wheel(&[Key::Char('1')]), [0, 20, 40, 65, 95, 130]),
-        ("page", wheel(&[]), wheel(&[Key::PageDown]), [0, 25, 50, 75, 110, 150]),
+        (
+            "ring",
+            wheel(&[]),
+            wheel(&[Key::Char('1')]),
+            [0, 20, 40, 65, 95, 130],
+        ),
+        (
+            "page",
+            wheel(&[]),
+            wheel(&[Key::PageDown]),
+            [0, 25, 50, 75, 110, 150],
+        ),
     ] {
         for (ms, frame) in times.iter().zip(moving(&before, &after, &times)) {
             renderer.draw(&mut kept, &after, frame, &colours);
@@ -253,7 +282,16 @@ fn opens_without_any_font() {
 fn many_languages_are_drawn() {
     let mut renderer = Renderer::new();
     let mut state = wheel(&[]);
-    let words = ["Files", "Файлы", "ملفات", "फ़ाइलें", "文件", "ファイル", "파일", "Ça 🙂"];
+    let words = [
+        "Files",
+        "Файлы",
+        "ملفات",
+        "फ़ाइलें",
+        "文件",
+        "ファイル",
+        "파일",
+        "Ça 🙂",
+    ];
     let model = state.model.as_mut().expect("model");
     for (slot, word) in model.sets[0].slots.iter_mut().flatten().zip(words) {
         slot.label = word.to_owned();
@@ -270,7 +308,10 @@ fn many_languages_are_drawn() {
     for word in &words[..7] {
         let mut state = blank.clone();
         state.model.as_mut().expect("model").note = Some(note(word));
-        assert!(!near(&empty, &drawn(&mut renderer, &state, 520), 40), "{word}");
+        assert!(
+            !near(&empty, &drawn(&mut renderer, &state, 520), 40),
+            "{word}"
+        );
     }
     let long = "A very long note with a-word-far-wider-than-the-note-itself-goes-here-and-on and 中文中文中文中文中文中文中文中文中文中文中文";
     let mut state = blank.clone();

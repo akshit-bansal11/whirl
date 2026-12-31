@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use tiny_skia::{
-    Color, FillRule, FilterQuality, LineCap, LineJoin, Paint, Path, Pixmap, PixmapPaint, PixmapMut,
+    Color, FillRule, FilterQuality, LineCap, LineJoin, Paint, Path, Pixmap, PixmapMut, PixmapPaint,
     Stroke, Transform,
 };
 use whirl_app::look::Rgba;
@@ -56,7 +56,12 @@ fn corners(item: &Item) -> [f32; 4] {
     match item {
         Item::Fill { path, .. } => {
             let b = path.bounds();
-            [b.left() - 1.0, b.top() - 1.0, b.right() + 1.0, b.bottom() + 1.0]
+            [
+                b.left() - 1.0,
+                b.top() - 1.0,
+                b.right() + 1.0,
+                b.bottom() + 1.0,
+            ]
         }
         Item::Stroke { path, width, .. } => {
             let (b, m) = (path.bounds(), width / 2.0 + 1.0);

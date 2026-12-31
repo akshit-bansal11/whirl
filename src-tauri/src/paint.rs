@@ -8,13 +8,13 @@ use std::ffi::c_void;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+#[cfg(any(test, feature = "e2e"))]
+pub use whirl_app::look::places;
 use whirl_app::look::{
     self, Drawn, NOTE_BASELINE, NOTE_FONT, NOTE_GAP, NOTE_LINE, NOTE_SIDE, PICTURE_GROW,
     PICTURE_SIDE, Rgba, STILL, UNDO_PAD, about_centre, chain, lit, place_of, plain, ring_sectors,
     sectors, slot_angle, slot_sectors,
 };
-#[cfg(any(test, feature = "e2e"))]
-pub use whirl_app::look::places;
 use whirl_core::geometry::{C, HUB, R, SIZE, pt, sector};
 use whirl_core::picture_icon;
 #[cfg(test)]
@@ -1095,11 +1095,7 @@ impl Painter {
         unsafe {
             layout.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER)?;
             layout.SetWordWrapping(DWRITE_WORD_WRAPPING_EMERGENCY_BREAK)?;
-            layout.SetLineSpacing(
-                DWRITE_LINE_SPACING_METHOD_UNIFORM,
-                NOTE_LINE,
-                NOTE_BASELINE,
-            )?;
+            layout.SetLineSpacing(DWRITE_LINE_SPACING_METHOD_UNIFORM, NOTE_LINE, NOTE_BASELINE)?;
             layout.GetMetrics(&mut metrics)?;
         }
         let button = if undo {

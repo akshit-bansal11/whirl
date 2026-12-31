@@ -304,7 +304,10 @@ impl Scene<'_> {
         // On whole pixels, so that it stays sharp.
         let snap = |v: f32| (v * k - pixels / 2.0).round() / k;
         let unit = 1.0 / k;
-        let at = chain([unit, 0.0, 0.0, unit, snap(x), snap(y)], chain(local, self.base));
+        let at = chain(
+            [unit, 0.0, 0.0, unit, snap(x), snap(y)],
+            chain(local, self.base),
+        );
         self.items.push(Item::Image {
             pixels: bitmap,
             tint: None,
@@ -377,7 +380,15 @@ impl Scene<'_> {
             upright,
         );
         let at = (place.x, place.text_y);
-        self.text(&place.label, at, place.font, false, style.ink, opacity, upright);
+        self.text(
+            &place.label,
+            at,
+            place.font,
+            false,
+            style.ink,
+            opacity,
+            upright,
+        );
     }
 
     /// The pages and rings, from the oldest to the newest.
