@@ -76,6 +76,7 @@ pub struct Wayland {
     shared: Mutex<Shared>,
     changed: Condvar,
     button: AtomicBool,
+    pub seat: Mutex<Option<wl_seat::WlSeat>>,
     /// Until the thread that reads it starts.
     queue: Mutex<Option<(EventQueue<State>, State)>>,
 }
@@ -137,6 +138,7 @@ pub fn connect() -> Option<&'static dyn Display> {
         shared: Mutex::default(),
         changed: Condvar::new(),
         button: AtomicBool::new(false),
+        seat: Mutex::new(None),
         queue: Mutex::new(None),
     }));
     let state = State {
@@ -175,6 +177,9 @@ impl Wayland {
             shared.wheel = shared.wheel.wrapping_add(1);
             shared.entered = false;
             shared.overlay = Some(Overlay::new(&self.globals));
+            if std::env::var("WHIRL_TRY").is_ok_and(|v| v == "fresh") && let Some(seat) = &*lock(&self.seat) {
+                let _ = seat.get_pointer(&self.globals.queue, ());
+            }
             let _ = self.conn.flush();
             let ready = |s: &mut Shared| {
                 s.overlay
