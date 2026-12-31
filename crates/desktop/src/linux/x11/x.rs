@@ -289,7 +289,11 @@ impl X {
                 a.IMAGE_PNG,
             ],
         );
-        let get = |form| read(a.CLIPBOARD, form, KEPT_WAIT, KEPT_LIMIT).ok().flatten();
+        let get = |form| {
+            read(a.CLIPBOARD, form, KEPT_WAIT, KEPT_LIMIT)
+                .ok()
+                .flatten()
+        };
         let mut kept = Vec::new();
         if let Some(form) = text {
             let mut bytes = get(form)?;
@@ -350,13 +354,7 @@ impl X {
                 .is_ok()
         } else if let Some((_, bytes)) = entries.iter().find(|entry| entry.0 == e.target) {
             self.conn
-                .change_property8(
-                    PropMode::REPLACE,
-                    e.requestor,
-                    property,
-                    e.target,
-                    bytes,
-                )
+                .change_property8(PropMode::REPLACE, e.requestor, property, e.target, bytes)
                 .is_ok()
         } else {
             false
