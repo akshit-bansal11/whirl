@@ -1,5 +1,5 @@
-//! Whether the keyboard is in a password field. X11 cannot say; programs that take part in the
-//! desktop's accessibility tree (AT-SPI) can. Without it nothing is known.
+//! Whether the keyboard is in a password field. No display system can say; programs that take part
+//! in the desktop's accessibility tree (AT-SPI) can. Without it nothing is known.
 
 use std::time::{Duration, Instant};
 

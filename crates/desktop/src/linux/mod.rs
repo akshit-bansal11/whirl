@@ -1,9 +1,13 @@
 //! The Linux app: one process, one window for the wheel, an item in the tray where there is one.
-//! What X11 and a later Wayland part share is here; each display system has a folder of its own.
+//! What no display system decides is here; each one has a folder of its own.
 
 mod desktop;
 mod files;
+mod keys;
+mod launched;
+mod open;
 mod portal;
+mod secret;
 #[cfg(feature = "e2e")]
 mod settings {
     pub mod app;
