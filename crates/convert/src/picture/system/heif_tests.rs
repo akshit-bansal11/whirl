@@ -1,6 +1,6 @@
 //! HEIC and AVIF through our own `whirl-media` (the system's FFmpeg is too old to put tiles
 //! together, so CI runs these apart). Each sample was made on macOS, by ImageIO or libavif, and the
-//! PNG beside it is what macOS itself makes of it.
+//! PNG beside it is what macOS makes of it (of the two AVIF grids: the pictures they were made of).
 
 use super::{Format, Img, Options, decode, encode};
 
@@ -35,6 +35,7 @@ macro_rules! sample {
 #[test]
 fn a_heic_comes_in_as_macos_shows_it() {
     sample!("small.heic");
+    sample!("plain.avif");
 }
 
 #[test]
