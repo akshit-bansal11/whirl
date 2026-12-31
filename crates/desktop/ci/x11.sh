@@ -1,0 +1,196 @@
+#!/usr/bin/env bash
+# Starts the Linux app on an X screen of its own, drives it with real events and checks its log.
+# Run it under `dbus-run-session`:
+#   crates/desktop/ci/x11.sh <dir with the built programs> <dir for the log and screenshots>
+set -uo pipefail
+bin=$(cd "$1" && pwd)
+ci=$(cd "$(dirname "$0")" && pwd)
+mkdir -p "$2"
+out=$(cd "$2" && pwd)
+work=$(mktemp -d)
+export HOME=$work/home XDG_CONFIG_HOME=$work/home/config XDG_DATA_HOME=$work/home/data
+mkdir -p "$HOME"
+log=$XDG_DATA_HOME/whirl/logs/whirl.log
+config=$XDG_CONFIG_HOME/whirl/config.json
+failed=0
+export DISPLAY=:99 NO_AT_BRIDGE=1
+
+Xvfb :99 -noreset -screen 0 1280x800x24 +extension Composite +extension RANDR > "$out/xvfb.log" 2>&1 &
+sleep 2
+xsetroot -solid '#205020'
+openbox > /dev/null 2>&1 &
+sleep 1
+picom --backend xrender --config /dev/null > /dev/null 2>&1 &
+compositor=$!
+sleep 2
+xset r rate 250 30
+
+# Waits up to 15 s for the log to hold the text $1 (a fixed string) at least $2 times.
+seen() {
+  for _ in $(seq 60); do
+    [ "$(grep -cF -- "$1" "$log" 2>/dev/null)" -ge "${2:-1}" ] 2>/dev/null && return 0
+    sleep 0.25
+  done
+  return 1
+}
+count() { grep -cF -- "$1" "$log" 2>/dev/null; }
+check() { # <name> <command...>
+  local name=$1
+  shift
+  if "$@"; then echo "PASS $name"; else echo "FAIL $name"; failed=1; fi
+}
+shot() { import -window root "$out/$1.png" || echo "no screenshot"; }
+# Where the item $1 is on screen, from the last state line. With no name, the first item.
+where() {
+  grep -F 'state session=' "$log" | tail -1 | sed 's/.*at=\[//; s/\].*//' | tr ';' '\n' |
+    grep -m1 "^${1:-.*}@" | sed 's/.*@//; s/,/ /'
+}
+hold() { xdotool keydown alt keydown q; }
+letgo() { xdotool keyup q keyup alt; }
+tap() { hold; sleep 0.1; letgo; }
+start() {
+  "$bin/whirl" &
+  pid=$!
+}
+stop() {
+  kill "$pid" 2> /dev/null
+  wait "$pid" 2> /dev/null
+}
+
+# A first start writes the default settings, here on a desktop without a tray. Then the Snip
+# slice, which Linux has none of, becomes one that opens a script, and Quick mode is chosen.
+start
+check "starts without a tray" seen "ready"
+check "and says so" seen "no tray"
+stop
+printf '#!/bin/sh\ntouch %s/opened\n' "$work" > "$work/open.sh"
+chmod +x "$work/open.sh"
+perl -0pi -e "s#\"kind\": \"snip\"#\"kind\": \"open\", \"target\": \"$work/open.sh\"#; s#\"pick\": \"[a-z]+\"#\"pick\": \"quick\"#i" "$config"
+check "settings changed" grep -q open.sh "$config"
+grep -n '"pick"' "$config"
+
+python3 "$ci/watcher.py" "$work/tray" > "$out/watcher.log" 2>&1 &
+sleep 2
+start
+check "starts again" seen "ready" 2
+check "registers in the tray" seen "tray registered"
+sleep 3
+item=$(cat "$work/tray" 2> /dev/null)
+gdbus call --session --dest "$item" --object-path /MenuBar --method com.canonical.dbusmenu.GetLayout 0 -1 "[]" > "$out/menu.txt"
+cat "$out/menu.txt"
+check "the menu lists its entries" grep -q "Open Whirl.*Settings.*Quit" "$out/menu.txt"
+
+echo "== opens at the pointer, Escape closes"
+xdotool mousemove 400 300
+hold
+check "opens at the pointer" seen "shown pointer=400,300 x=140 y=40 size=520"
+check "draws" seen "painted session=1"
+sleep 0.5
+shot open
+xdotool key Escape
+check "Escape closes" seen "close reason=esc"
+letgo
+sleep 1
+
+echo "== inside the screen at its corner, and by the tray menu"
+gdbus call --session --dest "$item" --object-path /MenuBar --method com.canonical.dbusmenu.Event 1 clicked "<0>" 0 > /dev/null
+check "opens from the tray" seen "painted session=2"
+xdotool key Escape
+check "Escape closes it" seen "close reason=esc" 2
+xdotool mousemove 1275 795
+hold
+check "stays on the screen" seen "x=760 y=280 size=520"
+xdotool key Escape
+letgo
+sleep 1
+
+echo "== Quick mode: letting go runs the slice under the pointer"
+xdotool mousemove 400 300
+hold
+check "opens again" seen "painted session=4"
+sleep 0.5
+read -r x y <<< "$(where Snip)"
+xdotool mousemove $((x - 3)) "$y" mousemove "$x" "$y"
+sleep 0.5
+shot quick
+letgo
+check "a slice runs on release" seen "run kind=open"
+sleep 2
+check "it opened the script" test -f "$work/opened"
+
+echo "== with Caps Lock and Num Lock"
+xdotool key Caps_Lock key Num_Lock
+tap
+check "opens with the locks on" seen "painted session=5"
+xdotool key Escape Caps_Lock key Num_Lock
+sleep 1
+
+echo "== one running copy"
+timeout 10 "$bin/whirl"
+check "a second start leaves" test $? -eq 0
+check "and says so" seen "already running"
+
+echo "== a file dropped on a slice converts"
+drop=$work/drop
+mkdir -p "$drop"
+printf 'name,count\none,1\ntwo,2\n' > "$drop/table.csv"
+python3 "$ci/source.py" "$drop/table.csv" > "$out/source.log" 2>&1 &
+source_pid=$!
+sleep 3
+xdotool mousemove 120 150 mousedown 1
+sleep 0.3
+for x in 140 200 300 450 600; do
+  xdotool mousemove "$x" 350
+  sleep 0.2
+done
+hold
+check "opens during a drag" seen "open mode=drag"
+check "takes the file" seen "drag enter files=1"
+check "offers formats" seen "menu pages="
+sleep 1
+read -r x y <<< "$(where JSON)"
+[ -n "${x:-}" ] || read -r x y <<< "$(where)"
+xdotool mousemove $((x - 3)) "$y" mousemove "$x" "$y"
+sleep 0.5
+shot drop
+letgo
+sleep 0.3
+xdotool mouseup 1
+check "gets the drop" seen "drag drop files=1"
+check "converts" seen "convert done converted=1 failed=0"
+sleep 1
+shot converted
+ls -l "$drop"
+check "wrote a file beside it" bash -c "[ \$(ls '$drop' | wc -l) -ge 2 ]"
+kill "$source_pid" 2> /dev/null
+xdotool key Escape
+sleep 6
+
+echo "== without a compositor"
+kill "$compositor"
+sleep 2
+xdotool mousemove 640 400
+before=$(count "painted session=")
+hold
+check "opens without a compositor" seen "painted session=" $((before + 1))
+sleep 1
+shot opaque
+xdotool key Escape
+letgo
+
+echo "== idle"
+sleep 5
+awk '/^VmRSS/ {printf "idle rss MB=%.1f\n", $2/1024}' "/proc/$pid/status"
+awk '/^Private_(Clean|Dirty)/ {kb += $2} END {printf "idle private MB=%.1f\n", kb/1024}' "/proc/$pid/smaps_rollup"
+grep -F -e 'painted session=' -e 'warmed ms=' "$log"
+check "still running" kill -0 "$pid"
+gdbus call --session --dest "$item" --object-path /MenuBar --method com.canonical.dbusmenu.Event 6 clicked "<0>" 0 > /dev/null
+check "Quit ends it" seen "quit"
+stop
+
+cp "$log" "$out/whirl.log"
+cp "$config" "$out/config.json"
+echo "::group::log"
+cat "$log"
+echo "::endgroup::"
+exit $failed

@@ -7,7 +7,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use index_apps::com::ComGuard;
-use whirl_core::config::Config;
+use whirl_app::session::choose;
 use whirl_core::view::{Context, Mode, Session, config_session};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::Win32::UI::Accessibility::{CUIAutomation, IUIAutomation};
@@ -86,17 +86,6 @@ fn uia_reader() -> impl FnMut() -> Option<String> {
     }
 }
 
-/// Selected text wins, then a listed app, then the everyday wheel.
-fn choose<'a>(cfg: &Config, selection: Option<&str>, exe: Option<&'a str>) -> Context<'a> {
-    if selection.is_some() {
-        return Context::Text;
-    }
-    match exe {
-        Some(exe) if cfg.apps.iter().any(|app| app.exe == exe) => Context::App(exe),
-        _ => Context::Everyday,
-    }
-}
-
 /// The session for a shortcut press. Call it before the wheel takes focus from `foreground`.
 pub fn session(reader: &Reader, app: &AppState, foreground: isize, id: u32) -> Session {
     let began = Instant::now();
@@ -123,6 +112,7 @@ pub fn session(reader: &Reader, app: &AppState, foreground: isize, id: u32) -> S
 #[cfg(test)]
 mod tests {
     use super::*;
+    use whirl_core::config::Config;
     use whirl_core::defaults::defaults;
 
     const LONG: Duration = Duration::from_secs(5);
