@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 use super::super::super::doc::Span;
 use super::super::font::{Fonts, MAX_FONT};
-use super::{Bitmap, Image, Line, Raw, Shown, Style, right_to_left};
+use super::{Bitmap, Image, Line, Raw, Shaped, Shown, Style, right_to_left};
 use crate::Error;
 use crate::cf::{self, Cf, Ref};
 
@@ -197,10 +197,7 @@ fn set(spans: &[Span], style: Style) -> Result<Set, Error> {
     // A tab has no glyph of its own in a PDF: it is set as a space. The string is made of these
     // very units, so that every range counted in them lies inside it: a decoder could drop a
     // byte order mark.
-    let spaced: Vec<u16> = units
-        .iter()
-        .map(|&u| if u == 9 { 32 } else { u })
-        .collect();
+    let spaced: Vec<u16> = units.iter().map(|&u| if u == 9 { 32 } else { u }).collect();
     // SAFETY: the units and their count, which are copied.
     let shown = Cf::owned(unsafe {
         CFStringCreateWithCharacters(null(), spaced.as_ptr(), spaced.len() as isize)
@@ -246,8 +243,7 @@ fn set(spans: &[Span], style: Style) -> Result<Set, Error> {
         value: (&raw const direction).cast(),
     };
     // SAFETY: one setting whose value lives through the call, which copies it.
-    let paragraph =
-        Cf::owned(unsafe { CTParagraphStyleCreate(&setting, 1) }).ok_or_else(failed)?;
+    let paragraph = Cf::owned(unsafe { CTParagraphStyleCreate(&setting, 1) }).ok_or_else(failed)?;
     let all = Range {
         location: 0,
         length: units.len() as isize,
@@ -359,7 +355,7 @@ impl System {
         style: Style,
         width: f32,
         links: &[(u32, u32, String)],
-    ) -> Result<(Vec<Line>, Vec<(usize, Raw)>), Error> {
+    ) -> Result<Shaped, Error> {
         let set = set(spans, style)?;
         let size = f64::from(style.size);
         let width = f64::from(width);
@@ -413,7 +409,11 @@ impl System {
                     let (a, b) = unsafe {
                         (
                             CTLineGetOffsetForStringIndex(set_line.get(), low as isize, null_mut()),
-                            CTLineGetOffsetForStringIndex(set_line.get(), high as isize, null_mut()),
+                            CTLineGetOffsetForStringIndex(
+                                set_line.get(),
+                                high as isize,
+                                null_mut(),
+                            ),
                         )
                     };
                     line.links.push((
@@ -444,7 +444,9 @@ impl System {
         if let Some(substitute) = substitute(raw, fonts)? {
             return Ok(substitute);
         }
-        Ok(self.picture(&raw.face)?.map_or(Shown::Nothing, Shown::Picture))
+        Ok(self
+            .picture(&raw.face)?
+            .map_or(Shown::Nothing, Shown::Picture))
     }
 }
 
@@ -458,7 +460,8 @@ impl Set {
         let mut out = Vec::new();
         for i in 0..count {
             // SAFETY: an index below the count; the run is kept by a reference of its own.
-            let run = unsafe { cf::retained(CFArrayGetValueAtIndex(array, i)) }.ok_or_else(failed)?;
+            let run =
+                unsafe { cf::retained(CFArrayGetValueAtIndex(array, i)) }.ok_or_else(failed)?;
             // SAFETY: a run.
             let (glyph_count, range, status, font) = unsafe {
                 (
@@ -596,18 +599,14 @@ fn embed(font: &Cf, fonts: &mut Fonts) -> Option<usize> {
 /// The spare font's glyphs, where one for each character shows the same: Chinese, Japanese and
 /// Korean, whose own system fonts have outlines that cannot be embedded.
 fn substitute(raw: &Raw, fonts: &mut Fonts) -> Result<Option<Shown>, Error> {
-    let simple = |c: char| {
-        matches!(u32::from(c), 0x20 | 0x2E80..=0x9FFF | 0xAC00..=0xD7A3 | 0xFF00..=0xFFEF)
-    };
+    let simple = |c: char| matches!(u32::from(c), 0x20 | 0x2E80..=0x9FFF | 0xAC00..=0xD7A3 | 0xFF00..=0xFFEF);
     if !raw.text.chars().all(simple) {
         return Ok(None);
     }
     let name = cf::string(SPARE).ok_or_else(failed)?;
     // SAFETY: a name and a size; no matrix.
-    let spare = Cf::owned(unsafe {
-        CTFontCreateWithName(name.get(), f64::from(raw.size), null())
-    })
-    .ok_or_else(failed)?;
+    let spare = Cf::owned(unsafe { CTFontCreateWithName(name.get(), f64::from(raw.size), null()) })
+        .ok_or_else(failed)?;
     if name_of(&spare) != SPARE {
         return Ok(None);
     }
@@ -632,92 +631,92 @@ impl System {
     /// The run as the system draws it. The same run is drawn once, and the pixels are counted
     /// before they are made.
     fn picture(&mut self, face: &Face) -> Result<Option<Bitmap>, Error> {
-    let run = face.run.get();
-    let (mut ascent, mut descent) = (0.0, 0.0);
-    // SAFETY: a run and places for its measures.
-    let (width, count) = unsafe {
-        (
-            CTRunGetTypographicBounds(run, ALL, &mut ascent, &mut descent, null_mut()),
-            CTRunGetGlyphCount(run).max(0) as usize,
-        )
-    };
-    let mut positions = vec![Point::default(); count];
-    // SAFETY: one place for each glyph.
-    unsafe { CTRunGetPositions(run, ALL, positions.as_mut_ptr()) };
-    let Some(first) = positions.first().copied() else {
-        return Ok(None);
-    };
-    let left = positions.iter().map(|p| p.x).fold(first.x, f64::min);
-    // A point of room on each side for what reaches past its box.
-    let (wide, tall) = (width + 2.0, ascent + descent + 2.0);
-    if !(wide > 0.0 && tall > 0.0) {
-        return Ok(None);
-    }
-    let scale = SHARP.min((MAX_RUN_PIXELS / (wide * tall)).sqrt());
-    let (w, h) = ((wide * scale).ceil() as usize, (tall * scale).ceil() as usize);
-    if w == 0 || h == 0 || w.saturating_mul(h) > 2 * MAX_RUN_PIXELS as usize {
-        return Ok(None);
-    }
-    let mut glyphs = vec![0u16; count];
-    // SAFETY: one place for each glyph, and the run's font, which `face` holds.
-    let size = unsafe {
-        CTRunGetGlyphs(run, ALL, glyphs.as_mut_ptr());
-        CTFontGetSize(face.font.get())
-    };
-    let key: Key = (
-        name_of(&face.font),
-        (size as f32).to_bits(),
-        glyphs
-            .iter()
-            .zip(&positions)
-            .map(|(&g, p)| (g, ((p.x - left) * 100.0) as i32))
-            .collect(),
-    );
-    let place = |image: Rc<Image>| Bitmap {
-        x: (left + face.shift - 1.0) as f32,
-        up: (first.y - descent - 1.0) as f32,
-        size: ((w as f64 / scale) as f32, (h as f64 / scale) as f32),
-        image,
-    };
-    if let Some(image) = self.drawn.get(&key) {
-        return Ok(Some(place(image.clone())));
-    }
-    self.pixels += (w * h) as u64;
-    if self.pixels > self.most {
-        return Err(Error::new("The document has too many pictures for a PDF"));
-    }
-    let mut rgba = vec![0u8; w * h * 4];
-    {
-        // SAFETY: a named colour space of the system.
-        let space = Cf::owned(unsafe { CGColorSpaceCreateWithName(kCGColorSpaceSRGB) })
-            .ok_or_else(failed)?;
-        // SAFETY: the buffer holds `h` rows of `w * 4` bytes and outlives the context.
-        let context = Cf::owned(unsafe {
-            CGBitmapContextCreate(rgba.as_mut_ptr(), w, h, 8, w * 4, space.get(), DRAWN)
-        })
-        .ok_or_else(failed)?;
-        // SAFETY: a context and a run that are both alive.
-        unsafe {
-            CGContextScaleCTM(context.get(), scale, scale);
-            CGContextSetTextPosition(context.get(), 1.0 - left, descent + 1.0);
-            CTRunDraw(run, context.get(), ALL);
+        let run = face.run.get();
+        let (mut ascent, mut descent) = (0.0, 0.0);
+        // SAFETY: a run and places for its measures.
+        let (width, count) = unsafe {
+            (
+                CTRunGetTypographicBounds(run, ALL, &mut ascent, &mut descent, null_mut()),
+                CTRunGetGlyphCount(run).max(0) as usize,
+            )
+        };
+        let mut positions = vec![Point::default(); count];
+        // SAFETY: one place for each glyph.
+        unsafe { CTRunGetPositions(run, ALL, positions.as_mut_ptr()) };
+        let Some(first) = positions.first().copied() else {
+            return Ok(None);
+        };
+        let left = positions.iter().map(|p| p.x).fold(first.x, f64::min);
+        // A point of room on each side for what reaches past its box.
+        let (wide, tall) = (width + 2.0, ascent + descent + 2.0);
+        if !(wide > 0.0 && tall > 0.0) {
+            return Ok(None);
         }
-    }
-    for p in rgba.as_chunks_mut::<4>().0 {
-        let a = u32::from(p[3]);
-        if a != 0 && a != 255 {
-            for c in &mut p[..3] {
-                *c = ((u32::from(*c) * 255 + a / 2) / a).min(255) as u8;
+        let scale = SHARP.min((MAX_RUN_PIXELS / (wide * tall)).sqrt());
+        let (w, h) = ((wide * scale).ceil() as usize, (tall * scale).ceil() as usize);
+        if w == 0 || h == 0 || w.saturating_mul(h) > 2 * MAX_RUN_PIXELS as usize {
+            return Ok(None);
+        }
+        let mut glyphs = vec![0u16; count];
+        // SAFETY: one place for each glyph, and the run's font, which `face` holds.
+        let size = unsafe {
+            CTRunGetGlyphs(run, ALL, glyphs.as_mut_ptr());
+            CTFontGetSize(face.font.get())
+        };
+        let key: Key = (
+            name_of(&face.font),
+            (size as f32).to_bits(),
+            glyphs
+                .iter()
+                .zip(&positions)
+                .map(|(&g, p)| (g, ((p.x - left) * 100.0) as i32))
+                .collect(),
+        );
+        let place = |image: Rc<Image>| Bitmap {
+            x: (left + face.shift - 1.0) as f32,
+            up: (first.y - descent - 1.0) as f32,
+            size: ((w as f64 / scale) as f32, (h as f64 / scale) as f32),
+            image,
+        };
+        if let Some(image) = self.drawn.get(&key) {
+            return Ok(Some(place(image.clone())));
+        }
+        self.pixels += (w * h) as u64;
+        if self.pixels > self.most {
+            return Err(Error::new("The document has too many pictures for a PDF"));
+        }
+        let mut rgba = vec![0u8; w * h * 4];
+        {
+            // SAFETY: a named colour space of the system.
+            let space = Cf::owned(unsafe { CGColorSpaceCreateWithName(kCGColorSpaceSRGB) })
+                .ok_or_else(failed)?;
+            // SAFETY: the buffer holds `h` rows of `w * 4` bytes and outlives the context.
+            let context = Cf::owned(unsafe {
+                CGBitmapContextCreate(rgba.as_mut_ptr(), w, h, 8, w * 4, space.get(), DRAWN)
+            })
+            .ok_or_else(failed)?;
+            // SAFETY: a context and a run that are both alive.
+            unsafe {
+                CGContextScaleCTM(context.get(), scale, scale);
+                CGContextSetTextPosition(context.get(), 1.0 - left, descent + 1.0);
+                CTRunDraw(run, context.get(), ALL);
             }
         }
-    }
-    let image = Rc::new(Image {
-        w: w as u32,
-        h: h as u32,
-        rgba: RefCell::new(rgba),
-        object: Cell::new(None),
-    });
-    self.drawn.insert(key, image.clone());
-    Ok(Some(place(image)))
+        for p in rgba.as_chunks_mut::<4>().0 {
+            let a = u32::from(p[3]);
+            if a != 0 && a != 255 {
+                for c in &mut p[..3] {
+                    *c = ((u32::from(*c) * 255 + a / 2) / a).min(255) as u8;
+                }
+            }
+        }
+        let image = Rc::new(Image {
+            w: w as u32,
+            h: h as u32,
+            rgba: RefCell::new(rgba),
+            object: Cell::new(None),
+        });
+        self.drawn.insert(key, image.clone());
+        Ok(Some(place(image)))
     }
 }

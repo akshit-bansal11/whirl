@@ -95,6 +95,9 @@ struct Raw {
     slant: bool,
 }
 
+/// The lines of a piece, and its runs with the line each is on.
+type Shaped = (Vec<Line>, Vec<(usize, Raw)>);
+
 /// How a run is drawn.
 enum Shown {
     /// With its own glyphs, from this font of the list.

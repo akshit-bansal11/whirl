@@ -8,7 +8,7 @@ use windows_core::{BOOL, IUnknown, Ref, Result, implement, w};
 
 use super::super::super::doc::Span;
 use super::super::font::{Fonts, MAX_FONT};
-use super::{Line, Raw, Shown, Style, right_to_left};
+use super::{Line, Raw, Shaped, Shown, Style, right_to_left};
 use crate::Error;
 
 pub type Failure = windows_core::Error;
@@ -246,7 +246,7 @@ impl System {
         style: Style,
         width: f32,
         links: &[(u32, u32, String)],
-    ) -> Result<(Vec<Line>, Vec<(usize, Raw)>)> {
+    ) -> Result<Shaped> {
         let layout = self.layout(spans, style, width)?;
         let drawn = Arc::new(Mutex::new(Vec::new()));
         let sink: IDWriteTextRenderer = Sink(drawn.clone()).into();
