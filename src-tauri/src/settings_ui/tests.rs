@@ -859,9 +859,7 @@ fn free(window: HWND, app: &Arc<Fake>, i: usize) {
 /// Empties the first slot, which is selected, and puts a new item of a kind there.
 fn add(window: HWND, app: &Arc<Fake>, tile: &str) {
     click(window, "Delete");
-    until("an empty slot", || {
-        app.config().sets[0].slots.is_empty()
-    });
+    until("an empty slot", || app.config().sets[0].slots.is_empty());
     click(window, tile);
     until(tile, || !app.config().sets[0].slots.is_empty());
 }
