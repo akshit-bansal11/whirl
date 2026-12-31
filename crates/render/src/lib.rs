@@ -22,7 +22,7 @@ use whirl_app::look::{
     Rgba, STILL, UNDO_PAD, about, about_centre, chain,
 };
 use whirl_app::motion::{Lit, Pose};
-use whirl_core::geometry::{C, CHAR, HUB, R, SIZE, pt, sector};
+use whirl_core::geometry::{C, CHAR, HUB, R, SIZE, pt, sector, text_width};
 use whirl_core::picture_icon;
 use whirl_core::view::WheelModel;
 use whirl_core::wheel_state::{Event, State, hub_text, label_width, note_of, shown, step};
@@ -371,13 +371,20 @@ impl Scene<'_> {
         } else {
             opacity
         };
-        let place = look::place_of(drawn, item);
+        let fonts = &mut self.renderer.fonts;
+        let place = look::place_with(drawn, item, &mut |text, font| {
+            let line = fonts.line(&look::plain(text), Role::Wheel, font as f32, false);
+            // `text` makes a wider one smaller, to the wheel font's width.
+            f64::from(line.width).min(text_width(text, font))
+        });
         // The line of the thin ring turns along the arc.
         let turn = about((place.x, place.icon_y), 1.0, place.turn);
         let with = ink(style.ink, opacity, chain(turn, upright));
         self.icon(&item.icon, (place.x, place.icon_y), place.icon, faded, with);
         let at = (place.text_x, place.text_y);
         self.text(&place.label, at, place.font, false, with);
+        let below = (place.text_x, place.text_y + place.line);
+        self.text(&place.more, below, place.font, false, with);
     }
 
     /// The pages and rings, from the oldest to the newest.

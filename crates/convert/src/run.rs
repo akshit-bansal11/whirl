@@ -469,6 +469,58 @@ mod tests {
             .map_or_else(Vec::new, |p| p.1)
     }
 
+    /// Every label of every menu, at every place of a wheel, is inside its slice; those of the
+    /// slots are not even cut.
+    #[test]
+    fn every_label_offered_stays_inside_its_slice() {
+        use std::collections::BTreeSet;
+        use whirl_core::geometry::{
+            child_arc, child_holds, ring_label, slot_holds, slot_label, text_width,
+        };
+
+        fn options(value: &Value, into: &mut BTreeSet<String>) {
+            for option in value.as_array().into_iter().flatten() {
+                into.insert(option["label"].as_str().expect("label").to_owned());
+                options(&option["options"], into);
+            }
+        }
+
+        let (mut slots, mut children) = (BTreeSet::new(), BTreeSet::new());
+        for extension in KNOWN.split_whitespace() {
+            for count in [1, 2] {
+                let extensions = vec![extension; count];
+                let menu: Value = serde_json::from_str(&menu(&extensions, count)).expect("JSON");
+                for page in menu["pages"].as_array().expect("pages") {
+                    for item in page["items"].as_array().expect("items") {
+                        slots.insert(item["label"].as_str().expect("label").to_owned());
+                        options(&item["options"], &mut children);
+                    }
+                }
+            }
+        }
+        for n in 1..=SLOTS {
+            let width = 360.0 / n as f64;
+            for i in 0..n {
+                let a0 = (i as f64 - 0.5) * width;
+                let a1 = a0 + width - if n > 1 { 0.0 } else { 0.05 };
+                for label in &slots {
+                    let at = slot_label(a0, a1, label, &mut text_width);
+                    assert!(slot_holds(&at, a0, a1, &mut text_width), "{n}/{i}: {at:?}");
+                    let shown = format!("{} {}", at.text, at.more);
+                    assert_eq!(shown.trim_end(), label, "{n}/{i}");
+                }
+                for count in 1..=SLOTS {
+                    let arc = child_arc(i, n, count);
+                    let (a0, a1) = (arc.start - arc.width / 2.0, arc.start + arc.width / 2.0);
+                    for label in &children {
+                        let at = ring_label(a0, a1, label, &mut text_width);
+                        assert!(child_holds(&at, a0, a1, &mut text_width), "{n}/{i}: {at:?}");
+                    }
+                }
+            }
+        }
+    }
+
     /// Nothing is left out, and no conversion comes after an edit.
     fn complete(extensions: &[&str], count: usize) {
         let kinds: Vec<Kind> = extensions.iter().map(|e| Kind::new(e)).collect();
