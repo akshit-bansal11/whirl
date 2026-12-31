@@ -8,7 +8,6 @@ use std::sync::Arc;
 
 use resvg::usvg;
 use tiny_skia::{Pixmap, Transform};
-use whirl_app::icons::{ICONS, Shape};
 use whirl_app::library_icons::DRAWINGS;
 use whirl_app::look::PICTURE_SIDE;
 use whirl_app::own_icons;
@@ -98,21 +97,8 @@ fn body(name: &str, own_dir: Option<&Path>, system: bool) -> Option<(String, boo
         }
         _ => {}
     }
-    let find = |wanted: &str| ICONS.iter().find(|(name, _)| *name == wanted);
-    let (_, shapes) = find(name).or_else(|| find("Circle"))?;
-    let _ = write!(out, r#"<g {STROKE} stroke-width="2">"#);
-    for shape in *shapes {
-        let _ = match *shape {
-            Shape::Path(d) => write!(out, r#"<path d="{d}"/>"#),
-            Shape::Circle(cx, cy, r) => write!(out, r#"<circle cx="{cx}" cy="{cy}" r="{r}"/>"#),
-            Shape::Rect(x, y, w, h, r) => write!(
-                out,
-                r#"<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{r}"/>"#
-            ),
-        };
-    }
-    out.push_str("</g>");
-    Some((out, false))
+    // A missing name, or a damaged own icon, is drawn as the circle.
+    body("lib:circle", None, system)
 }
 
 impl Icons {
