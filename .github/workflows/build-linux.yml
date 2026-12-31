@@ -107,7 +107,8 @@ jobs:
       - name: Drive the installed app
         timeout-minutes: 15
         run: |
-          sudo apt-get install -y ./dist-driven/*.deb
+          # Without the weak dependencies: the drive stands in for the desktop portal itself.
+          sudo apt-get install -y --no-install-recommends ./dist-driven/*.deb
           dbus-run-session -- bash crates/desktop/ci/x11.sh /usr/lib/whirl driven-out
           sudo apt-get remove -y whirl
 
