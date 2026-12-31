@@ -273,7 +273,7 @@ fn family(write: &IDWriteFactory, wanted: PCWSTR, fallback: PCWSTR) -> PCWSTR {
 pub fn fonts() -> Vec<String> {
     let mut names = Vec::new();
     // SAFETY: plain COM calls with valid out pointers; each name's buffer has room for its NUL.
-    let read = || -> Result<()> {
+    let mut read = || -> Result<()> {
         unsafe {
             let write: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
             let mut all: Option<IDWriteFontCollection> = None;
@@ -1011,7 +1011,7 @@ impl Painter {
     }
 
     /// Draws in `look` from now on. A font that is not installed draws as Whirl's own. The icon
-    /// weight and motion are kept in `self.look` for what draws the icons.
+    /// weight is kept in `self.look` for what draws the icons.
     pub fn set_look(&mut self, look: &Look) {
         if *look == self.look {
             return;

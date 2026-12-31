@@ -77,7 +77,6 @@ pub struct Look {
     pub wheel_size: u16,
     pub icon_size: u16,
     pub icon_weight: IconWeight,
-    pub icon_motion: bool,
 }
 
 impl Default for Look {
@@ -88,7 +87,6 @@ impl Default for Look {
             wheel_size: 100,
             icon_size: 100,
             icon_weight: IconWeight::Normal,
-            icon_motion: true,
         }
     }
 }
@@ -131,10 +129,6 @@ fn family<'de, D: serde::Deserializer<'de>>(from: D) -> Result<String, D::Error>
     let name = value.as_str().unwrap_or_default();
     let fine = name.chars().count() <= 100 && !name.chars().any(char::is_control);
     Ok(if fine { name.to_owned() } else { String::new() })
-}
-
-fn motion<'de, D: serde::Deserializer<'de>>(from: D) -> Result<bool, D::Error> {
-    Ok(serde_json::Value::deserialize(from)?.as_bool() != Some(false))
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -180,12 +174,6 @@ pub struct Config {
     pub icon_size: u16,
     #[serde(default, skip_serializing_if = "is_normal")]
     pub icon_weight: IconWeight,
-    #[serde(
-        default = "on",
-        deserialize_with = "motion",
-        skip_serializing_if = "is_on"
-    )]
-    pub icon_motion: bool,
 }
 
 impl Config {
@@ -196,7 +184,6 @@ impl Config {
             wheel_size: self.wheel_size,
             icon_size: self.icon_size,
             icon_weight: self.icon_weight,
-            icon_motion: self.icon_motion,
         }
     }
 
@@ -206,7 +193,6 @@ impl Config {
         self.wheel_size = look.wheel_size;
         self.icon_size = look.icon_size;
         self.icon_weight = look.icon_weight;
-        self.icon_motion = look.icon_motion;
     }
 }
 
@@ -349,7 +335,6 @@ mod tests {
             "wheelSize",
             "iconSize",
             "iconWeight",
-            "iconMotion",
         ] {
             assert!(json.get(key).is_none(), "{key}");
         }
@@ -384,8 +369,6 @@ mod tests {
         assert_eq!(weight("bold".into()), IconWeight::Bold);
         assert_eq!(weight("huge".into()), IconWeight::Normal);
         assert_eq!(weight(3.into()), IconWeight::Normal);
-        assert!(!read("iconMotion", false.into()).icon_motion);
-        assert!(read("iconMotion", "no".into()).icon_motion);
         assert_eq!(read("font", "Arial".into()).font, "Arial");
         assert_eq!(read("font", 7.into()).font, "");
         assert_eq!(read("font", "a\nb".into()).font, "");

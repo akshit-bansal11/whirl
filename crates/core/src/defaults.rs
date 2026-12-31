@@ -55,7 +55,6 @@ pub fn for_system(system: System) -> Config {
         wheel_size: 100,
         icon_size: 100,
         icon_weight: Default::default(),
-        icon_motion: true,
     }
 }
 

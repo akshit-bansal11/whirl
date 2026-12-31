@@ -234,10 +234,7 @@ impl Session {
                     )
                 });
                 model.addons.scan();
-                model.look = self.app.fonts().map(|fonts| LookPage {
-                    fonts,
-                    reduced_motion: self.app.reduced_motion(),
-                });
+                model.look = self.app.fonts().map(|fonts| LookPage { fonts });
                 match self.app.autostart() {
                     Ok(on) => model.autostart = on,
                     // Said beside the box: it is not simply off.

@@ -34,7 +34,6 @@ pub enum Field {
     WheelSize,
     IconSize,
     IconWeight,
-    IconMotion,
     WheelName,
     Name,
     /// The one line of text an action has, of the item or of a step.

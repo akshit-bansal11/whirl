@@ -126,16 +126,6 @@ fn look(out: &mut Vec<Item>, model: &Model) {
         names: WEIGHTS.iter().map(|(_, n)| (*n).to_owned()).collect(),
         selected: WEIGHTS.iter().position(|(w, _)| *w == look.icon_weight),
     });
-    out.push(Item::Check {
-        field: Field::IconMotion,
-        text: "Icon animation".into(),
-        on: look.icon_motion,
-    });
-    if page.reduced_motion {
-        out.push(Item::Hint(
-            "The system asks for less motion, so icons stay still.".to_owned(),
-        ));
-    }
     out.push(button(Cmd::ResetLook, "Reset look"));
 }
 
@@ -159,7 +149,6 @@ fn change_look(model: &mut Model, field: Field, at: usize) {
                 c.icon_weight = *weight;
             }
         }
-        Field::IconMotion => c.icon_motion = at == 1,
         _ => {}
     });
 }
@@ -396,8 +385,7 @@ pub fn change(model: &mut Model, field: Field, value: Value) {
             | Field::FontSize
             | Field::WheelSize
             | Field::IconSize
-            | Field::IconWeight
-            | Field::IconMotion,
+            | Field::IconWeight,
             Value::Index(at),
         ) => change_look(model, field, at),
         (Field::HowToPick, Value::Index(i)) => {
@@ -466,7 +454,6 @@ mod tests {
         assert!(general(&model).iter().all(|item| *item != Item::Preview));
         model.look = Some(LookPage {
             fonts: vec!["Arial".to_owned()],
-            reduced_motion: false,
         });
         let font = general(&model).into_iter().find_map(|item| match item {
             Item::Choice {
@@ -483,7 +470,6 @@ mod tests {
             (Field::WheelSize, 0),
             (Field::IconSize, 6),
             (Field::IconWeight, 2),
-            (Field::IconMotion, 0),
         ] {
             change(&mut model, field, Value::Index(at));
         }
@@ -494,6 +480,5 @@ mod tests {
             (140, 80, 105)
         );
         assert_eq!(look.icon_weight, IconWeight::Bold);
-        assert!(!look.icon_motion);
     }
 }

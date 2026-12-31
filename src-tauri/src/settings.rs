@@ -111,10 +111,6 @@ impl App for Shell {
         Some(crate::paint::fonts())
     }
 
-    fn reduced_motion(&self) -> bool {
-        !crate::ui::motion()
-    }
-
     fn own_icons(&self) -> Vec<Icon> {
         icon_source::own()
     }

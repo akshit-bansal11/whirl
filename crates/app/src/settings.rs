@@ -57,10 +57,6 @@ pub trait App: Send + Sync {
     fn fonts(&self) -> Option<Vec<String>> {
         None
     }
-    /// The system asks for less motion.
-    fn reduced_motion(&self) -> bool {
-        false
-    }
     /// The icons the user added.
     fn own_icons(&self) -> Vec<Icon>;
     /// Makes an own icon of SVG or of a picture. Returns at once; `done` gets the icon's name or

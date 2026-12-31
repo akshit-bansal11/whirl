@@ -144,7 +144,7 @@ pub fn wheel_factor() -> f64 {
 }
 
 /// Windows' "animation effects".
-pub fn motion() -> bool {
+fn motion() -> bool {
     let mut on = BOOL(1);
     // SAFETY: the call writes one BOOL.
     let _ = unsafe {
