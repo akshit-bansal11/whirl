@@ -313,18 +313,20 @@ impl Tile {
     /// The icon a new item of this kind has until another is picked or arrives.
     pub fn icon(self) -> &'static str {
         match self {
-            Self::App | Self::OpenWindows | Self::Switch => "AppWindow",
-            Self::Folder => "Folder",
-            Self::Website => "Globe",
-            Self::Command => "Terminal",
-            Self::Shortcut => "Code",
-            Self::Text => "Clipboard",
-            Self::Windows => "Lock",
-            Self::Convert => "RefreshCw",
-            Self::Snip => "Scan",
-            Self::Submenu => "LayoutGrid",
-            Self::Steps => "Sparkles",
-            Self::TextAction => "Search",
+            Self::App => "lib:app-window",
+            Self::OpenWindows => "lib:displays",
+            Self::Switch => "lib:layers",
+            Self::Folder => "lib:folder",
+            Self::Website => "lib:globe",
+            Self::Command => "lib:terminal",
+            Self::Shortcut => "lib:keyboard",
+            Self::Text => "lib:clipboard",
+            Self::Windows => "lib:lock",
+            Self::Convert => "lib:swap",
+            Self::Snip => "lib:crop",
+            Self::Submenu => "lib:dial",
+            Self::Steps => "lib:list-ordered",
+            Self::TextAction => "lib:search",
         }
     }
 
@@ -472,10 +474,10 @@ pub fn nav(model: &Model) -> Vec<Item> {
         } else {
             &set.name
         };
-        row(&mut out, name.to_owned(), &set.id, "LayoutGrid");
+        row(&mut out, name.to_owned(), &set.id, "lib:dial");
     }
     out.push(Item::Label("With selected text".into()));
-    row(&mut out, "Selected text".to_owned(), &c.text.id, "FileText");
+    row(&mut out, "Selected text".to_owned(), &c.text.id, "lib:text");
     if !c.apps.is_empty() {
         out.push(Item::Label("Only in one app".into()));
         for app in &c.apps {
@@ -484,7 +486,7 @@ pub fn nav(model: &Model) -> Vec<Item> {
             } else {
                 &app.set.name
             };
-            row(&mut out, name.clone(), &app.set.id, "AppWindow");
+            row(&mut out, name.clone(), &app.set.id, "lib:app-window");
         }
     }
     let new = model.page == Page::Wheels && model.new_wheel.is_some();
@@ -494,21 +496,21 @@ pub fn nav(model: &Model) -> Vec<Item> {
     out.push(styled(
         Cmd::General,
         "General",
-        Style::Nav("Settings"),
+        Style::Nav("lib:settings"),
         general,
     ));
     let converter = model.page == Page::Converter;
     out.push(styled(
         Cmd::Converter,
         "Converter",
-        Style::Nav("RefreshCw"),
+        Style::Nav("lib:swap"),
         converter,
     ));
     if model.addons.shown {
         out.push(styled(
             Cmd::Addons,
             "Add-ons",
-            Style::Nav("Download"),
+            Style::Nav("lib:plug"),
             model.page == Page::Addons,
         ));
     }

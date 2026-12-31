@@ -36,11 +36,10 @@ use windows::Win32::Graphics::Direct2D::{
     D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, D2D1_CAP_STYLE_ROUND, D2D1_DRAW_TEXT_OPTIONS_NONE,
     D2D1_ELLIPSE, D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_FEATURE_LEVEL_DEFAULT,
     D2D1_LAYER_PARAMETERS, D2D1_LINE_JOIN_ROUND, D2D1_RENDER_TARGET_PROPERTIES,
-    D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1_RENDER_TARGET_USAGE_NONE, D2D1_ROUNDED_RECT,
-    D2D1_STROKE_STYLE_PROPERTIES, D2D1_SWEEP_DIRECTION_CLOCKWISE,
-    D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateFactory,
-    ID2D1Bitmap, ID2D1DCRenderTarget, ID2D1Factory, ID2D1PathGeometry, ID2D1SolidColorBrush,
-    ID2D1StrokeStyle,
+    D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1_RENDER_TARGET_USAGE_NONE, D2D1_STROKE_STYLE_PROPERTIES,
+    D2D1_SWEEP_DIRECTION_CLOCKWISE, D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE,
+    D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateFactory, ID2D1Bitmap, ID2D1DCRenderTarget,
+    ID2D1Factory, ID2D1PathGeometry, ID2D1SolidColorBrush, ID2D1StrokeStyle,
 };
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
@@ -67,9 +66,8 @@ use windows::core::{BOOL, HSTRING, Interface, PCWSTR, Result, w};
 
 pub use whirl_app::frame::Frame;
 
-use crate::icons::{ICONS, Shape};
 use crate::motion::{Lit, Pose};
-use crate::svg::{self, Segment};
+use crate::svg::Segment;
 
 /// Direct2D's point and matrix types come from a crate that `windows` does not re-export, so
 /// they are filled in through a struct that holds one.
@@ -238,9 +236,8 @@ pub struct Painter {
     chosen: Option<HSTRING>,
     /// Where each sector's icon and label go: the search for it runs once per look.
     places: HashMap<(String, [u64; 3]), Rc<Place>>,
-    /// Icon outlines by their path data, and measured labels: a frame of a movement would
-    /// otherwise make them all again. Kept while the wheel is open.
-    paths: HashMap<&'static str, ID2D1PathGeometry>,
+    /// Measured labels: a frame of a movement would otherwise measure them all again. Kept
+    /// while the wheel is open.
     labels: HashMap<(String, u32, bool), (IDWriteTextLayout, f32, f32)>,
     /// Where the pictures of items are.
     pub pictures_dir: Option<PathBuf>,
@@ -576,66 +573,20 @@ impl Canvas<'_> {
         local: Matrix,
     ) -> Result<()> {
         // A picture comes with the icon that stands in for it: "auto:0123456789abcdef|Globe".
-        let (name, stand_in) = name.split_once('|').unwrap_or((name, "AppWindow"));
+        let (name, stand_in) = name.split_once('|').unwrap_or((name, "lib:app-window"));
         let name = match picture_icon::id(name) {
             Some(id) if self.picture(id, (x, y), side, opacity, local) => return Ok(()),
             Some(_) => stand_in,
             None => name,
-        };
-        let find = |wanted: &str| ICONS.iter().find(|(name, _)| *name == wanted);
-        let Some((_, shapes)) = find(name).or_else(|| find("Circle")) else {
-            return Ok(());
         };
         let k = side / 24.0;
         self.transform(chain(
             [k, 0.0, 0.0, k, x - side / 2.0, y - side / 2.0],
             local,
         ));
-        if self.stored(name, colour, opacity)? {
-            self.transform(local);
-            return Ok(());
-        }
-        let round = self.painter.round.clone();
-        for shape in *shapes {
-            let brush = self.colour(colour, opacity);
-            match *shape {
-                Shape::Circle(cx, cy, r) => {
-                    // SAFETY: drawing on our own target.
-                    unsafe {
-                        self.target
-                            .DrawEllipse(&circle(cx, cy, r), brush, 2.0, &round)
-                    };
-                }
-                Shape::Rect(left, top, width, height, corner) => {
-                    let rect = D2D1_ROUNDED_RECT {
-                        rect: D2D_RECT_F {
-                            left,
-                            top,
-                            right: left + width,
-                            bottom: top + height,
-                        },
-                        radiusX: corner,
-                        radiusY: corner,
-                    };
-                    // SAFETY: drawing on our own target.
-                    unsafe { self.target.DrawRoundedRectangle(&rect, brush, 2.0, &round) };
-                }
-                Shape::Path(d) => {
-                    let path = match self.painter.paths.get(d) {
-                        Some(path) => path.clone(),
-                        None => {
-                            let path = self.path(|sink| trace(sink, &svg::parse(d)))?;
-                            self.painter.paths.insert(d, path.clone());
-                            path
-                        }
-                    };
-                    // SAFETY: drawing on our own target.
-                    unsafe {
-                        self.target
-                            .DrawGeometry(&path, self.colour(colour, opacity), 2.0, &round)
-                    };
-                }
-            }
+        // A missing name, or a damaged own icon, is drawn as the circle.
+        if !self.stored(name, colour, opacity)? {
+            self.stored("lib:circle", colour, opacity)?;
         }
         self.transform(local);
         Ok(())
@@ -998,7 +949,6 @@ impl Painter {
                 look: Look::default(),
                 chosen: None,
                 places: HashMap::new(),
-                paths: HashMap::new(),
                 labels: HashMap::new(),
                 pictures_dir: crate::auto_icons::dir(),
                 wic: Default::default(),
@@ -1149,7 +1099,6 @@ impl Painter {
 
     /// Frees what only an open wheel needs.
     pub fn trim(&mut self) {
-        self.paths = HashMap::new();
         self.labels = HashMap::new();
         self.places = HashMap::new();
     }
@@ -1489,7 +1438,10 @@ mod tests {
         for item in model.sets.iter().flat_map(|s| s.slots.iter().flatten()) {
             for item in std::iter::once(item).chain(item.children.iter().flatten()) {
                 assert!(
-                    ICONS.iter().any(|(name, _)| *name == item.icon),
+                    matches!(
+                        whirl_core::icon_name::parse(&item.icon),
+                        Some(whirl_core::icon_name::IconName::Library(_))
+                    ),
                     "{}",
                     item.icon
                 );
@@ -1962,7 +1914,7 @@ mod tests {
         ];
         let entry = |id: String, name: &str, options: Vec<serde_json::Value>| {
             serde_json::json!({
-                "id": id, "label": name, "icon": "Sparkles",
+                "id": id, "label": name, "icon": "lib:search",
                 "choose": !options.is_empty(), "options": options
             })
         };

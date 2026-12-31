@@ -1,4 +1,4 @@
-<!-- source: sha256:fd21bab79a59 -->
+<!-- source: sha256:091a1fabf13b -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Windows için fare işaretçinizin olduğu yerde açılan yuvarlak menü: uygulama açın, komut çalıştırın, seçili metin üzerinde işlem yapın ve dosya dönüştürün.</p>
@@ -150,7 +150,7 @@ Bir yıldız vermek, bir hata bildirmek veya başkalarına anlatmak da aynı öl
 
 ## Teşekkürler
 
-- Simgeler [Lucide](https://lucide.dev) (ISC) kaynaklıdır. Bir kısmı [Feather](https://github.com/feathericons/feather) (MIT) projesinden gelir.
+- Simgeler projenin simge kitaplığından gelir. Bazıları [Lucide](https://lucide.dev) (ISC) simgelerinden yeniden çizilmiştir; bunların bir kısmı [Feather](https://github.com/feathericons/feather) (MIT) kaynaklıdır.
 - Dönüştürücü, değiştirilmemiş [FFmpeg](https://ffmpeg.org) yazılımını GNU Lesser General Public License, sürüm 2.1 veya sonrası altında kullanır. Kaynak kodu [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz) dosyasındadır ve her sürümde kaynaklar `Whirl-<version>-media-sources.zip` içinde yer alır.
 - FFmpeg; her biri kendi lisansı altında olan LAME, libopus, libvorbis, libogg, libvpx, libwebp, dav1d, zlib ve mingw-w64 çalışma zamanı ile birlikte gelir.
 - Eklentiler yükleyicinin parçası değildir; onları Ayarlar'dan indirirsiniz. Bunlar yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), Real-ESRGAN modelleri (BSD-3-Clause) ve Philip Hofmann'dan 4xHFA2k (CC BY 4.0, ncnn biçimine dönüştürülmüş) şeklindedir.

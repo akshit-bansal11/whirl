@@ -395,7 +395,8 @@ fn a_frame_is_fast_enough_and_its_memory_is_given_back() {
 #[test]
 fn every_icon_of_the_set_is_drawn() {
     let mut renderer = Renderer::without_fonts();
-    for (name, _) in whirl_app::icons::ICONS {
+    for (name, _) in whirl_core::library_names::LIBRARY {
+        let name = &format!("lib:{name}");
         let glyph = renderer
             .glyph(name, 48, Colours::slate().text, false)
             .expect("glyph");

@@ -96,42 +96,46 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
         return Vec::new();
     }
     let mut all = vec![
-        Offer::format("jpg", "JPG", "FileImage"),
-        Offer::format("docx", "DOCX", "FileType"),
-        Offer::format("png", "PNG", "Image"),
-        Offer::format("tiff", "TIFF", "Layers"),
-        Offer::format("txt", "TXT", "FileText"),
-        Offer::format("html", "HTML", "FileCode"),
+        Offer::format("jpg", "JPG", "lib:file-image"),
+        Offer::format("docx", "DOCX", "lib:file-type"),
+        Offer::format("png", "PNG", "lib:image"),
+        Offer::format("tiff", "TIFF", "lib:layers"),
+        Offer::format("txt", "TXT", "lib:align-left"),
+        Offer::format("html", "HTML", "lib:file-code"),
     ];
     // The most used edits first.
     if count > 1 {
-        let mut merge = Offer::tool("merge", "Merge", "Files");
+        let mut merge = Offer::tool("merge", "Merge", "lib:combine");
         merge.join = true;
         all.push(merge);
     }
-    all.push(Offer::tool("split", "Split pages", "Scissors"));
-    all.push(Offer::tool("compress", "Compress", "Minimize2").options(&[
-        ("high", "High", "SignalHigh"),
-        ("medium", "Medium", "SignalMedium"),
-        ("low", "Low", "SignalLow"),
-    ]));
+    all.push(Offer::tool("split", "Split pages", "lib:scissors"));
+    all.push(
+        Offer::tool("compress", "Compress", "lib:collapse").options(&[
+            ("high", "High", "lib:signal-high"),
+            ("medium", "Medium", "lib:signal-medium"),
+            ("low", "Low", "lib:signal-low"),
+        ]),
+    );
     all.push(crate::turns::rotate());
-    all.push(Offer::tool("pages", "Keep pages", "Bookmark").options(&[
-        ("range", "Range from settings", "ListFilter"),
-        ("odd", "Odd", "Tally1"),
-        ("even", "Even", "Tally2"),
-        ("reverse", "Reverse", "ArrowDownUp"),
-        ("first", "First", "ChevronFirst"),
-    ]));
-    all.push(Offer::tool("clean", "Remove info", "Trash2"));
-    all.push(Offer::tool("grey", "Greyscale", "Moon").options(&[(
+    all.push(
+        Offer::tool("pages", "Keep pages", "lib:bookmark").options(&[
+            ("range", "Range from settings", "lib:filter"),
+            ("odd", "Odd", "lib:tally-1"),
+            ("even", "Even", "lib:tally-2"),
+            ("reverse", "Reverse", "lib:sort"),
+            ("first", "First", "lib:chevron-first"),
+        ]),
+    );
+    all.push(Offer::tool("clean", "Remove info", "lib:eraser"));
+    all.push(Offer::tool("grey", "Greyscale", "lib:opacity").options(&[(
         "look",
         "Looks and prints grey; colour data stays",
-        "Moon",
+        "lib:opacity",
     )]));
     all.push(
-        Offer::tool("sheet", "Pages a sheet", "LayoutGrid")
-            .options(&[("two", "2", "Columns2"), ("four", "4", "Grid2x2")]),
+        Offer::tool("sheet", "Pages a sheet", "lib:grid")
+            .options(&[("two", "2", "lib:columns"), ("four", "4", "lib:grid-2x2")]),
     );
     drawing(&mut all);
     all

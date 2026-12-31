@@ -385,7 +385,7 @@ fn with_site_icon() -> Model {
     model.type_value(None, "https://one.example/a".to_owned());
     let what = What::Site("https://one.example/a".to_owned());
     model.editor.amend(|c| {
-        whirl_core::picture_icon::set_icon(c, &what, "Globe", PICTURE);
+        whirl_core::picture_icon::set_icon(c, &what, "lib:globe", PICTURE);
     });
     assert_eq!(icon_of(&model), PICTURE);
     model.select(Spot::Slot(2), false);
@@ -405,7 +405,7 @@ fn another_host_takes_the_sites_icon_away_and_undo_brings_both_back() {
     model.editor.amend(|c| c.site_icons = false);
     for typed in ["https://two.exampl/a", "https://two.example/a"] {
         model.type_value(None, typed.to_owned());
-        assert_eq!(icon_of(&model), "Globe");
+        assert_eq!(icon_of(&model), "lib:globe");
     }
     model.undo();
     assert_eq!(icon_of(&model), PICTURE);
@@ -420,9 +420,13 @@ fn a_site_icon_that_cannot_be_fetched_leaves_the_plain_one() {
     model.type_value(None, "https://two.example".to_owned());
     model.field_left();
     let what = What::Site("https://two.example".to_owned());
-    assert!(model.wanted.contains(&(what.clone(), "Globe".to_owned())));
-    model.arrived(&what, "Globe", Err("No icon.".to_owned()));
-    assert_eq!(icon_of(&model), "Globe");
+    assert!(
+        model
+            .wanted
+            .contains(&(what.clone(), "lib:globe".to_owned()))
+    );
+    model.arrived(&what, "lib:globe", Err("No icon.".to_owned()));
+    assert_eq!(icon_of(&model), "lib:globe");
 }
 
 #[test]
@@ -447,13 +451,13 @@ fn another_program_takes_the_apps_icon_away() {
     model.set_value(None, r"C:\Menu\one.exe".to_owned(), false);
     model.editor.amend(|c| {
         let what = What::App(r"C:\Menu\one.exe".to_owned());
-        for old in ["AppWindow", "Circle"] {
+        for old in ["lib:app-window", "Circle"] {
             whirl_core::picture_icon::set_icon(c, &what, old, PICTURE);
         }
     });
     assert_eq!(icon_of(&model), PICTURE);
     model.set_value(None, r"C:\Menu\two".to_owned(), true);
-    assert_eq!(icon_of(&model), "AppWindow");
+    assert_eq!(icon_of(&model), "lib:app-window");
 }
 
 #[test]

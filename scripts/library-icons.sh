@@ -1,100 +1,108 @@
 #!/usr/bin/env bash
-# Writes the library icon tables from a folder that holds <name>/line-rounded-normal.svg.
-# Usage, from the repo root: scripts/library-icons.sh <folder>
+# Writes the icon tables from a checkout of the project's icon library: the still picture of the
+# style line-rounded-normal of every icon that is not a logo (apps and sites bring their own).
+# Usage, from the repo root: scripts/library-icons.sh <library folder>
 set -euo pipefail
 export LC_ALL=C
 
-folder=${1:?usage: scripts/library-icons.sh <folder of SVGs>}
+# The library's commit the tables are written from.
+pin=5f97488
+library=${1:?usage: scripts/library-icons.sh <library folder>}
+at=$(git -C "$library" rev-parse --short=7 HEAD)
+[[ $at == "$pin" ]] || { echo "the library is at $at, not $pin" >&2; exit 1; }
 paths=crates/app/src/library_icons.rs
 names=crates/core/src/library_names.rs
 
-# Words a person might search for, beside the name itself.
-words() {
-  case $1 in
-    add-app) echo "new plus" ;;
-    alert | warning) echo "attention danger" ;;
-    arrow) echo "direction" ;;
-    bell | notification) echo "alarm reminder" ;;
-    bolt) echo "lightning power fast" ;;
-    book | docs) echo "read manual" ;;
-    bulb) echo "idea light" ;;
-    clock) echo "time" ;;
-    close) echo "exit cancel x" ;;
-    code | terminal) echo "developer console" ;;
-    cpu) echo "processor chip" ;;
-    eye | eye-off) echo "view show hide" ;;
-    floating | grip) echo "move drag" ;;
-    gear | settings | sliders) echo "options preferences" ;;
-    globe) echo "web internet world" ;;
-    home) echo "house start" ;;
-    link) echo "url chain" ;;
-    location | pin) echo "map place" ;;
-    macro) echo "record automation" ;;
-    mail) echo "email envelope" ;;
-    message) echo "chat talk" ;;
-    mic-off | microphone) echo "audio voice record" ;;
-    monitor | displays) echo "screen" ;;
-    moon) echo "night dark sleep" ;;
-    next | previous) echo "skip track media" ;;
-    paperclip) echo "attach file" ;;
-    plug) echo "power charger" ;;
-    refresh) echo "reload sync" ;;
-    search) echo "find magnifier" ;;
-    send) echo "share plane" ;;
-    shield | shield-check) echo "security protect" ;;
-    speaker | volume-up | volume-down | volume-mute | volume-keys) echo "sound audio" ;;
-    swap) echo "switch exchange" ;;
-    tag) echo "label" ;;
-    trash) echo "delete bin remove" ;;
-    undo) echo "back revert" ;;
-    webcam | camera) echo "photo video" ;;
-    wifi) echo "network wireless" ;;
-  esac
-}
-
-count=0
-table=""
-list=""
-for svg in "$folder"/*/line-rounded-normal.svg; do
-  name=$(basename "$(dirname "$svg")")
-  text=$(tr -d '\r\n' < "$svg")
-  # The table holds no more than this, so anything else must not pass unseen.
-  [[ $text == *'viewBox="0 0 24 24"'* && $text == *'stroke-width="1.5"'* ]] || { echo "$name: another grid or width" >&2; exit 1; }
-  lines=""
-  fills=""
-  while IFS= read -r path; do
-    d=${path#* d=\"}
-    d=${d%%\"*}
-    case ${path// d=\"$d\"/} in
-      '<path stroke="currentColor"/>') lines+=$d ;;
-      '<path fill="currentColor" fill-rule="evenodd"/>') fills+="\"$d\", " ;;
-      *) echo "$name: a path the table cannot hold: $path" >&2; exit 1 ;;
-    esac
-  done < <(grep -o '<[a-z][^>]*>' <<< "$text" | grep -v '^<svg')
-  table+="    // $name"$'\n'"    (\"$lines\", &[${fills%, }]),"$'\n'
-  list+="    (\"$name\", \"$(words "$name")\"),"$'\n'
-  count=$((count + 1))
+mapfile -t icons < <(awk -F'|' '!/^#/ && NF > 1 && $2 !~ / logos$/ { print $1 }' "$library/icon-list.txt" | sort)
+files=()
+for name in "${icons[@]}"; do
+  files+=("$library/icons/$name/$name-line-rounded-normal.svg")
 done
 
-{
-  echo "// Written by scripts/library-icons.sh. Do not edit."
-  echo "// Some of these drawings are derived from Lucide: see THIRD-PARTY-NOTICES.txt."
-  echo
-  echo "/// In the order of \`whirl_core::library_names::LIBRARY\`: the strokes, 1.5 wide with round"
-  echo "/// ends, and the shapes filled by the even-odd rule. On a 24 x 24 grid."
-  echo "#[rustfmt::skip]"
-  echo "pub static DRAWINGS: [(&str, &[&str]); whirl_core::library_names::LIBRARY.len()] = ["
-  printf '%s' "$table"
-  echo "];"
-} > "$paths"
+awk -v paths="$paths" -v names="$names" -v pin="$pin" '
+function die(why) { print FILENAME ": " why > "/dev/stderr"; failed = 1; exit 1 }
 
+# The drawings: collected per icon.
+FILENAME ~ /\.js$/ { sub(/\r$/, ""); source = source $0 " "; next }
 {
-  echo "// Written by scripts/library-icons.sh. Do not edit."
-  echo
-  echo "/// The library icons, stored as \`lib:<name>\`: the name and more words to search for."
-  echo "#[rustfmt::skip]"
-  echo "pub const LIBRARY: [(&str, &str); $count] = ["
-  printf '%s' "$list"
-  echo "];"
-} > "$names"
-echo "$count icons"
+  sub(/\r$/, "")
+  if (FNR == 1) { name = FILENAME; sub(/.*\//, "", name); sub(/-line-rounded-normal\.svg$/, "", name); order[++count] = name }
+  svg[name] = svg[name] $0
+}
+
+# Only what this style is known to hold is read: <g> groups and <path> leaves.
+function read_svg(name,    text, tag, rest, d, depth, hidden, inside, strokes, fills) {
+  text = svg[name]
+  FILENAME = name
+  if (text !~ /^<svg [^>]*viewBox="0 0 24 24"/ || text !~ /^<svg [^>]*stroke-width="1\.5"/) die("another grid or width")
+  sub(/^<svg [^>]*>/, "", text)
+  if (!sub(/<\/svg>[ \t]*$/, "", text)) die("no end")
+  sub(/<style>.*<\/style>/, "", text)
+  depth = 0; hidden = 0; strokes = ""; fills = ""
+  while (length(text)) {
+    if (!match(text, /^<[^>]*>/)) die("text between elements")
+    tag = substr(text, 1, RLENGTH)
+    text = substr(text, RLENGTH + 1)
+    if (tag == "</g>") {
+      if (hidden == depth) hidden = 0
+      depth--
+      continue
+    }
+    rest = tag
+    sub(/ class="[^"]*"/, "", rest)
+    if (rest ~ /^<g[ >]/) {
+      depth++
+      if (rest == "<g opacity=\"0\">") { if (!hidden) { hidden = depth; groups++ } else nested++ }
+      else if (rest != "<g>") die("a group the table cannot hold: " tag)
+      else if (hidden) nested++
+      continue
+    }
+    if (!match(rest, / d="[^"]*"/)) die("an element the table cannot hold: " tag)
+    d = substr(rest, RSTART + 4, RLENGTH - 5)
+    rest = substr(rest, 1, RSTART - 1) substr(rest, RSTART + RLENGTH)
+    if (hidden) { hidden_paths++; continue }
+    if (d == "") continue  # filled only while it moves
+    # Dashes of length one draw a line on in the animation; at rest it is whole.
+    sub(/ pathLength="1" stroke-dasharray="1 2"/, "", rest)
+    if (d !~ /^M[MmLlHhVvQqTtCcSsAaZz0-9 .-]*$/) die("path data the table cannot hold: " d)
+    if (rest == "<path stroke=\"currentColor\"/>") strokes = strokes d
+    else if (rest == "<path fill=\"currentColor\" fill-rule=\"evenodd\"/>") fills = fills (fills == "" ? "" : ", ") "\"" d "\""
+    else die("a path the table cannot hold: " tag)
+  }
+  if (depth) die("groups do not close")
+  if (strokes == "" && fills == "") die("nothing to draw")
+  return "    // " name "\n    (\"" strokes "\", &[" fills "]),\n"
+}
+
+# The search words are the `keys` of the drawing: the first list of six words after its name.
+function words(name,    rest, found) {
+  if (!match(source, "(name: |[(]|[[] *)\047" name "\047, *(does:|[\047\"`][A-Z]|-?[0-9])")) die(name ": no drawing source")
+  rest = substr(source, RSTART + RLENGTH)
+  if (!match(rest, /\047[a-z0-9][a-z0-9 .&+-]*(, *[a-z0-9][a-z0-9 .&+-]*)(, *[a-z0-9][a-z0-9 .&+-]*)(, *[a-z0-9][a-z0-9 .&+-]*)(, *[a-z0-9][a-z0-9 .&+-]*)(, *[a-z0-9][a-z0-9 .&+-]*)+\047/)) die(name ": no search words")
+  found = substr(rest, RSTART + 1, RLENGTH - 2)
+  gsub(/, */, " ", found)
+  return found
+}
+
+END {
+  if (failed) exit 1
+  print "// Written by scripts/library-icons.sh. Do not edit." > paths
+  print "// From the project\047s icon library, commit " pin ". Some of these drawings are redrawn from" > paths
+  print "// Lucide: see THIRD-PARTY-NOTICES.txt." > paths
+  print "\n/// In the order of `whirl_core::library_names::LIBRARY`: the strokes, 1.5 wide with round" > paths
+  print "/// ends, and the shapes filled by the even-odd rule. On a 24 x 24 grid." > paths
+  print "#[rustfmt::skip]" > paths
+  print "pub static DRAWINGS: [(&str, &[&str]); whirl_core::library_names::LIBRARY.len()] = [" > paths
+  print "// Written by scripts/library-icons.sh. Do not edit." > names
+  print "\n/// The library icons, stored as `lib:<name>`: the name and more words to search for." > names
+  print "#[rustfmt::skip]" > names
+  print "pub const LIBRARY: [(&str, &str); " count "] = [" > names
+  for (i = 1; i <= count; i++) {
+    printf "%s", read_svg(order[i]) > paths
+    print "    (\"" order[i] "\", \"" words(order[i]) "\")," > names
+  }
+  print "];" > paths
+  print "];" > names
+  print count " icons; hidden groups " groups+0 ", their paths " hidden_paths+0 ", groups inside them " nested+0
+}
+' "$library"/source/*.js "${files[@]}"

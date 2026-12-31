@@ -94,7 +94,7 @@ impl Choice {
 pub struct Offer {
     pub id: &'static str,
     pub label: &'static str,
-    /// A Lucide icon name from Whirl's own set, for example "Image" or "FileText".
+    /// An icon of the project's icon library, for example "lib:image" or "lib:docs".
     pub icon: &'static str,
     /// At most 8 are shown.
     #[serde(skip_serializing_if = "Vec::is_empty")]

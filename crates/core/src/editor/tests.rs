@@ -202,7 +202,7 @@ fn adds_a_default_ring_item_up_to_ten() {
     };
     assert_eq!(children.len(), 3);
     assert_eq!(children[2].label, "Item");
-    assert_eq!(children[2].icon, "Circle");
+    assert_eq!(children[2].icon, "lib:circle");
     assert_eq!(children[2].action, Some(open("")));
 
     let mut full = config();
@@ -307,15 +307,9 @@ fn shows_shortcuts_as_printed_on_the_keys() {
 
 #[test]
 fn splits_icon_names_into_plain_words() {
-    assert_eq!(icon_label("LayoutGrid"), "Layout grid");
-    assert_eq!(icon_label("StickyNote"), "Sticky note");
-    assert_eq!(icon_label("Trash2"), "Trash");
-}
-
-#[test]
-fn gives_every_icon_its_own_name() {
-    let labels: std::collections::HashSet<_> = ICON_NAMES.iter().map(|n| icon_label(n)).collect();
-    assert_eq!(labels.len(), ICON_NAMES.len());
+    assert_eq!(icon_label("lib:sticky-note"), "Sticky note");
+    assert_eq!(icon_label("LayoutGrid"), "Apps");
+    assert_eq!(icon_label("Nothing"), "Nothing");
 }
 
 #[test]
@@ -544,14 +538,15 @@ fn an_icon_that_arrives_later_is_part_of_the_step_that_added_the_item() {
 #[test]
 fn every_choice_is_valid_and_readable() {
     let choices = icon_choices();
-    assert_eq!(choices.len(), 143 + ICON_NAMES.len() - 24);
-    assert_eq!(choices[0].name, "lib:add-app");
+    assert_eq!(choices.len(), 322);
+    assert_eq!(choices[0].name, "lib:activity");
     let named = |name: &str| choices.iter().find(|c| c.name == name);
     let battery = named("lib:battery-charging").expect("battery");
     assert_eq!(battery.label, "Battery charging");
     let trash = named("lib:trash").expect("trash");
     assert!(trash.words.contains("delete"));
-    assert!(named("Trash2").is_none() && named("Calculator").is_some());
+    assert_eq!(choices[0].label, "Activity");
+    assert!(named("Trash2").is_none() && named("lib:calculator").is_some());
     assert_eq!(icon_label("own:0123456789abcdef"), "Own icon");
     let mut names: Vec<&str> = choices.iter().map(|c| c.name.as_str()).collect();
     names.sort_unstable();

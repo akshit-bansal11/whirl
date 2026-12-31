@@ -786,21 +786,27 @@ fn subtitle_ring(listing: &Listing, language: &str, plans: &mut Plans) -> Vec<Me
 /// its plan in the list. `language` is that of Windows, as "de".
 pub fn menu(listing: &Listing, language: &str) -> (Menu, Vec<Plan>) {
     let mut plans = Plans(vec![best(listing)]);
-    let mut items = vec![item("best", "Best quality", "Sparkles", false, Vec::new())];
+    let mut items = vec![item("best", "Best quality", "lib:gem", false, Vec::new())];
     if listing.formats.iter().any(|f| f.video != Track::Absent) {
         let video = video_ring(listing, &mut plans);
         // Without heights and codecs there is nothing to choose between.
         if video.iter().any(|c| c.off.is_none()) {
-            items.push(item("video", "Video", "Video", true, video));
+            items.push(item("video", "Video", "lib:video", true, video));
         }
     }
     let audio = audio_ring(listing, &mut plans);
     if !audio.is_empty() {
-        items.push(item("audio", "Audio", "Music", true, audio));
+        items.push(item("audio", "Audio", "lib:music", true, audio));
     }
     let subtitles = subtitle_ring(listing, language, &mut plans);
     if !subtitles.is_empty() {
-        items.push(item("subtitles", "Subtitles", "FileText", true, subtitles));
+        items.push(item(
+            "subtitles",
+            "Subtitles",
+            "lib:captions",
+            true,
+            subtitles,
+        ));
     }
     let page = MenuPage {
         title: "Download".to_owned(),
@@ -816,7 +822,7 @@ pub fn tools_menu() -> Menu {
     let items = vec![item(
         GET_TOOLS,
         "Get the download tools",
-        "Download",
+        "lib:download",
         false,
         Vec::new(),
     )];

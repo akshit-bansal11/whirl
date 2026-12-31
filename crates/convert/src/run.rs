@@ -366,7 +366,7 @@ mod tests {
     /// Whirl draws only the icons it has.
     #[test]
     fn every_icon_offered_is_one_whirl_has() {
-        let have = include_str!("../../app/src/icons.rs");
+        let have = include_str!("../../core/src/library_names.rs");
         let kinds = "jpg png gif webp bmp tiff ico heic avif jxl svg pdf mp4 mkv mov webm avi mp3 \
                      m4a wav flac ogg srt ass vtt docx odt rtf eml md html txt epub fb2 mobi azw3 \
                      cbz pptx odp xlsx xls ods csv tsv json jsonl yaml toml xml zip 7z rar tar \
@@ -376,7 +376,8 @@ mod tests {
                 let inner = offer.options.iter().flat_map(|c| &c.options);
                 let choices = offer.options.iter().chain(inner).filter_map(|c| c.icon);
                 for icon in choices.chain([offer.icon]) {
-                    let entry = format!("\"{icon}\",");
+                    let name = icon.strip_prefix("lib:").expect("a library icon");
+                    let entry = format!("(\"{name}\",");
                     assert!(have.contains(&entry), "{ext}: no icon {icon}");
                 }
             }
