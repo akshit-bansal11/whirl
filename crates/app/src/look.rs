@@ -3,8 +3,8 @@
 //! 520 x 520 square. Nothing is drawn here.
 
 use whirl_core::geometry::{
-    self, C, HUB, HUE, ICON, OUTER, R, THIN, THIN_FONT, THIN_ICON, encode, from_oklab,
-    outer_label, pt, shade, thin_line, to_oklab,
+    self, C, HUB, HUE, ICON, OUTER, R, THIN, THIN_FONT, THIN_ICON, encode, from_oklab, outer_label,
+    pt, shade, thin_line, to_oklab,
 };
 use whirl_core::view::ViewItem;
 use whirl_core::wheel_state::{State, clip, fan_of, label_width, outer_text, shown};
