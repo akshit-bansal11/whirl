@@ -173,23 +173,31 @@ fn start(mut command: Command, names: Vec<String>) -> Result<Launched, String> {
 
 fn start_entry(entry: desktop::Entry) -> Result<Launched, String> {
     let (program, arguments) = entry.exec.split_first().ok_or(NOT_HERE)?;
+    if entry.terminal {
+        return terminal(&entry.exec, entry.directory);
+    }
     let mut command = Command::new(program);
     command.args(arguments);
+    if let Some(dir) = entry.directory.filter(|dir| dir.is_dir()) {
+        command.current_dir(dir);
+    }
     start(command, entry.names)
 }
 
-/// The first terminal there is.
-fn terminal() -> Result<Launched, String> {
+/// The first terminal there is, running `words` when there are any.
+fn terminal(words: &[String], directory: Option<PathBuf>) -> Result<Launched, String> {
     let own = std::env::var("TERMINAL").ok().filter(|v| !v.is_empty());
+    // Each with what it wants before a command.
     let known = [
-        "xdg-terminal-exec",
-        "x-terminal-emulator",
-        "gnome-terminal",
-        "konsole",
-        "xfce4-terminal",
-        "xterm",
+        ("xdg-terminal-exec", None),
+        ("x-terminal-emulator", Some("-e")),
+        ("gnome-terminal", Some("--")),
+        ("konsole", Some("-e")),
+        ("xfce4-terminal", Some("-x")),
+        ("xterm", Some("-e")),
     ];
-    for program in own.iter().map(String::as_str).chain(known) {
+    let own = own.as_deref().map(|program| (program, Some("-e")));
+    for (program, before) in own.into_iter().chain(known) {
         // Which window a starter of terminals brings up cannot be said, so any of them counts.
         let mut names: Vec<String> = TERMINALS
             .iter()
@@ -197,8 +205,18 @@ fn terminal() -> Result<Launched, String> {
             .map(|&name| name.to_owned())
             .collect();
         names.extend(desktop::file_name(program));
-        if let Ok(done) = start(Command::new(program), names) {
-            return Ok(done);
+        let mut command = Command::new(program);
+        if let Some(dir) = directory.as_ref().filter(|dir| dir.is_dir()) {
+            command.current_dir(dir);
+        }
+        if words.is_empty() {
+            if let Ok(done) = start(command, names) {
+                return Ok(done);
+            }
+        } else if desktop::found(program) {
+            // One try only: a command that failed must not run a second time.
+            command.args(before).args(words);
+            return start(command, names);
         }
     }
     Err(NOT_HERE.to_owned())
@@ -210,7 +228,7 @@ fn open_named(name: &str) -> Result<Launched, String> {
         "browser" => {
             return start_entry(desktop::handler("x-scheme-handler/https").ok_or(NOT_HERE)?);
         }
-        "terminal" => return terminal(),
+        "terminal" => return terminal(&[], None),
         "download" => ("DOWNLOAD", "Downloads"),
         "documents" => ("DOCUMENTS", "Documents"),
         "pictures" => ("PICTURES", "Pictures"),
@@ -284,6 +302,9 @@ impl Launch for Apps {
             (Some(rest), Some(home)) => PathBuf::from(home).join(rest),
             _ => PathBuf::from(target),
         };
+        if path.extension().is_some_and(|e| e == "desktop") && path.is_file() {
+            return start_entry(desktop::from_file(&path).ok_or(NOT_HERE)?);
+        }
         let runs = path
             .metadata()
             .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0);

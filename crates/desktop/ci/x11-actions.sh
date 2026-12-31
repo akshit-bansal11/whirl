@@ -208,12 +208,27 @@ printf '[Default Applications]\nx-scheme-handler/https=standin.desktop\ninode/di
 printf '#!/bin/sh\necho started >> %s/browser\n' "$t" > "$t/browser.sh"
 printf '#!/bin/sh\necho "$1" >> %s/folder\n' "$t" > "$t/folder.sh"
 chmod +x "$t/browser.sh" "$t/folder.sh"
-slices "[s(\"Web\"; {kind: \"open\", target: \"xdg:browser\"}), s(\"Docs\"; {kind: \"open\", target: \"xdg:documents\"})]"
+# A .desktop file that hides a shell's work in its command.
+printf '#!/bin/sh\nprintf "%%s\\n" "$@" > %s/args\n' "$t" > "$t/args.sh"
+chmod +x "$t/args.sh"
+printf '[Desktop Entry]\nType=Application\nName=h\nExec=%s "a b;touch %s/pwned" `id` %%U\n' "$t/args.sh" "$t" > "$t/hostile.desktop"
+printf '[Desktop Entry]\nType=Application\nName=t\nTerminal=true\nExec=top -d "1 2"\n' > "$t/term.desktop"
+slices "[s(\"Web\"; {kind: \"open\", target: \"xdg:browser\"}), s(\"Docs\"; {kind: \"open\", target: \"xdg:documents\"}),
+  s(\"Hostile\"; {kind: \"open\", target: \"$t/hostile.desktop\"}), s(\"Term\"; {kind: \"open\", target: \"$t/term.desktop\"})]"
 pick Web
 check "opens the default browser" has "$t/browser" "started"
 sleep 3
 pick Docs
 check "opens the documents folder by its own name" has "$t/folder" "$HOME/Papiere"
+sleep 3
+pick Hostile
+check "runs a .desktop file's command" has "$t/args" "a b;touch $t/pwned"
+check "with nothing taken apart by a shell" has "$t/args" '`id`'
+sleep 1
+check "and nothing else run" test ! -e "$t/pwned"
+sleep 2
+pick Term
+check "asks the terminal for one that wants it" has "$work/terminal" "1 2"
 sleep 3
 
 echo "== every target of a new install opens"

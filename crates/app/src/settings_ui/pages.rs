@@ -8,6 +8,7 @@ use whirl_core::validate::EDITING;
 use whirl_core::picture_icon::SITE_ICONS_LABEL;
 
 use super::form::{Cmd, Field, Item, Model, Value, button, line, push_error};
+use super::words;
 
 const FOLDER: &str = "output.folder";
 const METADATA: &str = "picture.metadata";
@@ -24,9 +25,7 @@ pub fn general(model: &Model) -> Vec<Item> {
             Field::Shortcut,
             &whirl_core::editor::shortcut_label(&model.config().hotkey),
         ),
-        Item::Hint(
-            "Press the new shortcut, for example Alt+Q. Escape leaves this field.".to_owned(),
-        ),
+        Item::Hint(words::SHORTCUT_HINT.to_owned()),
     ];
     if model.shortcut_refused {
         out.push(Item::Error(EDITING.to_owned()));
@@ -48,7 +47,7 @@ pub fn general(model: &Model) -> Vec<Item> {
     out.push(Item::Hint(help.to_owned()));
     out.push(Item::Check {
         field: Field::Autostart,
-        text: "Start with Windows".into(),
+        text: words::AUTOSTART.into(),
         on: model.autostart,
     });
     push_error(&mut out, model.autostart_error.clone());
