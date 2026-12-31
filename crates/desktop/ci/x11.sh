@@ -66,7 +66,10 @@ check "and says so" seen "no tray"
 stop
 printf '#!/bin/sh\ntouch %s/opened\n' "$work" > "$work/open.sh"
 chmod +x "$work/open.sh"
-perl -0pi -e "s#\"kind\": \"snip\"#\"kind\": \"open\", \"target\": \"$work/open.sh\"#; s#\"pick\": \"[a-z]+\"#\"pick\": \"quick\"#i" "$config"
+jq --arg target "$work/open.sh" '.pick = "quick" | .sets[0].slots |=
+  ((map(.label?) | index("Snip") // index(null)) as $at | .[$at] =
+  {id: "snip", label: "Snip", icon: "Scan", body: {action: {kind: "open", target: $target}}})' \
+  "$config" > "$config.new" && mv "$config.new" "$config"
 check "settings changed" grep -q open.sh "$config"
 grep -n '"pick"' "$config"
 
