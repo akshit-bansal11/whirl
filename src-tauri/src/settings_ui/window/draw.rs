@@ -8,7 +8,7 @@ pub(super) fn draw_wheel_again(win: &Win, state: &State) {
         return;
     };
     let art = &mut *art;
-    let Some(model) = state.model.as_ref().filter(|m| m.page == Page::Wheels) else {
+    let Some(model) = state.session.model().filter(|m| m.page == Page::Wheels) else {
         art.wheel = None;
         art.since = None;
         return;
@@ -212,7 +212,7 @@ fn draw_icon_button(win: &Win, draw: &NMCUSTOMDRAW) {
     let look = &win.look;
     let (dc, mut area) = (draw.hdc, draw.rc);
     let name = win.state.try_borrow().ok().and_then(|state| {
-        let model = state.model.as_ref()?;
+        let model = state.session.model()?;
         model.face().map(|f| f.icon.to_owned())
     });
     let hot = draw.uItemState.0 & CDIS_HOT.0 != 0;

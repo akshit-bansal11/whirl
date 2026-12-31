@@ -1,9 +1,5 @@
 //! What is dragged: from the wheel, from the row under it, and from other programs.
 
-use std::path::Path;
-
-use whirl_app::settings_ui::drop::{drop_items, is_svg, read_icon};
-
 use super::*;
 
 pub(super) fn point_of(lparam: LPARAM) -> POINT {
@@ -41,7 +37,7 @@ pub fn press_canvas(window: HWND, lparam: LPARAM) {
         let Ok(state) = win.state.try_borrow() else {
             return;
         };
-        let Some(model) = &state.model else {
+        let Some(model) = state.session.model() else {
             return;
         };
         let at = point_of(lparam);
@@ -62,7 +58,7 @@ pub fn press_canvas(window: HWND, lparam: LPARAM) {
 /// What is under the pointer, `at` in the window.
 fn under(win: &Win, state: &State, at: POINT) -> Option<Target> {
     // Nothing of the wheel is on screen elsewhere.
-    let model = state.model.as_ref().filter(|m| m.page == Page::Wheels)?;
+    let model = state.session.model().filter(|m| m.page == Page::Wheels)?;
     let bin = state
         .tray
         .items
@@ -127,8 +123,8 @@ pub(super) fn drag_move(win: &Win, at: POINT) {
         let text = match drag.what {
             Carried::New(tile) => Some(tile.name().to_owned()),
             Carried::Item(spot) => state
-                .model
-                .as_ref()
+                .session
+                .model()
                 .and_then(|m| m.face_at(spot))
                 .map(|f| f.label.to_owned()),
         };
@@ -139,7 +135,8 @@ pub(super) fn drag_move(win: &Win, at: POINT) {
         if rest {
             // SAFETY: our own timer.
             let _ = unsafe { KillTimer(Some(win.window), REST_TIMER) };
-            if let (Some(Target::Spot(Spot::Slot(slot))), Some(model)) = (over, &state.model)
+            if let (Some(Target::Spot(Spot::Slot(slot))), Some(model)) =
+                (over, state.session.model())
                 && model.ring != Some(slot)
                 && !matches!(drag.what, Carried::Item(Spot::Child(..)))
                 && drag.what != Carried::Item(Spot::Slot(slot))
@@ -186,9 +183,8 @@ pub(super) fn rest(win: &Win) {
         ..
     }) = win.drag.get()
         && let Ok(mut state) = win.state.try_borrow_mut()
-        && let Some(model) = &mut state.model
     {
-        model.ring = Some(slot);
+        state.session.open_ring(slot);
     }
     post(win.window, APP_REFRESH, 0, 0);
 }
@@ -246,7 +242,7 @@ pub(super) fn dropped(win: &Win, dropped: &system::Dropped) {
         under(win, &state, mapped(None, Some(win.window), dropped.at))
     };
     if let Some(Target::Spot(at)) = target {
-        edit_model(win, |model| drop_items(model, &dropped.items, at));
+        act(win, |session| session.drop_items(&dropped.items, at));
         return;
     }
     // On the icon button, a picture or SVG file becomes the item's icon.
@@ -278,73 +274,18 @@ pub(super) fn dropped(win: &Win, dropped: &system::Dropped) {
 
 /// Makes an own icon of a file and gives it to the selected item.
 pub(super) fn import_file(win: &Win, path: &str) {
-    let svg = is_svg(Path::new(path));
     let path = path.to_owned();
-    import_from(win, move || read_icon(Path::new(&path)), svg);
-}
-
-/// Makes an own icon, off this thread, for the item selected now.
-pub(super) fn import(win: &Win, bytes: Vec<u8>, svg: bool) {
-    import_from(win, move || Ok(bytes), svg);
-}
-
-fn import_from(
-    win: &Win,
-    source: impl FnOnce() -> std::result::Result<Vec<u8>, String> + Send + 'static,
-    svg: bool,
-) {
-    let Ok(state) = win.state.try_borrow() else {
-        return;
-    };
-    let Some(key) = state.model.as_ref().and_then(Model::key) else {
-        return;
-    };
-    let send = state.send.clone();
-    drop(state);
-    let window = win.window.0 as isize;
-    let app = win.app.clone();
-    std::thread::spawn(move || {
-        let done = move |answer| {
-            if send.send(Work::Imported(key, answer)).is_ok() {
-                post(HWND(window as *mut c_void), APP_WORK, 0, 0);
-            }
-        };
-        match source() {
-            Ok(bytes) => app.import_icon(bytes, svg, Box::new(done)),
-            Err(e) => done(Err(e)),
-        }
+    act(win, |session| {
+        session.drop_on_icon(path);
+        Vec::new()
     });
 }
 
 /// Removes the own icon at `index` of the grid, unless an item has it or Undo could bring one back.
 pub(super) fn forget(win: &Win, list: HWND, index: usize) {
-    let Some(name) = grid::icon_at(list, index) else {
-        return;
-    };
-    if !name.starts_with("own:") {
-        return;
+    if let Some(name) = grid::icon_at(list, index) {
+        act(win, |session| session.forget_icon(&name));
     }
-    let asked = win.state.try_borrow().ok().and_then(|state| {
-        let model = state.model.as_ref()?;
-        let used = model.editor.any(|c| crate::own_icons::used(c, &name));
-        Some((used, model.config().clone()))
-    });
-    let Some((used, editing)) = asked else {
-        return;
-    };
-    // Recycling is a shell call, which runs messages: nothing is borrowed during it.
-    let said = if used {
-        "An item uses this icon, or Undo can bring one back.".to_owned()
-    } else {
-        match win.app.remove_icon(&name, &editing) {
-            Ok(()) => "The icon is removed.".to_owned(),
-            Err(e) => e,
-        }
-    };
-    edit_model(win, |model| {
-        model.message = Some(said);
-        model.own = win.app.own_icons();
-    });
 }
 
 pub fn press_tile(window: HWND, button: HWND, lparam: LPARAM) {
