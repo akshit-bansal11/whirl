@@ -143,6 +143,17 @@ pub struct OpenLink {
 /// Work for the wheel's thread.
 type Task = Box<dyn FnOnce(&AppState) + Send>;
 
+/// Which wheel a press gets: selected text wins, then a listed app, then the everyday one.
+pub fn choose<'a>(cfg: &Config, selection: Option<&str>, exe: Option<&'a str>) -> Context<'a> {
+    if selection.is_some() {
+        return Context::Text;
+    }
+    match exe {
+        Some(exe) if cfg.apps.iter().any(|app| app.exe == exe) => Context::App(exe),
+        _ => Context::Everyday,
+    }
+}
+
 /// The one shared state of the program. Cloning it shares it.
 #[derive(Clone)]
 pub struct AppState(Arc<Shared>);
