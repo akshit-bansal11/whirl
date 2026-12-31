@@ -99,7 +99,12 @@ fn accepts(expected: &Expected, seen: &Seen) -> bool {
 fn console_header(bytes: &[u8]) -> bool {
     let number = |at: usize, len: usize| -> Option<usize> {
         let bytes = bytes.get(at..at.checked_add(len)?)?;
-        Some(bytes.iter().rev().fold(0, |all, &b| all << 8 | usize::from(b)))
+        Some(
+            bytes
+                .iter()
+                .rev()
+                .fold(0, |all, &b| all << 8 | usize::from(b)),
+        )
     };
     number(0x3C, 4).and_then(|pe| number(pe.checked_add(24 + 68)?, 2)) == Some(3)
 }
@@ -135,7 +140,8 @@ fn is_console(file: &str) -> bool {
 fn expand(text: &str) -> String {
     let mut out = [0u16; 2048];
     // SAFETY: a NUL-terminated string and a buffer of the length given.
-    let length = unsafe { ExpandEnvironmentStringsW(&HSTRING::from(text), Some(&mut out)) } as usize;
+    let length =
+        unsafe { ExpandEnvironmentStringsW(&HSTRING::from(text), Some(&mut out)) } as usize;
     match out.get(..length.saturating_sub(1)) {
         Some(out) if length > 0 => String::from_utf16_lossy(out),
         _ => text.to_owned(),
@@ -303,7 +309,10 @@ mod tests {
             assert_eq!(classify(file, false, |_| false), want, "{file}");
         }
         assert_eq!(classify("cmd", false, |_| true), program("cmd.exe", true));
-        assert_eq!(classify(r"C:\a.b", true, |_| false), program("explorer.exe", false));
+        assert_eq!(
+            classify(r"C:\a.b", true, |_| false),
+            program("explorer.exe", false)
+        );
     }
 
     #[test]
@@ -320,14 +329,23 @@ mod tests {
         assert!(accepts(&editor, &seen(FRAME, "app.exe", true, false)));
         assert!(!accepts(&editor, &seen("W", "other.exe", true, false)));
         assert!(!accepts(&editor, &seen("W", "other.exe", false, true)));
-        assert!(!accepts(&editor, &seen(CONSOLES[1], TERMINAL, false, false)));
+        assert!(!accepts(
+            &editor,
+            &seen(CONSOLES[1], TERMINAL, false, false)
+        ));
         let cmd = program("cmd.exe", true);
         for class in CONSOLES {
             assert!(accepts(&cmd, &seen(class, TERMINAL, false, false)));
         }
         assert!(!accepts(&cmd, &seen("W", "other.exe", false, false)));
-        assert!(accepts(&Expected::Unknown, &seen("W", "x.exe", true, false)));
-        assert!(!accepts(&Expected::Unknown, &seen("W", "x.exe", false, true)));
+        assert!(accepts(
+            &Expected::Unknown,
+            &seen("W", "x.exe", true, false)
+        ));
+        assert!(!accepts(
+            &Expected::Unknown,
+            &seen("W", "x.exe", false, true)
+        ));
     }
 
     #[test]
