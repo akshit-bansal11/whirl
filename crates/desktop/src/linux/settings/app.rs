@@ -117,11 +117,7 @@ fn localized<'a>(text: &'a str, key: &str, locale: &str) -> Option<&'a str> {
 }
 
 /// The program a sign-in starts: inside an AppImage the image, not what it has unpacked.
-fn program(
-    exe: PathBuf,
-    image: Option<OsString>,
-    mounted: Option<OsString>,
-) -> PathBuf {
+fn program(exe: PathBuf, image: Option<OsString>, mounted: Option<OsString>) -> PathBuf {
     let inside = mounted
         .map(PathBuf::from)
         .is_some_and(|dir| dir.has_root() && exe.starts_with(dir));
