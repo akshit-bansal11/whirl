@@ -9,8 +9,7 @@ use whirl_core::config::{Action, Slot};
 use whirl_core::editor::Spot;
 use whirl_core::text::web_address;
 
-use super::BAD_ADDRESS;
-use super::form::{Model, Tile};
+use super::form::{BAD_ADDRESS, Model, Tile};
 
 /// A name that fits a label.
 fn short(name: &str) -> String {

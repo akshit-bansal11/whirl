@@ -58,9 +58,9 @@ use super::controls::*;
 use super::form::{self, Cmd, Field, Item, ItemKey, Model, Page, Tile, Value};
 use super::look::Look;
 use super::{grid, pages, slide, system};
-use whirl_app::settings_ui::wheel::{self, Target};
 use crate::paint::{Colours, Frame, Painter, Surface};
 use crate::settings::{self, App, AppChoice, Seen};
+use whirl_app::settings_ui::wheel::{self, Target};
 
 mod commands;
 mod drag;
