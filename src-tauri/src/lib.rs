@@ -9,12 +9,14 @@
 pub mod addons;
 pub mod auto_icons;
 mod autostart;
+mod clip;
 mod context;
 pub mod converter;
 mod drag;
 mod drop_target;
 mod escape;
 mod input;
+mod launched;
 pub mod own_icons;
 mod paint;
 mod run;

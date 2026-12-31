@@ -5,7 +5,7 @@ use std::path::Path;
 use index_apps::AppsError;
 use index_apps::com::ComGuard;
 use index_apps::launch::{LaunchKind, open_path};
-use index_apps::run::run_typed;
+use index_apps::run::{run_typed, split_command};
 use whirl_app::run::{Launch, Launched, NOT_YET};
 use whirl_core::config::SystemCommand;
 use whirl_core::keys::Chord;
@@ -14,7 +14,7 @@ use win::media::MediaCmd;
 use win::radios::RadioKind;
 use windows::ApplicationModel::DataTransfer::Clipboard;
 
-use crate::input;
+use crate::{input, launched};
 
 const FAILED: &str = "Could not open it";
 const VK_VOLUME_MUTE: u16 = 0xAD;
@@ -45,10 +45,12 @@ fn media(command: MediaCmd) -> Result<(), String> {
 
 impl Launch for Windows {
     fn open(&self, target: &str) -> Result<Launched, String> {
+        launched::starting(target);
         launch(|| open_path(Path::new(target)))
     }
 
     fn run_typed(&self, command: &str) -> Result<Launched, String> {
+        launched::starting(split_command(command, Path::exists).0);
         launch(|| run_typed(command, LaunchKind::Normal))
     }
 
@@ -107,8 +109,10 @@ impl Launch for Windows {
         input::is_ours(window)
     }
 
+    /// Also whether it belongs to what was launched: this is what a launch waits for before it
+    /// types, so no other program's window is taken.
     fn is_visible(&self, window: isize) -> bool {
-        input::is_visible(window)
+        input::is_visible(window) && launched::is(window)
     }
 
     fn windows(&self) -> Result<Vec<isize>, String> {

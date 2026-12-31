@@ -16,7 +16,7 @@ permissions:
 concurrency:
   # A release calls this through ci.yml, and a release is never cancelled.
   group: smoke-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.workflow != 'Release' }}
+  cancel-in-progress: ${{ github.workflow != 'Release' && github.ref != 'refs/heads/next' }}
 
 # The test jobs trade exe speed for build time. Cargo.toml keeps the real release profile.
 jobs:
@@ -51,6 +51,11 @@ jobs:
 
       - name: Run smoke test
         run: node e2e/smoke.mjs
+
+      - name: Type and paste into other programs
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File e2e/typing.ps1
 
       - name: Draw the moments of a ring opening and a page turning
         shell: pwsh
@@ -204,11 +209,11 @@ jobs:
           path: e2e/out/**
 
   # The same programs on the oldest Windows GitHub offers: Server 2022, build 20348. Not Windows 10.
-  # smoke.mjs draws the wheel and opens the settings window. One machine for the four parts, each
+  # smoke.mjs draws the wheel and opens the settings window. One machine for the five parts, each
   # starting with no Whirl running and no settings, as on a machine of its own. smoke is last,
   # because it turns animation effects on.
   server-2022:
-    name: windows-2022 (drag, files, media, smoke)
+    name: windows-2022 (drag, files, media, typing, smoke)
     needs: [drag, ffmpeg]
     if: ${{ !cancelled() && needs.ffmpeg.result != 'failure' }}
     runs-on: windows-2022
@@ -276,6 +281,22 @@ jobs:
           $log = Join-Path $env:APPDATA 'Whirl/logs/whirl.log'
           if (Test-Path -LiteralPath $log) { Copy-Item -LiteralPath $log e2e/out/whirl.log -Force }
           Move-Item e2e/out e2e/parts/media
+          exit $code
+
+      - name: Run (typing)
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          Get-Process whirl, whirl-convert, whirl-media -ErrorAction SilentlyContinue | Stop-Process -Force
+          foreach ($dir in "$env:APPDATA/Whirl", "$env:LOCALAPPDATA/Whirl") {
+            if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }
+          }
+          powershell -NoProfile -ExecutionPolicy Bypass -File e2e/typing.ps1
+          $code = $LASTEXITCODE
+          New-Item -ItemType Directory -Force e2e/out, e2e/parts | Out-Null
+          $log = Join-Path $env:APPDATA 'Whirl/logs/whirl.log'
+          if (Test-Path -LiteralPath $log) { Copy-Item -LiteralPath $log e2e/out/whirl.log -Force }
+          Move-Item e2e/out e2e/parts/typing
           exit $code
 
       - name: Turn animation effects on

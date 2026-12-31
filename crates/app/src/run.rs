@@ -20,6 +20,8 @@ pub const QUIET: &str = "";
 pub const NO_RETURN: &str = "Could not return to your window";
 const NO_TEXT: &str = "No text selected";
 const TOO_LONG: &str = "The selection is too long";
+pub const PASSWORD: &str = "Whirl does not type into password fields";
+pub const UNCHECKED: &str = "Could not check the text field, so nothing was typed";
 /// Where the selection reader stops, so text this long may be cut short.
 const READ_CAP: usize = 32 * 1024;
 /// Time for a window to take the keyboard after it was focused.
