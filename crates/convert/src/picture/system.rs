@@ -20,9 +20,9 @@ use crate::contract::{die_with_us, media_program, not_here};
 #[cfg(target_os = "macos")]
 mod imageio;
 #[cfg(target_os = "macos")]
-use imageio::{decode as other, encode as other_encode};
-#[cfg(target_os = "macos")]
 pub(crate) use imageio::{Rect, pages, pixels, raw, reads, writes};
+#[cfg(target_os = "macos")]
+use imageio::{decode as other, encode as other_encode};
 
 /// Read through `whirl-media`.
 #[cfg(not(target_os = "macos"))]

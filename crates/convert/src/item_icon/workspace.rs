@@ -95,7 +95,12 @@ mod tests {
     use super::*;
 
     fn seen(img: &Img) -> usize {
-        img.px.as_chunks::<4>().0.iter().filter(|p| p[3] > 128).count()
+        img.px
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|p| p[3] > 128)
+            .count()
     }
 
     #[test]

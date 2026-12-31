@@ -131,8 +131,7 @@ pub(crate) fn number(dictionary: &Cf, key: Ref) -> Option<i64> {
     let found = value(dictionary, key);
     let mut out = 0i64;
     // SAFETY: only asked of a value that is there; these keys hold numbers.
-    (!found.is_null()
-        && unsafe { CFNumberGetValue(found, SINT64, (&raw mut out).cast()) } != 0)
+    (!found.is_null() && unsafe { CFNumberGetValue(found, SINT64, (&raw mut out).cast()) } != 0)
         .then_some(out)
 }
 

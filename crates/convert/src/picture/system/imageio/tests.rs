@@ -72,7 +72,10 @@ fn tiff_jpg_and_bmp_go_out_and_come_back() {
 
 #[test]
 fn every_page_of_a_tiff_is_read() {
-    let pages_of = [image(&sample(), &[]).expect("1"), image(&sample(), &[]).expect("2")];
+    let pages_of = [
+        image(&sample(), &[]).expect("1"),
+        image(&sample(), &[]).expect("2"),
+    ];
     let file = write(&pages_of, None, "public.tiff").expect("TIFF");
     assert_eq!(pages(&file, 1 << 24).expect("pages").len(), 2);
     let bench = Bench::new(&[("a.tiff", &file)]);
@@ -82,7 +85,9 @@ fn every_page_of_a_tiff_is_read() {
 #[test]
 fn a_picture_that_is_too_large_is_refused_before_decoding() {
     let file = encode(&sample(), &options(Format::Tiff)).expect("TIFF");
-    let error = decode(&file, false, 64 * 32 - 1).err().expect("refused");
+    let Err(error) = decode(&file, false, 64 * 32 - 1) else {
+        panic!("not refused");
+    };
     assert!(error.0.contains("too large"), "{}", error.0);
 }
 
@@ -97,9 +102,11 @@ fn jpeg_xr_is_not_read() {
     let list = Cf::owned(unsafe { CGImageSourceCopyTypeIdentifiers() }).expect("types");
     let names = cf::strings(&list);
     assert!(names.iter().any(|n| n == "public.heic"), "{names:?}");
-    let found = names
-        .iter()
-        .find(|n| ["jpeg-xr", "jpegxr", "jxr", "wmphoto", "ms-photo"].iter().any(|x| n.contains(x)));
+    let found = names.iter().find(|n| {
+        ["jpeg-xr", "jpegxr", "jxr", "wmphoto", "ms-photo"]
+            .iter()
+            .any(|x| n.contains(x))
+    });
     assert_eq!(found, None, "{names:?}");
 }
 

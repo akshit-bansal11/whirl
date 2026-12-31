@@ -1,8 +1,6 @@
 //! PDF pages drawn by CoreGraphics, on macOS. It draws what the page holds, not the annotations
 //! laid over it.
 
-use std::ptr::null;
-
 use crate::Error;
 use crate::cf::{self, Cf, Ref};
 use crate::picture::img::Img;
@@ -70,9 +68,13 @@ impl Pages {
         // password of its own stays locked.
         let open = unsafe {
             CGPDFDocumentIsUnlocked(document.get())
-                || CGPDFDocumentUnlockWithPassword(document.get(), b"\0".as_ptr())
+                || CGPDFDocumentUnlockWithPassword(document.get(), c"".as_ptr().cast())
         };
-        if open { Ok(Self(document)) } else { Err(failed()) }
+        if open {
+            Ok(Self(document))
+        } else {
+            Err(failed())
+        }
     }
 
     /// Page `index` (from 0) as a PNG file at `dpi`.

@@ -150,7 +150,10 @@ impl Source {
                 cf::number(&of, kCGImagePropertyOrientation),
             )
         };
-        match (w.and_then(|w| w.try_into().ok()), h.and_then(|h| h.try_into().ok())) {
+        match (
+            w.and_then(|w| w.try_into().ok()),
+            h.and_then(|h| h.try_into().ok()),
+        ) {
             (Some(w), Some(h)) => Ok((w, h, turn.unwrap_or(1))),
             _ => Err(Error::new(DAMAGED)),
         }
@@ -365,7 +368,11 @@ fn properties(options: &Options) -> Option<Cf> {
                     6 => 8,
                     _ => 5,
                 };
-                cf::set(&tiff, kCGImagePropertyTIFFCompression, &cf::integer(compression)?);
+                cf::set(
+                    &tiff,
+                    kCGImagePropertyTIFFCompression,
+                    &cf::integer(compression)?,
+                );
             }
             _ => {}
         }
