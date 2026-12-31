@@ -1,18 +1,18 @@
-//! The wheel on screen: it feeds mouse, keyboard and timer events to `wheel_state`, asks the
-//! session for what they mean, and draws. Everything here runs on the window's thread. The state
-//! is never held while a call can send a message back to the window.
+//! The wheel on screen: it hands mouse, keyboard and timer messages to [`View`], carries out what
+//! comes back, and draws. Everything here runs on the window's thread. The state is never held
+//! while a call can send a message back to the window.
 
 use std::cell::RefCell;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
-use whirl_core::geometry::{Hit, SIZE};
+use whirl_app::view::{Close, Effect, Input, TimerId, View};
+use whirl_core::geometry::SIZE;
 use whirl_core::layout::Bounds;
-use whirl_core::view::{ItemRef, ViewItem, WheelModel};
-use whirl_core::wheel_state::{
-    Event, Intent, Key, State, announcement, expires, hit_at, note_of, opens, ring_items, shown,
-    step,
-};
+use whirl_core::view::WheelModel;
+use whirl_core::wheel_state::Key;
+#[cfg(feature = "e2e")]
+use whirl_app::view::DWELL_MS;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
@@ -32,8 +32,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::BOOL;
 
 use crate::escape::{self, Watch};
-use crate::motion::{Clock, Lit, Motion, View, ease_out};
-use crate::paint::{Colours, Frame, Painter, Surface};
+use crate::motion::Clock;
+use crate::paint::{Colours, Painter, Surface};
 use crate::wheel::{self, AppState};
 use crate::{uia, window};
 
@@ -53,73 +53,37 @@ const IDLE: usize = 3;
 const NOTE: usize = 4;
 const WARM: usize = 5;
 
-const ENTER_MS: f32 = 90.0;
 /// How opaque the fade starts: the first frame alone has to be seen, and to take a drop.
 const FIRST_OPACITY: f32 = 0.6;
-const DWELL_MS: u32 = 70;
-/// The options of a child take the ring's place, so resting on one takes longer than on a slot.
-const CHILD_DWELL_MS: u32 = 250;
-const HOLD_MS: u32 = 1600;
-const NOTE_MS: u32 = 5000;
-const UNDO_NOTE_MS: u32 = 10_000;
-/// A dropped file waits this long for a choice, counted from the last hover or key press.
-const IDLE_MS: u32 = 20_000;
 /// How long after start the fonts are loaded, so that the first open is as quick as the rest.
 const WARM_MS: u32 = 1000;
 
 #[derive(Default)]
 struct Ui {
-    state: State,
+    view: View,
     /// Kept once made: the factories and fonts are what make a first draw slow.
     painter: Option<Painter>,
     surface: Option<Surface>,
     bounds: Option<Bounds>,
-    /// The session on screen, for the opening motion.
-    session: Option<u32>,
     painted: Option<u32>,
-    entered: Option<Instant>,
-    motion: Motion,
-    /// The way the last set turned in: 1 or -1.
-    way: f32,
     /// Runs only while the wheel is on screen and the keyboard is elsewhere.
     watch: Option<Watch>,
     /// Runs only while something moves.
     clock: Option<Clock>,
-    /// The slot, or the child with options, that the pointer rests on.
-    dwell: Option<Hit>,
-    ring_sent: (Option<u32>, bool),
-    hold: Option<(u32, ItemRef)>,
-    lazy: Option<(u32, usize)>,
-    dropped: Option<u32>,
-    note: Option<(u32, bool, bool)>,
-    held_since: Option<Instant>,
-    undo_focused: bool,
     /// The key press was taken by its code, so the text that follows it is not typed.
     swallow: bool,
-    undo_pressed: bool,
     tracking: bool,
-    /// Where the mouse was last, on the screen.
-    mouse: Option<(i32, i32)>,
-    focused: bool,
     surrogate: u16,
-    said: String,
     #[cfg(feature = "e2e")]
     line: String,
     /// Test builds only: the input last taken, and the set and ring last drawn.
     #[cfg(feature = "e2e")]
     asked: Option<Instant>,
     #[cfg(feature = "e2e")]
-    view: (usize, Option<usize>),
+    seen: (usize, Option<usize>),
     /// Test builds only: when each frame of the movement under way began, and how long it took.
     #[cfg(feature = "e2e")]
     frames: Vec<(Instant, f64)>,
-}
-
-/// What must happen once the state is no longer borrowed.
-enum Effect {
-    RingOpened(u32),
-    Children(u32, ItemRef),
-    Announce(String),
 }
 
 thread_local! {
@@ -207,10 +171,6 @@ fn opacity(eased: f32) -> u8 {
     ((FIRST_OPACITY + (1.0 - FIRST_OPACITY) * eased) * 255.0).round() as u8
 }
 
-fn since(start: Instant, ms: f32) -> f32 {
-    (start.elapsed().as_secs_f32() * 1000.0 / ms).min(1.0)
-}
-
 /// Loads the fonts by drawing a wheel nobody sees. The bitmap is freed again.
 fn warm() {
     stop(WARM);
@@ -236,10 +196,6 @@ fn warm() {
 }
 
 impl Ui {
-    fn model_session(&self) -> Option<u32> {
-        self.state.model.as_ref().map(|m| m.session)
-    }
-
     /// A point in window pixels, in wheel units.
     fn units(&self, x: f64, y: f64) -> (f32, f32) {
         let side = self.bounds.map_or(SIZE, |b| f64::from(b.size.max(1)));
@@ -251,170 +207,37 @@ impl Ui {
             return false;
         };
         painter
-            .undo_button(&self.state)
+            .undo_button(&self.view.state)
             .is_some_and(|[left, top, right, bottom]| {
                 (left..=right).contains(&x) && (top..=bottom).contains(&y)
             })
     }
 
-    fn restart_idle(&self) {
-        stop(IDLE);
-        if self.waits_for_a_pick() {
-            timer(IDLE, IDLE_MS);
-        }
-    }
-
-    /// A file was dropped and there is something to pick. While loading there is not, and the
-    /// wheel does not close by itself.
-    fn waits_for_a_pick(&self) -> bool {
-        let loaded = self
-            .state
-            .model
-            .as_ref()
-            .is_some_and(|m| m.loading.is_none());
-        loaded && self.state.dropped
-    }
-
-    fn stop_dwell(&mut self) {
-        self.dwell = None;
-        stop(DWELL);
-    }
-
-    /// Arms and stops timers for the state as it now is, and draws it.
-    fn sync(&mut self) -> Vec<Effect> {
-        let mut effects = Vec::new();
-        let session = self.model_session();
-        let ring = self.state.ring;
-
-        let open = ring.is_some();
-        if self.ring_sent.0 != session {
-            self.ring_sent = (session, false);
-        }
-        if let Some(id) = session
-            && self.ring_sent.1 != open
-        {
-            self.ring_sent.1 = open;
-            if open {
-                effects.push(Effect::RingOpened(id));
-            }
-        }
-
-        let hold = session.zip(self.state.holding.clone());
-        if hold != self.hold {
-            stop(HOLD);
-            if hold.is_some() {
-                timer(HOLD, HOLD_MS);
-            }
-            self.held_since = hold.is_some().then(Instant::now);
-            self.hold = hold;
-        }
-
-        // A lazy ring is asked for each time it opens, so the list is current.
-        let lazy = session.zip(ring).filter(|&(_, slot)| {
-            shown(&self.state)
-                .get(slot)
-                .and_then(Option::as_ref)
-                .is_some_and(|s| s.item.lazy)
-        });
-        if lazy != self.lazy {
-            self.lazy = lazy;
-            if let Some((id, slot)) = lazy
-                && let Some(Some(entry)) = shown(&self.state).get(slot)
-            {
-                effects.push(Effect::Children(id, entry.item_ref.clone()));
-            }
-        }
-
-        let dropped = session.filter(|_| self.waits_for_a_pick());
-        if dropped != self.dropped {
-            self.dropped = dropped;
-            self.restart_idle();
-        }
-
-        let undoable = note_of(&self.state).is_some_and(|note| note.undo);
-        let note = session.map(|id| (id, expires(&self.state), undoable));
-        if note != self.note {
-            self.note = note;
-            stop(NOTE);
-            if let Some((_, true, undo)) = note {
-                timer(NOTE, if undo { UNDO_NOTE_MS } else { NOTE_MS });
-            }
-            // Enter or Space then undoes, without a mouse.
-            self.undo_focused = undoable;
-        }
-
-        self.draw();
-
-        let said = match note_of(&self.state) {
-            Some(note) => note.text.clone(),
-            None => announcement(&self.state).unwrap_or_default(),
-        };
-        if said != self.said {
-            self.said.clone_from(&said);
-            if !said.is_empty() {
-                effects.push(Effect::Announce(said));
-            }
-        }
-        effects
-    }
-
     /// Ends an opening fade that is over by the clock. `WM_TIMER` comes after everything else in
     /// the queue, so whatever does arrive finishes the fade too.
     fn settle(&mut self) {
-        if self.entered.is_some_and(|at| since(at, ENTER_MS) >= 1.0) {
+        if self.view.fade_over(Instant::now()) {
             self.draw();
         }
     }
 
     fn draw(&mut self) {
-        let (Some(bounds), Some(session)) = (self.bounds, self.model_session()) else {
+        let (Some(bounds), Some(session)) = (self.bounds, self.view.model_session()) else {
             return;
         };
         let (Some(painter), Some(surface)) = (self.painter.as_mut(), self.surface.as_ref()) else {
             return;
         };
-        let moving = motion();
-        let enter = match self.entered {
-            Some(at) if moving => since(at, ENTER_MS),
-            _ => 1.0,
+        let Some((frame, moves)) = self.view.picture(Instant::now(), motion()) else {
+            return;
         };
-        let note = note_of(&self.state);
-        let plain = self.state.query.is_empty()
-            && note.is_none()
-            && self.state.model.as_ref().is_some_and(|m| !m.waiting);
-        let view = View {
-            set: self.state.set,
-            ring: self.state.ring,
-            sub: self.state.sub,
-            lit: self
-                .state
-                .kid
-                .map(Lit::Child)
-                .or(self.state.on.map(Lit::Slot)),
-        };
-        let (pose, shifting) = self.motion.frame(
-            Instant::now(),
-            (moving && plain).then_some(session),
-            view,
-            self.way,
-        );
-        // It fills even without animation effects: it is information.
-        let hold = self.held_since.map_or(0.0, |at| since(at, HOLD_MS as f32));
-        let eased = if enter < 1.0 { ease_out(enter) } else { 1.0 };
-        let frame = Frame {
-            enter: eased,
-            pose,
-            hold,
-            undo_focused: self.undo_focused,
-            focused: self.focused,
-        };
-        let alpha = opacity(eased);
+        let alpha = opacity(frame.enter);
         let colours = colours();
         #[cfg(feature = "e2e")]
         let begun = Instant::now();
         let paint = |painter: &mut Painter, surface: &Surface| {
             painter
-                .draw(surface, &self.state, frame, &colours)
+                .draw(surface, &self.view.state, frame, &colours)
                 .and_then(|()| window::present(surface.dc, bounds, alpha))
         };
         let drawn = paint(painter, surface).or_else(|e| {
@@ -435,10 +258,6 @@ impl Ui {
             }
             return;
         }
-        if enter >= 1.0 {
-            self.entered = None;
-        }
-        let moves = enter < 1.0 || shifting || (self.held_since.is_some() && hold < 1.0);
         if !moves {
             self.clock = None;
         } else if self.clock.is_none() && window::handle().is_some() {
@@ -469,11 +288,11 @@ impl Ui {
     /// Test builds only: how long the input took to show its ring or set.
     #[cfg(feature = "e2e")]
     fn log_view(&mut self) -> bool {
-        let view = (self.state.set, self.state.ring);
-        if view == self.view {
+        let view = (self.view.state.set, self.view.state.ring);
+        if view == self.seen {
             return false;
         }
-        self.view = view;
+        self.seen = view;
         if let Some(at) = self.asked.take() {
             let ms = at.elapsed().as_secs_f64() * 1000.0;
             tracing::info!("view set={} ring={:?} ms={ms:.1}", view.0, view.1);
@@ -503,8 +322,8 @@ impl Ui {
         took.sort_by(f64::total_cmp);
         tracing::info!(
             "frames set={} ring={:?} count={} median_ms={:.2} max_ms={:.2} gap_ms={gap:.1}",
-            self.state.set,
-            self.state.ring,
+            self.view.state.set,
+            self.view.state.ring,
             took.len(),
             took[took.len() / 2],
             took[took.len() - 1],
@@ -514,8 +333,8 @@ impl Ui {
     /// Test builds only: what is on screen and where, so that a test can read and click it.
     #[cfg(feature = "e2e")]
     fn log_state(&mut self) {
-        use whirl_core::wheel_state::hub_text;
-        let (Some(model), Some(bounds)) = (self.state.model.as_ref(), self.bounds) else {
+        use whirl_core::wheel_state::{hub_text, note_of};
+        let (Some(model), Some(bounds)) = (self.view.state.model.as_ref(), self.bounds) else {
             return;
         };
         let k = f64::from(bounds.size) / SIZE;
@@ -525,7 +344,7 @@ impl Ui {
                 bounds.y + (f64::from(y) * k).round() as i32,
             )
         };
-        let (slots, kids) = crate::paint::places(&self.state);
+        let (slots, kids) = crate::paint::places(&self.view.state);
         let mut at = String::new();
         for place in slots.iter().flatten().chain(&kids) {
             let (x, y) = screen(place.x, place.icon_y);
@@ -534,119 +353,136 @@ impl Ui {
         if let Some([left, top, right, bottom]) = self
             .painter
             .as_mut()
-            .and_then(|p| p.undo_button(&self.state))
+            .and_then(|p| p.undo_button(&self.view.state))
         {
             let (x, y) = screen((left + right) / 2.0, (top + bottom) / 2.0);
             at.push_str(&format!("Undo@{x},{y};"));
         }
         let set = model
             .sets
-            .get(self.state.set)
+            .get(self.view.state.set)
             .map_or("-", |s| s.id.as_str());
         let line = format!(
             "state session={} set={set} ring={:?} on={:?} kid={:?} query={} holding={} progress={} note={:?} hub=[{}] at=[{at}]",
             model.session,
-            self.state.ring,
-            self.state.on,
-            self.state.kid,
-            self.state.query.chars().count(),
-            u8::from(self.state.holding.is_some()),
-            self.state.progress.is_some(),
-            note_of(&self.state).map(|n| n.text.as_str()),
-            hub_text(&self.state).join("|"),
+            self.view.state.ring,
+            self.view.state.on,
+            self.view.state.kid,
+            self.view.state.query.chars().count(),
+            u8::from(self.view.state.holding.is_some()),
+            self.view.state.progress.is_some(),
+            note_of(&self.view.state).map(|n| n.text.as_str()),
+            hub_text(&self.view.state).join("|"),
         );
         if line != self.line {
             tracing::info!("{line}");
             self.line = line;
         }
     }
-
-    fn step(&mut self, event: Event) -> Intent {
-        let (before, was) = (self.state.set, self.model_session());
-        let new_model = matches!(event, Event::Model(_));
-        let back = matches!(event, Event::Spin(delta) if delta < 0.0)
-            || matches!(
-                event,
-                Event::Key {
-                    key: Key::PageUp,
-                    ..
-                }
-            );
-        let (next, intent) = step(std::mem::take(&mut self.state), event);
-        self.state = next;
-        let session = self.model_session();
-        if new_model {
-            self.motion = Motion::default();
-            // A new session fades and grows in. A change within one does not.
-            if session != was || session != self.session {
-                self.entered = Some(Instant::now());
-                self.session = session;
-            }
-        } else if self.state.set != before && session.is_some() {
-            self.way = if back { -1.0 } else { 1.0 };
-        }
-        intent
-    }
 }
 
-fn apply(effects: Vec<Effect>) {
-    let Some(app) = app() else {
+/// Hands `input` to the wheel and carries out what comes back.
+fn run(input: Input) {
+    let Some(effects) = with(|ui| ui.view.handle(input, Instant::now())) else {
         return;
     };
     for effect in effects {
-        match effect {
-            Effect::RingOpened(session) => wheel::ring_opened(&app, session),
-            Effect::Children(session, item_ref) => {
-                if let Ok(items) = wheel::ring_children(&app, session, &item_ref) {
-                    children(session, item_ref, items);
-                }
+        carry_out(effect);
+    }
+}
+
+const fn timer_id(id: TimerId) -> usize {
+    match id {
+        TimerId::Dwell => DWELL,
+        TimerId::Hold => HOLD,
+        TimerId::Idle => IDLE,
+        TimerId::Note => NOTE,
+    }
+}
+
+/// Nothing is borrowed here: most of this can send a message back to the window.
+fn carry_out(effect: Effect) {
+    match effect {
+        Effect::Draw => {
+            let _ = with(Ui::draw);
+        }
+        Effect::StartTimer(id, ms) => {
+            // A slot is rested on: what opens is timed from here.
+            #[cfg(feature = "e2e")]
+            if ms == DWELL_MS {
+                let _ = with(Ui::asked);
             }
-            Effect::Announce(text) => {
-                if let Some(hwnd) = window::handle() {
-                    uia::announce(hwnd, &text);
-                }
+            timer(timer_id(id), ms);
+        }
+        Effect::StopTimer(id) => stop(timer_id(id)),
+        Effect::Then(after) => run(Input::Then(after)),
+        Effect::WatchEscape(wanted) => watch_escape(!wanted),
+        Effect::Announce(text) => {
+            if let Some(hwnd) = window::handle() {
+                uia::announce(hwnd, &text);
+            }
+        }
+        effect => {
+            if let Some(app) = app() {
+                in_session(&app, effect);
             }
         }
     }
 }
 
-/// Runs one event through the state, does what it means, then draws.
-fn dispatch(event: Event) -> Intent {
-    let pressed = matches!(event, Event::Press(_));
-    let Some((session, intent)) = with(|ui| (ui.model_session(), ui.step(event))) else {
-        return Intent::None;
-    };
-    if let (Some(app), Some(session)) = (app(), session) {
-        // A refusal means the session changed in the meantime: the new one is drawn already.
-        match intent.clone() {
-            Intent::None => {}
-            Intent::Activate(item) => {
-                let _ = wheel::activate(&app, session, &item);
-            }
-            Intent::Hold(item) => {
-                let by = if pressed {
-                    wheel::mouse_button()
-                } else {
-                    VK_RETURN.0
-                };
-                let _ = wheel::begin_hold(&app, session, item, by);
-            }
-            Intent::LetGo => wheel::close(&app, "release"),
-            Intent::CancelHold => wheel::cancel_hold(&app),
-            Intent::CancelConvert => wheel::converting::cancel(&app),
-            Intent::Close => wheel::close_wheel(&app, session, false),
+/// What the wheel means for the session.
+fn in_session(app: &AppState, effect: Effect) {
+    match effect {
+        Effect::Run { session, item } => {
+            let _ = wheel::activate(app, session, &item);
         }
+        Effect::Hold {
+            session,
+            item,
+            by_pointer,
+        } => {
+            let by = if by_pointer {
+                wheel::mouse_button()
+            } else {
+                VK_RETURN.0
+            };
+            let _ = wheel::begin_hold(app, session, item, by);
+        }
+        Effect::Held { session, item } => {
+            if wheel::still_held(app) {
+                let _ = wheel::activate(app, session, &item);
+            } else {
+                // Its release never arrived.
+                run(Input::Release { on_undo: false });
+            }
+        }
+        Effect::CancelHold => wheel::cancel_hold(app),
+        Effect::CancelConvert => wheel::converting::cancel(app),
+        Effect::Hush => wheel::converting::hush(app),
+        Effect::Undo => wheel::converting::undo(app),
+        Effect::Close(Close::Released) => wheel::close(app, "release"),
+        Effect::Close(Close::Escape) => wheel::close(app, "esc"),
+        Effect::Close(Close::Session { session, idle }) => wheel::close_wheel(app, session, idle),
+        Effect::RingOpened(session) => wheel::ring_opened(app, session),
+        Effect::DropKept(session) => wheel::drop_kept(app, session),
+        Effect::Children { session, item } => {
+            if let Ok(items) = wheel::ring_children(app, session, &item) {
+                run(Input::Children {
+                    session,
+                    item_ref: item,
+                    items,
+                });
+            }
+        }
+        Effect::Blur => wheel::blur(app),
+        // Carried out before.
+        Effect::Draw
+        | Effect::StartTimer(..)
+        | Effect::StopTimer(_)
+        | Effect::Then(_)
+        | Effect::WatchEscape(_)
+        | Effect::Announce(_) => {}
     }
-    apply(with(Ui::sync).unwrap_or_default());
-    intent
-}
-
-fn children(session: u32, item_ref: ItemRef, items: Vec<ViewItem>) {
-    dispatch(Event::Children {
-        session,
-        item_ref,
-        items,
-    });
 }
 
 /// Puts an empty wheel at `bounds` without giving it focus. False when nothing can be drawn.
@@ -673,7 +509,7 @@ pub fn show(bounds: Bounds) -> bool {
         // Showing a window under the mouse sends a move: that one is not a move.
         let mut cursor = POINT::default();
         // SAFETY: the call fills the point.
-        ui.mouse = unsafe { GetCursorPos(&mut cursor) }
+        ui.view.mouse = unsafe { GetCursorPos(&mut cursor) }
             .ok()
             .map(|()| (cursor.x, cursor.y));
         if let Err(e) = cleared {
@@ -689,8 +525,7 @@ pub fn show(bounds: Bounds) -> bool {
 }
 
 pub fn set_model(model: WheelModel) {
-    let _ = with(Ui::stop_dwell);
-    dispatch(Event::Model(model));
+    run(Input::Model(model));
     // Called once the keyboard was asked for, so a wheel that has it starts no thread.
     watch_escape(window::handle() == Some(window::foreground()));
 }
@@ -705,21 +540,15 @@ fn watch_escape(keyboard: bool) {
             && let Some(app) = app
         {
             ui.watch = Some(Watch::start(escape::key, move |stopped| {
-                app.post(move |app| {
+                app.post(move |_| {
                     if !stopped.load(Ordering::SeqCst) {
                         tracing::info!("escape without the keyboard");
-                        escaped(app);
+                        run(Input::Escape);
                     }
                 });
             }));
         }
     });
-}
-
-/// Escape closes the wheel. A conversion goes on, and its result stays away unless it failed.
-fn escaped(app: &AppState) {
-    wheel::converting::hush(app);
-    wheel::close(app, "esc");
 }
 
 /// Hides the window and frees what only an open wheel needs.
@@ -742,7 +571,7 @@ pub fn close() {
 
 /// What stands under "Working", as "12 of 240 MB".
 pub fn amount(text: String) {
-    dispatch(Event::Amount(text));
+    run(Input::Amount(text));
 }
 
 fn cursor() -> Option<(i32, i32)> {
@@ -755,7 +584,7 @@ fn cursor() -> Option<(i32, i32)> {
 /// seen. A choice made by keys stays while the mouse rests.
 fn catch_up(at: (i32, i32)) {
     let moved = with(|ui| {
-        let new = ui.mouse.replace(at) != Some(at);
+        let new = ui.view.moved(at);
         let origin = ui.bounds.filter(|_| new)?;
         Some(ui.units(f64::from(at.0 - origin.x), f64::from(at.1 - origin.y)))
     })
@@ -771,13 +600,11 @@ pub fn let_go() {
     if let Some(at) = cursor() {
         catch_up(at);
     }
-    let _ = with(Ui::stop_dwell);
-    dispatch(Event::LetGo);
+    run(Input::LetGo);
 }
 
 pub fn progress(fraction: f32) {
-    let _ = with(Ui::stop_dwell);
-    dispatch(Event::Progress(fraction));
+    run(Input::Progress(fraction));
 }
 
 /// Window pixels to wheel units.
@@ -789,67 +616,21 @@ pub fn units(x: f64, y: f64) -> Option<(f32, f32)> {
 pub fn pointer(x: f32, y: f32) {
     // A drag reaches the wheel here, not through its window.
     let _ = with(Ui::settle);
-    let Some(under) = with(|ui| hit_at(&ui.state, x, y)) else {
-        return;
-    };
-    dispatch(Event::Hover(under));
-    let _ = with(|ui| {
-        ui.restart_idle();
-        match under {
-            Hit::Slot(_) | Hit::Child(_) if ui.dwell == Some(under) => {}
-            Hit::Child(i)
-                if ui.state.sub.is_none()
-                    && ring_items(&ui.state).get(i).is_some_and(|s| opens(s.item)) =>
-            {
-                ui.dwell = Some(under);
-                timer(DWELL, CHILD_DWELL_MS);
-            }
-            Hit::Slot(_) => {
-                ui.dwell = Some(under);
-                #[cfg(feature = "e2e")]
-                ui.asked();
-                timer(DWELL, DWELL_MS);
-            }
-            _ => ui.stop_dwell(),
-        }
-    });
+    run(Input::Pointer { x, y });
 }
 
 pub fn leave() {
-    let _ = with(Ui::stop_dwell);
-    dispatch(Event::Hover(Hit::None));
+    run(Input::Left);
 }
 
 /// Files were let go at this point, in wheel units.
 pub fn dropped(x: f32, y: f32) {
-    let Some(under) = with(|ui| {
-        ui.stop_dwell();
-        hit_at(&ui.state, x, y)
-    }) else {
-        return;
-    };
-    let intent = dispatch(Event::Drop(under));
-    let open = with(|ui| {
-        ui.restart_idle();
-        ui.model_session().map(|id| (id, ui.state.ring.is_some()))
-    })
-    .flatten();
-    // The drag is over and the wheel stays: it takes the keyboard, so that Escape reaches it.
-    if let (Some(app), Some((session, ringed))) = (app(), open) {
-        // Even if the ring was already open: after a drop the wheel takes focus on this call.
-        if ringed && intent == Intent::None {
-            wheel::ring_opened(&app, session);
-        } else {
-            wheel::drop_kept(&app, session);
-        }
-    }
+    run(Input::Dropped { x, y });
 }
 
 /// The wheel ended the drag itself, and has the files or the link.
 pub fn took() {
-    let _ = with(Ui::stop_dwell);
-    dispatch(Event::Took);
-    let _ = with(|ui| ui.restart_idle());
+    run(Input::Took);
 }
 
 fn down(key: VIRTUAL_KEY) -> bool {
@@ -891,7 +672,7 @@ fn key_down(code: u16, repeat: bool) {
     if let Some((mods, vk)) = quick() {
         // A key was used last: the mouse counts again once it moves from here.
         if let Some(at) = cursor() {
-            let _ = with(|ui| ui.mouse = Some(at));
+            let _ = with(|ui| ui.view.mouse = Some(at));
         }
         // The shortcut's own key repeats for as long as it is held.
         if repeat && code == vk {
@@ -901,7 +682,7 @@ fn key_down(code: u16, repeat: bool) {
             && !modified()
         {
             let _ = with(|ui| ui.swallow = true);
-            key(Key::Char(c), repeat);
+            run(Input::Typed { char: c, repeat });
             return;
         }
     }
@@ -909,7 +690,7 @@ fn key_down(code: u16, repeat: bool) {
         // Escape closes even while Ctrl or Shift is down.
         && (name == Key::Escape || !modified())
     {
-        key(name, repeat);
+        run(Input::Key { key: name, repeat });
     }
 }
 
@@ -928,29 +709,6 @@ fn named(code: u16) -> Option<Key> {
     })
 }
 
-fn key(key: Key, repeat: bool) {
-    let Some((open, undo)) = with(|ui| (ui.state.model.is_some(), ui.undo_focused)) else {
-        return;
-    };
-    if !open {
-        return;
-    }
-    // The Undo button takes its own keys.
-    if undo && matches!(key, Key::Enter | Key::Char(' ')) {
-        if !repeat && let Some(app) = app() {
-            wheel::converting::undo(&app);
-        }
-        return;
-    }
-    if key == Key::Escape
-        && let Some(app) = app()
-    {
-        wheel::converting::hush(&app);
-    }
-    dispatch(Event::Key { key, repeat });
-    let _ = with(|ui| ui.restart_idle());
-}
-
 /// One UTF-16 unit of typed text. A character outside the first plane comes as two.
 fn typed(unit: u16, repeat: bool) {
     if with(|ui| std::mem::take(&mut ui.swallow)) == Some(true) || (repeat && quick().is_some()) {
@@ -967,7 +725,7 @@ fn typed(unit: u16, repeat: bool) {
     let units = if high == 0 { &units[1..] } else { &units[..] };
     for c in char::decode_utf16(units.iter().copied()).flatten() {
         if !c.is_control() && !modified() {
-            key(Key::Char(c), repeat);
+            run(Input::Typed { char: c, repeat });
         }
     }
 }
@@ -979,43 +737,15 @@ fn point(lparam: LPARAM) -> (f64, f64) {
 }
 
 fn tick(id: usize) {
-    match id {
-        DWELL => {
-            stop(DWELL);
-            match with(|ui| ui.dwell).flatten() {
-                Some(Hit::Slot(slot)) => {
-                    dispatch(Event::Dwell(slot));
-                }
-                Some(Hit::Child(child)) => {
-                    dispatch(Event::DwellChild(child));
-                }
-                _ => {}
-            }
-        }
-        HOLD => {
-            stop(HOLD);
-            if let (Some(app), Some(Some((session, item)))) = (app(), with(|ui| ui.hold.clone())) {
-                if wheel::still_held(&app) {
-                    let _ = wheel::activate(&app, session, &item);
-                } else {
-                    // Its release never arrived.
-                    dispatch(Event::Release);
-                }
-            }
-        }
-        IDLE => {
-            stop(IDLE);
-            if let (Some(app), Some(Some(session))) = (app(), with(|ui| ui.model_session())) {
-                wheel::close_wheel(&app, session, true);
-            }
-        }
-        NOTE => {
-            stop(NOTE);
-            dispatch(Event::Expire);
-        }
-        WARM => warm(),
-        _ => {}
-    }
+    let id = match id {
+        DWELL => TimerId::Dwell,
+        HOLD => TimerId::Hold,
+        IDLE => TimerId::Idle,
+        NOTE => TimerId::Note,
+        WARM => return warm(),
+        _ => return,
+    };
+    run(Input::Timer(id));
 }
 
 /// A message of the wheel window. `None` leaves it to Windows.
@@ -1030,8 +760,8 @@ pub fn message(hwnd: isize, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
                 if let Some(clock) = &ui.clock {
                     clock.taken();
                 }
-                ui.draw();
             });
+            run(Input::Tick);
         }
         WM_APP => {
             if let Some(app) = app() {
@@ -1046,7 +776,7 @@ pub fn message(hwnd: isize, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
             let moved = with(|ui| {
                 let origin = ui.bounds.map_or((0, 0), |b| (b.x, b.y));
                 let at = Some((origin.0 + x as i32, origin.1 + y as i32));
-                std::mem::replace(&mut ui.mouse, at) != at
+                at.is_some_and(|at| ui.view.moved(at))
             });
             if moved == Some(true)
                 && let Some((x, y)) = units(x, y)
@@ -1072,57 +802,43 @@ pub fn message(hwnd: isize, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
             let (x, y) = point(lparam);
             // SAFETY: our own window, on its thread.
             unsafe { SetCapture(window) };
-            let under = with(|ui| {
+            let pressed = with(|ui| {
                 let at = ui.units(x, y);
-                ui.undo_pressed = ui.on_undo(at);
-                if ui.undo_pressed {
-                    return None;
-                }
-                ui.stop_dwell();
+                (at, ui.on_undo(at))
+            });
+            if let Some(((x, y), on_undo)) = pressed {
                 #[cfg(feature = "e2e")]
-                ui.asked();
-                Some(hit_at(&ui.state, at.0, at.1))
-            })
-            .flatten();
-            if let Some(under) = under {
-                dispatch(Event::Press(under));
+                if !on_undo {
+                    let _ = with(Ui::asked);
+                }
+                run(Input::Press { x, y, on_undo });
             }
         }
-        WM_RBUTTONDOWN => {
-            dispatch(Event::Back);
-        }
+        WM_RBUTTONDOWN => run(Input::Secondary),
         WM_LBUTTONUP => {
             let (x, y) = point(lparam);
-            let undo = with(|ui| {
+            let on_undo = with(|ui| {
                 let at = ui.units(x, y);
-                std::mem::take(&mut ui.undo_pressed) && ui.on_undo(at)
-            });
+                ui.on_undo(at)
+            }) == Some(true);
             // SAFETY: releases the capture taken on the press, if it is still ours.
             let _ = unsafe { ReleaseCapture() };
-            if undo == Some(true)
-                && let Some(app) = app()
-            {
-                wheel::converting::undo(&app);
-            } else {
-                dispatch(Event::Release);
-            }
+            run(Input::Release { on_undo });
         }
         // A lost capture cancels a hold.
-        WM_CAPTURECHANGED => {
-            dispatch(Event::Release);
-        }
+        WM_CAPTURECHANGED => run(Input::Release { on_undo: false }),
         WM_MOUSEWHEEL => {
             let delta = (wparam.0 >> 16) as u16 as i16;
             // Down is the next set.
             #[cfg(feature = "e2e")]
             let _ = with(Ui::asked);
-            dispatch(Event::Spin(-f32::from(delta)));
+            run(Input::Scroll(-f32::from(delta)));
         }
         WM_KEYDOWN => key_down(wparam.0 as u16, repeat),
         // With Alt down a release is a system one.
         WM_KEYUP | WM_SYSKEYUP => {
             if let Some(name) = named(wparam.0 as u16) {
-                dispatch(Event::Keyup(name));
+                run(Input::KeyUp(name));
             }
             if let Some(app) = app() {
                 wheel::quick::key_up(&app);
@@ -1146,22 +862,10 @@ pub fn message(hwnd: isize, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
         }
         WM_SYSCOMMAND if wparam.0 & 0xFFF0 == SC_KEYMENU as usize => {}
         WM_ACTIVATE => {
-            let active = wparam.0 as u16 != WA_INACTIVE as u16;
-            let _ = with(|ui| {
-                ui.focused = active;
-                ui.draw();
-            });
-            if !active && let Some(app) = app() {
-                wheel::blur(&app);
-            }
-            watch_escape(active);
+            run(Input::Focus(wparam.0 as u16 != WA_INACTIVE as u16));
             return None;
         }
-        WM_HOTKEY if wparam.0 == wheel::quick::ESCAPE as usize => {
-            if let Some(app) = app() {
-                escaped(&app);
-            }
-        }
+        WM_HOTKEY if wparam.0 == wheel::quick::ESCAPE as usize => run(Input::Escape),
         WM_CLOSE => {
             if let Some(app) = app() {
                 wheel::close(&app, "request");
@@ -1182,6 +886,9 @@ pub fn message(hwnd: isize, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
 #[cfg(test)]
 mod tests {
     use super::*;
+    use whirl_core::geometry::Hit;
+    use whirl_core::view::ItemRef;
+    use whirl_core::wheel_state::hit_at;
     use crate::wheel::{converting, fake};
     use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, MSG, PM_REMOVE, PeekMessageW};
 
@@ -1190,7 +897,7 @@ mod tests {
         let app = fake::app();
         APP.with(|slot| *slot.borrow_mut() = Some(app.clone()));
         let model = wheel::sample(&app);
-        let _ = with(|ui| ui.step(Event::Model(model)));
+        let _ = with(|ui| ui.view.handle(Input::Model(model), Instant::now()));
         app
     }
 
@@ -1202,14 +909,14 @@ mod tests {
             sub: None,
         };
         let _ = with(|ui| {
-            ui.state.holding = Some(item.clone());
-            ui.hold = ui.model_session().zip(Some(item.clone()));
+            ui.view.state.holding = Some(item.clone());
+            ui.view.hold = ui.view.model_session().zip(Some(item.clone()));
         });
         item
     }
 
     fn holding() -> bool {
-        with(|ui| ui.state.holding.is_some()) == Some(true)
+        with(|ui| ui.view.state.holding.is_some()) == Some(true)
     }
 
     fn send(msg: u32, wparam: usize, lparam: isize) -> Option<LRESULT> {
@@ -1227,7 +934,7 @@ mod tests {
             .expect("posted");
         let said = || {
             with(|ui| {
-                let note = ui.state.model.as_ref().and_then(|m| m.note.as_ref());
+                let note = ui.view.state.model.as_ref().and_then(|m| m.note.as_ref());
                 note.is_some_and(|n| n.text == "Finishing up")
             }) == Some(true)
         };
@@ -1252,7 +959,7 @@ mod tests {
                 .into_iter()
                 .flat_map(|r| (0..360).map(move |a| whirl_core::geometry::pt(r, f64::from(a))))
                 .map(|(x, y)| (x as f32, y as f32))
-                .filter(|&(x, y)| hit_at(&ui.state, x, y) == hit)
+                .filter(|&(x, y)| hit_at(&ui.view.state, x, y) == hit)
                 .nth(10)
         })
         .flatten();
@@ -1265,7 +972,7 @@ mod tests {
         let app = open();
         assert!(converting::loading(&app, 1, "Asking").is_some());
         assert!(converting::loaded(&app, 1, &fake::three_levels()));
-        let levels = || with(|ui| (ui.state.ring, ui.state.sub)).expect("state");
+        let levels = || with(|ui| (ui.view.state.ring, ui.view.state.sub)).expect("state");
         point_at(Hit::Slot(0));
         tick(DWELL);
         assert_eq!(levels(), (Some(0), None));
@@ -1290,7 +997,7 @@ mod tests {
         });
         dropped(260.0, 100.0);
         let state =
-            || with(|ui| (ui.state.dropped, ui.waits_for_a_pick(), ui.session)).expect("state");
+            || with(|ui| (ui.view.state.dropped, ui.view.waits_for_a_pick(), ui.view.session)).expect("state");
         assert!(fake::is_open(&app));
         // No idle timer while there is nothing to pick.
         let (let_go, waits, seen) = state();
@@ -1317,7 +1024,7 @@ mod tests {
             (0..520)
                 .step_by(10)
                 .flat_map(|x| (0..520).step_by(10).map(move |y| (x, y)))
-                .find(|&(x, y)| hit_at(&ui.state, x as f32, y as f32) == Hit::Slot(1))
+                .find(|&(x, y)| hit_at(&ui.view.state, x as f32, y as f32) == Hit::Slot(1))
         })
         .flatten()
         .expect("slot");
@@ -1327,15 +1034,15 @@ mod tests {
                 y: 1000 - py,
                 size: SIZE as u32,
             });
-            ui.mouse = Some((1000, 1000));
-            ui.state.on = Some(3);
+            ui.view.mouse = Some((1000, 1000));
+            ui.view.state.on = Some(3);
         });
         // It rests: a choice by keys stays.
         catch_up((1000, 1000));
-        assert_eq!(with(|ui| ui.state.on), Some(Some(3)));
-        let _ = with(|ui| ui.mouse = Some((0, 0)));
+        assert_eq!(with(|ui| ui.view.state.on), Some(Some(3)));
+        let _ = with(|ui| ui.view.mouse = Some((0, 0)));
         catch_up((1000, 1000));
-        assert_eq!(with(|ui| ui.state.on), Some(Some(1)));
+        assert_eq!(with(|ui| ui.view.state.on), Some(Some(1)));
     }
 
     #[test]
@@ -1366,11 +1073,11 @@ mod tests {
                 y: 0,
                 size: 520,
             });
-            ui.entered = Instant::now().checked_sub(std::time::Duration::from_secs(1));
+            ui.view.entered = Instant::now().checked_sub(std::time::Duration::from_secs(1));
         });
         // Any message but the fade's own timer.
         let _ = send(WM_MOUSEMOVE, 0, 0);
-        assert_eq!(with(|ui| ui.entered.is_none()), Some(true));
+        assert_eq!(with(|ui| ui.view.entered.is_none()), Some(true));
     }
 
     #[test]
@@ -1450,9 +1157,9 @@ mod tests {
                 y: 100,
                 size: 520,
             });
-            ui.mouse = Some((360, 188));
+            ui.view.mouse = Some((360, 188));
         });
-        let highlighted = || with(|ui| ui.state.on).flatten();
+        let highlighted = || with(|ui| ui.view.state.on).flatten();
         // The first slot, 172 above the centre.
         send(WM_MOUSEMOVE, 0, 260 | (88 << 16));
         assert_eq!(highlighted(), None);
@@ -1464,7 +1171,7 @@ mod tests {
     fn a_repeated_enter_does_not_undo() {
         let app = open();
         wheel::converting::arm_undo(&app);
-        let _ = with(|ui| ui.undo_focused = true);
+        let _ = with(|ui| ui.view.undo_focused = true);
         send(WM_KEYDOWN, usize::from(VK_RETURN.0), 1 << 30);
         assert!(wheel::converting::undo_armed(&app));
     }

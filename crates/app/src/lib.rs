@@ -12,3 +12,4 @@ pub mod icons;
 pub mod library_icons;
 pub mod motion;
 pub mod svg;
+pub mod view;
