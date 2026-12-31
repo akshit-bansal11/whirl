@@ -112,7 +112,6 @@ pub fn session(reader: &Reader, app: &AppState, foreground: isize, id: u32) -> S
 #[cfg(test)]
 mod tests {
     use super::*;
-    use whirl_core::config::Config;
     use whirl_core::defaults::defaults;
 
     const LONG: Duration = Duration::from_secs(5);
