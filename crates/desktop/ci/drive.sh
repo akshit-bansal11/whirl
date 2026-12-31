@@ -167,8 +167,17 @@ use() { # <action as json>: writes the settings; the app is not running
   A="$1" perl -0pe 's#\{\s*"kind": "snip"\s*\}#$ENV{A}#' "$pristine" >"$config"
 }
 # Started by this shell, the app has the shell's Accessibility; started by `open`, none.
+document() {
+  killall TextEdit 2>/dev/null
+  sleep 1
+  printf '%s' "${1:-}" >"$work/doc.txt"
+  open -a TextEdit "$work/doc.txt"
+  sleep 4
+}
+# A document is in front, as some program is for a person; its text is $1.
 start_trusted() {
   local ready
+  document "${1:-}"
   ready=$(have ready)
   "$app/Contents/MacOS/whirl" &
   more ready "$ready"
@@ -186,13 +195,6 @@ run_slice() { # <label>: opens the wheel, points at the item, lets go
   letgo
   sleep 2
 }
-document() {
-  killall TextEdit 2>/dev/null
-  sleep 1
-  : >"$work/doc.txt"
-  open -a TextEdit "$work/doc.txt"
-  sleep 4
-}
 
 echo "== typed command"
 kill_app
@@ -206,7 +208,6 @@ echo "== paste into the app in front, clipboard given back"
 kill_app
 use '{"kind":"paste","text":"whirlpaste"}'
 start_trusted
-document
 printf 'keepme' | pbcopy
 run_slice Snip
 shot pasted
@@ -220,7 +221,7 @@ check "pastes" test "$typed" = whirlpaste
 echo "== keys, then selected text"
 kill_app
 use '{"kind":"keys","keys":"Win+A"}'
-start_trusted
+start_trusted whirlpaste
 run_slice Snip
 texts=$(have 'context kind=text')
 "$poke" move:400:300
@@ -253,18 +254,17 @@ echo "== no paste into a password field"
 # The shortcut is not delivered while a password field has the keyboard, so the wheel is opened
 # first and the field takes the keyboard while it is open.
 kill_app
-killall TextEdit 2>/dev/null
 use '{"kind":"paste","text":"whirlpaste"}'
 start_trusted
 "$poke" secure "$work/secret" 40 &
 secure_pid=$!
-sleep 3
+sleep 6
 refused=$(have 'not typed: password field')
 painted=$(have 'painted session=')
 "$poke" move:400:300
 hold
 more 'painted session=' "$painted"
-sleep 5
+sleep 8
 read -r x y <<<"$(where Snip)"
 "$poke" "move:$((x - 3)):$y" "move:$x:$y" sleep:400
 letgo

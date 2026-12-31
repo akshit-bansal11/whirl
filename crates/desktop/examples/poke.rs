@@ -177,7 +177,7 @@ mod mac {
         }
     }
 
-    /// A window whose password field takes the keyboard after 6 seconds, so that a shortcut pressed
+    /// A window whose password field takes the keyboard after 12 seconds, so that a shortcut pressed
     /// before still arrives. What it holds is kept in `out`.
     fn secure(out: &str, seconds: f64) {
         // SAFETY: AppKit objects made on the main thread and kept until the process ends.
@@ -196,7 +196,7 @@ mod mac {
             let began = Instant::now();
             let mut focused = false;
             serve(app, seconds, || {
-                if !focused && began.elapsed() > Duration::from_secs(6) {
+                if !focused && began.elapsed() > Duration::from_secs(12) {
                     focused = true;
                     let _: bool = msg_send![window, makeFirstResponder: field];
                 }
