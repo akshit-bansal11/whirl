@@ -79,6 +79,8 @@ start
 check "starts without a tray" seen "ready"
 check "and says so" seen "no tray"
 stop
+# Kept as a new install has it: its targets are tried later.
+cp "$config" "$out/first.json"
 printf '#!/bin/sh\ntouch %s/opened\n' "$work" > "$work/open.sh"
 chmod +x "$work/open.sh"
 jq --arg target "$work/open.sh" '.pick = "quick" | .sets[0].slots |=

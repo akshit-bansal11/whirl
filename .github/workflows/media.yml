@@ -23,7 +23,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: media-out
-          key: whirl-media-${{ hashFiles('media-build/**') }}
+          key: whirl-media-ubuntu-24.04-${{ hashFiles('media-build/**', '.github/workflows/media.yml') }}
 
       - name: Install the cross compiler
         if: steps.cache.outputs.cache-hit != 'true'

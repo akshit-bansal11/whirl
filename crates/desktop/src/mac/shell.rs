@@ -10,14 +10,14 @@ use objc2::rc::autoreleasepool;
 use objc2::{class, msg_send};
 use whirl_app::addons::Held;
 use whirl_app::run::Launch;
-use whirl_app::session::{AppState, DragStep, Shell};
+use whirl_app::session::{self, AppState, DragStep, Shell};
 use whirl_app::video::{Downloader, Tools, Unready};
 use whirl_core::layout::Bounds;
 use whirl_core::store::Loaded;
 use whirl_core::view::{Context, Mode, Session, WheelModel, config_session};
 
 use super::sys::{Id, items, on_main, text};
-use super::{drag, files, hotkey, launch, panel, tray, ui};
+use super::{access, ax, drag, files, hotkey, launch, panel, picker, tray, ui};
 
 pub struct Mac;
 
@@ -47,6 +47,19 @@ pub(super) fn front() -> (i32, Option<String>) {
     })
 }
 
+/// The process numbers of every running program, without Whirl.
+pub(super) fn running() -> Vec<i32> {
+    // SAFETY: reads the list of running programs and the number of each.
+    unsafe {
+        let all: Id = msg_send![workspace(), runningApplications];
+        items(all)
+            .into_iter()
+            .map(|program| msg_send![program, processIdentifier])
+            .filter(|&number: &i32| number.unsigned_abs() != std::process::id())
+            .collect()
+    }
+}
+
 /// The programs that have a place in the Dock, without Whirl.
 pub(super) fn programs() -> Vec<(i32, String)> {
     // SAFETY: reads the list of running programs and three properties of each.
@@ -65,12 +78,21 @@ pub(super) fn programs() -> Vec<(i32, String)> {
     }
 }
 
-/// Brings the program of `window` to the front. False when it is gone or refuses.
+/// Brings the program of `window` to the front, and the window itself first when it names one.
+/// False when it is gone or refuses.
 pub(super) fn activate(window: isize) -> bool {
+    let program = if -window >= launch::LISTED {
+        match ax::raise((-window - launch::LISTED) as usize) {
+            Some(program) => program,
+            None => return false,
+        }
+    } else {
+        (-window) as i32
+    };
     // SAFETY: a program that has ended gives nil, which takes the message and says false. 2 is
     // "also over other programs".
     unsafe {
-        let program: Id = msg_send![class!(NSRunningApplication), runningApplicationWithProcessIdentifier: (-window) as i32];
+        let program: Id = msg_send![class!(NSRunningApplication), runningApplicationWithProcessIdentifier: program];
         msg_send![program, activateWithOptions: 2usize]
     }
 }
@@ -170,16 +192,53 @@ impl Shell for Mac {
     /// A release of Option opens no menu on macOS.
     fn mask_release(&self) {}
 
-    /// Programs only: the titles of windows need a permission.
+    /// Each window with its title when Accessibility is on, else the programs: titles need it, and
+    /// listing them is not worth asking for it.
     fn windows(&self) -> Result<Vec<(isize, String, String)>, String> {
-        Ok(programs()
-            .into_iter()
-            .map(|(number, name)| (-(number as isize), name.clone(), name))
-            .collect())
+        autoreleasepool(|_| {
+            ax::forget();
+            let trusted = access::trusted();
+            let mut all = Vec::new();
+            for (number, name) in programs() {
+                let listed = if trusted {
+                    ax::windows(number)
+                } else {
+                    Vec::new()
+                };
+                if listed.is_empty() {
+                    all.push((-(number as isize), name.clone(), name));
+                    continue;
+                }
+                for (at, title) in listed {
+                    all.push((-(launch::LISTED + at as isize), name.clone(), title));
+                }
+            }
+            #[cfg(feature = "e2e")]
+            tracing::info!(
+                "windows={} titled={}",
+                all.len(),
+                all.iter().filter(|(_, name, title)| name != title).count()
+            );
+            Ok(all)
+        })
     }
 
-    fn session(&self, app: &AppState, _foreground: isize, id: u32) -> Session {
-        config_session(&app.config(), Context::Everyday, id, Mode::Hotkey)
+    /// Selected text gets the text wheel, when Accessibility is on: opening the wheel never asks.
+    fn session(&self, app: &AppState, foreground: isize, id: u32) -> Session {
+        let selection = (foreground < 0 && access::trusted())
+            .then(|| autoreleasepool(|_| ax::selection()))
+            .flatten();
+        let config = app.config();
+        let context = session::choose(&config, selection.as_deref(), None);
+        let kind = if matches!(context, Context::Text) {
+            "text"
+        } else {
+            "everyday"
+        };
+        tracing::info!("context kind={kind}");
+        let mut session = config_session(&config, context, id, Mode::Hotkey);
+        session.selection = selection;
+        session
     }
 
     fn launcher(&self) -> &dyn Launch {
@@ -212,7 +271,7 @@ impl Shell for Mac {
     }
 
     fn pick_files(&self) -> Result<Vec<PathBuf>, String> {
-        Err("Choosing files is not available on macOS yet. Drag them onto the wheel.".to_owned())
+        Ok(picker::pick(tray::ask_for_files))
     }
 
     fn clipboard_files(&self) -> Result<Vec<PathBuf>, String> {

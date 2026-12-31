@@ -1,11 +1,15 @@
 //! `whirl-convert item-icon`: the picture of one menu item, taken from the shell for an app and
-//! from the site itself for a website. It runs here, away from `whirl.exe`, because every file it
+//! from the site itself for a website (Windows only). It runs here, away from `whirl.exe`, because every file it
 //! reads may come from a stranger. No error names a path or an address.
 
+#[cfg(windows)]
 mod shell;
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests;
+#[cfg(windows)]
 pub(crate) mod web;
+#[cfg(target_os = "macos")]
+mod workspace;
 
 use std::io::{BufRead, Read};
 use std::thread;
@@ -69,8 +73,18 @@ pub fn run(mut input: impl BufRead) -> Result<Vec<u8>, Error> {
 
 fn make(ask: Ask, picture: &[u8]) -> Result<Vec<u8>, Error> {
     let img = match ask {
+        #[cfg(windows)]
         Ask::App(target) => shell::icon(&target)?,
+        #[cfg(target_os = "macos")]
+        Ask::App(target) => workspace::icon(&target)?,
+        #[cfg(windows)]
         Ask::Site(address) => web::icon(&address, web::is_outside)?,
+        // Asking a site is not built for this system yet.
+        #[cfg(not(windows))]
+        Ask::Site(address) => {
+            drop(address);
+            return Err(crate::contract::not_here());
+        }
         Ask::Picture => picked(picture)?,
     };
     png_of(&fit(&img))

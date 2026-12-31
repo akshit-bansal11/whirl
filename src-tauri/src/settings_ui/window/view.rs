@@ -1,6 +1,8 @@
 //! Brings every control in line with the state, and places it.
 
+use super::super::controls::Ruler;
 use super::*;
+use whirl_app::settings_ui::layout::{self, Rect};
 
 /// Brings every control in line with the state.
 pub(super) fn refresh(win: &Win) {
@@ -160,68 +162,44 @@ fn title(model: &Model) -> String {
 
 fn layout(win: &Win, state: &mut State) {
     let look = &win.look;
-    let px = |v| look.px(v);
     let area = client(win.window);
-    let (width, height) = (area.right, area.bottom);
-    let top = &state.top;
-    let margin = px(12);
-    place(top.title, px(20), px(12), px(420), px(26));
-    place(top.undo, width - margin - px(72), px(8), px(72), px(30));
-    place(
-        top.status,
-        width - margin - px(72 + 12 + 160),
-        px(14),
-        px(160),
-        px(22),
-    );
-
-    let mut y = px(46);
-    let banner = text_of(top.banner);
-    if !banner.is_empty() {
-        let room = width - 2 * margin - px(if state.asking { 300 } else { 100 });
-        let (_, h) = measure(win.window, look.fonts().body, &banner, room);
-        let h = h.min(px(64));
-        place(top.banner, margin, y + px(4), room, h);
-        place(top.reload, width - margin - px(88), y, px(88), px(28));
-        place(top.keep, width - margin - px(288), y, px(108), px(28));
-        place(top.discard, width - margin - px(172), y, px(172), px(28));
-        y += h.max(px(28)) + px(8);
-    }
-
-    let body = height - y;
-    let nav = px(if width >= px(960) { 190 } else { 170 });
-    place(state.nav.panel, 0, y, nav, body);
-    state.nav.layout(look, nav, body);
-
+    let size = (area.right, area.bottom);
+    let ruler = Ruler {
+        look,
+        window: win.window,
+    };
     let wheels = state.model.as_ref().is_some_and(|m| m.page == Page::Wheels);
+    let banner = text_of(state.top.banner);
+    let asking = state.asking;
+    let frame = |tray| layout::frame(size, wheels, &banner, asking, tray, &ruler);
+    let put = |window, at: Rect| place(window, at.x, at.y, at.w, at.h);
+    let at = frame(0);
+    let top = &state.top;
+    put(top.title, at.title);
+    put(top.undo, at.undo);
+    put(top.status, at.status);
+    if !banner.is_empty() {
+        put(top.banner, at.banner);
+        put(top.reload, at.reload);
+        put(top.keep, at.keep);
+        put(top.discard, at.discard);
+    }
+    put(state.nav.panel, at.nav);
+    state.nav.layout(look, at.nav.w, at.nav.h);
+    put(state.panel.panel, at.panel);
+    state.panel.layout(look, at.panel.w, at.panel.h);
     if !wheels {
-        let w = (width - nav - margin).min(px(560));
-        place(state.panel.panel, nav + margin / 2, y, w, body);
-        state.panel.layout(look, w, body);
         return;
     }
-    let side = (px(260) + (width - px(960)) / 6).clamp(px(240), px(320));
-    place(state.panel.panel, width - side, y, side, body);
-    state.panel.layout(look, side, body);
-
-    let middle = width - nav - side;
     // Lay the row out first: the wheel takes what it leaves.
-    state.tray.layout(look, middle, px(400));
-    let tray = state.tray.height().min(body / 2);
-    let hint = px(22);
-    let wheel = middle.min(body - tray - hint - px(6)).max(px(200));
-    let left = nav + (middle - wheel) / 2;
-    place(top.canvas_label, left, y, 0, 0);
-    place(top.canvas, left, y, wheel, wheel);
-    place(top.hint, nav, y + wheel + px(2), middle, hint);
-    place(
-        state.tray.panel,
-        nav,
-        y + wheel + hint + px(4),
-        middle,
-        tray,
-    );
-    state.tray.layout(look, middle, tray);
+    state.tray.layout(look, at.tray.w, look.px(400));
+    let at = frame(state.tray.height());
+    let top = &state.top;
+    place(top.canvas_label, at.canvas.x, at.canvas.y, 0, 0);
+    put(top.canvas, at.canvas);
+    put(top.hint, at.hint);
+    put(state.tray.panel, at.tray);
+    state.tray.layout(look, at.tray.w, at.tray.h);
 }
 
 /// Only the figures of a download changed: the rest of the window is not painted again.

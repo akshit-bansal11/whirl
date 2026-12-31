@@ -62,6 +62,8 @@ sleep 1
 pkill -f 'Whirl.app/Contents/MacOS/whirl$'
 sleep 2
 config="$HOME/Library/Application Support/Whirl/config.json"
+pristine=$work/first.json
+cp "$config" "$pristine"
 perl -0pi -e 's#"kind": "snip"#"kind": "open", "target": "/System/Applications/Calculator.app"#' "$config"
 check "settings changed" grep -q Calculator.app "$config"
 open -n "$app"
@@ -151,6 +153,173 @@ footprint -p "$pid" 2>/dev/null | grep -i -m3 'footprint'
 grep -F -e 'painted session=' -e 'warmed ms=' "$log"
 check "still running" kill -0 "$pid"
 kill "$pid" 2>/dev/null
+
+
+# Actions, one at a time: the Snip slice of the first settings stands for each.
+kill_app() {
+  pkill -f 'Whirl.app/Contents/MacOS/whirl' 2>/dev/null
+  sleep 2
+}
+have() { local n; n=$(grep -cF -- "$1" "$log" 2>/dev/null); echo "${n:-0}"; }
+# Waits for one more line with $1 than the $2 there were.
+more() { seen "$1" $(($2 + 1)); }
+use() { # <action as json>: writes the settings; the app is not running
+  A="$1" perl -0pe 's#\{\s*"kind": "snip"\s*\}#$ENV{A}#' "$pristine" >"$config"
+}
+document() {
+  killall TextEdit 2>/dev/null
+  sleep 1
+  printf '%s' "${1:-}" >"$work/doc.txt"
+  open -a TextEdit "$work/doc.txt"
+  sleep 4
+}
+# Started by this shell, the app has the shell's Accessibility; started by `open`, none. A document
+# is in front, as some program is for a person; its text is $1.
+start_trusted() {
+  local ready
+  document "${1:-}"
+  ready=$(have ready)
+  "$app/Contents/MacOS/whirl" &
+  more ready "$ready"
+  sleep 2
+}
+run_slice() { # <label>: opens the wheel, points at the item, lets go
+  local painted
+  painted=$(have 'painted session=')
+  "$poke" move:400:300
+  hold
+  more 'painted session=' "$painted"
+  sleep 0.5
+  read -r x y <<<"$(where "$1")"
+  "$poke" "move:$((x - 3)):$y" "move:$x:$y" sleep:400
+  letgo
+  sleep 2
+}
+
+echo "== typed command"
+kill_app
+use '{"kind":"run","command":"touch '"$work"'/ran"}'
+start_trusted
+check "has Accessibility" seen "accessibility trusted=true"
+run_slice Snip
+check "runs a typed command" test -f "$work/ran"
+
+echo "== paste into the app in front, clipboard given back"
+kill_app
+use '{"kind":"paste","text":"whirlpaste"}'
+start_trusted
+printf 'keepme' | pbcopy
+run_slice Snip
+shot pasted
+check "gives the clipboard back" test "$(pbpaste)" = keepme
+# Select all and copy, to see what the document holds.
+"$poke" tap:0:1048576 tap:8:1048576 sleep:500
+typed=$(pbpaste)
+echo "document: $typed"
+check "pastes" test "$typed" = whirlpaste
+
+echo "== keys, then selected text"
+kill_app
+use '{"kind":"keys","keys":"Win+A"}'
+start_trusted whirlpaste
+run_slice Snip
+texts=$(have 'context kind=text')
+"$poke" move:400:300
+hold
+check "selected text gets the text wheel" more 'context kind=text' "$texts"
+sleep 1
+shot text-wheel
+read -r x y <<<"$(where Copy)"
+"$poke" "move:$((x - 3)):$y" "move:$x:$y" sleep:400
+letgo
+sleep 2
+check "copies what the keys selected" test "$(pbpaste)" = whirlpaste
+
+echo "== window titles"
+kill_app
+start_trusted
+"$poke" move:400:300
+hold
+sleep 1
+read -r x y <<<"$(where Windows)"
+"$poke" "move:$((x - 3)):$y" "move:$x:$y" sleep:1200
+shot windows
+"$poke" tap:53:$opt sleep:300
+letgo
+grep -F 'windows=' "$log" | tail -1
+check "lists windows with titles" bash -c "grep -F 'windows=' '$log' | tail -1 | grep -qv 'titled=0'"
+sleep 1
+
+echo "== no paste into a password field"
+# While a password field has the keyboard the shortcut does not arrive and its keys read as let go,
+# so a wheel that stays is opened first, and the field takes the keyboard while it is open.
+kill_app
+use '{"kind":"paste","text":"whirlpaste"}'
+perl -0pi -e 's#("hotkey":\s*"[^"]*",)#$1 "pick": "manual",#' "$config"
+start_trusted
+"$poke" secure "$work/secret" 40 &
+secure_pid=$!
+sleep 6
+refused=$(have 'not typed: password field')
+painted=$(have 'painted session=')
+"$poke" move:400:300
+hold
+more 'painted session=' "$painted"
+letgo
+sleep 8
+read -r x y <<<"$(where Snip)"
+"$poke" "move:$((x - 3)):$y" "move:$x:$y" sleep:400 "down:$x:$y" "up:$x:$y"
+letgo
+sleep 2
+shot password
+check "refuses a password field" more 'not typed: password field' "$refused"
+check "typed nothing" test ! -s "$work/secret"
+kill "$secure_pid" 2>/dev/null
+
+echo "== snip and the file picker"
+kill_app
+cp "$pristine" "$config"
+start_trusted
+run_slice Snip
+check "starts the screenshot tool" pgrep -f 'Screenshot.app|screencaptureui'
+shot snip
+"$poke" tap:53:0 sleep:500
+killall Screenshot screencaptureui 2>/dev/null
+kill_app
+use '{"kind":"convert","source":"pick"}'
+start_trusted
+run_slice Snip
+sleep 2
+shot picker
+"$poke" tap:53:0 sleep:1500
+check "the picker opens and can be cancelled" seen "picker files=0"
+
+echo "== without Accessibility"
+kill_app
+use '{"kind":"paste","text":"whirlpaste"}'
+document
+untrusted=$(have 'accessibility trusted=false')
+open -n "$app"
+check "starts without the permission" more 'accessibility trusted=false' "$untrusted"
+sleep 2
+run_slice Snip
+check "asks when first needed" seen "accessibility asked"
+check "and fails" seen "run failed kind=paste"
+sleep 2
+shot no-access
+# The system's window is left alone, so its button can be pressed.
+seeing=$("$poke" over universalAccessAuthWarn)
+echo "first time: $seeing"
+check "the system's window is uncovered" test "$seeing" = "found=true shown=0 covering=0"
+failures=$(have 'run failed kind=paste')
+run_slice Snip
+check "fails again" more 'run failed kind=paste' "$failures"
+seeing=$("$poke" over universalAccessAuthWarn)
+echo "second time: $seeing"
+shot no-access-again
+check "then says why in the wheel" grep -qv ' shown=0 ' <<<"$seeing"
+killall TextEdit 2>/dev/null
+kill_app
 
 cp "$log" "$out/whirl.log"
 echo "::group::log"

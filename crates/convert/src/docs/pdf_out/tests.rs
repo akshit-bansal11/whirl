@@ -1,5 +1,5 @@
-//! Every PDF is opened twice: by `lopdf`, which also reads its text back, and by Windows'
-//! `Windows.Data.Pdf`, which also draws it.
+//! Every PDF is opened twice: by `lopdf`, which also reads its text back, and by the system's
+//! own reader (`Windows.Data.Pdf`, CoreGraphics), which also draws it.
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -7,12 +7,16 @@ use std::time::Instant;
 
 use lopdf::content::Content;
 use lopdf::{Dictionary, Document, Object};
+#[cfg(windows)]
 use windows::Data::Pdf::PdfPageRenderOptions;
+#[cfg(windows)]
 use windows::Storage::Streams::{DataReader, InMemoryRandomAccessStream};
 
 use super::super::sheet::{self, Cell, Sheet};
 use super::super::{markup, pack, write};
-use super::{font, open, picture};
+#[cfg(windows)]
+use super::open;
+use super::{font, page_count, picture};
 use crate::testing::Bench;
 
 /// The PDF of one input, made through the whole converter.
@@ -128,11 +132,8 @@ fn read(bytes: &[u8]) -> Read {
         }
         read.pages.push(squeeze(&out));
     }
-    let windows = open(bytes).expect("Windows opens it");
-    assert_eq!(
-        windows.PageCount().expect("count") as usize,
-        read.pages.len()
-    );
+    let counted = page_count(bytes).expect("the system opens it");
+    assert_eq!(counted as usize, read.pages.len());
     read
 }
 
@@ -140,7 +141,24 @@ fn squeeze(text: &str) -> String {
     text.chars().filter(|c| !c.is_whitespace()).collect()
 }
 
+/// The width and height of the first page, in points.
+fn page_size(bytes: &[u8]) -> (f32, f32) {
+    let doc = Document::load_mem(bytes).expect("reads");
+    let id = *doc.get_pages().values().next().expect("a page");
+    let page = doc.get_dictionary(id).expect("page");
+    let media = entry(&doc, page, "MediaBox").as_array().expect("box");
+    let number = |i: usize| media[i].as_float().expect("number");
+    (number(2), number(3))
+}
+
+/// Page `index` as CoreGraphics draws it, as a PNG.
+#[cfg(target_os = "macos")]
+fn draw(bytes: &[u8], index: u32) -> Vec<u8> {
+    crate::pdf::draw(bytes, index, 108)
+}
+
 /// Page `index` as Windows draws it, as a PNG.
+#[cfg(windows)]
 fn draw(bytes: &[u8], index: u32) -> Vec<u8> {
     let page = open(bytes).expect("opens").GetPage(index).expect("page");
     let size = page.Size().expect("size");
@@ -310,13 +328,8 @@ fn every_slide_is_a_page() {
         assert_eq!(pages, ["firstslide", "secondslide"], "{name}");
     }
     let out = pdf("a.pptx", &pptx());
-    let size = open(&out)
-        .expect("opens")
-        .GetPage(0)
-        .expect("page")
-        .Size()
-        .expect("size");
-    assert!(size.Width > size.Height, "the slide's own shape");
+    let (width, height) = page_size(&out);
+    assert!(width > height, "the slide's own shape");
 }
 
 fn book() -> Vec<Sheet> {
@@ -379,13 +392,8 @@ fn a_wide_table_goes_on_over_further_pages() {
     for c in 0..40 {
         assert!(text.contains(&format!("value-1-{c}")), "{c}");
     }
-    let size = open(&out)
-        .expect("opens")
-        .GetPage(0)
-        .expect("page")
-        .Size()
-        .expect("size");
-    assert!(size.Width > size.Height, "on its side");
+    let (width, height) = page_size(&out);
+    assert!(width > height, "on its side");
 }
 
 #[test]
@@ -420,6 +428,25 @@ fn the_text_of_every_script_is_the_text_of_the_source() {
         assert_eq!(read.missing, 0, "{name} has glyphs no font holds");
         shot(&out, name);
     }
+}
+
+#[test]
+fn emoji_keep_their_text_and_are_seen() {
+    let source = "Smile 😀 thumbs 👍🏽 family 👨‍👩‍👧 done\n";
+    let out = pdf("a.txt", source.as_bytes());
+    assert_eq!(read(&out).text(), squeeze(source));
+    shot(&out, "emoji");
+}
+
+#[test]
+fn very_many_large_emoji_are_quick_and_small() {
+    let text = "# \u{1F600} \u{1F680} \u{1F600}\n\n".repeat(1_500);
+    let started = Instant::now();
+    let out = pdf("a.md", text.as_bytes());
+    let took = started.elapsed();
+    eprintln!("{} bytes, {took:?}", out.len());
+    assert!(took.as_secs() < 60, "{took:?}");
+    assert!(out.len() < 3 << 20, "{}", out.len());
 }
 
 #[test]
@@ -504,7 +531,7 @@ fn three_hundred_pages_are_quick() {
     let started = Instant::now();
     let out = pdf("a.txt", text.as_bytes());
     let took = started.elapsed();
-    let pages = open(&out).expect("opens").PageCount().expect("count");
+    let pages = page_count(&out).expect("opens");
     eprintln!(
         "{pages} pages, {} bytes, {took:?} with the checks",
         out.len()
