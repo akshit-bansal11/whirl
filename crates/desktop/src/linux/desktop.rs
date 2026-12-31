@@ -107,7 +107,9 @@ fn entry(id: &str) -> Option<Entry> {
         .map(PathBuf::from)
         .filter(|path| path.has_root())
         .or_else(|| Some(home()?.join(".local/share")));
-    let shared = std::env::var("XDG_DATA_DIRS").ok().filter(|v| !v.is_empty());
+    let shared = std::env::var("XDG_DATA_DIRS")
+        .ok()
+        .filter(|v| !v.is_empty());
     let shared = shared.unwrap_or_else(|| "/usr/local/share:/usr/share".to_owned());
     let text = data
         .into_iter()

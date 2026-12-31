@@ -154,6 +154,7 @@ pub fn load(app: &dyn App, seen: &mut Seen) -> Result<ConfigView, String> {
     };
     *seen = Some(bytes);
     let wanted = &loaded.config.hotkey;
+    let mut problem = loaded.problem;
     if let Some(e) = take_over(
         wanted,
         || app.registered(),

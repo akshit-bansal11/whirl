@@ -52,15 +52,9 @@ fn player(method: &str) -> Result<(), String> {
         .find(|name| playing(&bus, name))
         .or_else(|| names.first())
         .ok_or(NOT_HERE)?;
-    bus.call_method(
-        Some(name.as_str()),
-        PLAYER_PATH,
-        Some(PLAYER),
-        method,
-        &(),
-    )
-    .map(drop)
-    .map_err(failed)
+    bus.call_method(Some(name.as_str()), PLAYER_PATH, Some(PLAYER), method, &())
+        .map(drop)
+        .map_err(failed)
 }
 
 // ponytail: logind only passes the wish on, so a desktop without a screen locker does nothing.
@@ -92,13 +86,7 @@ fn power(method: &str) -> Result<(), String> {
     let bus = Connection::system().map_err(failed)?;
     let can = format!("Can{method}");
     let answer: String = bus
-        .call_method(
-            Some(LOGIN),
-            MANAGER_PATH,
-            Some(MANAGER),
-            can.as_str(),
-            &(),
-        )
+        .call_method(Some(LOGIN), MANAGER_PATH, Some(MANAGER), can.as_str(), &())
         .map_err(failed)?
         .body()
         .deserialize()
