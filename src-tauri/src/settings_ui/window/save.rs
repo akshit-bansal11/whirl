@@ -171,9 +171,27 @@ pub(super) fn save_what_is_valid(win: &Win) {
     }
 }
 
+/// Asks the dialog on top to close.
+pub(super) fn close_dialog(win: &Win) {
+    // SAFETY: a plain query.
+    let top = unsafe { GetLastActivePopup(win.window) };
+    if top != win.window {
+        post(top, WM_CLOSE, 0, 0);
+    }
+}
+
 /// Saves and closes. With an edit that cannot be saved it asks first.
 pub(super) fn close_window(win: &Win) {
     cancel_drag(win);
+    // Not under a dialog of ours: the window and the button that opened it are still in use
+    // until the dialog returns.
+    if win.modal.get() {
+        win.closing.set(true);
+        close_dialog(win);
+        // Again until it is gone: it may not be up yet, or have a second one over it.
+        start_timer(win, DIALOG_TIMER, 100);
+        return;
+    }
     // Saved without asking for any icon: the window would not be there for the answer.
     let ask = {
         let Ok(mut state) = win.state.try_borrow_mut() else {
