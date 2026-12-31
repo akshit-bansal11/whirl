@@ -20,7 +20,9 @@ use serde_json::Value;
 
 use crate::Error;
 use crate::picture::img::Img;
-use crate::picture::{read_webp_still, svg, system};
+#[cfg(any(windows, target_os = "macos"))]
+use crate::picture::read_webp_still;
+use crate::picture::{svg, system};
 
 /// The side of the picture that is written.
 const SIDE: u32 = 96;
@@ -120,10 +122,11 @@ fn decode(file: &[u8]) -> Result<Img, Error> {
         return Ok(system::decode(file, ico, MAX_PIXELS)?.0);
     }
     if is_webp(file) {
+        let made = system::decode(file, false, MAX_PIXELS).map(|(img, _)| img);
         // Windows without the WEBP extension.
-        return system::decode(file, false, MAX_PIXELS)
-            .map(|(img, _)| img)
-            .or_else(|error| read_webp_still(file, MAX_PIXELS).ok_or(error));
+        #[cfg(any(windows, target_os = "macos"))]
+        let made = made.or_else(|error| read_webp_still(file, MAX_PIXELS).ok_or(error));
+        return made;
     }
     let start = file.strip_prefix(b"\xef\xbb\xbf").unwrap_or(file);
     let markup = start.trim_ascii_start().starts_with(b"<");

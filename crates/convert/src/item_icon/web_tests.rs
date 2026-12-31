@@ -36,7 +36,10 @@ struct Server {
 }
 
 impl Server {
-    fn new(ip: impl Into<IpAddr>, answer: impl Fn(&str) -> Vec<u8> + Send + Sync + 'static) -> Self {
+    fn new(
+        ip: impl Into<IpAddr>,
+        answer: impl Fn(&str) -> Vec<u8> + Send + Sync + 'static,
+    ) -> Self {
         let listener = TcpListener::bind((ip.into(), 0)).unwrap();
         let port = listener.local_addr().unwrap().port();
         let seen = Arc::new(Mutex::new(Vec::new()));
@@ -271,4 +274,3 @@ fn an_icon_on_another_host_is_skipped() {
     assert_eq!(fetch(&site.url("/")).unwrap().w, 48);
     assert_eq!(server.paths(), Vec::<String>::new());
 }
-

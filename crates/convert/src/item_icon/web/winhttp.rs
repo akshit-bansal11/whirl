@@ -355,5 +355,4 @@ mod tests {
             assert!(WinHttpCloseHandle(session).is_ok());
         }
     }
-
 }

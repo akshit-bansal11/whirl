@@ -183,4 +183,3 @@ impl Drop for Sha256 {
         let _ = unsafe { BCryptDestroyHash(self.0) };
     }
 }
-
