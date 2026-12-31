@@ -49,15 +49,18 @@ function Start-Box($kind) {
   $box
 }
 
-function Get-Typed { [string](Get-Content -LiteralPath $typed -Raw -ErrorAction SilentlyContinue) }
+function Get-Typed { "$(Get-Content -LiteralPath $typed -Raw -ErrorAction SilentlyContinue)" }
 
 # Opens the wheel in the middle of the screen and clicks the item. Returns where the log was.
 function Invoke-Item($label) {
   Start-Sleep -Milliseconds 400
   [W.U]::SetCursorPos(512, 384) | Out-Null
   $from = (Read-Log $whirlLog).Length
-  Send-Keys 'alt+q'
+  # Held until the wheel is there, as a hand does: Alt let go before Whirl has seen it would put the
+  # window in front into its menu, and nothing typed would reach the field.
+  Send-Keys 'alt+q' 'down'
   Assert-Line $label $whirlLog $from 'painted session='
+  Send-Keys 'alt+q' 'up'
   Start-Sleep -Milliseconds 300
   Invoke-Click $label
   $from
@@ -100,7 +103,8 @@ function Test-Console($label, $programs) {
 function Type-Line($launch, $label) {
   @{ kind = 'combo'; steps = @(
       @{ kind = 'run'; command = $launch },
-      @{ kind = 'paste'; text = "echo typed>`"$(Join-Path $work "$label.txt")`"" },
+      # With spaces, so that PowerShell takes it as cmd does.
+      @{ kind = 'paste'; text = "echo typed > `"$(Join-Path $work "$label.txt")`"" },
       @{ kind = 'keys'; keys = 'enter' }) }
 }
 
