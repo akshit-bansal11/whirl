@@ -239,6 +239,151 @@ pub fn outer_label(a0: f64, a1: f64, chars: usize) -> Label {
         .or_insert_with(|| search_label(a0, a1, chars))
 }
 
+/// sRGB `0xRRGGBB` as linear light.
+pub fn linear(rgb: u32) -> [f64; 3] {
+    let channel = |shift: u32| {
+        let c = f64::from((rgb >> shift) & 0xff) / 255.0;
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    [channel(16), channel(8), channel(0)]
+}
+
+/// Linear sRGB as Oklab.
+pub fn to_oklab([r, g, b]: [f64; 3]) -> [f64; 3] {
+    let l = (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b).cbrt();
+    let m = (0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b).cbrt();
+    let s = (0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b).cbrt();
+    [
+        0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+        1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+        0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+    ]
+}
+
+/// Oklab as linear sRGB, which may lie outside what sRGB can show.
+pub fn from_oklab([light, a, b]: [f64; 3]) -> [f64; 3] {
+    let l = (light + 0.3963377774 * a + 0.2158037573 * b).powi(3);
+    let m = (light - 0.1055613458 * a - 0.0638541728 * b).powi(3);
+    let s = (light - 0.0894841775 * a - 1.291485548 * b).powi(3);
+    [
+        4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+        -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+        -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+    ]
+}
+
+/// Linear light as an sRGB channel from 0 to 1, cut to what sRGB can show.
+pub fn encode(c: f64) -> f64 {
+    let c = c.clamp(0.0, 1.0);
+    if c <= 0.003_130_8 {
+        c * 12.92
+    } else {
+        1.055 * c.powf(1.0 / 2.4) - 0.055
+    }
+}
+
+/// The Oklab lightness of the first and the last shade of a ring.
+const SHADES: (f64, f64) = (0.92, 0.65);
+
+/// The colour of item `index` of `count` in a ring of the slot `slot`: the slot's own hue, in even
+/// steps from light to dark. A ring of one has the plain colour.
+pub fn shade(slot: usize, index: usize, count: usize) -> u32 {
+    let plain = HUE[slot % HUE.len()];
+    if count < 2 {
+        return plain;
+    }
+    let light = SHADES.0 - (SHADES.0 - SHADES.1) * index as f64 / (count - 1) as f64;
+    let [_, a, b] = to_oklab(linear(plain));
+    let at = |chroma: f64| from_oklab([light, a * chroma, b * chroma]);
+    let shown = |rgb: [f64; 3]| rgb.iter().all(|c| (0.0..=1.0).contains(c));
+    // The most of the chroma that sRGB can show at this lightness.
+    let (mut low, mut high) = (0.0, 1.0);
+    if shown(at(1.0)) {
+        low = 1.0;
+    } else {
+        for _ in 0..16 {
+            let half = (low + high) / 2.0;
+            if shown(at(half)) {
+                low = half;
+            } else {
+                high = half;
+            }
+        }
+    }
+    at(low)
+        .iter()
+        .fold(0, |rgb, &c| (rgb << 8) | (encode(c) * 255.0).round() as u32)
+}
+
+/// The outer edge of the third ring: a quarter of the second one's height.
+pub const THIN: f64 = G + (OUTER - G) * 0.25;
+pub const THIN_ICON: f64 = 12.0;
+pub const THIN_FONT: f64 = 11.0;
+// Where the middle of a line lies: the longest label still ends inside the ring.
+const THIN_R: f64 = 186.5;
+const THIN_GAPS: [f64; 2] = [4.0, 2.0];
+
+/// Icon and label on one line in a sector of the third ring.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Line {
+    /// The middle of the icon.
+    pub x: f64,
+    pub y: f64,
+    /// The middle of the label and its baseline, before the turn about the icon.
+    pub text_x: f64,
+    pub text_y: f64,
+    /// Degrees clockwise about the icon. Never past 90 either way, so nothing reads upside down.
+    pub turn: f64,
+    /// How many places of the label fit.
+    pub chars: usize,
+}
+
+/// The line of the sector between `a0` and `a1` for a label of `chars` places. The space between
+/// icon and label shrinks before the label does.
+pub fn thin_line(a0: f64, a1: f64, chars: usize) -> Line {
+    let mid = (a0 + a1) / 2.0;
+    let half = ((a1 - a0) / 2.0).to_radians();
+    // The nearest a corner comes to the side of the sector: 2.5 of drawn gap and 1 of margin.
+    let room = 2.0 * ((THIN_R - THIN_ICON / 2.0) * half.sin() - 3.5) / half.cos();
+    let place = CHAR * THIN_FONT;
+    let wide = |chars: usize, gap: f64| THIN_ICON + gap + chars as f64 * place;
+    let gap = THIN_GAPS
+        .into_iter()
+        .find(|&gap| wide(chars, gap) <= room)
+        .unwrap_or(THIN_GAPS[1]);
+    let fit = ((room - wide(0, gap)) / place).floor().max(0.0) as usize;
+    let chars = chars.min(fit);
+    let all = if chars == 0 {
+        THIN_ICON
+    } else {
+        wide(chars, gap)
+    };
+    let around = mid.rem_euclid(360.0);
+    let turn = if around <= 90.0 {
+        around
+    } else if around < 270.0 {
+        around - 180.0
+    } else {
+        around - 360.0
+    };
+    let (cx, cy) = pt(THIN_R, mid);
+    let along = (THIN_ICON - all) / 2.0;
+    let (sin, cos) = turn.to_radians().sin_cos();
+    let (x, y) = (cx + along * cos, cy + along * sin);
+    Line {
+        x,
+        y,
+        text_x: x + THIN_ICON / 2.0 + gap + chars as f64 * place / 2.0,
+        text_y: y + THIN_FONT * 0.35,
+        turn,
+        chars,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -371,40 +516,6 @@ mod tests {
     const TEXT: u32 = 0xf4f4f5;
     const MIX: f64 = 0.42;
 
-    fn linear(rgb: u32) -> [f64; 3] {
-        let channel = |shift: u32| {
-            let c = f64::from((rgb >> shift) & 0xff) / 255.0;
-            if c <= 0.04045 {
-                c / 12.92
-            } else {
-                ((c + 0.055) / 1.055).powf(2.4)
-            }
-        };
-        [channel(16), channel(8), channel(0)]
-    }
-
-    fn to_oklab([r, g, b]: [f64; 3]) -> [f64; 3] {
-        let l = (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b).cbrt();
-        let m = (0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b).cbrt();
-        let s = (0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b).cbrt();
-        [
-            0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
-            1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
-            0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
-        ]
-    }
-
-    fn from_oklab([light, a, b]: [f64; 3]) -> [f64; 3] {
-        let l = (light + 0.3963377774 * a + 0.2158037573 * b).powi(3);
-        let m = (light - 0.1055613458 * a - 0.0638541728 * b).powi(3);
-        let s = (light - 0.0894841775 * a - 1.291485548 * b).powi(3);
-        [
-            4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
-            -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
-            -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
-        ]
-    }
-
     fn contrast(a: [f64; 3], b: [f64; 3]) -> f64 {
         let luminance = |[r, g, b]: [f64; 3]| 0.2126 * r + 0.7152 * g + 0.0722 * b;
         let (la, lb) = (luminance(a), luminance(b));
@@ -428,6 +539,93 @@ mod tests {
     fn text_reads_on_a_selected_sector() {
         for hue in HUE {
             assert!(contrast(linear(TEXT), mix(hue)) >= 4.5, "{hue:06x}");
+        }
+    }
+
+    #[test]
+    fn shades_differ_and_read_on_the_disc() {
+        let mut lowest = (f64::MAX, f64::MAX);
+        for (slot, hue) in HUE.into_iter().enumerate() {
+            assert_eq!(shade(slot, 0, 1), hue);
+            for count in 1..=9 {
+                let shades: Vec<_> = (0..count).map(|i| shade(slot, i, count)).collect();
+                for pair in shades.windows(2) {
+                    let step = to_oklab(linear(pair[0]))[0] - to_oklab(linear(pair[1]))[0];
+                    assert!(step >= 0.03, "{slot} {count}: {step}");
+                }
+                for shade in shades {
+                    // The rim, the icon and the label on the disc, and the text on the fill of a
+                    // selected sector.
+                    lowest.0 = lowest.0.min(contrast(linear(shade), linear(DISC)));
+                    lowest.1 = lowest.1.min(contrast(linear(TEXT), mix(shade)));
+                }
+            }
+        }
+        println!("lowest contrast of a shade: {lowest:.2?}");
+        assert!(lowest.0 >= 4.5 && lowest.1 >= 4.5, "{lowest:?}");
+    }
+
+    #[test]
+    fn fits_every_line_of_the_thin_ring_upright_inside_its_sector() {
+        for slots in 1..=8 {
+            for slot in 0..slots {
+                for n in 1..=9 {
+                    let arc = child_arc(slot, slots, n);
+                    for i in 0..n {
+                        let mid = arc.start + i as f64 * arc.width;
+                        let half = arc.width / 2.0;
+                        for chars in 1..=LABEL_MAX {
+                            let line = thin_line(mid - half, mid + half, chars);
+                            assert_eq!(line.chars, chars, "nothing is cut at 9 or fewer");
+                            assert!(line.turn.abs() <= 90.0, "{}", line.turn);
+                            let wide = chars as f64 * CHAR * THIN_FONT;
+                            let boxes = [
+                                (-THIN_ICON / 2.0, THIN_ICON / 2.0, THIN_ICON / 2.0),
+                                (
+                                    line.text_x - line.x - wide / 2.0,
+                                    line.text_x - line.x + wide / 2.0,
+                                    THIN_FONT / 2.0,
+                                ),
+                            ];
+                            let (sin, cos) = line.turn.to_radians().sin_cos();
+                            for (from, to, tall) in boxes {
+                                for k in 0..=20 {
+                                    for side in [-tall, tall] {
+                                        let along = from + (to - from) * f64::from(k) / 20.0;
+                                        let dx = line.x + along * cos - side * sin - C;
+                                        let dy = line.y + along * sin + side * cos - C;
+                                        let r = dx.hypot(dy);
+                                        let a = dx.atan2(-dy).to_degrees();
+                                        let off = ((a - mid + 540.0).rem_euclid(360.0) - 180.0).abs();
+                                        let edge = r * (half - off).to_radians().sin() - 2.5;
+                                        assert!(
+                                            (G + 0.4..=THIN - 0.4).contains(&r) && edge >= 0.4,
+                                            "{slots}/{slot} {n}/{i} {chars}: {r} {edge}"
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_narrow_thin_sector_shrinks_the_space_then_the_label() {
+        let line = thin_line(-7.5, 7.5, LABEL_MAX);
+        assert!(line.chars < LABEL_MAX && line.chars > 0, "{}", line.chars);
+        assert_eq!(line.text_x - line.x, 8.0 + line.chars as f64 * CHAR * 11.0 / 2.0);
+    }
+
+    #[test]
+    fn a_thin_ring_is_as_easy_to_hit() {
+        assert!((THIN - G - (OUTER - G) / 4.0).abs() < 1e-9);
+        let ring = Some(Ring { slot: 0, count: 3 });
+        for r in [R + 1.0, THIN + 1.0, OUTER, OUTER + 29.0] {
+            let y = (C - r) as f32;
+            assert_eq!(hit(C as f32, y, 8, ring), Hit::Child(1), "{r}");
         }
     }
 }
