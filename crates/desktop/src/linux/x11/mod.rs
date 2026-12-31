@@ -2,8 +2,8 @@
 //! timers, one after another.
 
 mod drag;
-mod keys;
-mod launch;
+pub(super) mod keys;
+pub(super) mod launch;
 mod launched;
 mod secret;
 mod shell;
@@ -26,6 +26,7 @@ use x11rb::protocol::Event;
 use x11rb::protocol::xproto::{NotifyDetail, NotifyMode};
 
 use super::{files, sys, tray};
+use crate::single;
 
 /// What wakes the thread of the wheel.
 enum Msg {
@@ -75,7 +76,7 @@ fn reload(app: &AppState, dir: &std::path::Path) {
     }
 }
 
-pub fn run(loaded: Loaded, config: PathBuf) {
+pub fn run(loaded: Loaded, config: PathBuf, socket: PathBuf, settings: bool) {
     if x::init().is_err() {
         tracing::error!("no X display");
         std::process::exit(1);
@@ -90,6 +91,14 @@ pub fn run(loaded: Loaded, config: PathBuf) {
         std::process::exit(1);
     }
     ui::init(&app);
+    let asking = app.clone();
+    let asked = move || asking.post(|app| app.host().open_settings());
+    if single::listen(&socket, asked).is_err() {
+        tracing::warn!("a second start cannot open the settings");
+    }
+    if settings {
+        app.post(|app| app.host().open_settings());
+    }
     tray.set_tooltip(&format!("Whirl ({hotkey})"));
     tray.start(|command| send(Msg::Tray(command)));
     thread::spawn(|| {

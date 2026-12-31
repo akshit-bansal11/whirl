@@ -733,7 +733,7 @@ jobs:
         run: cargo clippy --locked -p whirl-desktop --all-targets --features e2e -- -D warnings
 
       - name: Tests (whirl-desktop)
-        run: cargo test --locked -p whirl-desktop --features app
+        run: cargo test --locked -p whirl-desktop --features e2e
 
       - name: Build
         run: cargo build --locked --release -p whirl-desktop -p whirl-convert --features whirl-desktop/e2e --bins
