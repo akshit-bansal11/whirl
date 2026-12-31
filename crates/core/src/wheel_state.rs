@@ -452,6 +452,11 @@ fn wrap(text: &str) -> (String, String) {
     (first, clip(&rest, 15))
 }
 
+/// The whole of the middle line, for [`geometry::hub_name`] to place.
+pub fn hub_middle(state: &State) -> String {
+    hub(state).middle
+}
+
 /// The three lines in the hub, top to bottom, cut to what fits.
 pub fn hub_text(state: &State) -> [String; 3] {
     let Hub {
