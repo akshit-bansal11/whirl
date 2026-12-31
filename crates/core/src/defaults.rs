@@ -404,7 +404,10 @@ mod tests {
                             .position(|t| t.id == slot.id && t.icon == slot.icon)
                     })
                     .collect();
-                assert!(!order.is_empty() && order.is_sorted(), "{system:?} {order:?}");
+                assert!(
+                    !order.is_empty() && order.is_sorted(),
+                    "{system:?} {order:?}"
+                );
             }
         }
     }
