@@ -9,6 +9,11 @@ mkdir -p "$2"
 out=$(cd "$2" && pwd)
 work=$(mktemp -d)
 export HOME=$work/home XDG_CONFIG_HOME=$work/home/config XDG_DATA_HOME=$work/home/data
+# Stands in for the terminal, and writes down what it was asked to run.
+mkdir -p "$work/bin"
+printf '#!/bin/sh\nprintf "%%s\\n" "$@" > %s/terminal\n' "$work" > "$work/bin/xdg-terminal-exec"
+chmod +x "$work/bin/xdg-terminal-exec"
+export PATH="$work/bin:$PATH"
 mkdir -p "$HOME"
 log=$XDG_DATA_HOME/whirl/logs/whirl.log
 config=$XDG_CONFIG_HOME/whirl/config.json
@@ -74,6 +79,8 @@ start
 check "starts without a tray" seen "ready"
 check "and says so" seen "no tray"
 stop
+# Kept as a new install has it: its targets are tried later.
+cp "$config" "$out/first.json"
 printf '#!/bin/sh\ntouch %s/opened\n' "$work" > "$work/open.sh"
 chmod +x "$work/open.sh"
 jq --arg target "$work/open.sh" '.pick = "quick" | .sets[0].slots |=

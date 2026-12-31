@@ -216,6 +216,26 @@ pick Docs
 check "opens the documents folder by its own name" has "$t/folder" "$HOME/Papiere"
 sleep 3
 
+echo "== every target of a new install opens"
+targets=$(jq -r '.. | objects | select(.kind? == "open") | .target' "$out/first.json" | tr '\n' ' ')
+check "they are the ones tried here" test "$targets" = "xdg:browser xdg:terminal ~/ xdg:download xdg:documents xdg:pictures xdg:desktop "
+mkdir -p "$HOME/Downloads" "$HOME/Pictures" "$HOME/Desktop"
+: > "$t/browser"
+: > "$t/folder"
+slices "$(jq -cn --arg targets "$targets" '$targets | split(" ") | map(select(. != "")) | to_entries | map({id: "t\(.key)", label: "t\(.key)", icon: "Play", body: {action: {kind: "open", target: .value}}})')"
+opens() { # <number> <file> <line>
+  pick "t$1"
+  check "opens target $1" has "$2" "$3"
+  sleep 3
+}
+opens 0 "$t/browser" started
+opens 1 "$work/terminal" ""
+opens 2 "$t/folder" "$HOME/"
+opens 3 "$t/folder" "$HOME/Downloads"
+opens 4 "$t/folder" "$HOME/Papiere"
+opens 5 "$t/folder" "$HOME/Pictures"
+opens 6 "$t/folder" "$HOME/Desktop"
+
 echo "== system commands"
 slices "[s(\"Play\"; {kind: \"system\", command: \"playPause\"}), s(\"Mute\"; {kind: \"system\", command: \"mute\"}),
   s(\"Lock\"; {kind: \"system\", command: \"lock\"}), s(\"Sleep\"; {kind: \"system\", command: \"sleep\"}),
