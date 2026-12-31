@@ -92,7 +92,9 @@ jobs:
           rpm -qp --requires --recommends --scripts -l dist/*.rpm
           dpkg-deb -x dist/*.deb .tmp/unpacked
           desktop-file-validate ".tmp/unpacked/usr/share/applications/$id.desktop"
-          appstreamcli validate --no-net ".tmp/unpacked/usr/share/metainfo/$id.metainfo.xml"
+          # Only a recommendation: desktop and bus names allow the hyphen, and the id is the one
+          # the app has on macOS.
+          appstreamcli validate --no-net --override=cid-rdns-contains-hyphen=info ".tmp/unpacked/usr/share/metainfo/$id.metainfo.xml"
           mkdir -p .tmp/debian
           printf 'Source: whirl\n\nPackage: whirl\nArchitecture: any\n' > .tmp/debian/control
           (cd .tmp && dpkg-shlibdeps -O --ignore-missing-info unpacked/usr/lib/whirl/{whirl,whirl-convert,whirl-media})

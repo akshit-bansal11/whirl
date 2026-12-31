@@ -109,7 +109,9 @@ fn localized<'a>(text: &'a str, key: &str, locale: &str) -> Option<&'a str> {
 /// The program a sign-in starts: inside an AppImage the image, not what it has unpacked.
 fn program(exe: PathBuf, image: Option<OsString>, mounted: Option<OsString>) -> PathBuf {
     // Linux calls the file of a running program that an update replaced "<path> (deleted)".
-    let replaced = exe.to_str().and_then(|path| path.strip_suffix(" (deleted)"));
+    let replaced = exe
+        .to_str()
+        .and_then(|path| path.strip_suffix(" (deleted)"));
     let exe = replaced.map(PathBuf::from).unwrap_or(exe);
     let inside = mounted
         .map(PathBuf::from)
