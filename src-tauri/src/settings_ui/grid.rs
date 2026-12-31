@@ -26,8 +26,7 @@ use super::look::Look;
 use super::window::{APP_FORGET, APP_GRID, faces};
 use crate::paint::Painter;
 
-/// The side of a cell, in logical units.
-pub const CELL: i32 = 42;
+pub use whirl_app::settings_ui::layout::CELL;
 
 #[derive(Default)]
 struct Grid {

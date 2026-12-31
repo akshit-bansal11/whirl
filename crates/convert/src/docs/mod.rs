@@ -12,11 +12,11 @@ mod layout;
 mod markup;
 mod mobi;
 pub(crate) mod pack;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod pdf_out;
 
-/// Writing a PDF needs a text shaper, which only Windows gives here.
-#[cfg(not(windows))]
+/// Writing a PDF needs a text shaper, which Windows and macOS give here.
+#[cfg(not(any(windows, target_os = "macos")))]
 mod pdf_out {
     use std::path::{Path, PathBuf};
 
@@ -47,9 +47,9 @@ pub(crate) const FAMILY: Family = Family {
     offers,
     run,
     settings: &[
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         pdf_out::PAPER,
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         pdf_out::MARGIN,
         Setting {
             key: "archive.level",

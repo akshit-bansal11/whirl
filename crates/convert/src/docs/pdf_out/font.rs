@@ -4,12 +4,11 @@ use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
 use subsetter::GlyphRemapper;
-use windows::Win32::Graphics::DirectWrite::{IDWriteFontFace, IDWriteFontFile};
 
 use super::object::{Pdf, utf16_hex};
 
 /// The largest font file that is read.
-const MAX_FONT: u64 = 256 << 20;
+pub const MAX_FONT: u64 = 256 << 20;
 
 fn be16(data: &[u8], at: usize) -> u16 {
     data.get(at..at + 2)
@@ -96,60 +95,24 @@ impl Font {
 #[derive(Default)]
 pub struct Fonts {
     pub list: Vec<Font>,
-    /// DirectWrite's own name of a face to the font of the list; none if it may not be embedded.
+    /// The system's own name of a face to the font of the list; none if it may not be embedded.
     known: HashMap<(Vec<u8>, u32), Option<usize>>,
 }
 
-/// The reference key of a face's file, and the file itself.
-fn file_of(face: &IDWriteFontFace) -> windows_core::Result<(Vec<u8>, IDWriteFontFile)> {
-    let mut count = 0;
-    // SAFETY: the first call only counts; the second gets an array of that length, and the key
-    // points into the file object, which lives past the copy.
-    unsafe {
-        face.GetFiles(&mut count, None)?;
-        let mut files: Vec<Option<IDWriteFontFile>> = vec![None; count.max(1) as usize];
-        face.GetFiles(&mut count, Some(files.as_mut_ptr()))?;
-        let file = files
-            .swap_remove(0)
-            .ok_or_else(windows_core::Error::empty)?;
-        let mut key = std::ptr::null_mut();
-        let mut size = 0;
-        file.GetReferenceKey(&mut key, &mut size)?;
-        let key = std::slice::from_raw_parts(key.cast::<u8>(), size as usize).to_vec();
-        Ok((key, file))
-    }
-}
-
-fn bytes_of(key: &[u8], file: &IDWriteFontFile) -> windows_core::Result<Vec<u8>> {
-    // SAFETY: the fragment is as long as asked for and is released after it was copied.
-    unsafe {
-        let stream = file
-            .GetLoader()?
-            .CreateStreamFromKey(key.as_ptr().cast(), key.len() as u32)?;
-        let size = stream.GetFileSize()?;
-        if size > MAX_FONT {
-            return Err(windows_core::Error::empty());
-        }
-        let mut start = std::ptr::null_mut();
-        let mut context = std::ptr::null_mut();
-        stream.ReadFileFragment(&mut start, 0, size, &mut context)?;
-        let bytes = std::slice::from_raw_parts(start.cast::<u8>(), size as usize).to_vec();
-        stream.ReleaseFileFragment(context);
-        Ok(bytes)
-    }
-}
-
 impl Fonts {
-    /// The font of the list for a face; none if the face may not or cannot be embedded.
-    pub fn of(&mut self, face: &IDWriteFontFace) -> Option<usize> {
-        let (key, file) = file_of(face).ok()?;
-        // SAFETY: a plain getter.
-        let index = unsafe { face.GetIndex() };
+    /// The font of the list for a face, whose file `load` reads; none if the face may not or
+    /// cannot be embedded.
+    pub fn add(
+        &mut self,
+        key: Vec<u8>,
+        index: u32,
+        load: impl FnOnce(&[u8]) -> Option<Vec<u8>>,
+    ) -> Option<usize> {
         let name = (key, index);
         if let Some(&found) = self.known.get(&name) {
             return found;
         }
-        let data = bytes_of(&name.0, &file).ok().filter(|data| {
+        let data = load(&name.0).filter(|data| {
             may_embed(data, index) && subsetter::subset(data, index, &GlyphRemapper::new()).is_ok()
         });
         let found = data.map(|data| {

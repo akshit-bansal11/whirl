@@ -57,6 +57,21 @@ impl Img {
         self.map(self.w, self.h, |x, y| (self.w - 1 - x, y))
     }
 
+    /// Turned as the orientation number of EXIF says.
+    #[cfg(not(windows))]
+    pub fn upright(self, orientation: i64) -> Self {
+        match orientation {
+            2 => self.flip_horizontal(),
+            3 => self.rotate(2),
+            4 => self.flip_vertical(),
+            5 => self.rotate(1).flip_horizontal(),
+            6 => self.rotate(1),
+            7 => self.rotate(3).flip_horizontal(),
+            8 => self.rotate(3),
+            _ => self,
+        }
+    }
+
     pub fn flip_vertical(&self) -> Self {
         self.map(self.w, self.h, |x, y| (x, self.h - 1 - y))
     }
