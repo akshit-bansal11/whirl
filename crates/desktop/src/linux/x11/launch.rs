@@ -438,15 +438,3 @@ mod tests {
         assert_eq!(paste_keys("XTerm"), Err(CANNOT_PASTE.to_owned()));
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn terminals_paste_with_shift_or_not_at_all() {
-        assert_eq!(paste_keys("Gedit"), Ok(&[0x11][..]));
-        assert_eq!(paste_keys("Konsole"), Ok(&[0x11, 0x10][..]));
-        assert_eq!(paste_keys("XTerm"), Err(CANNOT_PASTE.to_owned()));
-    }
-}

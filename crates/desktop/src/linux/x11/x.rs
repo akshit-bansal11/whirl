@@ -40,7 +40,6 @@ x11rb::atom_manager! {
         XdndSelection,
         XdndStatus,
         PASSWORD_HINT: b"x-kde-passwordManagerHint",
-        PASSWORD_HINT: b"x-kde-passwordManagerHint",
         TEXT_PLAIN: b"text/plain;charset=utf-8",
         URI_LIST: b"text/uri-list",
         WHIRL_DATA,
