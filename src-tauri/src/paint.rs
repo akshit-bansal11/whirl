@@ -1521,6 +1521,36 @@ mod tests {
         (a.max(b) + 0.05) / (a.min(b) + 0.05)
     }
 
+    /// A drawing time in milliseconds, measured up to three times with a rest between, so that a
+    /// busy shared machine does not fail a test: other work only ever adds time. The smallest is
+    /// returned. Drawing that really got slower is over the limit every time.
+    fn timed(name: &str, limit: f64, mut measure: impl FnMut() -> f64) -> f64 {
+        let mut best = f64::MAX;
+        for attempt in 1..=3 {
+            let took = measure();
+            println!("{name}: try {attempt}: {took:.2} ms, limit {limit} ms");
+            best = best.min(took);
+            if best < limit {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_secs(2));
+        }
+        best
+    }
+
+    #[test]
+    fn a_slow_moment_passes_and_slow_drawing_does_not() {
+        let mut busy = [9.0, 2.0].into_iter();
+        let once = timed("busy once", 6.0, || busy.next().expect("two tries"));
+        assert!(once < 6.0);
+        let mut tries = 0;
+        let steady = timed("steadily slow", 6.0, || {
+            tries += 1;
+            7.0
+        });
+        assert!(steady > 6.0 && tries == 3);
+    }
+
     #[test]
     fn a_dimmed_entry_keeps_three_to_one() {
         let colours = Colours::slate();
@@ -1574,26 +1604,26 @@ mod tests {
                 );
             }
         }
-        // As many frames as a fan takes to open, the best of five rounds.
+        // As many frames as a fan takes to open, the best of five rounds, after one to warm up.
         let surface = painter.surface(520).expect("surface");
-        let median = (0..5)
-            .map(|_| {
-                let mut times: Vec<_> = (0..30)
-                    .map(|_| {
-                        let began = std::time::Instant::now();
-                        painter
-                            .draw(&surface, &off, Frame::default(), &Colours::slate())
-                            .expect("draw");
-                        began.elapsed()
-                    })
-                    .collect();
-                times.sort();
-                times[times.len() / 2]
-            })
-            .min()
-            .expect("rounds");
-        println!("third level: median {median:?}");
-        assert!(median < std::time::Duration::from_millis(6), "{median:?}");
+        let mut round = || {
+            let mut times: Vec<_> = (0..30)
+                .map(|_| {
+                    let began = std::time::Instant::now();
+                    painter
+                        .draw(&surface, &off, Frame::default(), &Colours::slate())
+                        .expect("draw");
+                    began.elapsed()
+                })
+                .collect();
+            times.sort();
+            times[times.len() / 2].as_secs_f64() * 1000.0
+        };
+        round();
+        let median = timed("third level, median", 6.0, || {
+            (0..5).map(|_| round()).fold(f64::MAX, f64::min)
+        });
+        assert!(median < 6.0, "{median:.2} ms");
     }
 
     /// The upscale rings with the real names, a grey amount and a run.
@@ -1816,10 +1846,14 @@ mod tests {
             times.sort();
             (times[times.len() / 2], times[times.len() - 1])
         };
-        // The best of five: other work on the machine only ever adds time.
-        let (median, worst) = (0..5).map(|_| turn()).min().expect("rounds");
-        println!("heavy page turn: median {median:?}, worst {worst:?}");
-        assert!(median < std::time::Duration::from_millis(6), "{median:?}");
+        // The best of five, after one to warm up.
+        turn();
+        let median = timed("heavy page turn, median", 6.0, || {
+            let (median, worst) = (0..5).map(|_| turn()).min().expect("rounds");
+            println!("heavy page turn: median {median:?}, worst {worst:?}");
+            median.as_secs_f64() * 1000.0
+        });
+        assert!(median < 6.0, "{median:.2} ms");
     }
 
     /// Real app icons on a wheel at 100 and 150 %, and what eight pictures add to opening it.
@@ -1903,13 +1937,17 @@ mod tests {
             with.sort_by(f64::total_cmp);
             (plain[20], with[20])
         };
-        let (plain, with) = (0..5)
-            .map(|_| round())
-            .fold((f64::MAX, f64::MAX), |best, next| {
-                (best.0.min(next.0), best.1.min(next.1))
-            });
-        println!("wheel with 8 pictures: {with:.2} ms, without: {plain:.2} ms");
-        assert!(with - plain <= 3.0, "{with:.2} against {plain:.2} ms");
+        round();
+        let added = timed("what 8 pictures add", 3.0, || {
+            let (plain, with) = (0..5)
+                .map(|_| round())
+                .fold((f64::MAX, f64::MAX), |best, next| {
+                    (best.0.min(next.0), best.1.min(next.1))
+                });
+            println!("wheel with 8 pictures: {with:.2} ms, without: {plain:.2} ms");
+            with - plain
+        });
+        assert!(added <= 3.0, "{added:.2} ms");
     }
 
     /// The pictures in `assets` were taken of the web wheel. Text is smoothed differently by the
