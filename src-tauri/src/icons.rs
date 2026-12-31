@@ -14,6 +14,44 @@ pub enum Shape {
 #[rustfmt::skip]
 pub static ICONS: &[(&str, &[Shape])] = &[
     (
+        "Laptop",
+        &[
+            Shape::Path("M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16"),
+        ],
+    ),
+    (
+        "Tablet",
+        &[
+            Shape::Rect(4.0, 2.0, 16.0, 20.0, 2.0),
+            Shape::Path("M12 18L12.01 18"),
+        ],
+    ),
+    (
+        "Watch",
+        &[
+            Shape::Circle(12.0, 12.0, 6.0),
+            Shape::Path("M12 10 12 12 13 13"),
+            Shape::Path("m16.13 7.66-.81-4.05a2 2 0 0 0-2-1.61h-2.68a2 2 0 0 0-2 1.61l-.78 4.05"),
+            Shape::Path("m7.88 16.36.8 4a2 2 0 0 0 2 1.61h2.72a2 2 0 0 0 2-1.61l.81-4.05"),
+        ],
+    ),
+    (
+        "Signal",
+        &[
+            Shape::Path("M2 20h.01"),
+            Shape::Path("M7 20v-4"),
+            Shape::Path("M12 20v-8"),
+            Shape::Path("M17 20V8"),
+            Shape::Path("M22 4v16"),
+        ],
+    ),
+    (
+        "SignalZero",
+        &[
+            Shape::Path("M2 20h.01"),
+        ],
+    ),
+    (
         "LayoutGrid",
         &[
             Shape::Rect(3.0, 3.0, 7.0, 7.0, 1.0),

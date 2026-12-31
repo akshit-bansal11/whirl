@@ -1759,6 +1759,63 @@ mod tests {
         }
     }
 
+    #[test]
+    fn the_largest_link_menu_has_its_own_icon_at_every_place() {
+        use whirl_core::convert::MenuChoice;
+        use whirl_core::links::{menu, parse_listing};
+
+        let mut formats = Vec::new();
+        for height in [4320, 2160, 1440, 1080, 720, 480, 360, 240, 144] {
+            for codec in ["avc1", "vp09"] {
+                formats.push(format!(
+                    r#"{{"format_id":"{codec}-{height}","vcodec":"{codec}","acodec":"none","height":{height}}}"#
+                ));
+            }
+        }
+        for codec in ["mp4a", "opus", "mp3"] {
+            formats.push(format!(
+                r#"{{"format_id":"{codec}","vcodec":"none","acodec":"{codec}","abr":320}}"#
+            ));
+        }
+        let subtitles: Vec<String> = ('a'..='j').map(|l| format!(r#""x{l}":[]"#)).collect();
+        let json = format!(
+            r#"{{"formats":[{}],"subtitles":{{{}}}}}"#,
+            formats.join(","),
+            subtitles.join(",")
+        );
+        let (menu, _) = menu(&parse_listing(&json).expect("listing"), "en");
+
+        fn check(siblings: &[(&str, Option<&str>)]) {
+            let mut seen = Vec::new();
+            for (label, icon) in siblings {
+                let icon = icon.expect(label);
+                assert!(ICONS.iter().any(|(name, _)| *name == icon), "{icon}");
+                assert!(!seen.contains(&icon), "{label} repeats {icon}");
+                seen.push(icon);
+            }
+        }
+        fn ring(choices: &[MenuChoice]) {
+            let siblings: Vec<_> = choices
+                .iter()
+                .map(|c| (c.label.as_str(), c.icon.as_deref()))
+                .collect();
+            check(&siblings);
+            choices.iter().for_each(|c| ring(&c.options));
+        }
+        let items = &menu.pages[0].items;
+        let top: Vec<_> = items
+            .iter()
+            .map(|i| (i.label.as_str(), Some(i.icon.as_str())))
+            .collect();
+        check(&top);
+        items.iter().for_each(|i| ring(&i.options));
+        // Eight heights, the original and six rates, eight languages.
+        let sizes: Vec<_> = items.iter().map(|i| i.options.len()).collect();
+        assert_eq!(sizes, [0, 3, 3, 8]);
+        assert_eq!(items[1].options[0].options.len(), 8);
+        assert_eq!(items[2].options[0].options.len(), 7);
+    }
+
     fn imaging() -> IWICImagingFactory {
         // SAFETY: plain COM calls on this test's thread.
         unsafe {

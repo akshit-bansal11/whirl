@@ -17,6 +17,40 @@ pub const MOST_JSON: u64 = 16 << 20;
 /// The most entries of a ring.
 const RING: usize = 8;
 const RATES: [u32; 6] = [96, 128, 160, 192, 256, 320];
+/// The icons of the qualities of a video, the highest first: a ring has at most this many.
+const SCREENS: [&str; RING] = [
+    "Tv",
+    "Monitor",
+    "Laptop",
+    "Tablet",
+    "Smartphone",
+    "Watch",
+    "Minimize",
+    "Dot",
+];
+/// The icons of the subtitle languages, which have nothing to tell them apart but their place.
+const LANGUAGES: [&str; RING] = [
+    "Captions",
+    "MessageSquare",
+    "MessageCircle",
+    "Type",
+    "CaseSensitive",
+    "ScrollText",
+    "AlignLeft",
+    "Bookmark",
+];
+
+/// The icon of one of `RATES`, a fuller signal for a higher one.
+fn signal(rate: u32) -> &'static str {
+    match rate {
+        ..=96 => "SignalZero",
+        ..=128 => "SignalLow",
+        ..=160 => "SignalMedium",
+        ..=192 => "SignalHigh",
+        ..=256 => "Signal",
+        _ => "AudioWaveform",
+    }
+}
 
 /// What a drag that carries no files carries.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -367,6 +401,15 @@ impl Container {
         }
     }
 
+    /// The one the menu of files has.
+    fn icon(self) -> &'static str {
+        match self {
+            Container::Mp4 => "FileVideo",
+            Container::Webm => "Globe",
+            Container::Mkv => "Film",
+        }
+    }
+
     /// How well a picture of `codec` suits it, the best first. `None`: it does not go in.
     fn picture(self, codec: Codec) -> Option<u8> {
         let order: &[Codec] = match self {
@@ -418,6 +461,15 @@ impl Sound {
             Sound::Mp3 => "mp3",
             Sound::M4a => "m4a",
             Sound::Opus => "opus",
+        }
+    }
+
+    /// The one the menu of files has.
+    fn icon(self) -> &'static str {
+        match self {
+            Sound::Mp3 => "FileMusic",
+            Sound::M4a => "FileAudio",
+            Sound::Opus => "Radio",
         }
     }
 
@@ -586,13 +638,19 @@ fn best(listing: &Listing) -> Plan {
 struct Plans(Vec<Plan>);
 
 impl Plans {
-    fn choice(&mut self, label: String, note: Option<String>, plan: Plan) -> MenuChoice {
+    fn choice(
+        &mut self,
+        label: String,
+        icon: &str,
+        note: Option<String>,
+        plan: Plan,
+    ) -> MenuChoice {
         let id = self.0.len().to_string();
         self.0.push(plan);
         MenuChoice {
             id,
             label,
-            icon: None,
+            icon: Some(icon.to_owned()),
             join: false,
             options: Vec::new(),
             off: None,
@@ -601,11 +659,17 @@ impl Plans {
     }
 }
 
-fn group(id: &str, label: &str, options: Vec<MenuChoice>, off: Option<String>) -> MenuChoice {
+fn group(
+    id: &str,
+    label: &str,
+    icon: &str,
+    options: Vec<MenuChoice>,
+    off: Option<String>,
+) -> MenuChoice {
     MenuChoice {
         id: id.to_owned(),
         label: label.to_owned(),
-        icon: None,
+        icon: Some(icon.to_owned()),
         join: false,
         options,
         off,
@@ -631,7 +695,8 @@ fn video_ring(listing: &Listing, plans: &mut Plans) -> Vec<MenuChoice> {
         .map(|container| {
             let options: Vec<_> = heights(listing, container)
                 .into_iter()
-                .map(|(height, video, sound)| {
+                .zip(SCREENS)
+                .map(|((height, video, sound), icon)| {
                     let mut note = Vec::new();
                     let size = video
                         .size
@@ -647,13 +712,14 @@ fn video_ring(listing: &Listing, plans: &mut Plans) -> Vec<MenuChoice> {
                     }
                     let note = Some(note.join(" ")).filter(|n| !n.is_empty());
                     let plan = video_plan(video, sound, Output::Video(container));
-                    plans.choice(format!("{height}p"), note, plan)
+                    plans.choice(format!("{height}p"), icon, note, plan)
                 })
                 .collect();
             let off = options
                 .is_empty()
                 .then(|| format!("No {} without re-encoding", container.label()));
-            group(container.extension(), container.label(), options, off)
+            let id = container.extension();
+            group(id, container.label(), container.icon(), options, off)
         })
         .collect()
 }
@@ -704,17 +770,19 @@ fn audio_ring(listing: &Listing, plans: &mut Plans) -> Vec<MenuChoice> {
                 .filter(|f| f.audio == Track::Is(sound.codec()))
                 .max_by(loudest);
             if let Some(&original) = original {
-                options.push(plans.choice("Original".to_owned(), None, plan(original, None)));
+                let plan = plan(original, None);
+                options.push(plans.choice("Original".to_owned(), "Gem", None, plan));
             }
             for &rate in &rates {
                 // Eight places.
                 if options.len() < RING {
                     let label = format!("{rate} kbps");
-                    options.push(plans.choice(label, None, plan(best, Some(rate))));
+                    let plan = plan(best, Some(rate));
+                    options.push(plans.choice(label, signal(rate), None, plan));
                 }
             }
             let id = sound.extension();
-            group(id, &id.to_uppercase(), options, None)
+            group(id, &id.to_uppercase(), sound.icon(), options, None)
         })
         .collect()
 }
@@ -739,8 +807,8 @@ fn subtitle_ring(listing: &Listing, language: &str, plans: &mut Plans) -> Vec<Me
         (rank, s.lang.clone())
     });
     all.into_iter()
-        .take(RING)
-        .map(|s| {
+        .zip(LANGUAGES)
+        .map(|(s, icon)| {
             let plan = Plan {
                 video: None,
                 audio: None,
@@ -751,7 +819,7 @@ fn subtitle_ring(listing: &Listing, language: &str, plans: &mut Plans) -> Vec<Me
                 sizes: [None, None],
             };
             let note = s.auto.then(|| "auto".to_owned());
-            plans.choice(s.name.clone(), note, plan)
+            plans.choice(s.name.clone(), icon, note, plan)
         })
         .collect()
 }

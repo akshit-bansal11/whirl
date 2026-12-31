@@ -17,7 +17,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - One press of Escape closes the wheel from anywhere, also while files are dragged and after a drop. Escape also closes the settings window. After Escape during a conversion, its result shows again only if something failed.
 - A built-in converter for dragged, copied or picked files, with progress, cancel and undo: pictures, PDF, video, audio, subtitles, documents, slides, sheets, data, archives, e-books, fonts, 3D models, maps, contacts and DXF drawings.
 - **Rotate** (left or right by 90° or 180°) for videos, pictures and PDF, and **Flip** (horizontal or vertical) for videos and pictures. A turned or flipped video is encoded again with square pixels, so that every player shows it the same way.
-- The converter wheel lists conversions on the pages **Convert** and edits of the same kind of file on the pages **Edit**, and every entry has its own icon.
+- The converter wheel lists conversions on the pages **Convert** and edits of the same kind of file on the pages **Edit**, and every entry has its own icon, on the wheel for a dragged link too.
 - A settings window in which the wheel itself is the editor, with undo, and pages for general and converter settings. You can click, drag and drop or use the keyboard, and drop files, programs and web links onto a place.
 - Built-in icons, and your own from SVG files, pasted SVG code and pictures.
 - Apps show their own icon and websites their favicon. Website icons can be switched off.
