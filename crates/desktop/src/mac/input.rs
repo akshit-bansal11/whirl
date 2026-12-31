@@ -11,8 +11,8 @@ use objc2_foundation::NSPoint;
 use whirl_app::run::NO_RETURN;
 use whirl_core::keys::Chord;
 
-use super::sys::{Id, Ref};
 use super::ax::{self, Field};
+use super::sys::{Id, Ref};
 use super::{access, hotkey, shell};
 
 const PASSWORD: &str = "Whirl does not type into password fields";

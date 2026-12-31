@@ -84,8 +84,8 @@ pub fn is(pid: i32) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use super::super::sys::ns;
+    use super::*;
 
     #[test]
     fn only_the_launched_program_counts() {
