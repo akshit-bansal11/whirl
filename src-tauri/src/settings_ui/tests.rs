@@ -134,6 +134,14 @@ impl App for Fake {
         Ok(())
     }
 
+    fn apps(&self) -> Result<Vec<crate::settings::AppChoice>, String> {
+        crate::settings::list_apps()
+    }
+
+    fn downloads(&self) -> Option<String> {
+        super::system::downloads()
+    }
+
     fn programs(&self) -> Vec<String> {
         vec!["notepad.exe".to_owned()]
     }
@@ -2145,7 +2153,7 @@ fn every_icon_of_the_grid_is_reached_by_wheel_and_keys() {
     let x = (count - 1) % columns * (area.right as isize / columns) + 5;
     let y = ((count - 1) / columns - top) * cell + 5;
     send(grid, 0x201, 1, (y << 16) | x);
-    let last = super::icon_source::builtin()
+    let last = whirl_app::settings_ui::builtin_icons()
         .last()
         .map(|i| i.name.clone())
         .unwrap_or_default();

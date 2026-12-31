@@ -5,7 +5,7 @@ use super::*;
 /// Reads the file and what else the window shows.
 pub(super) fn load(win: &Win) {
     // A shell call, so made while nothing is borrowed.
-    let downloads = system::downloads();
+    let downloads = win.app.downloads();
     let Ok(mut state) = win.state.try_borrow_mut() else {
         return;
     };
@@ -39,8 +39,9 @@ pub(super) fn load(win: &Win) {
             state.problem = view.problem;
             state.load_error.clear();
             let send = state.send.clone();
-            slow(win.window, send.clone(), || {
-                Work::Apps(settings::list_apps().unwrap_or_default())
+            let app = win.app.clone();
+            slow(win.window, send.clone(), move || {
+                Work::Apps(app.apps().unwrap_or_default())
             });
             let app = win.app.clone();
             slow(win.window, send, move || {

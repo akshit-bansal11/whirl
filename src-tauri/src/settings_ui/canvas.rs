@@ -1,6 +1,7 @@
 //! The wheel as the editor: the picture the real wheel is made of, the mouse and the keys on it,
 //! and what is dragged.
 
+use whirl_app::settings_ui::PLUS;
 use whirl_core::config::Body;
 use whirl_core::editor::{self, Spot};
 use whirl_core::geometry::{self, Hit, Ring, SIZE};
@@ -19,9 +20,6 @@ use super::controls::{LB_GETCURSEL, own_procedure, post, send};
 use super::form::{Model, Page};
 use super::window::{APP_PRESS, APP_STEP};
 use crate::paint::{Painter, Surface, rgb};
-
-/// What an empty place holds in the picture. The painter draws only a plus for it.
-pub const PLUS: &str = "+";
 
 fn item(label: &str, icon: &str, children: Option<Vec<ViewItem>>) -> ViewItem {
     ViewItem {
