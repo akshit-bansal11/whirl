@@ -404,15 +404,25 @@ fn system32() -> Option<PathBuf> {
     (length > 0 && length < 260).then(|| std::ffi::OsString::from_wide(&buffer[..length]).into())
 }
 
+/// Windows' own `tar.exe`, which is `bsdtar`, as is the program of that name elsewhere. macOS has
+/// it; on Linux it is there when libarchive's tools are installed.
 #[cfg(not(windows))]
-fn system32() -> Option<PathBuf> {
-    None
+fn tar_path() -> Option<PathBuf> {
+    Some(PathBuf::from("/usr/bin/bsdtar")).filter(|p| p.is_file())
+}
+
+#[cfg(windows)]
+fn tar_path() -> Option<PathBuf> {
+    system32().map(|d| d.join("tar.exe")).filter(|p| p.is_file())
+}
+
+/// Whether 7z can be written, and 7z, rar, iso and cab read.
+pub(crate) fn has_tar() -> bool {
+    cfg!(windows) || tar_path().is_some()
 }
 
 fn tar_exe() -> Result<Command, Error> {
-    let exe = system32()
-        .map(|d| d.join("tar.exe"))
-        .filter(|p| p.is_file())
+    let exe = tar_path()
         .ok_or_else(|| Error::new("This version of Windows cannot do that format"))?;
     let mut command = Command::new(exe);
     command.stdin(Stdio::null()).stderr(Stdio::null());

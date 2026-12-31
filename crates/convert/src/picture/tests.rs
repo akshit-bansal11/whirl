@@ -313,7 +313,6 @@ fn what_windows_itself_writes_comes_back() {
     }
 }
 
-#[cfg(windows)]
 #[test]
 fn a_cursor_comes_in() {
     let mut cur = icons::ico(&[(

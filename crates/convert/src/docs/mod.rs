@@ -167,6 +167,7 @@ fn archive_offers(inputs: &[Kind]) -> Vec<Offer> {
     offers.extend(
         PACKED
             .iter()
+            .filter(|id| **id != "7z" || archive::has_tar())
             .filter(|id| !inputs.iter().all(|k| k.ext() == **id))
             .map(|id| packed(id)),
     );
@@ -180,6 +181,7 @@ fn together(count: usize) -> Vec<Offer> {
     }
     ["zip", "7z"]
         .into_iter()
+        .filter(|id| *id != "7z" || archive::has_tar())
         .map(|id| Offer {
             tool: true,
             join: true,
@@ -264,6 +266,9 @@ fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
         return Vec::new();
     };
     if inputs.iter().all(|k| k.is_any(archive::ARCHIVES)) {
+        if !archive::has_tar() && inputs.iter().any(|k| k.is_any(&["7z", "rar", "iso", "cab"])) {
+            return Vec::new();
+        }
         return archive_offers(inputs);
     }
     if inputs.iter().all(font::is_font) {

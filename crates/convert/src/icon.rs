@@ -769,7 +769,7 @@ const FIRST_FAMILIES: [PCWSTR; 4] = [
 
 #[cfg(not(windows))]
 pub fn load_fonts(options: &mut usvg::Options, _: &usvg::roxmltree::Document) {
-    options.fontdb_mut().load_system_fonts();
+    crate::picture::svg::system_fonts(options.fontdb_mut());
 }
 
 /// The fonts `document` needs: the first ones, and every font of the PC, which takes seconds when

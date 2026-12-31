@@ -101,6 +101,33 @@ pub(crate) fn letters_within_limit(document: &usvg::roxmltree::Document) -> Resu
     Ok(())
 }
 
+/// The fonts of the computer. Where the usual families are not there, as on many Linux systems,
+/// another one stands in for a name that is not found.
+pub(crate) fn system_fonts(fonts: &mut usvg::fontdb::Database) {
+    fonts.load_system_fonts();
+    #[cfg(not(windows))]
+    {
+        let has = |name: &str| {
+            fonts
+                .faces()
+                .any(|face| face.families.iter().any(|family| family.0 == name))
+        };
+        if !has("Times New Roman") {
+            let other = ["Liberation Serif", "DejaVu Serif", "Noto Serif"]
+                .into_iter()
+                .find(|name| has(name))
+                .map(str::to_owned)
+                .or_else(|| {
+                    let face = fonts.faces().next()?;
+                    Some(face.families.first()?.0.clone())
+                });
+            if let Some(other) = other {
+                fonts.set_serif_family(other);
+            }
+        }
+    }
+}
+
 /// Draws the picture at its own size, at least `at_least` pixels on the long edge. The second
 /// value says that pictures inside it were left out.
 pub fn draw(
@@ -140,7 +167,7 @@ pub fn draw(
     // not there is replaced by another one.
     if elements().any(|n| n.tag_name().name() == "text") {
         letters_within_limit(&document)?;
-        options.fontdb_mut().load_system_fonts();
+        system_fonts(options.fontdb_mut());
     }
     let tree = usvg::Tree::from_xmltree(&document, &options).map_err(|_| broken())?;
     let size = tree.size();

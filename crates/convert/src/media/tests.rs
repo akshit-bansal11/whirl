@@ -135,8 +135,9 @@ mod video {
     }
 
     macro_rules! reads {
-        ($($test:ident: $name:literal, $options:expr;)*) => {
+        ($($(#[$only:meta])* $test:ident: $name:literal, $options:expr;)*) => {
             $(#[test]
+            $(#[$only])*
             fn $test() {
                 every_target($name, $options);
             })*
@@ -148,19 +149,29 @@ mod video {
         from_m4v: "a.m4v", &["-c:v", "mpeg4", "-c:a", "aac", "-f", "mp4"];
         from_mov: "a.mov", MPEG4;
         from_mkv: "a.mkv", MPEG4;
+        #[cfg(windows)]
         from_webm: "a.webm", &["-c:v", "libvpx-vp9", "-c:a", "libopus"];
         from_avi: "a.avi", &["-c:v", "mpeg4", "-c:a", "libmp3lame"];
         from_wmv: "a.wmv", &["-c:v", "mpeg4", "-c:a", "libmp3lame", "-f", "asf"];
+        #[cfg(windows)]
         from_flv: "a.flv", &["-c:v", "h264_mf", "-c:a", "aac"];
+        #[cfg(windows)]
         from_mpeg: "a.mpeg", &["-c:v", "mpeg2video", "-c:a", "ac3", "-f", "vob"];
+        #[cfg(windows)]
         from_mpg: "a.mpg", &["-c:v", "mpeg2video", "-c:a", "ac3", "-f", "vob"];
+        #[cfg(windows)]
         from_ts: "a.ts", MPEG2;
+        #[cfg(windows)]
         from_m2ts: "a.m2ts", &["-c:v", "mpeg2video", "-c:a", "ac3", "-f", "mpegts"];
         from_3gp: "a.3gp", &["-c:v", "mpeg4", "-c:a", "aac", "-f", "3gp"];
+        #[cfg(windows)]
         from_vob: "a.vob", MPEG2;
+        #[cfg(windows)]
         from_mxf: "a.mxf", &["-c:v", "mpeg2video", "-c:a", "pcm_s16le"];
     }
 
+    // Needs the H.264 encoder of Media Foundation.
+    #[cfg(windows)]
     #[test]
     fn h264_by_windows_and_copied_after() {
         let dir = folder();
@@ -187,6 +198,8 @@ mod video {
         assert_eq!(codecs(&look(&one(&again, "mkv", None))).0, "h264");
     }
 
+    // Needs the H.264 encoder of Media Foundation.
+    #[cfg(windows)]
     #[test]
     fn tools() {
         let dir = folder();
@@ -222,6 +235,8 @@ mod video {
         }
     }
 
+    // Needs the H.264 encoder of Media Foundation.
+    #[cfg(windows)]
     #[test]
     fn joins_in_the_order_asked() {
         let dir = folder();
@@ -290,6 +305,8 @@ mod video {
         assert_eq!(look(&one(&bench, "audio", None)).audio().count(), 2);
     }
 
+    // Needs the H.264 encoder of Media Foundation.
+    #[cfg(windows)]
     #[test]
     fn odd_names_are_only_names() {
         let dir = folder();
@@ -452,6 +469,8 @@ mod video {
         lines.iter().any(|l| l.contains("looks incomplete"))
     }
 
+    // Needs the H.264 encoder of Media Foundation.
+    #[cfg(windows)]
     #[test]
     fn a_half_downloaded_source_is_said_to_be_one() {
         let dir = folder();
@@ -539,6 +558,8 @@ mod video {
         assert!(palette.metadata().is_ok_and(|m| m.len() > 0));
     }
 
+    // Needs the H.264 encoder of Media Foundation.
+    #[cfg(windows)]
     #[test]
     fn every_frame_of_a_long_video_is_refused() {
         let dir = folder();
@@ -565,6 +586,8 @@ mod video {
         }
     }
 
+    // Needs the H.264 encoder of Media Foundation.
+    #[cfg(windows)]
     /// whirl.exe gives the converter and its encoders 2 GB at the least.
     #[test]
     fn four_k_stays_under_the_memory_limit() {
@@ -589,6 +612,8 @@ mod video {
         }
     }
 
+    // Needs the H.264 encoder of Media Foundation.
+    #[cfg(windows)]
     #[test]
     fn ten_seconds_of_1080p() {
         let dir = folder();

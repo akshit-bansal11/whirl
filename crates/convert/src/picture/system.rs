@@ -12,11 +12,11 @@ use crate::Error;
 use crate::contract::{die_with_us, media_program, not_here};
 
 /// Read through `whirl-media`.
-const BY_MEDIA: &[&str] = &["jpg", "bmp", "dib", "tiff", "dds"];
+const BY_MEDIA: &[&str] = &["jpg", "bmp", "dib", "tiff", "dds", "ico", "cur"];
 /// Nothing here reads these.
 const UNREAD: &[&str] = &[
-    "heic", "heif", "avif", "jxr", "wdp", "ico", "cur", "cr2", "cr3", "nef", "arw", "dng", "orf",
-    "rw2", "raf", "pef", "srw",
+    "heic", "heif", "avif", "jxr", "wdp", "cr2", "cr3", "nef", "arw", "dng", "orf", "rw2", "raf",
+    "pef", "srw",
 ];
 const FAILED: &str = "This picture could not be converted";
 
@@ -133,7 +133,7 @@ fn png(file: &[u8], max_pixels: u64) -> Result<(Img, Vec<u8>), Error> {
 }
 
 /// The first picture of a file, turned upright, with its RGB colour profile (empty for none).
-/// `_largest` is for icons, which this system does not read.
+/// `whirl-media` takes the largest picture of an icon by itself, so `_largest` is not needed.
 pub fn decode(file: &[u8], _largest: bool, max_pixels: u64) -> Result<(Img, Vec<u8>), Error> {
     if file.starts_with(b"\x89PNG") {
         return png(file, max_pixels);
@@ -155,10 +155,16 @@ pub fn decode(file: &[u8], _largest: bool, max_pixels: u64) -> Result<(Img, Vec<
         [b'B', b'M', ..] => "bmp_pipe",
         [b'I', b'I', 42, 0, ..] | [b'M', b'M', 0, 42, ..] => "tiff_pipe",
         [b'D', b'D', b'S', b' ', ..] => "dds_pipe",
+        [0, 0, 1, 0, ..] => "ico",
         _ => return Err(Error::new("This picture is damaged or not in this format")),
     };
     let pixels = max_pixels.to_string();
-    let before = ["-max_pixels", &pixels, "-noautorotate", "-f", demuxer];
+    let whole = file.len().to_string();
+    let mut before = vec!["-max_pixels", &pixels, "-noautorotate", "-f", demuxer];
+    // Nothing splits these into packets, so the file has to be one.
+    if matches!(demuxer, "tiff_pipe" | "dds_pipe") {
+        before.extend(["-frame_size", &whole]);
+    }
     let after = ["-frames:v", "1", "-c:v", "png"];
     let made = media(&before, &after, file, max_pixels.saturating_mul(8))?;
     let (mut img, _) = png(&made, max_pixels)?;
@@ -253,15 +259,17 @@ pub fn encode(img: &Img, options: &Options) -> Result<Vec<u8>, Error> {
     if options.format == Format::Png {
         return write_png(img, options.icc);
     }
-    // 100 is FFmpeg's best, 2; 1 is its worst, 31.
-    let scale = (2 + (100 - u32::from(options.quality.min(100))) * 29 / 99).to_string();
+    // FFmpeg's scale runs the other way, from 2 at its best.
+    let scale = ((100 - u32::from(options.quality.min(100))) / 7).max(2).to_string();
     let compression = match options.tiff {
         1 => "raw",
         6 => "deflate",
         _ => "lzw",
     };
     let after: &[&str] = match options.format {
-        Format::Jpg => &["-c:v", "mjpeg", "-pix_fmt", "yuvj420p", "-q:v", &scale],
+        Format::Jpg => &[
+            "-c:v", "mjpeg", "-pix_fmt", "yuvj420p", "-q:v", &scale, "-flags:v", "+bitexact",
+        ],
         Format::Bmp => &["-c:v", "bmp"],
         _ => &["-c:v", "tiff", "-compression_algo", compression],
     };
