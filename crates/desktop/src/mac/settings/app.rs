@@ -1,6 +1,5 @@
-//! What the settings window will do to the app on macOS: `whirl_app::settings::App` and the list
-//! of installed apps. The window is not written yet, so only the build that the run drives (`e2e`)
-//! has this.
+//! What the settings window does to the app on macOS: `whirl_app::settings::App` and the list
+//! of installed apps.
 
 use std::collections::HashSet;
 use std::fs;
@@ -43,7 +42,7 @@ fn roots() -> Vec<PathBuf> {
 }
 
 /// The name Finder shows for the app at `path`, in the person's language.
-fn display_name(path: &str) -> Option<String> {
+pub(super) fn display_name(path: &str) -> Option<String> {
     autoreleasepool(|_| {
         // SAFETY: asks the file manager for the name of a path.
         let name: Id = unsafe {

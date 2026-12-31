@@ -5,6 +5,8 @@
 //! `poke move:x:y down:x:y drag:x:y up:x:y kd:code:flags ku:code:flags tap:code:flags sleep:ms`
 //! `poke source <file> <where-to-say-where-it-is> <seconds>`
 //! `poke secure <where-to-keep-what-is-typed> <seconds>`, `poke value`, `poke over <program>`
+//! `poke type:text` types it. `poke ax <pid> dump|unnamed|menu` and `ax <pid> at <name> [role]`
+//! read the app as a screen reader does.
 
 #[cfg(target_os = "macos")]
 mod mac {
@@ -25,6 +27,14 @@ mod mac {
         fn CGEventCreateMouseEvent(source: Ref, kind: u32, at: NSPoint, button: u32) -> Ref;
         fn CGEventSetFlags(event: Ref, flags: u64);
         fn CGEventPost(tap: u32, event: Ref);
+        fn CGEventKeyboardSetUnicodeString(event: Ref, length: usize, units: *const u16);
+    }
+    #[link(name = "ApplicationServices", kind = "framework")]
+    unsafe extern "C" {
+        fn AXUIElementCreateApplication(pid: i32) -> Ref;
+        fn AXUIElementCopyAttributeValue(element: Ref, attribute: Ref, value: *mut Ref) -> i32;
+        fn AXUIElementPerformAction(element: Ref, action: Ref) -> i32;
+        fn AXValueGetValue(value: Ref, kind: u32, out: *mut c_void) -> bool;
     }
     #[link(name = "CoreFoundation", kind = "framework")]
     unsafe extern "C" {
@@ -52,7 +62,26 @@ mod mac {
         }
     }
 
+    fn type_text(value: &str) {
+        for unit in value.encode_utf16() {
+            for down in [true, false] {
+                // SAFETY: an event made, given one character, posted and released.
+                unsafe {
+                    let event = CGEventCreateKeyboardEvent(std::ptr::null(), 0, down);
+                    CGEventSetFlags(event, 0);
+                    CGEventKeyboardSetUnicodeString(event, 1, &unit);
+                    CGEventPost(0, event);
+                    CFRelease(event);
+                }
+            }
+            sleep(Duration::from_millis(60));
+        }
+    }
+
     fn step(step: &str) {
+        if let Some(value) = step.strip_prefix("type:") {
+            return type_text(value);
+        }
         let mut parts = step.split(':');
         let what = parts.next().unwrap_or_default();
         let n: Vec<f64> = parts.filter_map(|p| p.parse().ok()).collect();
@@ -284,6 +313,218 @@ mod mac {
         }
     }
 
+    fn cf(text: &objc2::rc::Retained<NSString>) -> Ref {
+        std::ptr::from_ref::<NSString>(text).cast()
+    }
+
+    /// An attribute of an element. What is copied is kept: this program ends soon.
+    fn attribute(element: Ref, name: &str) -> Option<Ref> {
+        let mut value: Ref = std::ptr::null();
+        // SAFETY: a live element, and a place for the answer.
+        let status = unsafe { AXUIElementCopyAttributeValue(element, cf(&ns(name)), &mut value) };
+        (status == 0 && !value.is_null()).then_some(value)
+    }
+
+    /// A string or a number as words.
+    fn words(value: Ref) -> String {
+        let object = value.cast::<AnyObject>().cast_mut();
+        // SAFETY: a CoreFoundation string or number is an object with a description, whose
+        // bytes are copied at once.
+        unsafe {
+            let known: bool = msg_send![object, isKindOfClass: class!(NSString)];
+            let number: bool = msg_send![object, isKindOfClass: class!(NSNumber)];
+            if !known && !number {
+                return String::new();
+            }
+            let text: Id = msg_send![object, description];
+            let bytes: *const std::ffi::c_char = msg_send![text, UTF8String];
+            std::ffi::CStr::from_ptr(bytes)
+                .to_string_lossy()
+                .replace('\n', " ")
+        }
+    }
+
+    fn said(element: Ref, name: &str) -> String {
+        attribute(element, name).map(words).unwrap_or_default()
+    }
+
+    fn list(element: Ref, name: &str) -> Vec<Ref> {
+        let Some(array) = attribute(element, name) else {
+            return Vec::new();
+        };
+        let array = array.cast::<AnyObject>().cast_mut();
+        // SAFETY: an array of elements, read within its count.
+        unsafe {
+            let count: usize = msg_send![array, count];
+            (0..count)
+                .map(|i| {
+                    let item: Id = msg_send![array, objectAtIndex: i];
+                    item.cast_const().cast()
+                })
+                .collect()
+        }
+    }
+
+    struct Seen {
+        element: Ref,
+        depth: usize,
+        role: String,
+        subrole: String,
+        name: String,
+        value: String,
+        at: NSPoint,
+        size: NSSize,
+    }
+
+    fn walk(element: Ref, depth: usize, out: &mut Vec<Seen>) {
+        let role = said(element, "AXRole");
+        let value = said(element, "AXValue");
+        let name = [said(element, "AXTitle"), said(element, "AXDescription")]
+            .into_iter()
+            .chain(attribute(element, "AXTitleUIElement").map(|by| said(by, "AXValue")))
+            .chain((role == "AXStaticText").then(|| value.clone()))
+            .find(|name| !name.is_empty())
+            .unwrap_or_default();
+        let mut at = NSPoint::new(0.0, 0.0);
+        let mut size = NSSize::new(0.0, 0.0);
+        // SAFETY: 1 is a point and 2 a size, each written into a value of that kind.
+        unsafe {
+            if let Some(v) = attribute(element, "AXPosition") {
+                AXValueGetValue(v, 1, std::ptr::from_mut(&mut at).cast());
+            }
+            if let Some(v) = attribute(element, "AXSize") {
+                AXValueGetValue(v, 2, std::ptr::from_mut(&mut size).cast());
+            }
+        }
+        // A scroll bar's parts are the system's.
+        let bar = role == "AXScrollBar";
+        out.push(Seen {
+            element,
+            depth,
+            subrole: said(element, "AXSubrole"),
+            role,
+            name,
+            value,
+            at,
+            size,
+        });
+        if !bar && depth < 12 {
+            for child in list(element, "AXChildren") {
+                walk(child, depth + 1, out);
+            }
+        }
+    }
+
+    fn settings(app: Ref) -> Vec<Seen> {
+        let mut out = Vec::new();
+        for window in list(app, "AXWindows") {
+            if said(window, "AXTitle") == "Whirl Settings" {
+                walk(window, 0, &mut out);
+            }
+        }
+        out
+    }
+
+    fn press(element: Ref) {
+        // SAFETY: a live element.
+        unsafe {
+            AXUIElementPerformAction(element, cf(&ns("AXPress")));
+        }
+    }
+
+    /// Ends with 1 when what was asked for is not there.
+    fn ax(pid: i32, args: &[String]) {
+        // SAFETY: an element for a process, which may be gone.
+        let app = unsafe { AXUIElementCreateApplication(pid) };
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        let mut out = std::io::stdout().lock();
+        use std::io::Write as _;
+        match args.as_slice() {
+            ["dump"] => {
+                for e in settings(app) {
+                    let _ = writeln!(
+                        out,
+                        "{}{} {} name={:?} value={:?} at={},{} {}x{}",
+                        "  ".repeat(e.depth),
+                        e.role,
+                        e.subrole,
+                        e.name,
+                        e.value,
+                        e.at.x,
+                        e.at.y,
+                        e.size.width,
+                        e.size.height
+                    );
+                }
+            }
+            // Every control that can be used has a role and a name.
+            ["unnamed"] => {
+                let all = settings(app);
+                let used = |e: &&Seen| {
+                    let kind = matches!(
+                        e.role.as_str(),
+                        "AXButton" | "AXCheckBox" | "AXPopUpButton" | "AXTextField" | "AXTextArea"
+                    );
+                    // The title bar's own buttons are told apart by what they are.
+                    kind && !matches!(
+                        e.subrole.as_str(),
+                        "AXCloseButton" | "AXMinimizeButton" | "AXZoomButton" | "AXFullScreenButton"
+                    )
+                };
+                let controls: Vec<&Seen> = all.iter().filter(used).collect();
+                let _ = writeln!(out, "controls={}", controls.len());
+                let mut bad = controls.is_empty();
+                for e in controls.iter().filter(|e| e.name.is_empty()) {
+                    bad = true;
+                    let _ = writeln!(out, "unnamed {} at={},{}", e.role, e.at.x, e.at.y);
+                }
+                if bad {
+                    std::process::exit(1);
+                }
+            }
+            // Where the middle of the first element is whose name starts so.
+            ["at", name, rest @ ..] => {
+                let role = rest.first().copied();
+                let end = Instant::now() + Duration::from_secs(5);
+                loop {
+                    let found = settings(app).into_iter().find(|e| {
+                        e.name.starts_with(name)
+                            && role.is_none_or(|r| e.role == r)
+                            && e.size.width > 0.0
+                    });
+                    if let Some(e) = found {
+                        let x = e.at.x + e.size.width / 2.0;
+                        let y = e.at.y + e.size.height / 2.0;
+                        let _ = writeln!(out, "{} {}", x.round(), y.round());
+                        return;
+                    }
+                    if Instant::now() > end {
+                        std::process::exit(1);
+                    }
+                    sleep(Duration::from_millis(250));
+                }
+            }
+            // "Settings" of the item in the menu bar.
+            ["menu"] => {
+                let Some(bar) = attribute(app, "AXExtrasMenuBar") else {
+                    std::process::exit(1);
+                };
+                let Some(item) = list(bar, "AXChildren").into_iter().next() else {
+                    std::process::exit(1);
+                };
+                press(item);
+                sleep(Duration::from_secs(1));
+                let mut all = Vec::new();
+                walk(item, 0, &mut all);
+                let Some(entry) = all.iter().find(|e| e.name == "Settings") else {
+                    std::process::exit(1);
+                };
+                press(entry.element);
+            }
+            _ => std::process::exit(2),
+        }
+    }
+
     pub fn run() {
         let args: Vec<String> = std::env::args().skip(1).collect();
         match args.as_slice() {
@@ -295,6 +536,7 @@ mod mac {
             }
             [first] if first == "value" => value(),
             [first, program] if first == "over" => over(program),
+            [first, pid, rest @ ..] if first == "ax" => ax(pid.parse().unwrap_or(0), rest),
             steps => steps.iter().for_each(|s| step(s)),
         }
     }

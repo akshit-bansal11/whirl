@@ -233,7 +233,7 @@ fn start(id: TimerId, ms: u32) {
 }
 
 /// Says `words` to VoiceOver.
-fn announce(words: &str) {
+pub(super) fn announce(words: &str) {
     #[link(name = "AppKit", kind = "framework")]
     unsafe extern "C" {
         #[link_name = "NSAccessibilityAnnouncementRequestedNotification"]
