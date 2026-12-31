@@ -198,9 +198,12 @@ impl Shell for X11 {
         let front = foreground as u32;
         let ours = front == x::get().wheel();
         let selection = selection(front).filter(|_| !ours);
-        let exe = launch::program_of(front).map(|name| name.to_lowercase());
+        let exe = launch::name_of(front).map(|name| name.to_lowercase());
         let config = app.config();
         let context = choose(&config, selection.as_deref(), exe.as_deref());
+        if matches!(context, whirl_core::view::Context::App(_)) {
+            tracing::info!("context kind=app");
+        }
         let mut session = config_session(&config, context, id, Mode::Hotkey);
         session.selection = selection;
         session

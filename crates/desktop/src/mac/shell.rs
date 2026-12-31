@@ -60,6 +60,25 @@ pub(super) fn running() -> Vec<i32> {
     }
 }
 
+/// What a program is called: the one name by which the settings list it, Switch finds it and, in
+/// lower case, its app wheel is chosen.
+fn name_of(program: Id) -> Option<String> {
+    // SAFETY: reads a property; a nil program gives nil.
+    let name: Id = unsafe { msg_send![program, localizedName] };
+    text(name)
+}
+
+/// The name of the program with this process number, as app wheels hold it.
+fn app_wheel_name(number: i32) -> Option<String> {
+    autoreleasepool(|_| {
+        // SAFETY: a program that has ended gives nil.
+        let program: Id = unsafe {
+            msg_send![class!(NSRunningApplication), runningApplicationWithProcessIdentifier: number]
+        };
+        name_of(program).map(|name| name.to_lowercase())
+    })
+}
+
 /// The programs that have a place in the Dock, without Whirl.
 pub(super) fn programs() -> Vec<(i32, String)> {
     // SAFETY: reads the list of running programs and three properties of each.
@@ -70,9 +89,8 @@ pub(super) fn programs() -> Vec<(i32, String)> {
             .filter_map(|program| {
                 let policy: isize = msg_send![program, activationPolicy];
                 let number: i32 = msg_send![program, processIdentifier];
-                let name: Id = msg_send![program, localizedName];
                 let other = policy == 0 && number.unsigned_abs() != std::process::id();
-                other.then(|| Some((number, text(name)?))).flatten()
+                other.then(|| Some((number, name_of(program)?))).flatten()
             })
             .collect()
     }
@@ -228,12 +246,14 @@ impl Shell for Mac {
         let selection = (foreground < 0 && access::trusted())
             .then(|| autoreleasepool(|_| ax::selection()))
             .flatten();
+        let program = i32::try_from(-foreground).ok().filter(|&number| number > 0);
+        let exe = program.and_then(app_wheel_name);
         let config = app.config();
-        let context = session::choose(&config, selection.as_deref(), None);
-        let kind = if matches!(context, Context::Text) {
-            "text"
-        } else {
-            "everyday"
+        let context = session::choose(&config, selection.as_deref(), exe.as_deref());
+        let kind = match context {
+            Context::Text => "text",
+            Context::App(_) => "app",
+            Context::Everyday => "everyday",
         };
         tracing::info!("context kind={kind}");
         let mut session = config_session(&config, context, id, Mode::Hotkey);
