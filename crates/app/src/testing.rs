@@ -81,10 +81,15 @@ pub fn fake(dir: &Temp, windows: &str, unix: &str) -> PathBuf {
         let script = format!("@echo off\r\nset /p settings=\r\n{windows}\r\n");
         return dir.file("fake.cmd", script.as_bytes());
     }
-    let script = dir.file(
-        "fake.sh",
+    let source = dir.file(
+        "fake.src",
         format!("#!/bin/sh\nread settings\n{unix}\n").as_bytes(),
     );
+    // `cp` writes the script, so that this process never holds it open for writing: a program
+    // another test starts meanwhile would inherit that, and Linux then refuses to run it.
+    let script = dir.path().join("fake.sh");
+    let copied = Command::new("cp").arg(source).arg(&script).status();
+    assert!(copied.is_ok_and(|status| status.success()), "cp");
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
