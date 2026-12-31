@@ -9,6 +9,11 @@ mkdir -p "$2"
 out=$(cd "$2" && pwd)
 work=$(mktemp -d)
 export HOME=$work/home XDG_CONFIG_HOME=$work/home/config XDG_DATA_HOME=$work/home/data
+# Stands in for the terminal, and writes down what it was asked to run.
+mkdir -p "$work/bin"
+printf '#!/bin/sh\nprintf "%%s\\n" "$@" > %s/terminal\n' "$work" > "$work/bin/xdg-terminal-exec"
+chmod +x "$work/bin/xdg-terminal-exec"
+export PATH="$work/bin:$PATH"
 mkdir -p "$HOME"
 log=$XDG_DATA_HOME/whirl/logs/whirl.log
 config=$XDG_CONFIG_HOME/whirl/config.json
@@ -148,6 +153,10 @@ echo "== one running copy"
 timeout 10 "$bin/whirl"
 check "a second start leaves" test $? -eq 0
 check "and says so" seen "already running"
+check "and the running copy is asked for its settings" seen "settings asked"
+check "which says it has none yet" seen 'note=Some("The settings window is not on Linux yet'
+xdotool key Escape
+sleep 1
 
 echo "== a file dropped on a slice converts"
 drop=$work/drop
@@ -224,6 +233,29 @@ check "still running" kill -0 "$pid"
 . "$ci/x11-actions.sh"
 gdbus call --session --dest "$item" --object-path /MenuBar --method com.canonical.dbusmenu.Event 6 clicked "<0>" 0 > /dev/null
 check "Quit ends it" seen "quit"
+stop
+
+# The program in a folder whose name a shell or a careless reader would take apart.
+echo "== start at sign-in"
+odd="$work/an \"odd\" \$place; 100%"
+mkdir -p "$odd"
+cp "$bin/whirl" "$odd/whirl"
+entry=$XDG_CONFIG_HOME/autostart/whirl.desktop
+WHIRL_E2E_AUTOSTART=on "$odd/whirl" --settings &
+pid=$!
+check "is turned on" seen "autostart=true"
+grep -F "settings apps=" "$log"
+stop
+cat "$entry"
+before=$(count "x11: ready")
+gio launch "$entry" > "$out/autostart.log" 2>&1 &
+check "the desktop's own reader starts it from the file" seen "x11: ready" $((before + 1))
+pkill -f '100%/whirl$'
+sleep 1
+WHIRL_E2E_AUTOSTART=off "$bin/whirl" --settings &
+pid=$!
+check "is turned off" seen "autostart=false"
+check "and its file is gone" test ! -e "$entry"
 stop
 
 cp "$log" "$out/whirl.log"
