@@ -240,10 +240,10 @@ pub fn used(config: &Config, name: &str) -> bool {
         .iter()
         .chain([&config.text])
         .chain(config.apps.iter().map(|app| &app.set))
-        .flat_map(|set| set.slots.iter().flatten())
+        .flat_map(|set| &set.slots)
         .any(|slot| {
             slot.icon == name
-                || matches!(&slot.body, Body::Ring(children) if children.iter().any(|c| c.icon == name))
+                || matches!(&slot.body, Body::Ring(children) if children.iter().flat_map(|c| [c].into_iter().chain(&c.items)).any(|c| c.icon == name))
         })
 }
 
@@ -340,7 +340,7 @@ mod tests {
     fn a_slot_in_any_wheel_counts_as_use() {
         let mut config = whirl_core::defaults::defaults();
         assert!(!used(&config, "own:0123456789abcdef"));
-        let slot = config.text.slots.iter_mut().flatten().next().expect("slot");
+        let slot = config.text.slots.iter_mut().next().expect("slot");
         slot.icon = "own:0123456789abcdef".to_owned();
         assert!(used(&config, "own:0123456789abcdef"));
     }
@@ -406,7 +406,6 @@ mod tests {
             .text
             .slots
             .iter_mut()
-            .flatten()
             .next()
             .expect("slot");
         slot.icon = name.to_owned();

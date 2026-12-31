@@ -2,9 +2,10 @@
 //! It matches `src/wheel/wheel-state.ts` and the pure parts of `src/wheel/wheel.tsx`.
 
 use crate::geometry::{self, ChildArc, Hit, LABEL_MAX, child_arc};
+use crate::config::SLOTS;
 use crate::view::{ItemRef, Mode, Note, ViewItem, WheelModel, is_converter};
 
-const MATCHES: usize = 8;
+const MATCHES: usize = SLOTS;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct State {
@@ -257,9 +258,7 @@ pub fn shown(state: &State) -> Vec<Option<Shown<'_>>> {
                 None => add(item, &set.id, slot, None, None),
                 Some(children) => {
                     for (child, item) in (0u8..).zip(children) {
-                        // Only converter pages are three levels deep.
-                        let deep = item.off.is_none() && is_converter(&set.id);
-                        match item.children.as_ref().filter(|_| deep) {
+                        match item.children.as_ref().filter(|_| item.off.is_none()) {
                             None => add(item, &set.id, slot, Some(child), None),
                             Some(options) => {
                                 for (sub, item) in (0u8..).zip(options) {
@@ -391,6 +390,14 @@ fn hub(state: &State) -> Hub {
         set.map_or("", |s| &s.name)
     };
     let found = if items.is_empty() { "No match" } else { query };
+    if query.is_empty() && set.is_some_and(|s| s.slots.is_empty()) {
+        let hint = if model.sets.len() > 1 {
+            "Scroll for more"
+        } else {
+            "Add in settings"
+        };
+        return plain(top, "Empty wheel", hint);
+    }
     let open = state.ring.and_then(|ring| at(&items, ring)).map(|s| s.item);
     let empty = open.is_some_and(|o| o.lazy && o.children.as_ref().is_some_and(|c| c.is_empty()));
     let count = format!("{} of {}", state.set + 1, model.sets.len());
@@ -948,12 +955,13 @@ fn press_key(mut state: State, key: Key, repeat: bool) -> (State, Intent) {
             }
             // Once a search has started, digits are part of it.
             if state.query.is_empty()
-                && let '1'..='8' = c
+                && let Some(number) = c.to_digit(10)
             {
                 if repeat {
                     return stay(state);
                 }
-                return digit(state, usize::from(c as u8 - b'1'));
+                // 1 to 9, and 0 for the tenth.
+                return digit(state, (number as usize + 9) % 10);
             }
             let mut query = state.query.clone();
             query.push(c);

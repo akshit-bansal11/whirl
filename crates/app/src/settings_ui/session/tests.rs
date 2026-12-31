@@ -189,11 +189,11 @@ impl Window {
 }
 
 fn label(config: &Config) -> &str {
-    &config.sets[0].slots[0].as_ref().expect("slot").label
+    &config.sets[0].slots[0].label
 }
 
 fn icon(config: &Config) -> &str {
-    &config.sets[0].slots[0].as_ref().expect("slot").icon
+    &config.sets[0].slots[0].icon
 }
 
 fn open_with(name: &str, config: Config) -> Window {
@@ -237,7 +237,7 @@ fn website(name: &str) -> Window {
     item.body = Body::Action(Action::Open {
         target: ADDRESS.to_owned(),
     });
-    config.sets[0].slots[0] = Some(item);
+    config.sets[0].slots[0] = item;
     open_with(name, config)
 }
 
@@ -638,7 +638,7 @@ fn the_answer_of_a_dialog_goes_to_the_item_it_was_asked_for() {
     w.session
         .picked(then, Some("https://two.example".to_owned()));
     let config = w.session.editing().expect("config");
-    let target = &config.sets[0].slots[0].as_ref().expect("slot").body;
+    let target = &config.sets[0].slots[0].body;
     assert!(matches!(
         target,
         Body::Action(Action::Open { target }) if target == "https://two.example"

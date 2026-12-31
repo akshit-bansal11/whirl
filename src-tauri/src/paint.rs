@@ -12,12 +12,13 @@ use std::rc::Rc;
 pub use whirl_app::look::places;
 use whirl_app::look::{
     self, Drawn, Matrix, NOTE_BASELINE, NOTE_FONT, NOTE_LINE, NOTE_SIDE, PICTURE_GROW,
-    PICTURE_SIDE, Rgba, STILL, about, about_centre, chain, lit, place_with, plain, ring_sectors,
+    PICTURE_SIDE, Rgba, STILL, about_centre, chain, lit, place_with, plain, ring_sectors,
     sectors, slot_angle, slot_sectors,
 };
 use whirl_core::geometry::{C, HUB, R, SIZE, hub_low_text, hub_name, pt, sector, text_width};
 #[cfg(test)]
-use whirl_core::geometry::{OUTER, THIN};
+use whirl_core::config::{MAX_CHILDREN, SLOTS};
+use whirl_core::geometry::{OPTION_OUTER, OUTER};
 use whirl_core::picture_icon;
 #[cfg(test)]
 use whirl_core::view::Mode;
@@ -326,7 +327,7 @@ struct Canvas<'a> {
     /// A contrast theme: every icon takes the colour it is given.
     system: bool,
     /// How far each item is from its place: the slots, then the places of the open ring.
-    shift: [(f32, f32); 16],
+    shift: [(f32, f32); SHIFTS],
     /// Which of a sector is drawn: `ALL`, `BODY` or `CONTENT`.
     part: u8,
 }
@@ -334,6 +335,8 @@ struct Canvas<'a> {
 const ALL: u8 = 0;
 const BODY: u8 = 1;
 const CONTENT: u8 = 2;
+/// A place for every slot and every item of the open ring, as `shift` counts them.
+const SHIFTS: usize = SLOTS + MAX_CHILDREN;
 
 impl Canvas<'_> {
     /// The picture `id` in a square of `side` pixels.
@@ -636,6 +639,7 @@ impl Canvas<'_> {
         };
         let style = look::style(drawn, item, &look_colours, lit);
         let (fill, edge, ink) = (d2d(style.fill), d2d(style.edge), d2d(style.ink));
+        let name = d2d(style.name);
         let off = item.off.is_some();
         let rim = self.path(|sink| {
             // SAFETY: as above.
@@ -679,8 +683,6 @@ impl Canvas<'_> {
             self.label(text, font as f32, false)
                 .map_or_else(|_| text_width(text, font), |(_, width, _)| width.into())
         });
-        // The line of the thin ring turns along the arc.
-        let upright = chain(about((place.x, place.icon_y), 1.0, place.turn), upright);
         self.transform(upright);
         self.icon(
             &item.icon,
@@ -699,7 +701,7 @@ impl Canvas<'_> {
             (place.text_x, place.text_y),
             place.font,
             false,
-            ink,
+            name,
             opacity,
         )?;
         self.text(
@@ -707,7 +709,7 @@ impl Canvas<'_> {
             (place.text_x, place.text_y + place.line),
             place.font,
             false,
-            ink,
+            name,
             opacity,
         )
     }
@@ -806,7 +808,7 @@ fn fan(
         let (local, upright) = look::fan_turn(drawn, from, out);
         // A ring on its way back has nothing that slides.
         let (dx, dy) = pose
-            .and_then(|_| canvas.shift.get(8 + i).copied())
+            .and_then(|_| canvas.shift.get(SLOTS + i).copied())
             .unwrap_or_default();
         let upright = chain([1.0, 0.0, 0.0, 1.0, dx, dy], upright);
         // The child whose options are showing stays lit, as the slot of a ring does.
@@ -983,7 +985,7 @@ impl Painter {
             brush,
             own: &surface.own,
             system: crate::own_icons::high_contrast(),
-            shift: [(0.0, 0.0); 16],
+            shift: [(0.0, 0.0); SHIFTS],
             part: ALL,
         };
         // SAFETY: every draw call is between BeginDraw and EndDraw.
@@ -1133,7 +1135,7 @@ impl Painter {
         frame: Frame,
         colours: &Colours,
     ) -> Result<()> {
-        self.draw_shifted(surface, state, frame, colours, [(0.0, 0.0); 16])
+        self.draw_shifted(surface, state, frame, colours, [(0.0, 0.0); SHIFTS])
     }
 
     /// `draw` with items away from their places, for the settings, where they slide.
@@ -1143,7 +1145,7 @@ impl Painter {
         state: &State,
         frame: Frame,
         colours: &Colours,
-        shift: [(f32, f32); 16],
+        shift: [(f32, f32); SHIFTS],
     ) -> Result<()> {
         let target = surface.target.clone();
         // SAFETY: the brush belongs to this target and is dropped with the canvas.
@@ -1574,11 +1576,11 @@ mod tests {
             after.iter().map(|p| p.label.as_str()).collect::<Vec<_>>(),
             ["4x", "Photo", "Anime", "Sharp"]
         );
-        // The child stays at its angle, and the ring is the thin one.
+        // The child stays at its angle, and its options are lower.
         let (was, is) = (sectors(&second).1, sectors(&third).1);
         assert!((is[0].a.0 - was[1].a.0).abs() < 1e-9);
-        assert_eq!((was[1].r.1, is[0].r.1), (OUTER, THIN));
-        assert!(before.iter().all(|p| p.turn == 0.0));
+        assert_eq!((was[1].r.1, is[0].r.1), (OUTER, OUTER));
+        assert_eq!(is[1].r.1, OPTION_OUTER);
 
         let mut loading = three_levels(&[]);
         if let Some(model) = loading.model.as_mut() {
@@ -1677,7 +1679,7 @@ mod tests {
     /// The second level of two slots and the third from the top, right, bottom and left, dark
     /// and light, for a person to look at.
     #[test]
-    fn the_shades_and_the_thin_ring_are_drawn() {
+    fn the_shades_and_the_third_level_are_drawn() {
         let entry = |slot: usize| {
             let amounts = ["1x", "2x", "3x", "4x", "6x", "8x"].map(|amount| {
                 let models = ["Photo", "Drawings", "Fast", "Fidelity"].map(
@@ -1711,10 +1713,10 @@ mod tests {
             for (name, slot, third) in [
                 ("shades-slot-top", 0, false),
                 ("shades-slot-right", 2, false),
-                ("thin-top", 0, true),
-                ("thin-right", 2, true),
-                ("thin-bottom", 4, true),
-                ("thin-left", 6, true),
+                ("third-top", 0, true),
+                ("third-right", 2, true),
+                ("third-bottom", 4, true),
+                ("third-left", 6, true),
             ] {
                 let model =
                     whirl_core::view::convert_session(&menu, "photo.jpg".into(), 1, Mode::Hotkey);
@@ -1884,14 +1886,14 @@ mod tests {
                 crate::auto_icons::tests::app_icon(&exe, dir.path(), target)
             };
             let slot = |icon: String| {
-                Some(Slot {
+                Slot {
                     id: label.to_ascii_lowercase(),
                     label: label.to_owned(),
                     icon,
                     body: Body::Action(Action::Open {
                         target: target.to_owned(),
                     }),
-                })
+                }
             };
             built_in.sets[0].slots[i] = slot("AppWindow".to_owned());
             pictures.sets[0].slots[i] = slot(icon);

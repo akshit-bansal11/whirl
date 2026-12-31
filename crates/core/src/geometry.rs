@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex, PoisonError};
 
+use crate::config::SLOTS;
 use crate::wheel_state::{clip, label_width};
 
 pub const SIZE: f64 = 520.0;
@@ -14,8 +15,9 @@ pub const HUB: f64 = 64.25;
 pub const G: f64 = 177.84;
 
 /// One colour per slot position, as `0xRRGGBB`.
-pub const HUE: [u32; 8] = [
-    0xf2b632, 0x35c3cf, 0xa98af5, 0x7ac83c, 0x2fbf9a, 0xf0883c, 0xf4655d, 0x8b8df6,
+pub const HUE: [u32; SLOTS] = [
+    0xf2b632, 0x35c3cf, 0xa98af5, 0x7ac83c, 0x2fbf9a, 0xf0883c, 0xf4655d, 0x8b8df6, 0xf277c6,
+    0x4fa8f0,
 ];
 
 pub const LABEL_MAX: usize = 10;
@@ -331,6 +333,48 @@ pub fn child_holds(at: &Fitted, a0: f64, a1: f64, width: Measure<'_>) -> bool {
     holds(&room, at, ICON, width)
 }
 
+/// The outer edge of the third level: three quarters of the ring's height.
+pub const OPTION_OUTER: f64 = G + (OUTER - G) * 0.75;
+// The lower sector has less to give away at its edges.
+const OPTION_MARGIN: f64 = 1.5;
+
+/// The same for an option of the third level.
+pub fn option_holds(at: &Fitted, a0: f64, a1: f64, width: Measure<'_>) -> bool {
+    let room = Room::new(G + OPTION_MARGIN, OPTION_OUTER - OPTION_MARGIN, SIDE, a0, a1);
+    holds(&room, at, ICON, width)
+}
+
+/// An icon over one or two lines, the block centred on `(x, y)`.
+fn stack((x, y): (f64, f64), text: &str, more: &str, font: f64) -> Fitted {
+    let line = font + LEADING;
+    let below = if more.is_empty() { 0.0 } else { line };
+    let top = -(ICON + ICON_GAP + font + below) / 2.0;
+    Fitted {
+        x,
+        icon_y: y + top + ICON / 2.0,
+        text_y: y + top + ICON + ICON_GAP + font * 0.8,
+        line,
+        font,
+        text: text.to_owned(),
+        more: more.to_owned(),
+    }
+}
+
+/// An option of the third level between `a0` and `a1`: icon over label, as on the second. It is
+/// only moved in or out from the middle, which keeps the search short.
+pub fn option_label(a0: f64, a1: f64, label: &str, width: Measure<'_>) -> Fitted {
+    let mid = (a0 + a1) / 2.0;
+    let r = (G + OPTION_OUTER) / 2.0;
+    let fitted = shrink(label, width, |text, more, font, width| {
+        (0..=16).find_map(|step| {
+            let out = f64::from((step + 1) / 2) * if step % 2 == 0 { -1.0 } else { 1.0 };
+            let at = stack(pt(r + out, mid), text, more, font);
+            option_holds(&at, a0, a1, &mut *width).then_some(at)
+        })
+    });
+    fitted.unwrap_or_else(|| stack(pt(r, mid), &clip(label, 1), "", FONTS[FONTS.len() - 1]))
+}
+
 /// The two parts of `label`, broken at the space that makes the longer one shortest.
 fn halves(label: &str, font: f64, width: Measure<'_>) -> Option<(String, String)> {
     label
@@ -418,18 +462,7 @@ pub fn ring_label(a0: f64, a1: f64, label: &str, width: Measure<'_>) -> Fitted {
     }
     let (px, py) = pt((G + OUTER) / 2.0, (a0 + a1) / 2.0);
     let fitted = shrink(label, width, |text, more, font, width| {
-        let line = font + LEADING;
-        let below = if more.is_empty() { 0.0 } else { line };
-        let top = -(ICON + ICON_GAP + font + below) / 2.0;
-        let mut at = Fitted {
-            x: px,
-            icon_y: py + top + ICON / 2.0,
-            text_y: py + top + ICON + ICON_GAP + font * 0.8,
-            line,
-            font,
-            text: text.to_owned(),
-            more: more.to_owned(),
-        };
+        let mut at = stack((px, py), text, more, font);
         let (icon_y, text_y) = (at.icon_y, at.text_y);
         OFFSETS.iter().find_map(|&(dx, dy)| {
             at.x = px + f64::from(dx);
@@ -613,74 +646,10 @@ pub fn shade(slot: usize, index: usize, count: usize) -> u32 {
         .fold(0, |rgb, &c| (rgb << 8) | (encode(c) * 255.0).round() as u32)
 }
 
-/// The outer edge of the third ring: a quarter of the second one's height.
-pub const THIN: f64 = G + (OUTER - G) * 0.25;
-pub const THIN_ICON: f64 = 12.0;
-pub const THIN_FONT: f64 = 11.0;
-// Where the middle of a line lies: the longest label still ends inside the ring.
-const THIN_R: f64 = 186.5;
-const THIN_GAPS: [f64; 2] = [4.0, 2.0];
-
-/// Icon and label on one line in a sector of the third ring.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Line {
-    /// The middle of the icon.
-    pub x: f64,
-    pub y: f64,
-    /// The middle of the label and its baseline, before the turn about the icon.
-    pub text_x: f64,
-    pub text_y: f64,
-    /// Degrees clockwise about the icon. Never past 90 either way, so nothing reads upside down.
-    pub turn: f64,
-    /// How many places of the label fit.
-    pub chars: usize,
-}
-
-/// The line of the sector between `a0` and `a1` for a label of `chars` places. The space between
-/// icon and label shrinks before the label does.
-pub fn thin_line(a0: f64, a1: f64, chars: usize) -> Line {
-    let mid = (a0 + a1) / 2.0;
-    let half = ((a1 - a0) / 2.0).to_radians();
-    // The nearest a corner comes to the side of the sector: 2.5 of drawn gap and 1 of margin.
-    let room = 2.0 * ((THIN_R - THIN_ICON / 2.0) * half.sin() - 3.5) / half.cos();
-    let place = CHAR * THIN_FONT;
-    let wide = |chars: usize, gap: f64| THIN_ICON + gap + chars as f64 * place;
-    let gap = THIN_GAPS
-        .into_iter()
-        .find(|&gap| wide(chars, gap) <= room)
-        .unwrap_or(THIN_GAPS[1]);
-    let fit = ((room - wide(0, gap)) / place).floor().max(0.0) as usize;
-    let chars = chars.min(fit);
-    let all = if chars == 0 {
-        THIN_ICON
-    } else {
-        wide(chars, gap)
-    };
-    let around = mid.rem_euclid(360.0);
-    let turn = if around <= 90.0 {
-        around
-    } else if around < 270.0 {
-        around - 180.0
-    } else {
-        around - 360.0
-    };
-    let (cx, cy) = pt(THIN_R, mid);
-    let along = (THIN_ICON - all) / 2.0;
-    let (sin, cos) = turn.to_radians().sin_cos();
-    let (x, y) = (cx + along * cos, cy + along * sin);
-    Line {
-        x,
-        y,
-        text_x: x + THIN_ICON / 2.0 + gap + chars as f64 * place / 2.0,
-        text_y: y + THIN_FONT * 0.35,
-        turn,
-        chars,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::{MAX_CHILDREN, MAX_OPTIONS};
     use crate::wheel_state::{clip, label_width};
 
     #[test]
@@ -740,9 +709,9 @@ mod tests {
     #[test]
     fn fits_every_outer_label_and_icon_inside_its_slot() {
         let mut bad = Vec::new();
-        for slots in 1..=8 {
+        for slots in 1..=SLOTS {
             for slot in 0..slots {
-                for n in 1..=8 {
+                for n in 1..=MAX_CHILDREN {
                     let arc = child_arc(slot, slots, n);
                     for i in 0..n {
                         let mid = arc.start + i as f64 * arc.width;
@@ -781,9 +750,9 @@ mod tests {
         for label in labels {
             let chars = label_width(&clip(label, LABEL_MAX));
             assert!((1..=LABEL_MAX).contains(&chars), "{label}: {chars}");
-            for slot in 0..8 {
-                for n in 1..=8 {
-                    let arc = child_arc(slot, 8, n);
+            for slot in 0..SLOTS {
+                for n in 1..=MAX_CHILDREN {
+                    let arc = child_arc(slot, SLOTS, n);
                     let half = arc.width / 2.0;
                     for i in 0..n {
                         let mid = arc.start + i as f64 * arc.width;
@@ -860,66 +829,9 @@ mod tests {
     }
 
     #[test]
-    fn fits_every_line_of_the_thin_ring_upright_inside_its_sector() {
-        for slots in 1..=8 {
-            for slot in 0..slots {
-                for n in 1..=9 {
-                    let arc = child_arc(slot, slots, n);
-                    for i in 0..n {
-                        let mid = arc.start + i as f64 * arc.width;
-                        let half = arc.width / 2.0;
-                        for chars in 1..=LABEL_MAX {
-                            let line = thin_line(mid - half, mid + half, chars);
-                            assert_eq!(line.chars, chars, "nothing is cut at 9 or fewer");
-                            assert!(line.turn.abs() <= 90.0, "{}", line.turn);
-                            let wide = chars as f64 * CHAR * THIN_FONT;
-                            let boxes = [
-                                (-THIN_ICON / 2.0, THIN_ICON / 2.0, THIN_ICON / 2.0),
-                                (
-                                    line.text_x - line.x - wide / 2.0,
-                                    line.text_x - line.x + wide / 2.0,
-                                    THIN_FONT / 2.0,
-                                ),
-                            ];
-                            let (sin, cos) = line.turn.to_radians().sin_cos();
-                            for (from, to, tall) in boxes {
-                                for k in 0..=20 {
-                                    for side in [-tall, tall] {
-                                        let along = from + (to - from) * f64::from(k) / 20.0;
-                                        let dx = line.x + along * cos - side * sin - C;
-                                        let dy = line.y + along * sin + side * cos - C;
-                                        let r = dx.hypot(dy);
-                                        let a = dx.atan2(-dy).to_degrees();
-                                        let off =
-                                            ((a - mid + 540.0).rem_euclid(360.0) - 180.0).abs();
-                                        let edge = r * (half - off).to_radians().sin() - 2.5;
-                                        assert!(
-                                            (G + 0.4..=THIN - 0.4).contains(&r) && edge >= 0.4,
-                                            "{slots}/{slot} {n}/{i} {chars}: {r} {edge}"
-                                        );
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn a_narrow_thin_sector_shrinks_the_space_then_the_label() {
-        let line = thin_line(-7.5, 7.5, LABEL_MAX);
-        assert!(line.chars < LABEL_MAX && line.chars > 0, "{}", line.chars);
-        let along = 8.0 + line.chars as f64 * CHAR * 11.0 / 2.0;
-        assert!((line.text_x - line.x - along).abs() < 1e-9);
-    }
-
-    #[test]
-    fn a_thin_ring_is_as_easy_to_hit() {
-        assert!((THIN - G - (OUTER - G) / 4.0).abs() < 1e-9);
+    fn the_third_level_is_as_easy_to_hit() {
         let ring = Some(Ring { slot: 0, count: 3 });
-        for r in [R + 1.0, THIN + 1.0, OUTER, OUTER + 29.0] {
+        for r in [R + 1.0, OPTION_OUTER + 1.0, OUTER, OUTER + 29.0] {
             let y = (C - r) as f32;
             assert_eq!(hit(C as f32, y, 8, ring), Hit::Child(1), "{r}");
         }
@@ -948,7 +860,7 @@ mod tests {
     #[test]
     fn every_label_stays_inside_its_slice() {
         let defaults = crate::defaults::defaults();
-        let slots = defaults.sets.iter().flat_map(|s| s.slots.iter().flatten());
+        let slots = defaults.sets.iter().flat_map(|s| s.slots.iter());
         let mut labels: Vec<String> = slots.map(|s| s.label.clone()).collect();
         labels.extend(
             [
@@ -966,11 +878,11 @@ mod tests {
             .map(str::to_owned),
         );
         for label in &labels {
-            for n in 1..=8 {
+            for n in 1..=SLOTS {
                 for i in 0..n {
                     let (a0, a1) = slot_angles(i, n);
                     assert_slot(&slot_label(a0, a1, label, &mut text_width), a0, a1);
-                    for count in 1..=8 {
+                    for count in 1..=MAX_CHILDREN {
                         let arc = child_arc(i, n, count);
                         let (a0, a1) = (arc.start - arc.width / 2.0, arc.start + arc.width / 2.0);
                         assert_child(&ring_label(a0, a1, label, &mut text_width), a0, a1);
@@ -981,8 +893,72 @@ mod tests {
     }
 
     #[test]
+    fn every_option_of_the_third_level_stays_inside_its_lower_slice() {
+        assert!((OPTION_OUTER - G - (OUTER - G) * 0.75).abs() < 1e-9);
+        let labels = [
+            "Files",
+            "1080p",
+            "192 kbps",
+            "Original",
+            "Terminal",
+            "Calculator",
+            "Sound as it is",
+            "Pneumonoultramicroscopicsilicovolcanoconi",
+            "日本語のとても長いラベルです",
+            "Звук как есть, без изменений",
+        ];
+        let mut cut = Vec::new();
+        for n in 1..=SLOTS {
+            for slot in 0..n {
+                for count in 1..=MAX_CHILDREN {
+                    let ring = child_arc(slot, n, count);
+                    for child in 0..count {
+                        // The child stays where it was, its options follow it.
+                        for option in 1..=MAX_OPTIONS {
+                            let mid = ring.start + (child + option) as f64 * ring.width;
+                            let (a0, a1) = (mid - ring.width / 2.0, mid + ring.width / 2.0);
+                            for label in labels {
+                                let at = option_label(a0, a1, label, &mut text_width);
+                                assert!(at.font >= 11.0, "{at:?}");
+                                assert!(
+                                    option_holds(&at, a0, a1, &mut text_width),
+                                    "{a0} {a1}: {at:?}"
+                                );
+                                let shown = format!("{} {}", at.text, at.more);
+                                if shown.trim_end() != label && label.chars().count() <= 8 {
+                                    cut.push(format!("{label} at {mid}: {shown}"));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        cut.sort();
+        cut.dedup();
+        assert!(cut.is_empty(), "{} cut: {:?}", cut.len(), &cut[..cut.len().min(20)]);
+    }
+
+    #[test]
+    fn every_place_colour_differs_from_its_neighbours_and_reads_on_the_disc() {
+        let lab = |hue| to_oklab(linear(hue));
+        for n in 2..=SLOTS {
+            for i in 0..n {
+                let (a, b) = (lab(HUE[i]), lab(HUE[(i + 1) % n]));
+                let apart = (0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f64>().sqrt();
+                assert!(apart >= 0.07, "{n}: {i} and the next are {apart}");
+            }
+        }
+        let on_disc = |hue| contrast(linear(hue), linear(DISC));
+        let weakest = HUE[..8].iter().map(|&h| on_disc(h)).fold(f64::MAX, f64::min);
+        for &hue in &HUE[8..] {
+            assert!(on_disc(hue) >= weakest, "{hue:06x}");
+        }
+    }
+
+    #[test]
     fn a_short_label_is_where_it_was() {
-        for n in 1..=8 {
+        for n in 1..=SLOTS {
             for i in 0..n {
                 let (a0, a1) = slot_angles(i, n);
                 let at = slot_label(a0, a1, "Files", &mut text_width);

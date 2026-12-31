@@ -298,6 +298,23 @@ fn old_escape(mut state: State) -> (State, Intent) {
     step(state, press(Key::Escape))
 }
 
+/// 9 and 0 used to start a search; now they pick the ninth and the tenth place. The recording is
+/// replayed with what those keys did then.
+fn old_digit(mut state: State, digit: char, repeat: bool) -> (State, Intent) {
+    let typed = state.query.is_empty()
+        && state.model.is_some()
+        && state.holding.is_none()
+        && state.progress.is_none()
+        && note_of(&state).is_none();
+    if !typed {
+        let key = Key::Char(digit);
+        return step(state, Event::Key { key, repeat });
+    }
+    state.query = digit.to_string();
+    (state.on, state.ring, state.sub, state.kid) = (None, None, None, None);
+    (state, Intent::None)
+}
+
 /// The same line `record.mjs` built from the TypeScript state.
 fn observe(state: &State, intent: &Intent) -> String {
     fn num<T: ToString>(v: Option<T>) -> String {
@@ -398,6 +415,10 @@ fn step_matches_the_recording() {
                 Event::Key {
                     key: Key::Escape, ..
                 } => old_escape(state.clone()),
+                Event::Key {
+                    key: Key::Char(digit @ ('9' | '0')),
+                    repeat,
+                } => old_digit(state.clone(), digit, repeat),
                 event => step(state.clone(), event),
             };
             state = next;

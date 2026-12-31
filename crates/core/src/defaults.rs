@@ -1,7 +1,7 @@
 //! The menu a new install starts with.
 
 use crate::config::{
-    Action, AppWheel, Body, CONFIG_VERSION, Child, Config, ConvertSource, SLOTS, SetDef, Slot,
+    Action, AppWheel, Body, CONFIG_VERSION, Child, Config, ConvertSource, SetDef, Slot,
     SystemCommand, TextOp,
 };
 
@@ -297,13 +297,11 @@ fn vscode() -> AppWheel {
     }
 }
 
-/// Pads the unnamed slots with empty ones.
-fn set(id: &str, name: &str, mut slots: Vec<Option<Slot>>) -> SetDef {
-    slots.resize(SLOTS, None);
+fn set(id: &str, name: &str, slots: Vec<Option<Slot>>) -> SetDef {
     SetDef {
         id: id.to_string(),
         name: name.to_string(),
-        slots,
+        slots: slots.into_iter().flatten().collect(),
     }
 }
 
@@ -334,7 +332,8 @@ fn child(label: &str, icon: &str, action: Action) -> Child {
         id: id_of(label),
         label: label.to_string(),
         icon: icon.to_string(),
-        action,
+        action: Some(action),
+        items: Vec::new(),
     }
 }
 
@@ -395,8 +394,6 @@ mod tests {
         for system in [System::Mac, System::Linux] {
             for (set, theirs) in for_system(system).sets.iter().zip(&windows.sets) {
                 for (slot, their) in set.slots.iter().zip(&theirs.slots) {
-                    let Some(slot) = slot else { continue };
-                    let their = their.as_ref().unwrap();
                     assert_eq!(slot.icon, their.icon, "{system:?}");
                     // The system's own settings carry its name.
                     if slot.label != "Mac" {

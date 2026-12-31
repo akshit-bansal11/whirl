@@ -29,4 +29,5 @@ windows-core = "0.101"
 e2e = []
 
 [dev-dependencies]
+whirl-convert = { path = "../crates/convert" }
 whirl-render.workspace = true

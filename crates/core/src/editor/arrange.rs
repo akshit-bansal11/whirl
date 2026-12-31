@@ -27,7 +27,7 @@ pub enum Refused {
     RingFull,
     /// A submenu or the open windows cannot go into a submenu.
     Nested,
-    /// An item of a submenu only goes to an empty slot.
+    /// An item of a submenu only goes to an empty place.
     Taken,
     /// There is nothing there.
     Gone,
@@ -47,13 +47,13 @@ impl Refused {
     }
 }
 
-fn slots<'a>(c: &'a mut Config, set: &str) -> Result<&'a mut Vec<Option<Slot>>, Refused> {
+fn slots<'a>(c: &'a mut Config, set: &str) -> Result<&'a mut Vec<Slot>, Refused> {
     let set = find_wheel_mut(c, set).ok_or(Refused::Gone)?;
     Ok(&mut set.slots)
 }
 
-fn ring_of(slots: &mut [Option<Slot>], slot: usize) -> Result<&mut Vec<Child>, Refused> {
-    match slots.get_mut(slot).and_then(Option::as_mut) {
+fn ring_of(slots: &mut [Slot], slot: usize) -> Result<&mut Vec<Child>, Refused> {
+    match slots.get_mut(slot) {
         Some(Slot {
             body: Body::Ring(children),
             ..
@@ -64,7 +64,7 @@ fn ring_of(slots: &mut [Option<Slot>], slot: usize) -> Result<&mut Vec<Child>, R
 
 /// The items of the submenu in a slot.
 pub fn ring<'a>(c: &'a Config, set: &str, slot: usize) -> Option<&'a [Child]> {
-    match &find_wheel(c, set)?.slots.get(slot)?.as_ref()?.body {
+    match &find_wheel(c, set)?.slots.get(slot)?.body {
         Body::Ring(children) => Some(children),
         _ => None,
     }
@@ -73,11 +73,7 @@ pub fn ring<'a>(c: &'a Config, set: &str, slot: usize) -> Option<&'a [Child]> {
 /// The label of what is at a place.
 pub fn label_at<'a>(c: &'a Config, set: &str, at: Spot) -> Option<&'a str> {
     match at {
-        Spot::Slot(i) => find_wheel(c, set)?
-            .slots
-            .get(i)?
-            .as_ref()
-            .map(|s| s.label.as_str()),
+        Spot::Slot(i) => find_wheel(c, set)?.slots.get(i).map(|s| s.label.as_str()),
         Spot::Child(i, child) => ring(c, set, i)?.get(child).map(|c| c.label.as_str()),
     }
 }
@@ -89,24 +85,29 @@ fn as_child(slot: &Slot) -> Result<Child, Refused> {
             id: slot.id.clone(),
             label: slot.label.clone(),
             icon: slot.icon.clone(),
-            action: action.clone(),
+            action: Some(action.clone()),
+            items: Vec::new(),
         }),
         _ => Err(Refused::Nested),
     }
 }
 
 fn as_slot(child: Child) -> Slot {
+    let body = match child.action {
+        Some(action) => Body::Action(action),
+        None => Body::Ring(child.items),
+    };
     Slot {
         id: child.id,
         label: child.label,
         icon: child.icon,
-        body: Body::Action(child.action),
+        body,
     }
 }
 
 /// Puts an item into the submenu of `slot`, at `at` or at its end.
 fn into_ring(
-    slots: &mut [Option<Slot>],
+    slots: &mut [Slot],
     slot: usize,
     at: usize,
     mut item: Child,
@@ -124,46 +125,45 @@ fn into_ring(
     Ok(Spot::Child(slot, at))
 }
 
-/// Puts a new item on a wheel. On a submenu it goes inside. On a filled slot the others move
-/// along, clockwise, up to the next empty one.
+/// Puts a new item on a wheel. On a submenu it goes inside. On another item the ones from there
+/// on move along; past the last it is added at the end.
 pub fn insert(c: &mut Config, set: &str, at: Spot, item: Slot) -> Result<Spot, Refused> {
     let slots = slots(c, set)?;
     let index = match at {
         Spot::Child(slot, child) => return into_ring(slots, slot, child, as_child(&item)?),
-        Spot::Slot(index) if index < slots.len() => index,
-        Spot::Slot(_) => return Err(Refused::Gone),
+        Spot::Slot(index) => index.min(slots.len()),
     };
     if ring_of(slots, index).is_ok() && matches!(item.body, Body::Action(_)) {
         return into_ring(slots, index, MAX_CHILDREN, as_child(&item)?);
     }
-    if slots[index].is_some() {
-        let count = slots.len();
-        let mut to = (1..count)
-            .map(|d| (index + d) % count)
-            .find(|&i| slots[i].is_none())
-            .ok_or(Refused::WheelFull)?;
-        while to != index {
-            let from = (to + count - 1) % count;
-            slots.swap(from, to);
-            to = from;
-        }
+    if slots.len() >= SLOTS {
+        return Err(Refused::WheelFull);
     }
-    slots[index] = Some(item);
+    slots.insert(index, item);
     Ok(Spot::Slot(index))
 }
 
 /// Takes an item of a submenu out of it. A submenu with nothing left goes too: an empty one is
 /// not valid.
-fn take_child(slots: &mut [Option<Slot>], slot: usize, child: usize) -> Result<Child, Refused> {
+fn take_child(slots: &mut Vec<Slot>, slot: usize, child: usize) -> Result<Child, Refused> {
     let ring = ring_of(slots, slot)?;
     if child >= ring.len() {
         return Err(Refused::Gone);
     }
     let taken = ring.remove(child);
     if ring.is_empty() {
-        slots[slot] = None;
+        slots.remove(slot);
     }
     Ok(taken)
+}
+
+/// Where the slot `at` is after the one at `gone` was removed.
+fn after_removing(at: Spot, gone: usize) -> Spot {
+    let shifted = |i: usize| i - usize::from(i > gone);
+    match at {
+        Spot::Slot(i) => Spot::Slot(shifted(i)),
+        Spot::Child(i, child) => Spot::Child(shifted(i), child),
+    }
 }
 
 /// What a drag from one place to another does. Returns where the dragged item ends up. Nothing
@@ -175,18 +175,23 @@ pub fn move_item(c: &mut Config, set: &str, from: Spot, to: Spot) -> Result<Spot
     }
     match (from, to) {
         (Spot::Slot(i), Spot::Slot(j)) => {
-            if j >= slots.len() {
+            if j >= SLOTS {
                 return Err(Refused::Gone);
             }
-            let item = slots.get(i).and_then(Option::as_ref).ok_or(Refused::Gone)?;
-            let child = as_child(item);
+            let child = as_child(slots.get(i).ok_or(Refused::Gone)?);
+            // Past the last item: it goes to the end.
+            if j >= slots.len() {
+                let item = slots.remove(i);
+                slots.push(item);
+                return Ok(Spot::Slot(slots.len() - 1));
+            }
             // Onto a submenu with room it goes inside; else the two change places.
             if ring_of(slots, j).is_ok_and(|ring| ring.len() < MAX_CHILDREN)
                 && let Ok(child) = child
             {
                 let spot = into_ring(slots, j, MAX_CHILDREN, child)?;
-                slots[i] = None;
-                return Ok(spot);
+                slots.remove(i);
+                return Ok(after_removing(spot, i));
             }
             slots.swap(i, j);
             Ok(to)
@@ -205,7 +210,9 @@ pub fn move_item(c: &mut Config, set: &str, from: Spot, to: Spot) -> Result<Spot
             if ring_of(slots, j)?.len() >= MAX_CHILDREN {
                 return Err(Refused::RingFull);
             }
+            let count = slots.len();
             let child = take_child(slots, i, a)?;
+            let j = if slots.len() < count && j > i { j - 1 } else { j };
             into_ring(slots, j, b, child)
         }
         (Spot::Child(i, a), Spot::Slot(j)) => {
@@ -218,24 +225,28 @@ pub fn move_item(c: &mut Config, set: &str, from: Spot, to: Spot) -> Result<Spot
                 };
                 return move_item(c, set, from, Spot::Child(j, end));
             }
-            if slots.get(j).is_none_or(Option::is_some) {
+            if j < slots.len() || j >= SLOTS {
                 return Err(Refused::Taken);
             }
+            // The submenu keeps its place unless this was its last item.
+            if slots.len() >= SLOTS && ring_of(slots, i)?.len() > 1 {
+                return Err(Refused::WheelFull);
+            }
             let mut item = as_slot(take_child(slots, i, a)?);
-            if slots.iter().flatten().any(|s| s.id == item.id) {
+            if slots.iter().any(|s| s.id == item.id) {
                 item.id = new_id();
             }
-            slots[j] = Some(item);
-            Ok(to)
+            slots.push(item);
+            Ok(Spot::Slot(slots.len() - 1))
         }
         (Spot::Slot(i), Spot::Child(j, b)) => {
             if i == j {
                 return Err(Refused::Nested);
             }
-            let child = as_child(slots.get(i).and_then(Option::as_ref).ok_or(Refused::Gone)?)?;
+            let child = as_child(slots.get(i).ok_or(Refused::Gone)?)?;
             let spot = into_ring(slots, j, b, child)?;
-            slots[i] = None;
-            Ok(spot)
+            slots.remove(i);
+            Ok(after_removing(spot, i))
         }
     }
 }
@@ -244,44 +255,42 @@ pub fn move_item(c: &mut Config, set: &str, from: Spot, to: Spot) -> Result<Spot
 pub fn remove(c: &mut Config, set: &str, at: Spot) -> Result<(), Refused> {
     let slots = slots(c, set)?;
     match at {
-        Spot::Slot(i) => slots
-            .get_mut(i)
-            .and_then(Option::take)
-            .map(drop)
-            .ok_or(Refused::Gone),
+        Spot::Slot(i) if i < slots.len() => {
+            slots.remove(i);
+            Ok(())
+        }
+        Spot::Slot(_) => Err(Refused::Gone),
         Spot::Child(i, child) => take_child(slots, i, child).map(drop),
     }
 }
 
-/// A copy with ids of its own: after the item in its submenu, or in the next empty slot.
+/// A copy with ids of its own, right after the item.
 pub fn duplicate(c: &mut Config, set: &str, at: Spot) -> Result<Spot, Refused> {
     let slots = slots(c, set)?;
     match at {
         Spot::Child(i, a) => {
             let mut copy = ring_of(slots, i)?.get(a).ok_or(Refused::Gone)?.clone();
-            copy.id = new_id();
+            renew(&mut copy);
             into_ring(slots, i, a + 1, copy)
         }
         Spot::Slot(i) => {
-            let mut copy = slots
-                .get(i)
-                .and_then(Option::as_ref)
-                .ok_or(Refused::Gone)?
-                .clone();
+            let mut copy = slots.get(i).ok_or(Refused::Gone)?.clone();
+            if slots.len() >= SLOTS {
+                return Err(Refused::WheelFull);
+            }
             copy.id = new_id();
             if let Body::Ring(children) = &mut copy.body {
-                for child in children {
-                    child.id = new_id();
-                }
+                children.iter_mut().for_each(renew);
             }
-            let empty = (1..SLOTS)
-                .map(|d| (i + d) % SLOTS)
-                .find(|&j| slots.get(j).is_some_and(Option::is_none))
-                .ok_or(Refused::WheelFull)?;
-            slots[empty] = Some(copy);
-            Ok(Spot::Slot(empty))
+            slots.insert(i + 1, copy);
+            Ok(Spot::Slot(i + 1))
         }
     }
+}
+
+fn renew(child: &mut Child) {
+    child.id = new_id();
+    child.items.iter_mut().for_each(renew);
 }
 
 /// A new item with an id of its own.
@@ -302,18 +311,13 @@ mod tests {
     fn a_moved_item_takes_a_new_id_on_a_clash() {
         let mut c = crate::defaults::defaults();
         let set = c.sets[0].id.clone();
-        let taken = c.sets[0].slots[1].as_ref().map(|s| s.id.clone());
-        let taken = taken.unwrap_or_default();
-        if let Some(Slot {
-            body: Body::Ring(children),
-            ..
-        }) = &mut c.sets[0].slots[0]
-        {
+        let taken = c.sets[0].slots[1].id.clone();
+        if let Body::Ring(children) = &mut c.sets[0].slots[0].body {
             children[0].id.clone_from(&taken);
         }
-        c.sets[0].slots[7] = None;
+        c.sets[0].slots.truncate(7);
         move_item(&mut c, &set, Spot::Child(0, 0), Spot::Slot(7)).expect("out");
-        assert_ne!(c.sets[0].slots[7].as_ref().map(|s| &s.id), Some(&taken));
+        assert_ne!(c.sets[0].slots[7].id, taken);
         assert!(crate::validate::validate(&c).is_ok());
     }
 }

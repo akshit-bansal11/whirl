@@ -38,14 +38,20 @@ fn item(label: &str, icon: &str, children: Option<Vec<ViewItem>>) -> ViewItem {
     }
 }
 
+/// The places on the picture: the wheel's items, and one for a new item while it has room.
+pub fn places(model: &Model) -> usize {
+    let items = editor::find_wheel(model.config(), &model.wheel).map_or(0, |w| w.slots.len());
+    (items + 1).min(SLOTS)
+}
+
 /// The selected wheel as the painter takes it: what `over` points at is lit while dragging.
 pub fn picture_of(model: &Model, over: Option<Spot>) -> Wheel {
     let config = model.config();
     let name = editor::wheel_display_name(config, &model.wheel);
     let wheel = editor::find_wheel(config, &model.wheel);
-    let slots = (0..8)
+    let slots = (0..places(model))
         .map(|i| {
-            let slot = wheel.and_then(|w| w.slots.get(i)).and_then(Option::as_ref);
+            let slot = wheel.and_then(|w| w.slots.get(i));
             Some(slot.map_or_else(
                 || item("Empty", PLUS, None),
                 |slot| {
@@ -106,7 +112,7 @@ pub fn hit(model: &Model, x: i32, y: i32, side: i32) -> Option<Target> {
             count: (count + 1).min(editor::MAX_CHILDREN),
         })
     });
-    match geometry::hit(x as f32, y as f32, 8, ring) {
+    match geometry::hit(x as f32, y as f32, places(model), ring) {
         Hit::Hub => Some(Target::Hub),
         Hit::Slot(i) => Some(Target::Spot(Spot::Slot(i))),
         Hit::Child(i) => ring.map(|r| Target::Spot(Spot::Child(r.slot, i))),
@@ -132,8 +138,9 @@ fn move_in_or_out(model: &mut Model, out: bool) {
     let ring = |model: &Model, i: usize| editor::ring(model.config(), &model.wheel, i).is_some();
     let to = match sel {
         Spot::Child(from, _) if out => {
-            let empty = (1..8)
-                .map(|d| (from + d) % 8)
+            let count = places(model);
+            let empty = (1..=count)
+                .map(|d| (from + d) % count)
                 .find(|&i| editor::slot(model.config(), &model.wheel, i).is_none());
             if empty.is_none() {
                 model.message = Some("The wheel is full.".to_owned());
@@ -141,7 +148,12 @@ fn move_in_or_out(model: &mut Model, out: bool) {
             empty.map(Spot::Slot)
         }
         Spot::Slot(i) if !out => {
-            let beside = [model.ring, Some((i + 7) % 8), Some((i + 1) % 8)]
+            let count = places(model);
+            let beside = [
+                model.ring,
+                Some((i + count - 1) % count),
+                Some((i + 1) % count),
+            ]
                 .into_iter()
                 .flatten()
                 .find(|&j| j != i && ring(model, j));
@@ -174,7 +186,7 @@ pub fn key(model: &mut Model, key: u32, ctrl: bool) {
         UP | DOWN if ctrl => move_in_or_out(model, key == UP),
         LEFT | RIGHT => {
             let (count, at) = match sel {
-                Spot::Slot(i) => (8, i),
+                Spot::Slot(i) => (places(model), i),
                 Spot::Child(slot, i) => {
                     let n = editor::ring(model.config(), &model.wheel, slot).map_or(0, <[_]>::len);
                     // Moving an item stops at the last one; choosing goes on to the plus.
