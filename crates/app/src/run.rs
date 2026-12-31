@@ -250,7 +250,13 @@ fn await_window(system: &dyn Launch, front: isize, open: &[isize]) -> Result<Out
     let end = Instant::now() + APP_WAIT;
     loop {
         let now = system.foreground()?;
-        match judge(front, open, now, system.is_ours(now), system.is_visible(now)) {
+        match judge(
+            front,
+            open,
+            now,
+            system.is_ours(now),
+            system.is_visible(now),
+        ) {
             Seen::Take => {
                 thread::sleep(FOCUS_SETTLE);
                 return Ok(Outcome::Window(now));
