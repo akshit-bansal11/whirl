@@ -4,7 +4,7 @@
 //!
 //! `poke move:x:y down:x:y drag:x:y up:x:y kd:code:flags ku:code:flags tap:code:flags sleep:ms`
 //! `poke source <file> <where-to-say-where-it-is> <seconds>`
-//! `poke secure <where-to-keep-what-is-typed> <seconds>`, `poke value`
+//! `poke secure <where-to-keep-what-is-typed> <seconds>`, `poke value`, `poke over <program>`
 
 #[cfg(target_os = "macos")]
 mod mac {
@@ -209,6 +209,61 @@ mod mac {
         }
     }
 
+    #[link(name = "CoreGraphics", kind = "framework")]
+    unsafe extern "C" {
+        fn CGWindowListCopyWindowInfo(option: u32, relative_to: u32) -> Id;
+    }
+
+    /// Says how many of Whirl's windows are on screen, and how many of them lie over a window of
+    /// `program`. Items too low to be the wheel, as the one in the menu bar, are not counted.
+    fn over(program: &str) {
+        // SAFETY: the list of the windows on screen (option 1), front first, as an array of
+        // dictionaries of names and numbers. The program ends soon after, so it is not released.
+        let windows: Vec<(String, [f64; 4])> = unsafe {
+            let list = CGWindowListCopyWindowInfo(1, 0);
+            let count: usize = if list.is_null() {
+                0
+            } else {
+                msg_send![list, count]
+            };
+            (0..count)
+                .filter_map(|i| {
+                    let window: Id = msg_send![list, objectAtIndex: i];
+                    let owner: Id = msg_send![window, objectForKey: &*ns("kCGWindowOwnerName")];
+                    let bounds: Id = msg_send![window, objectForKey: &*ns("kCGWindowBounds")];
+                    if owner.is_null() || bounds.is_null() {
+                        return None;
+                    }
+                    let of = |key: &str| -> f64 {
+                        let number: Id = msg_send![bounds, objectForKey: &*ns(key)];
+                        msg_send![number, doubleValue]
+                    };
+                    let owner = (*owner.cast::<NSString>()).to_string();
+                    Some((owner, [of("X"), of("Y"), of("Width"), of("Height")]))
+                })
+                .collect()
+        };
+        let meet = |a: &[f64; 4], b: &[f64; 4]| {
+            a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+        };
+        let (mut found, mut shown, mut covering) = (false, 0, 0);
+        for (i, (owner, bounds)) in windows.iter().enumerate() {
+            eprintln!("window {owner} {bounds:?}");
+            if owner == "whirl" && bounds[3] > 60.0 {
+                shown += 1;
+                // Front first: what comes after in the list lies under this one.
+                if windows[i + 1..]
+                    .iter()
+                    .any(|(under, at)| under == program && meet(bounds, at))
+                {
+                    covering += 1;
+                }
+            }
+            found |= owner == program;
+        }
+        println!("found={found} shown={shown} covering={covering}");
+    }
+
     /// Handles the program's events for `seconds`.
     fn serve(app: Id, seconds: f64, mut each: impl FnMut()) {
         let end = Instant::now() + Duration::from_secs_f64(seconds);
@@ -239,6 +294,7 @@ mod mac {
                 secure(out, seconds.parse().unwrap_or(30.0));
             }
             [first] if first == "value" => value(),
+            [first, program] if first == "over" => over(program),
             steps => steps.iter().for_each(|s| step(s)),
         }
     }

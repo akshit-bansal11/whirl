@@ -304,9 +304,20 @@ check "starts without the permission" more 'accessibility trusted=false' "$untru
 sleep 2
 run_slice Snip
 check "asks when first needed" seen "accessibility asked"
-check "and fails in words" seen "run failed kind=paste"
-sleep 1
+check "and fails" seen "run failed kind=paste"
+sleep 2
 shot no-access
+# The system's window is left alone, so its button can be pressed.
+seeing=$("$poke" over universalAccessAuthWarn)
+echo "first time: $seeing"
+check "the system's window is uncovered" test "$seeing" = "found=true shown=0 covering=0"
+failures=$(have 'run failed kind=paste')
+run_slice Snip
+check "fails again" more 'run failed kind=paste' "$failures"
+seeing=$("$poke" over universalAccessAuthWarn)
+echo "second time: $seeing"
+shot no-access-again
+check "then says why in the wheel" grep -qv ' shown=0 ' <<<"$seeing"
 killall TextEdit 2>/dev/null
 kill_app
 

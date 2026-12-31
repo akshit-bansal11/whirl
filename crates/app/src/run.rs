@@ -14,6 +14,9 @@ const NOT_FRONT: &str = "The app did not come to the front";
 pub const NOT_YET: &str = "Not available yet";
 /// For what a system does not allow. Every [`Launch`] method that can fail may answer with it.
 pub const NOT_HERE: &str = "Not available on this system";
+/// An error with nothing to say: the system is already telling the user why, so no message of the
+/// wheel may come on top of its window.
+pub const QUIET: &str = "";
 pub const NO_RETURN: &str = "Could not return to your window";
 const NO_TEXT: &str = "No text selected";
 const TOO_LONG: &str = "The selection is too long";

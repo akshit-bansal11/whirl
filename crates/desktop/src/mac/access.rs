@@ -5,11 +5,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use objc2::rc::autoreleasepool;
 use objc2::{class, msg_send};
+use whirl_app::run::QUIET;
 
 use super::launch;
 use super::sys::{Id, ns, on_main};
 
-/// Said in the wheel each time an action cannot run without the permission.
+/// Said in the wheel when an action cannot run without the permission, from the second time on.
 pub const NEEDED: &str = "Whirl needs Accessibility to type and to reach windows. Turn it on in \
                           System Settings, then try again.";
 const PANE: &str = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility";
@@ -40,7 +41,8 @@ fn prompt() {
     });
 }
 
-/// `Ok` with the permission. Without it: the system's prompt the first time, and the words why.
+/// `Ok` with the permission. Without it: the first time the system's prompt alone, since the wheel's
+/// message would cover its button, and later the words why.
 pub fn needed() -> Result<(), String> {
     if trusted() {
         return Ok(());
@@ -48,6 +50,7 @@ pub fn needed() -> Result<(), String> {
     if !ASKED.swap(true, Ordering::Relaxed) {
         tracing::info!("accessibility asked");
         on_main(prompt);
+        return Err(QUIET.to_owned());
     }
     Err(NEEDED.to_owned())
 }
