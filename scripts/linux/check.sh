@@ -86,7 +86,8 @@ check "and the running one is asked for settings" seen "settings asked"
 before=$(stat -c %i "$dir/whirl")
 case $pkg in
   *.deb) $sudo dpkg -i "$pkg" ;;
-  *.rpm) $sudo rpm -U --replacepkgs "$pkg" ;;
+  # Not the bare `rpm`: its newest version refuses an unsigned file.
+  *.rpm) $sudo dnf reinstall -y --setopt=install_weak_deps=False "$pkg" ;;
   *) sh "${installer[0]}" ;;
 esac
 check "an upgrade replaces the program" test "$(stat -c %i "$dir/whirl")" != "$before"

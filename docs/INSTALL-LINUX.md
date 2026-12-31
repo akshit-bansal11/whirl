@@ -15,7 +15,7 @@ Run the commands in the folder that holds the file.
 ## Fedora, openSUSE and systems like them (`.rpm`)
 
 1. Install it on Fedora: `sudo dnf install ./Whirl-<version>-linux-<processor>.rpm`. On openSUSE: `sudo zypper install ./Whirl-<version>-linux-<processor>.rpm`. openSUSE was not tried.
-2. The package is not signed. If the system refuses it for that reason, and the file matches its fingerprint (see below), allow the unsigned file: `--nogpgcheck` for `dnf`, `--allow-unsigned-rpm` after `install` for `zypper`.
+2. The package is not signed. Fedora's `dnf` installed it anyway in the tests; the bare `rpm` command refused it. If your system refuses it, and the file matches its fingerprint (see below), allow the unsigned file: `--nogpgcheck` for `dnf`, `--allow-unsigned-rpm` after `install` for `zypper`.
 3. Start **Whirl** from your application menu.
 4. Press **Alt+Q**. The wheel opens at the pointer; Escape closes it.
 
