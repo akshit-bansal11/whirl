@@ -49,6 +49,16 @@ where() {
 hold() { xdotool keydown alt keydown q; }
 letgo() { xdotool keyup q keyup alt; }
 tap() { hold; sleep 0.1; letgo; }
+# `--`: a number below zero is not an option.
+move() { xdotool mousemove -- "$1" "$2"; }
+# Onto the item $1 of the wheel, from just beside it. Fails when the wheel has no such item.
+onto() {
+  local x y
+  read -r x y <<< "$(where "$1")"
+  [ -n "${x:-}" ] || return 1
+  move $((x - 3)) "$y"
+  move "$x" "$y"
+}
 start() {
   "$bin/whirl" &
   pid=$!
@@ -145,11 +155,24 @@ mkdir -p "$drop"
 printf 'name,count\none,1\ntwo,2\n' > "$drop/table.csv"
 python3 "$ci/source.py" "$drop/table.csv" > "$out/source.log" 2>&1 &
 source_pid=$!
-sleep 3
-xdotool mousemove 120 150 mousedown 1
-sleep 0.3
-xdotool mousemove 124 154 mousemove 135 165
-sleep 0.3
+says() { grep -qF -- "$1" "$out/source.log"; }
+# Moves the pointer by $1, $2 and a pixel more on every other turn, until the source says $3.
+until_says() {
+  for i in $(seq 60); do
+    move $(($1 + i % 2)) "$2"
+    sleep 0.25
+    says "$3" && return 0
+  done
+  return 1
+}
+# Its window is there and it is reading once it feels the pointer.
+check "the source is there" until_says 120 150 "pointer over"
+xdotool mousedown 1
+for _ in $(seq 60); do
+  says "pressed" && break
+  sleep 0.25
+done
+check "the drag begins" until_says 134 165 "drag began"
 for x in 130 140 200 300 450 600; do
   xdotool mousemove "$x" 350
   sleep 0.2
@@ -162,9 +185,7 @@ xdotool mousemove 605 355 mousemove 610 350 mousemove 600 350
 check "takes the file" seen "drag enter files=1"
 check "offers formats" seen "menu pages="
 sleep 1
-read -r x y <<< "$(where JSON)"
-[ -n "${x:-}" ] || read -r x y <<< "$(where)"
-xdotool mousemove $((x - 3)) "$y" mousemove "$x" "$y"
+onto JSON || onto "" || check "the wheel shows where to drop" false
 sleep 0.5
 shot drop
 letgo
