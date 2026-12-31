@@ -320,6 +320,10 @@ impl Picture {
 
 /// What a person has to install when Windows cannot open this kind.
 fn codec_hint(kind: &Kind) -> Option<&'static str> {
+    // Elsewhere there is nothing a person could install.
+    if cfg!(not(windows)) {
+        return None;
+    }
     match kind.ext() {
         "heic" | "heif" => Some(
             "Windows needs the HEIF Image Extensions and HEVC Video Extensions codecs from the \
@@ -400,6 +404,11 @@ pub(crate) fn decode(source: &Path, ctx: &Ctx) -> Result<Picture, Error> {
         picture.pages = picture.frames.len() > 1;
         return Ok(picture);
     }
+    #[cfg(target_os = "macos")]
+    if kind.is_any(RAW) {
+        let (img, icc) = system::raw(&file, kind.ext(), max)?;
+        return Ok(Picture::still(img, icc));
+    }
     let mut file = file;
     if kind.ext() == "cur" {
         icons::cursor_as_icon(&mut file);
@@ -479,7 +488,7 @@ pub(crate) fn first_frame_only(picture: &mut Picture, kind: &Kind) -> Result<(),
 const STILL: &[&str] = &["jpg", "bmp", "tiff", "ico", "icns", "jp2", "tga", "qoi"];
 
 /// The pixels of a still WEBP, for an icon on a Windows without the extension.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub(crate) fn read_webp_still(file: &[u8], max_pixels: u64) -> Option<Img> {
     read_webp(file, max_pixels)?
         .frames

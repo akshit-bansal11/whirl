@@ -184,6 +184,7 @@ mod video {
         let sample = make(dir.path(), "a.avi", 2.0, "320x240", MPEG4);
         let bench = Bench::new(&[("a.avi", &sample)]);
         assert_eq!(codecs(&look(&one(&bench, "mp4", Some("h264")))).0, "h264");
+        assert_eq!(codecs(&look(&one(&bench, "mp4", Some("hevc")))).0, "hevc");
     }
 
     #[cfg(target_os = "linux")]

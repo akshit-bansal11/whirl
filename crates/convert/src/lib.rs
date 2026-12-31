@@ -35,11 +35,11 @@ pub mod addon {
 pub mod contract;
 pub mod docs;
 pub mod icon;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub mod item_icon;
 
 /// The icons of apps and websites are not made by this program on this system.
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub mod item_icon {
     use std::io::BufRead;
 
@@ -58,6 +58,9 @@ mod run;
 #[cfg(test)]
 mod testing;
 mod turns;
+
+#[cfg(target_os = "macos")]
+mod cf;
 
 pub use contract::{
     Choice, Ctx, Error, Input, Job, Kind, LIMITS, Limits, Offer, Setting, Settings,

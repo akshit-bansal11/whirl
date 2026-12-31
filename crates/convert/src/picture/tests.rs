@@ -44,7 +44,8 @@ fn dimensions(path: &Path) -> (u32, u32) {
         }
         Some("bmp") => {
             let n = |at: usize| u32::from_le_bytes(file[at..at + 4].try_into().expect("BMP"));
-            (n(18), n(22))
+            // A negative height is a BMP stored from the top down.
+            (n(18), n(22).cast_signed().unsigned_abs())
         }
         _ => {
             let (img, _) = super::system::decode(&file, true, 1 << 24).expect("picture");
@@ -112,7 +113,8 @@ fn metadata_is_removed_without_recompressing() {
     let bench = Bench::new(&[("a.jpg", &tagged)]);
     let out = bench.run("clean", None).expect("clean");
     let out = std::fs::read(&out[0]).expect("output");
-    assert_eq!(out, jpg);
+    // ImageIO writes a little EXIF of its own, which goes too.
+    assert_eq!(Some(out), meta::strip_jpeg(&jpg));
 }
 
 #[test]
