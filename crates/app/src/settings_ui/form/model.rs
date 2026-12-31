@@ -416,6 +416,20 @@ impl Model {
         Some(Spot::Child(slot, child))
     }
 
+    /// Runs `change` with the item of `key` selected, then selects what was. Nothing when the
+    /// item is gone.
+    pub(crate) fn on_item(&mut self, key: &ItemKey, change: impl FnOnce(&mut Self)) {
+        let key = self.followed(key.clone());
+        let Some(at) = self.locate(&key) else {
+            return;
+        };
+        let wheel = std::mem::replace(&mut self.wheel, key.wheel);
+        let (sel, hub) = (self.sel, self.hub);
+        (self.sel, self.hub) = (at, false);
+        change(self);
+        (self.wheel, self.sel, self.hub) = (wheel, sel, hub);
+    }
+
     /// An item may be in another ring than its key says: the key follows it, if only one item
     /// of the wheel has its id.
     fn followed(&self, mut key: ItemKey) -> ItemKey {

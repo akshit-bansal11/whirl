@@ -6,7 +6,9 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, MutexGuard};
 
 use whirl_app::places::Places;
-pub use whirl_app::settings::{App, AppChoice, LATE, Seen, TAKEN, changed, load, save};
+pub use whirl_app::settings::{App, AppChoice, LATE, TAKEN};
+#[cfg(test)]
+pub use whirl_app::settings::{load, save};
 use whirl_core::config::Config;
 use whirl_core::convert::Setting;
 use whirl_core::picture_icon::What;
