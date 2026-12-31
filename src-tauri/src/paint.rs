@@ -2002,8 +2002,9 @@ mod tests {
     fn the_shades_and_the_thin_ring_are_drawn() {
         let entry = |slot: usize| {
             let amounts = ["1x", "2x", "3x", "4x", "6x", "8x"].map(|amount| {
-                let models = ["Photo", "Drawings", "Fast", "Fidelity"]
-                    .map(|name| serde_json::json!({"id": format!("{amount}:{name}"), "label": name}));
+                let models = ["Photo", "Drawings", "Fast", "Fidelity"].map(
+                    |name| serde_json::json!({"id": format!("{amount}:{name}"), "label": name}),
+                );
                 serde_json::json!({"id": amount, "label": amount, "options": models})
             });
             serde_json::json!({

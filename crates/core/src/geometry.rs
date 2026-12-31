@@ -596,7 +596,8 @@ mod tests {
                                         let dy = line.y + along * sin + side * cos - C;
                                         let r = dx.hypot(dy);
                                         let a = dx.atan2(-dy).to_degrees();
-                                        let off = ((a - mid + 540.0).rem_euclid(360.0) - 180.0).abs();
+                                        let off =
+                                            ((a - mid + 540.0).rem_euclid(360.0) - 180.0).abs();
                                         let edge = r * (half - off).to_radians().sin() - 2.5;
                                         assert!(
                                             (G + 0.4..=THIN - 0.4).contains(&r) && edge >= 0.4,
@@ -616,7 +617,8 @@ mod tests {
     fn a_narrow_thin_sector_shrinks_the_space_then_the_label() {
         let line = thin_line(-7.5, 7.5, LABEL_MAX);
         assert!(line.chars < LABEL_MAX && line.chars > 0, "{}", line.chars);
-        assert_eq!(line.text_x - line.x, 8.0 + line.chars as f64 * CHAR * 11.0 / 2.0);
+        let along = 8.0 + line.chars as f64 * CHAR * 11.0 / 2.0;
+        assert!((line.text_x - line.x - along).abs() < 1e-9);
     }
 
     #[test]
