@@ -177,7 +177,8 @@ mod mac {
         }
     }
 
-    /// A window with a password field that has the keyboard. What it holds is kept in `out`.
+    /// A window whose password field takes the keyboard after 6 seconds, so that a shortcut pressed
+    /// before still arrives. What it holds is kept in `out`.
     fn secure(out: &str, seconds: f64) {
         // SAFETY: AppKit objects made on the main thread and kept until the process ends.
         unsafe {
@@ -190,10 +191,15 @@ mod mac {
             let field: Id = msg_send![field, initWithFrame: rect];
             let _: () = msg_send![window, setContentView: field];
             let _: () = msg_send![window, makeKeyAndOrderFront: std::ptr::null_mut::<AnyObject>()];
-            let _: bool = msg_send![window, makeFirstResponder: field];
             let _: () = msg_send![app, activateIgnoringOtherApps: true];
             let _: () = msg_send![app, finishLaunching];
+            let began = Instant::now();
+            let mut focused = false;
             serve(app, seconds, || {
+                if !focused && began.elapsed() > Duration::from_secs(6) {
+                    focused = true;
+                    let _: bool = msg_send![window, makeFirstResponder: field];
+                }
                 let held: Id = msg_send![field, stringValue];
                 let held = &*held.cast::<NSString>();
                 std::fs::write(out, held.to_string()).expect("write");

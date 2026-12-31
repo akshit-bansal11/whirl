@@ -210,10 +210,12 @@ document
 printf 'keepme' | pbcopy
 run_slice Snip
 shot pasted
-typed=$("$poke" value)
-echo "field: $typed"
-check "pastes" test "$typed" = whirlpaste
 check "gives the clipboard back" test "$(pbpaste)" = keepme
+# Select all and copy, to see what the document holds.
+"$poke" tap:0:1048576 tap:8:1048576 sleep:500
+typed=$(pbpaste)
+echo "document: $typed"
+check "pastes" test "$typed" = whirlpaste
 
 echo "== keys, then selected text"
 kill_app
@@ -233,6 +235,8 @@ sleep 2
 check "copies what the keys selected" test "$(pbpaste)" = whirlpaste
 
 echo "== window titles"
+kill_app
+start_trusted
 "$poke" move:400:300
 hold
 sleep 1
@@ -246,6 +250,8 @@ check "lists windows with titles" bash -c "grep -F 'windows=' '$log' | tail -1 |
 sleep 1
 
 echo "== no paste into a password field"
+# The shortcut is not delivered while a password field has the keyboard, so the wheel is opened
+# first and the field takes the keyboard while it is open.
 kill_app
 killall TextEdit 2>/dev/null
 use '{"kind":"paste","text":"whirlpaste"}'
@@ -254,7 +260,15 @@ start_trusted
 secure_pid=$!
 sleep 3
 refused=$(have 'not typed: password field')
-run_slice Snip
+painted=$(have 'painted session=')
+"$poke" move:400:300
+hold
+more 'painted session=' "$painted"
+sleep 5
+read -r x y <<<"$(where Snip)"
+"$poke" "move:$((x - 3)):$y" "move:$x:$y" sleep:400
+letgo
+sleep 2
 shot password
 check "refuses a password field" more 'not typed: password field' "$refused"
 check "typed nothing" test ! -s "$work/secret"
