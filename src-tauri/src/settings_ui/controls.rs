@@ -606,7 +606,7 @@ fn scroll_bar(panel: HWND, height: i32, visible: i32, at: i32) {
 
 /// Keys are pressed into these, not typed.
 fn read_only(field: Field) -> bool {
-    matches!(field, Field::Shortcut | Field::Keys | Field::StepKeys(_))
+    field.is_recorder()
 }
 
 fn create(look: &Look, panel: HWND, item: &Item, id: usize) -> Result<Control> {
