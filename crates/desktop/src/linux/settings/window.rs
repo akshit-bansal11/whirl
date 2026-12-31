@@ -815,6 +815,8 @@ impl Win {
     fn moving(&mut self, f: impl FnOnce(&mut Self)) {
         let before = self.edit();
         f(self);
+        #[cfg(feature = "e2e")]
+        tracing::info!("settings focus {:?} {:?}", self.zone, self.item());
         if before.is_some() && before != self.edit() && !self.done {
             let effects = self.session.field_left();
             self.perform(effects);

@@ -185,7 +185,7 @@ echo "== a value that is refused"
 xdotool key ctrl+a
 xdotool type --delay 30 "a name that is far too long to be a wheel name"
 sleep 1.5
-check "the old file is kept" test "$(jq -r '.sets[0].name' "$config")" = "a name that is far too l"
+check "the old file is kept" test "$(jq -r '.sets[0].name' "$config")" = Pasted
 kept=$(jq -r '.sets[0].name' "$config")
 shot refused
 xdotool key alt+F4
