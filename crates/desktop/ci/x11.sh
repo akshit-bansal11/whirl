@@ -9,6 +9,11 @@ mkdir -p "$2"
 out=$(cd "$2" && pwd)
 work=$(mktemp -d)
 export HOME=$work/home XDG_CONFIG_HOME=$work/home/config XDG_DATA_HOME=$work/home/data
+# Stands in for the terminal, and writes down what it was asked to run.
+mkdir -p "$work/bin"
+printf '#!/bin/sh\nprintf "%%s\\n" "$@" > %s/terminal\n' "$work" > "$work/bin/xdg-terminal-exec"
+chmod +x "$work/bin/xdg-terminal-exec"
+export PATH="$work/bin:$PATH"
 mkdir -p "$HOME"
 log=$XDG_DATA_HOME/whirl/logs/whirl.log
 config=$XDG_CONFIG_HOME/whirl/config.json
@@ -49,6 +54,16 @@ where() {
 hold() { xdotool keydown alt keydown q; }
 letgo() { xdotool keyup q keyup alt; }
 tap() { hold; sleep 0.1; letgo; }
+# `--`: a number below zero is not an option.
+move() { xdotool mousemove -- "$1" "$2"; }
+# Onto the item $1 of the wheel, from just beside it. Fails when the wheel has no such item.
+onto() {
+  local x y
+  read -r x y <<< "$(where "$1")"
+  [ -n "${x:-}" ] || return 1
+  move $((x - 3)) "$y"
+  move "$x" "$y"
+}
 start() {
   "$bin/whirl" &
   pid=$!
@@ -64,6 +79,8 @@ start
 check "starts without a tray" seen "ready"
 check "and says so" seen "no tray"
 stop
+# Kept as a new install has it: its targets are tried later.
+cp "$config" "$out/first.json"
 printf '#!/bin/sh\ntouch %s/opened\n' "$work" > "$work/open.sh"
 chmod +x "$work/open.sh"
 jq --arg target "$work/open.sh" '.pick = "quick" | .sets[0].slots |=
@@ -73,6 +90,11 @@ jq --arg target "$work/open.sh" '.pick = "quick" | .sets[0].slots |=
 check "settings changed" grep -q open.sh "$config"
 grep -n '"pick"' "$config"
 
+# A system bus of the run's own, where a stand-in for logind answers.
+export DBUS_SYSTEM_BUS_ADDRESS
+DBUS_SYSTEM_BUS_ADDRESS=$(dbus-daemon --session --fork --print-address)
+python3 "$ci/others.py" login "$work/t/login" > "$out/login.log" 2>&1 &
+mkdir -p "$work/t"
 python3 "$ci/watcher.py" "$work/tray" > "$out/watcher.log" 2>&1 &
 sleep 2
 start
@@ -140,11 +162,24 @@ mkdir -p "$drop"
 printf 'name,count\none,1\ntwo,2\n' > "$drop/table.csv"
 python3 "$ci/source.py" "$drop/table.csv" > "$out/source.log" 2>&1 &
 source_pid=$!
-sleep 3
-xdotool mousemove 120 150 mousedown 1
-sleep 0.3
-xdotool mousemove 124 154 mousemove 135 165
-sleep 0.3
+says() { grep -qF -- "$1" "$out/source.log"; }
+# Moves the pointer by $1, $2 and a pixel more on every other turn, until the source says $3.
+until_says() {
+  for i in $(seq 60); do
+    move $(($1 + i % 2)) "$2"
+    sleep 0.25
+    says "$3" && return 0
+  done
+  return 1
+}
+# Its window is there and it is reading once it feels the pointer.
+check "the source is there" until_says 120 150 "pointer over"
+xdotool mousedown 1
+for _ in $(seq 60); do
+  says "pressed" && break
+  sleep 0.25
+done
+check "the drag begins" until_says 134 165 "drag began"
 for x in 130 140 200 300 450 600; do
   xdotool mousemove "$x" 350
   sleep 0.2
@@ -157,9 +192,7 @@ xdotool mousemove 605 355 mousemove 610 350 mousemove 600 350
 check "takes the file" seen "drag enter files=1"
 check "offers formats" seen "menu pages="
 sleep 1
-read -r x y <<< "$(where JSON)"
-[ -n "${x:-}" ] || read -r x y <<< "$(where)"
-xdotool mousemove $((x - 3)) "$y" mousemove "$x" "$y"
+onto JSON || onto "" || check "the wheel shows where to drop" false
 sleep 0.5
 shot drop
 letgo
@@ -195,6 +228,7 @@ awk '/^VmRSS/ {printf "idle rss MB=%.1f\n", $2/1024}' "/proc/$pid/status"
 awk '/^Private_(Clean|Dirty)/ {kb += $2} END {printf "idle private MB=%.1f\n", kb/1024}' "/proc/$pid/smaps_rollup"
 grep -F -e 'painted session=' -e 'warmed ms=' "$log"
 check "still running" kill -0 "$pid"
+. "$ci/x11-actions.sh"
 gdbus call --session --dest "$item" --object-path /MenuBar --method com.canonical.dbusmenu.Event 6 clicked "<0>" 0 > /dev/null
 check "Quit ends it" seen "quit"
 stop

@@ -12,7 +12,7 @@ use whirl_core::store::Loaded;
 use whirl_core::view::{Mode, Session, WheelModel, config_session};
 use x11rb::protocol::xproto::AtomEnum;
 
-use super::super::{files, tray};
+use super::super::{files, portal, tray};
 use super::{Msg, drag, keys, launch, send, ui, window, x};
 
 struct Program {
@@ -204,7 +204,7 @@ impl Shell for X11 {
     }
 
     fn pick_files(&self) -> Result<Vec<PathBuf>, String> {
-        Err("Choosing files is not available on Linux yet. Drag them onto the wheel.".to_owned())
+        portal::pick_files()
     }
 
     fn clipboard_files(&self) -> Result<Vec<PathBuf>, String> {

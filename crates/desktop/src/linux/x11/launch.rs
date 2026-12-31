@@ -7,7 +7,7 @@ use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use whirl_app::run::{Launch, Launched, NOT_HERE, NOT_YET};
+use whirl_app::run::{Launch, Launched, NOT_HERE};
 use whirl_core::config::SystemCommand;
 use whirl_core::keys::Chord;
 use x11rb::connection::Connection as _;
@@ -15,7 +15,8 @@ use x11rb::protocol::xproto::*;
 use x11rb::protocol::xtest::ConnectionExt as _;
 use x11rb::{CURRENT_TIME, NONE};
 
-use super::{keys, x};
+use super::super::{desktop, portal, system};
+use super::{keys, launched, secret, x};
 
 const FAILED: &str = "Could not open it";
 const NO_KEYS: &str = "Could not press the keys";
@@ -23,6 +24,30 @@ const NO_KEYS: &str = "Could not press the keys";
 const START_WAIT: Duration = Duration::from_secs(2);
 /// How long the window manager gets to move the keyboard.
 const FOCUS_WAIT: Duration = Duration::from_millis(300);
+/// Terminals that paste with Ctrl+Shift+V.
+const TERMINALS: [&str; 16] = [
+    "alacritty",
+    "foot",
+    "gnome-terminal",
+    "gnome-terminal-server",
+    "kitty",
+    "konsole",
+    "lxterminal",
+    "mate-terminal",
+    "ptyxis",
+    "qterminal",
+    "terminator",
+    "tilix",
+    "com.mitchellh.ghostty",
+    "org.wezfurlong.wezterm",
+    "x-terminal-emulator",
+    "xfce4-terminal",
+];
+/// Terminals that have no key for the clipboard unless the person set one up.
+const NO_PASTE: [&str; 5] = ["xterm", "uxterm", "urxvt", "rxvt", "st-256color"];
+const CANNOT_PASTE: &str = "This terminal cannot take a paste from Whirl";
+const PASSWORD: &str = "This is a password field, so nothing was typed";
+const CHANGED: &str = "The window changed, so nothing was typed";
 /// How long a paste has to read the clipboard before it gets its text back.
 const PASTE_WAIT: Duration = Duration::from_millis(400);
 
@@ -122,14 +147,16 @@ pub fn programs() -> Vec<Program> {
 }
 
 /// Starts `command` and reports only what fails at once. The program is waited for, so that none
-/// stays behind as a zombie.
-fn start(mut command: Command) -> Result<Launched, String> {
+/// stays behind as a zombie. `names` are what its windows may be called.
+fn start(mut command: Command, names: Vec<String>) -> Result<Launched, String> {
     command
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
     std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    launched::set(None, Vec::new());
     let mut child = command.spawn().map_err(|_| FAILED.to_owned())?;
+    launched::set(i32::try_from(child.id()).ok(), names);
     let end = Instant::now() + START_WAIT;
     while Instant::now() < end {
         match child.try_wait() {
@@ -142,6 +169,84 @@ fn start(mut command: Command) -> Result<Launched, String> {
         let _ = child.wait();
     });
     Ok(Launched::Done)
+}
+
+fn start_entry(entry: desktop::Entry) -> Result<Launched, String> {
+    let (program, arguments) = entry.exec.split_first().ok_or(NOT_HERE)?;
+    let mut command = Command::new(program);
+    command.args(arguments);
+    start(command, entry.names)
+}
+
+/// The first terminal there is.
+fn terminal() -> Result<Launched, String> {
+    let own = std::env::var("TERMINAL").ok().filter(|v| !v.is_empty());
+    let known = [
+        "xdg-terminal-exec",
+        "x-terminal-emulator",
+        "gnome-terminal",
+        "konsole",
+        "xfce4-terminal",
+        "xterm",
+    ];
+    for program in own.iter().map(String::as_str).chain(known) {
+        // Which window a starter of terminals brings up cannot be said, so any of them counts.
+        let mut names: Vec<String> = TERMINALS
+            .iter()
+            .chain(&NO_PASTE)
+            .map(|&name| name.to_owned())
+            .collect();
+        names.extend(desktop::file_name(program));
+        if let Ok(done) = start(Command::new(program), names) {
+            return Ok(done);
+        }
+    }
+    Err(NOT_HERE.to_owned())
+}
+
+/// A target of the default wheel that each desktop answers in its own way.
+fn open_named(name: &str) -> Result<Launched, String> {
+    let (key, fallback) = match name {
+        "browser" => {
+            return start_entry(desktop::handler("x-scheme-handler/https").ok_or(NOT_HERE)?);
+        }
+        "terminal" => return terminal(),
+        "download" => ("DOWNLOAD", "Downloads"),
+        "documents" => ("DOCUMENTS", "Documents"),
+        "pictures" => ("PICTURES", "Pictures"),
+        "desktop" => ("DESKTOP", "Desktop"),
+        _ => return Err(NOT_HERE.to_owned()),
+    };
+    open_path(desktop::user_dir(key, fallback).ok_or(NOT_HERE)?)
+}
+
+fn open_path(path: PathBuf) -> Result<Launched, String> {
+    let names = desktop::handler_of(&path).map(|entry| entry.names);
+    let mut command = Command::new("xdg-open");
+    command.arg(path);
+    start(command, names.unwrap_or_default())
+}
+
+/// The process group of the program a window belongs to.
+fn group_of(window: u32) -> Option<i32> {
+    let x = x::get();
+    let pid = x.numbers(window, x.atoms._NET_WM_PID).first().copied()?;
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    // After the name in brackets: state, parent, group.
+    let after = stat.rsplit_once(')')?.1;
+    after.split_whitespace().nth(2)?.parse().ok()
+}
+
+/// The modifiers that with V paste into a window of the class `class`.
+fn paste_keys(class: &str) -> Result<&'static [u16], String> {
+    let class = class.to_lowercase();
+    if NO_PASTE.contains(&class.as_str()) {
+        Err(CANNOT_PASTE.to_owned())
+    } else if TERMINALS.contains(&class.as_str()) {
+        Ok(&[0x11, 0x10])
+    } else {
+        Ok(&[0x11])
+    }
 }
 
 /// Presses the modifiers, taps the key and lets go.
@@ -165,6 +270,16 @@ fn tap(mods: &[u16], key: u16) -> Result<(), String> {
 
 impl Launch for Apps {
     fn open(&self, target: &str) -> Result<Launched, String> {
+        if let Some(name) = target.strip_prefix("xdg:") {
+            return open_named(name);
+        }
+        if target.contains("://") || target.starts_with("mailto:") {
+            let scheme = target.split(':').next().unwrap_or_default();
+            let entry = desktop::handler(&format!("x-scheme-handler/{scheme}"));
+            let mut command = Command::new("xdg-open");
+            command.arg(target);
+            return start(command, entry.map(|entry| entry.names).unwrap_or_default());
+        }
         let path = match (target.strip_prefix("~/"), std::env::var_os("HOME")) {
             (Some(rest), Some(home)) => PathBuf::from(home).join(rest),
             _ => PathBuf::from(target),
@@ -173,34 +288,28 @@ impl Launch for Apps {
             .metadata()
             .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0);
         if runs {
-            return start(Command::new(path));
+            let names = desktop::file_name(target).into_iter().collect();
+            return start(Command::new(path), names);
         }
-        let mut command = Command::new("xdg-open");
-        if target.contains("://") || target.starts_with("mailto:") {
-            command.arg(target);
-        } else {
-            command.arg(path);
-        }
-        start(command)
+        open_path(path)
     }
 
     fn run_typed(&self, typed: &str) -> Result<Launched, String> {
+        let first = typed.split_whitespace().next();
+        let names = first.and_then(desktop::file_name).into_iter().collect();
         let mut command = Command::new("/bin/sh");
         command.args(["-c", typed]);
-        start(command)
+        start(command, names)
     }
 
     fn snip(&self) -> Result<Launched, String> {
-        Err(NOT_HERE.to_owned())
+        portal::screenshot().map(|()| Launched::Done)
     }
 
     fn system(&self, command: SystemCommand) -> Result<(), String> {
         match command {
-            SystemCommand::Mute => tap(&[], 0xAD),
-            SystemCommand::PlayPause => tap(&[], 0xB3),
-            SystemCommand::NextTrack => tap(&[], 0xB0),
-            SystemCommand::PreviousTrack => tap(&[], 0xB1),
-            _ => Err(NOT_YET.to_owned()),
+            SystemCommand::Mute => tap(&[], 0xAD).map_err(|_| NOT_HERE.to_owned()),
+            command => system::run(command),
         }
     }
 
@@ -238,13 +347,19 @@ impl Launch for Apps {
         window as u32 == x::get().wheel()
     }
 
+    /// The shared rule asks this of a new front window before typing into it: only one of the
+    /// program that was launched counts.
     fn is_visible(&self, window: isize) -> bool {
+        let window = window as u32;
         let reply = x::get()
             .conn
-            .get_window_attributes(window as u32)
+            .get_window_attributes(window)
             .ok()
             .and_then(|c| c.reply().ok());
+        let mut names: Vec<String> = class_of(window).into_iter().collect();
+        names.extend(program_of(window));
         reply.is_some_and(|r| r.map_state == MapState::VIEWABLE)
+            && launched::is(&names, group_of(window))
     }
 
     fn windows(&self) -> Result<Vec<isize>, String> {
@@ -261,30 +376,60 @@ impl Launch for Apps {
         Ok(())
     }
 
-    // ponytail: Ctrl+V, which a terminal does not take; and only text is put back.
     fn paste(&self, text: &str, expected: isize) -> Result<(), String> {
-        if front() as isize != expected {
-            return Err("The window changed, so nothing was typed".to_owned());
-        }
+        let ready = || {
+            (front() as isize == expected)
+                .then_some(())
+                .ok_or_else(|| CHANGED.to_owned())
+        };
+        ready()?;
         let x = x::get();
+        let window = expected as u32;
+        let mods = paste_keys(&class_of(window).unwrap_or_default())?;
+        let pid = x.numbers(window, x.atoms._NET_WM_PID).first().copied();
+        if pid.is_some_and(secret::password) {
+            return Err(PASSWORD.to_owned());
+        }
         let owner = x.owner(x.atoms.CLIPBOARD);
-        let before = x.selection(x.atoms.CLIPBOARD, x.atoms.UTF8_STRING);
-        // What is not text could not be put back.
-        if owner != NONE && owner != x.wheel() && before.is_none() {
-            return Err("The clipboard holds something that is not text".to_owned());
-        }
+        // What to put back: nothing empties the clipboard again, `None` leaves the pasted text.
+        let before = if owner == NONE || x.clipboard_is_secret() {
+            // A secret is not copied, and the clipboard is left empty afterwards.
+            Some(Vec::new())
+        } else if owner == x.wheel() {
+            Some(x.own_clipboard())
+        } else {
+            x.keep_clipboard()
+        };
         self.set_clipboard(text)?;
-        tap(&[0x11], 0x56)?;
-        thread::sleep(PASTE_WAIT);
-        if let Some(before) = before.and_then(|b| String::from_utf8(b).ok()) {
-            self.set_clipboard(&before)?;
+        let pressed = ready().and_then(|()| tap(mods, 0x56));
+        if pressed.is_ok() {
+            thread::sleep(PASTE_WAIT);
         }
-        Ok(())
+        // What someone else copied meanwhile stays.
+        if x.owner(x.atoms.CLIPBOARD) == x.wheel()
+            && let Some(before) = before
+        {
+            x.restore_clipboard(before)
+                .map_err(|_| "Could not put the clipboard back".to_owned())?;
+        }
+        pressed
     }
 
     fn set_clipboard(&self, text: &str) -> Result<(), String> {
         x::get()
             .set_clipboard(text)
             .map_err(|_| "Could not copy it".to_owned())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn terminals_paste_with_shift_or_not_at_all() {
+        assert_eq!(paste_keys("Gedit"), Ok(&[0x11][..]));
+        assert_eq!(paste_keys("Konsole"), Ok(&[0x11, 0x10][..]));
+        assert_eq!(paste_keys("XTerm"), Err(CANNOT_PASTE.to_owned()));
     }
 }
