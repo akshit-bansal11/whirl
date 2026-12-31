@@ -66,7 +66,11 @@ pub(super) fn send(address: &Address) -> Result<Reply, Error> {
             // As on Windows, where the hosts and their certificates decide: through a proxy the
             // address is the proxy's.
             &mut |_| true,
-            &mut |status, bytes| status == 200 && say.send(Said::Piece(bytes.to_vec())).is_ok(),
+            &mut |status, bytes| match status {
+                200 => say.send(Said::Piece(bytes.to_vec())).is_ok(),
+                // A redirect is read to its end, or curl does not say where it leads.
+                _ => (300..400).contains(&status),
+            },
         );
         let _ = say.send(Said::End(answer));
     });

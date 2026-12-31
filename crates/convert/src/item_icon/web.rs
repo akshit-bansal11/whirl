@@ -15,6 +15,8 @@ mod system;
 pub(super) use crate::net::is_public;
 pub(super) use system::on_link;
 use system::send;
+#[cfg(unix)]
+pub(crate) use system::whole;
 pub(crate) use system::{join, parts};
 
 const PAGE: usize = 512 << 10;

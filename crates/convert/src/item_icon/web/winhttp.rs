@@ -14,7 +14,7 @@ use crate::Error;
 
 /// Whether an address is this PC's own or on a network it is directly on, whatever its number:
 /// no router is between.
-pub(super) fn on_link(ip: IpAddr) -> bool {
+pub(crate) fn on_link(ip: IpAddr) -> bool {
     let to = SOCKADDR_INET::from(SocketAddr::new(ip.to_canonical(), 0));
     let mut route = MIB_IPFORWARD_ROW2::default();
     let mut source = SOCKADDR_INET::default();
@@ -203,7 +203,7 @@ impl Drop for Request {
 }
 
 /// One `GET`. Gives the reply, or how the request failed.
-fn send(address: &Address, watch: &mut Watch, cap: usize) -> Result<Reply, Error> {
+pub(super) fn send(address: &Address, watch: &mut Watch, cap: usize) -> Result<Reply, Error> {
     let failed = |_| Error::new(UNREACHED);
     // SAFETY: WinHTTP calls on handles owned by this function, in the order they are made, with
     // buffers of the sizes given. `watch` outlives the request.

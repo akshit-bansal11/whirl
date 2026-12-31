@@ -1,9 +1,9 @@
 //! Downloading an add-on, and checking one before it is used.
 //!
-//! Only from the hosts of the built-in list, over HTTPS with Windows' own certificate checks. No
-//! cookies, logins, Windows logon or referrer are sent. The proxy is the one Windows is set to
-//! use, as a browser would: the bytes are checked whatever carries them. A file has a temporary
-//! name until its size and SHA-256 are right.
+//! Only from the hosts of the built-in list, over HTTPS with the system's own certificate checks.
+//! No cookies, logins or referrer are sent. The proxy is the one Windows is set to use, or the
+//! one the environment names elsewhere: the bytes are checked whatever carries them. A file has a
+//! temporary name until its size and SHA-256 are right.
 
 #[cfg_attr(windows, path = "addon/winhttp.rs")]
 #[cfg_attr(unix, path = "addon/unix.rs")]

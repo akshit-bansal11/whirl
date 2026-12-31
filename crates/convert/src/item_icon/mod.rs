@@ -1,13 +1,14 @@
 //! `whirl-convert item-icon`: the picture of one menu item, taken from the shell for an app and
-//! from the site itself for a website (Windows only). It runs here, away from `whirl.exe`, because every file it
+//! from the site itself for a website. It runs here, away from `whirl.exe`, because every file it
 //! reads may come from a stranger. No error names a path or an address.
 
 #[cfg(windows)]
 mod shell;
 #[cfg(all(test, windows))]
 mod tests;
-#[cfg(windows)]
 pub(crate) mod web;
+#[cfg(test)]
+mod web_tests;
 #[cfg(target_os = "macos")]
 mod workspace;
 
@@ -77,14 +78,13 @@ fn make(ask: Ask, picture: &[u8]) -> Result<Vec<u8>, Error> {
         Ask::App(target) => shell::icon(&target)?,
         #[cfg(target_os = "macos")]
         Ask::App(target) => workspace::icon(&target)?,
-        #[cfg(windows)]
-        Ask::Site(address) => web::icon(&address, web::is_outside)?,
-        // Asking a site is not built for this system yet.
-        #[cfg(not(windows))]
-        Ask::Site(address) => {
-            drop(address);
+        // An app is not asked for its icon from this program on this system.
+        #[cfg(not(any(windows, target_os = "macos")))]
+        Ask::App(target) => {
+            drop(target);
             return Err(crate::contract::not_here());
         }
+        Ask::Site(address) => web::icon(&address, web::is_outside)?,
         Ask::Picture => picked(picture)?,
     };
     png_of(&fit(&img))

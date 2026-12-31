@@ -217,8 +217,9 @@ pub(super) fn send(address: &Address, watch: &mut Watch, cap: usize) -> Result<R
             may
         },
         &mut |status, bytes| {
+            // A redirect is read to its end, or curl does not say where it leads.
             if status != 200 {
-                return false;
+                return (300..400).contains(&status);
             }
             body.extend_from_slice(bytes);
             // One byte more than the cap tells a body that is too large.

@@ -91,17 +91,18 @@ fn load() -> Option<Api> {
             (!library.is_null()).then_some(library)
         })?;
         macro_rules! find {
-            ($name:literal) => {{
+            ($name:literal, $kind:ty) => {{
                 let symbol = libc::dlsym(library, $name.as_ptr());
                 if symbol.is_null() {
                     return None;
                 }
-                std::mem::transmute::<*mut c_void, _>(symbol)
+                std::mem::transmute::<*mut c_void, $kind>(symbol)
             }};
         }
-        let global: unsafe extern "C" fn(c_long) -> c_int = find!(c"curl_global_init");
-        let version: unsafe extern "C" fn(c_int) -> *const VersionInfo =
-            find!(c"curl_version_info");
+        type Version = unsafe extern "C" fn(c_int) -> *const VersionInfo;
+        type Variadic = unsafe extern "C" fn(Easy, c_int, ...) -> c_int;
+        let global = find!(c"curl_global_init", unsafe extern "C" fn(c_long) -> c_int);
+        let version = find!(c"curl_version_info", Version);
         // CURL_GLOBAL_DEFAULT.
         if global(3) != 0 {
             return None;
@@ -111,11 +112,11 @@ fn load() -> Option<Api> {
             return None;
         }
         Some(Api {
-            init: find!(c"curl_easy_init"),
-            cleanup: find!(c"curl_easy_cleanup"),
-            perform: find!(c"curl_easy_perform"),
-            set: find!(c"curl_easy_setopt"),
-            info: find!(c"curl_easy_getinfo"),
+            init: find!(c"curl_easy_init", unsafe extern "C" fn() -> Easy),
+            cleanup: find!(c"curl_easy_cleanup", unsafe extern "C" fn(Easy)),
+            perform: find!(c"curl_easy_perform", unsafe extern "C" fn(Easy) -> c_int),
+            set: find!(c"curl_easy_setopt", Variadic),
+            info: find!(c"curl_easy_getinfo", Variadic),
             number: about.number,
         })
     }

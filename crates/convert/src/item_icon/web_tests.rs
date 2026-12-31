@@ -166,7 +166,7 @@ fn an_oversized_icon_is_refused() {
 #[test]
 fn a_redirect_loop_ends_after_five() {
     let server = Server::new([127, 0, 0, 1], |_| {
-        reply("302 Found", "Location: /again\r\n", b"")
+        reply("302 Found", "Location: /again\r\n", b"moved")
     });
     assert!(fetch(&server.url("/")).is_err());
     // Six for the page and six for the favicon.
