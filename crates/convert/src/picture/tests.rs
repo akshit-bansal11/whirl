@@ -73,8 +73,9 @@ fn every_tool() {
     for (to, option, size) in [
         ("resize", "half", (20, 10)),
         ("resize", "double", (80, 40)),
-        ("rotate", "right", (20, 40)),
-        ("rotate", "fliph", (40, 20)),
+        ("rotate", "r90", (20, 40)),
+        ("rotate", "l180", (40, 20)),
+        ("flip", "h", (40, 20)),
         ("grey", "", (40, 20)),
         ("trim", "", (20, 10)),
         ("clean", "", (40, 20)),

@@ -57,6 +57,7 @@ pub mod picture;
 mod run;
 #[cfg(test)]
 mod testing;
+mod turns;
 
 pub use contract::{
     Choice, Ctx, Error, Input, Job, Kind, LIMITS, Limits, Offer, Setting, Settings,

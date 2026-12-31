@@ -99,44 +99,43 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
         return Vec::new();
     }
     let mut all = vec![
-        Offer::format("jpg", "JPG", "Image"),
-        Offer::format("docx", "DOCX", "FileText"),
+        Offer::format("jpg", "JPG", "FileImage"),
+        Offer::format("docx", "DOCX", "FileType"),
         Offer::format("png", "PNG", "Image"),
-        Offer::format("tiff", "TIFF", "Image"),
+        Offer::format("tiff", "TIFF", "Layers"),
         Offer::format("txt", "TXT", "FileText"),
-        Offer::format("html", "HTML", "Code"),
+        Offer::format("html", "HTML", "FileCode"),
     ];
+    // The most used edits first.
     if count > 1 {
         let mut merge = Offer::tool("merge", "Merge", "Files");
         merge.join = true;
         all.push(merge);
     }
-    all.push(Offer::tool("split", "Split pages", "Copy"));
-    all.push(Offer::tool("pages", "Keep pages", "Scan").options(&[
-        ("range", "Range from settings"),
-        ("odd", "Odd"),
-        ("even", "Even"),
-        ("reverse", "Reverse"),
-        ("first", "First"),
-    ]));
-    all.push(Offer::tool("rotate", "Rotate", "RefreshCw").options(&[
-        ("right", "Right"),
-        ("left", "Left"),
-        ("turn", "Half turn"),
-    ]));
-    all.push(
-        Offer::tool("sheet", "Pages a sheet", "LayoutGrid").options(&[("two", "2"), ("four", "4")]),
-    );
+    all.push(Offer::tool("split", "Split pages", "Scissors"));
     all.push(Offer::tool("compress", "Compress", "Minimize2").options(&[
-        ("high", "High"),
-        ("medium", "Medium"),
-        ("low", "Low"),
+        ("high", "High", "SignalHigh"),
+        ("medium", "Medium", "SignalMedium"),
+        ("low", "Low", "SignalLow"),
     ]));
-    all.push(
-        Offer::tool("grey", "Greyscale", "Moon")
-            .options(&[("look", "Looks and prints grey; colour data stays")]),
-    );
+    all.push(crate::turns::rotate());
+    all.push(Offer::tool("pages", "Keep pages", "Bookmark").options(&[
+        ("range", "Range from settings", "ListFilter"),
+        ("odd", "Odd", "Tally1"),
+        ("even", "Even", "Tally2"),
+        ("reverse", "Reverse", "ArrowDownUp"),
+        ("first", "First", "ChevronFirst"),
+    ]));
     all.push(Offer::tool("clean", "Remove info", "Trash2"));
+    all.push(Offer::tool("grey", "Greyscale", "Moon").options(&[(
+        "look",
+        "Looks and prints grey; colour data stays",
+        "Moon",
+    )]));
+    all.push(
+        Offer::tool("sheet", "Pages a sheet", "LayoutGrid")
+            .options(&[("two", "2", "Columns2"), ("four", "4", "Grid2x2")]),
+    );
     // Nothing here draws a page yet.
     if cfg!(not(windows)) {
         all.retain(|o| !matches!(o.id, "jpg" | "png" | "tiff"));
@@ -438,8 +437,8 @@ pub fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
         "rotate" => edit::rotate(
             &mut doc,
             match option {
-                "left" => 270,
-                "turn" => 180,
+                "l90" => 270,
+                "l180" | "r180" => 180,
                 _ => 90,
             },
         ),

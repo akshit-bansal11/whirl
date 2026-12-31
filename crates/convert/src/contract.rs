@@ -58,6 +58,9 @@ pub struct Choice {
     /// What `--option` gets. A sub-option names its parent in it too where the run needs both.
     pub id: Cow<'static, str>,
     pub label: Cow<'static, str>,
+    /// Its own icon, a name as in `Offer::icon`. Without one it shows the offer's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<&'static str>,
     /// All inputs go into one job, not one job each.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub join: bool,
@@ -77,6 +80,7 @@ impl Choice {
         Choice {
             id: id.into(),
             label: label.into(),
+            icon: None,
             join: false,
             options: Vec::new(),
             off: None,
@@ -101,7 +105,7 @@ pub struct Offer {
     /// A drop on the slot itself does nothing: one of the options has to be taken.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub choose: bool,
-    /// Shown on the Tools page, not on a formats page.
+    /// Shown on the Edit pages, not on the Convert pages: the file type stays.
     #[serde(skip)]
     pub tool: bool,
     /// Without an option, all inputs go into one job.
@@ -124,7 +128,7 @@ impl Offer {
         }
     }
 
-    /// Like `format`, on the Tools page.
+    /// Like `format`, on the Edit pages.
     pub fn tool(id: &'static str, label: &'static str, icon: &'static str) -> Offer {
         Offer {
             tool: true,
@@ -132,11 +136,12 @@ impl Offer {
         }
     }
 
-    pub fn options(mut self, options: &[(&'static str, &'static str)]) -> Offer {
+    pub fn options(mut self, options: &[(&'static str, &'static str, &'static str)]) -> Offer {
         self.options = options
             .iter()
-            .map(|&(id, label)| Choice {
+            .map(|&(id, label, icon)| Choice {
                 join: self.join,
+                icon: Some(icon),
                 ..Choice::new(id, label)
             })
             .collect();
