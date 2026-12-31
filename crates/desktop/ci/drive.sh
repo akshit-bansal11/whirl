@@ -251,10 +251,11 @@ check "lists windows with titles" bash -c "grep -F 'windows=' '$log' | tail -1 |
 sleep 1
 
 echo "== no paste into a password field"
-# The shortcut is not delivered while a password field has the keyboard, so the wheel is opened
-# first and the field takes the keyboard while it is open.
+# While a password field has the keyboard the shortcut does not arrive and its keys read as let go,
+# so a wheel that stays is opened first, and the field takes the keyboard while it is open.
 kill_app
 use '{"kind":"paste","text":"whirlpaste"}'
+perl -0pi -e 's#("hotkey":\s*"[^"]*",)#$1 "pick": "manual",#' "$config"
 start_trusted
 "$poke" secure "$work/secret" 40 &
 secure_pid=$!
@@ -264,9 +265,10 @@ painted=$(have 'painted session=')
 "$poke" move:400:300
 hold
 more 'painted session=' "$painted"
+letgo
 sleep 8
 read -r x y <<<"$(where Snip)"
-"$poke" "move:$((x - 3)):$y" "move:$x:$y" sleep:400
+"$poke" "move:$((x - 3)):$y" "move:$x:$y" sleep:400 "down:$x:$y" "up:$x:$y"
 letgo
 sleep 2
 shot password
