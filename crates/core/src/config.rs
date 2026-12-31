@@ -41,6 +41,30 @@ fn is_quick(pick: &PickMode) -> bool {
     *pick == PickMode::Quick
 }
 
+/// How heavy the lines of the icons are.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase", from = "serde_json::Value")]
+pub enum IconWeight {
+    Thin,
+    #[default]
+    Normal,
+    Bold,
+}
+
+impl From<serde_json::Value> for IconWeight {
+    fn from(value: serde_json::Value) -> Self {
+        match value.as_str() {
+            Some("thin") => Self::Thin,
+            Some("bold") => Self::Bold,
+            _ => Self::Normal,
+        }
+    }
+}
+
+fn is_normal(weight: &IconWeight) -> bool {
+    *weight == IconWeight::Normal
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Config {
@@ -57,6 +81,8 @@ pub struct Config {
     /// The converter's options, as `whirl-convert` names them. Keys nothing reads are kept.
     #[serde(default, skip_serializing_if = "serde_json::Map::is_empty")]
     pub convert: serde_json::Map<String, serde_json::Value>,
+    #[serde(default, skip_serializing_if = "is_normal")]
+    pub icon_weight: IconWeight,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -171,6 +197,21 @@ pub enum ConvertSource {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_weight_is_read_and_an_unknown_one_is_normal() {
+        let mut json = serde_json::to_value(crate::defaults::defaults()).unwrap();
+        assert!(json.get("iconWeight").is_none());
+        for (word, weight) in [
+            ("thin", IconWeight::Thin),
+            ("bold", IconWeight::Bold),
+            ("huge", IconWeight::Normal),
+        ] {
+            json["iconWeight"] = word.into();
+            let read: Config = serde_json::from_value(json.clone()).unwrap();
+            assert_eq!(read.icon_weight, weight, "{word}");
+        }
+    }
 
     #[test]
     fn a_missing_or_unknown_way_to_pick_is_quick() {

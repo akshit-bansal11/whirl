@@ -2,6 +2,9 @@
 //! icons and labels go, and how they turn in a movement. All lengths are wheel units, a
 //! 520 x 520 square. Nothing is drawn here.
 
+use std::sync::atomic::{AtomicU8, Ordering};
+
+use whirl_core::config::IconWeight;
 use whirl_core::geometry::{
     self, C, Fitted, HUB, HUE, ICON, OPTION_OUTER, OUTER, R, SLOT_ICON, encode, from_oklab,
     option_label, ring_label, shade, slot_label, text_width, to_oklab,
@@ -28,6 +31,33 @@ pub struct Rgba {
     pub g: f32,
     pub b: f32,
     pub a: f32,
+}
+
+/// The weight of the lines of the library icons, from the config.
+// ponytail: one value for the whole program, as there is one config.
+static WEIGHT: AtomicU8 = AtomicU8::new(IconWeight::Normal as u8);
+
+pub fn set_weight(weight: IconWeight) {
+    WEIGHT.store(weight as u8, Ordering::Relaxed);
+}
+
+pub fn weight() -> IconWeight {
+    match WEIGHT.load(Ordering::Relaxed) {
+        0 => IconWeight::Thin,
+        2 => IconWeight::Bold,
+        _ => IconWeight::Normal,
+    }
+}
+
+/// The width of the line on the 24 x 24 grid, for an icon `pixels` wide: the weight's own, and a
+/// little more under 24 pixels, a quarter of a unit at 12, so that small marks do not fade.
+pub fn line_width(weight: IconWeight, pixels: f32) -> f32 {
+    let own = match weight {
+        IconWeight::Thin => 1.0,
+        IconWeight::Normal => 1.5,
+        IconWeight::Bold => 2.5,
+    };
+    own + ((24.0 - pixels) / 48.0).clamp(0.0, 0.25)
 }
 
 /// The colour `0xrrggbb`, not see-through.
@@ -456,3 +486,16 @@ pub fn reach(ring: bool) -> f64 {
 
 /// The radius of the hold and progress ring.
 pub const ARC: f64 = HUB - 6.0;
+
+#[cfg(test)]
+mod line_tests {
+    use super::*;
+
+    #[test]
+    fn small_icons_have_a_slightly_heavier_line() {
+        assert_eq!(line_width(IconWeight::Normal, 24.0), 1.5);
+        assert_eq!(line_width(IconWeight::Thin, 48.0), 1.0);
+        assert_eq!(line_width(IconWeight::Normal, 12.0), 1.75);
+        assert_eq!(line_width(IconWeight::Bold, 8.0), 2.75);
+    }
+}

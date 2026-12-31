@@ -544,9 +544,10 @@ impl Canvas<'_> {
             [k, 0.0, 0.0, k, x - side / 2.0, y - side / 2.0],
             local,
         ));
+        let pixels = side * self.scale;
         // A missing name, or a damaged own icon, is drawn as the circle.
-        if !self.stored(name, colour, opacity)? {
-            self.stored("lib:circle", colour, opacity)?;
+        if !self.stored(name, pixels, colour, opacity)? {
+            self.stored("lib:circle", pixels, colour, opacity)?;
         }
         self.transform(local);
         Ok(())

@@ -40,6 +40,7 @@ pub fn for_system(system: System) -> Config {
     Config {
         convert: Default::default(),
         site_icons: true,
+        icon_weight: Default::default(),
         version: CONFIG_VERSION,
         hotkey: "Alt+KeyQ".to_string(),
         sets: vec![everyday(system), more(system)],

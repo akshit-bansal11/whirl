@@ -173,6 +173,7 @@ pub fn load(app: &dyn App, seen: &mut Seen) -> Result<ConfigView, String> {
     ) {
         problem = Some(problem.map_or(e.clone(), |first| format!("{first} {e}")));
     }
+    crate::look::set_weight(loaded.config.icon_weight);
     *app.config() = loaded.config.clone();
     Ok(ConfigView {
         config: loaded.config,
@@ -220,6 +221,7 @@ pub fn save(
             return Err(errors);
         }
     }
+    crate::look::set_weight(config.icon_weight);
     *app.config() = config.clone();
     let mut warning = None;
     if claimed && let Some(old) = old {

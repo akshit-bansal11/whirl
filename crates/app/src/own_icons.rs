@@ -348,7 +348,11 @@ mod tests {
     #[test]
     fn every_library_icon_is_read_and_stays_on_the_grid() {
         assert_eq!(DRAWINGS.len(), 322);
-        for ((strokes, fills), (name, _)) in DRAWINGS.iter().zip(whirl_core::library_names::LIBRARY)
+        let names = whirl_core::library_names::LIBRARY;
+        for ((strokes, fills), name) in DRAWINGS
+            .iter()
+            .zip(names)
+            .flat_map(|(weights, (name, _))| weights.iter().map(move |drawing| (drawing, name)))
         {
             let mut segments = 0;
             for d in std::iter::once(strokes).chain(*fills) {

@@ -227,6 +227,7 @@ impl Drop for Running {
 
 impl AppState {
     pub fn new(loaded: Loaded, host: Box<dyn Host>, shell: Box<dyn Shell>) -> Self {
+        crate::look::set_weight(loaded.config.icon_weight);
         Self(Arc::new(Shared {
             config: Mutex::new(loaded.config),
             problem: Mutex::new(loaded.problem),

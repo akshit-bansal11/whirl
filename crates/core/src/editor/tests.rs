@@ -47,6 +47,7 @@ fn config() -> Config {
         pick: Default::default(),
         convert: Default::default(),
         site_icons: true,
+        icon_weight: Default::default(),
         version: 1,
         hotkey: "Ctrl+Space".to_owned(),
         sets: vec![
