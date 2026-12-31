@@ -127,10 +127,11 @@ fn bit_rate(info: &Info, target: &Target) -> u64 {
     (rate as u64).max(100_000)
 }
 
-/// The encoder's arguments. `hardware` only matters for the Media Foundation ones.
-pub(super) fn encoder(codec: &str, rate: u64, hardware: bool) -> Vec<OsString> {
+/// The arguments of this system's encoder. `hardware` only matters for the Media Foundation ones.
+pub(super) fn encoder(codec: &str, rate: u64, hardware: bool) -> Result<Vec<OsString>, Error> {
+    let name = name_of(encoders::here(), codec).ok_or_else(|| missing_encoder(codec))?;
     let rate = rate.to_string();
-    match codec {
+    Ok(match codec {
         "vp9" => args([
             "-c:v",
             "libvpx-vp9",
