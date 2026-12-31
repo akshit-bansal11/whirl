@@ -49,17 +49,20 @@ esac
 mkdir -p "$work/src" "$prefix/include" "$prefix/lib/pkgconfig"
 
 cd "$work/src"
+fetch=(curl -sSfL --retry 5 --retry-delay 3)
+# The curl of the oldest Linux does not know this one.
+! curl --retry-all-errors --version > /dev/null 2>&1 || fetch+=(--retry-all-errors)
 fetched=()
 while read -r name url systems <&3; do
   [[ -z $systems || ,$systems, == *,$os,* ]] || continue
-  curl -sSfL --retry 5 --retry-all-errors --retry-delay 3 -o "$name" "$url"
+  "${fetch[@]}" -o "$name" "$url"
   # A file without a line in sources.sha256 stops the build here.
   grep -F "  $name" "$here/sources.sha256" | "${sha256[@]}" --strict -c -
   fetched+=("$name")
 done 3< "$here/urls.txt"
 
 # The FFmpeg release also carries a signature by the project's release key.
-curl -sSfL --retry 5 --retry-all-errors --retry-delay 3 -o ffmpeg.asc https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz.asc
+"${fetch[@]}" -o ffmpeg.asc https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz.asc
 export GNUPGHOME=$work/gpg
 mkdir -m 700 -p "$GNUPGHOME"
 gpg -q --import "$here/ffmpeg-signing-key.asc"

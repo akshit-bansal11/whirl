@@ -55,7 +55,7 @@ make_file video.webm -i source.mp4 -c:v libvpx-vp9 -deadline good -cpu-used 5 -r
 make_file video.mkv -i source.mp4 -c copy
 make_file video.mov -i source.mp4 -c:v mpeg4 -c:a aac
 make_file video.avi -i source.mp4 -c:v mpeg4 -c:a libmp3lame
-make_file video.mpg -i source.mp4 -c:v mpeg2video -c:a ac3
+make_file mpeg2.mkv -i source.mp4 -c:v mpeg2video -c:a ac3
 make_file animation.gif "${picture[@]}" -c:v gif
 make_file animation.webp "${picture[@]}" -c:v libwebp_anim -loop 0
 make_file animation.png "${picture[@]}" -c:v apng -f apng
@@ -82,7 +82,7 @@ case $(uname -s) in
       aarch64) cisco=linux-arm64 sum=a78aea7970150f46bcd3bb7994c9e6dd90bd7a9ea785920f5a73f6964e3fcda7 ;;
     esac
     mkdir cisco
-    curl -sSfL --retry 5 --retry-all-errors --retry-delay 3 -o openh264.bz2 \
+    curl -sSfL --retry 5 --retry-delay 3 -o openh264.bz2 \
       "http://ciscobinary.openh264.org/libopenh264-2.6.0-$cisco.8.so.bz2"
     echo "$sum  openh264.bz2" | sha256sum --strict -c -
     bunzip2 -c openh264.bz2 > cisco/libopenh264.so.8
