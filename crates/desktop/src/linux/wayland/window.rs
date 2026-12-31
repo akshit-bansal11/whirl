@@ -112,7 +112,11 @@ impl Overlay {
         layer.set_anchor(Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right);
         // sway says where a resting pointer is only to a surface that asks for the keyboard. A
         // wheel that is not to have it gives it up once it has its content.
-        layer.set_keyboard_interactivity(KeyboardInteractivity::Exclusive);
+        if tried("late") {
+            layer.set_keyboard_interactivity(KeyboardInteractivity::None);
+        } else {
+            layer.set_keyboard_interactivity(KeyboardInteractivity::Exclusive);
+        }
         if tried("zone") {
             layer.set_exclusive_zone(-1);
         }
@@ -191,6 +195,12 @@ impl Overlay {
             }
         }
         self.parent.commit();
+        if tried("late") {
+            self.layer.set_keyboard_interactivity(
+                zwlr_layer_surface_v1::KeyboardInteractivity::Exclusive,
+            );
+            self.parent.commit();
+        }
     }
 
     /// What takes the mouse: all of the output while the wheel has the keyboard, so that a press

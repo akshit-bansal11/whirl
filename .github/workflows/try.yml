@@ -33,7 +33,7 @@ jobs:
           wtype -M shift -m shift -s 900000 &
           foot > /dev/null 2>&1 &
           sleep 3
-          for t in none fresh; do
+          for t in late late,zone late,full; do
             export HOME=$(mktemp -d)
             WAYLAND_DEBUG=1 WHIRL_TRY=$t $bin/whirl 2> proto-$t &
             pid=$!
