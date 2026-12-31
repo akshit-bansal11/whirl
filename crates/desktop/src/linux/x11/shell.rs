@@ -28,6 +28,28 @@ fn say(text: &'static str) {
 
 static APP: std::sync::OnceLock<AppState> = std::sync::OnceLock::new();
 
+/// For the run that drives the app, until a window shows these: what the settings would be told.
+#[cfg(feature = "e2e")]
+fn report(app: AppState) {
+    use super::super::settings::app::LinuxSettings;
+    use whirl_app::settings::App as _;
+
+    std::thread::spawn(move || {
+        let settings = LinuxSettings(app);
+        if let Ok(on) = std::env::var("WHIRL_E2E_AUTOSTART")
+            && settings.set_autostart(on == "on").is_err()
+        {
+            tracing::warn!("autostart not changed");
+        }
+        tracing::info!(
+            "settings apps={} programs={} autostart={}",
+            settings.apps().map_or(0, |apps| apps.len()),
+            settings.programs().len(),
+            settings.autostart() == Ok(true),
+        );
+    });
+}
+
 impl Host for Program {
     fn set_tooltip(&self, text: &str) {
         self.tray.set_tooltip(text);
@@ -42,6 +64,11 @@ impl Host for Program {
     }
 
     fn open_settings(&self) {
+        tracing::info!("settings asked");
+        #[cfg(feature = "e2e")]
+        if let Some(app) = APP.get() {
+            report(app.clone());
+        }
         say(tray::NO_SETTINGS);
     }
 

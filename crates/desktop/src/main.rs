@@ -9,6 +9,9 @@
 mod linux;
 #[cfg(target_os = "macos")]
 mod mac;
+// The macOS app is to use it too; until then its tests run there.
+#[cfg(any(target_os = "linux", all(test, unix)))]
+mod single;
 
 fn main() {
     #[cfg(target_os = "linux")]
