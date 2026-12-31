@@ -16,7 +16,7 @@ permissions:
 concurrency:
   # A release calls this through ci.yml, and a release is never cancelled.
   group: smoke-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.workflow != 'Release' }}
+  cancel-in-progress: ${{ github.workflow != 'Release' && github.ref != 'refs/heads/next' }}
 
 # The test jobs trade exe speed for build time. Cargo.toml keeps the real release profile.
 jobs:
