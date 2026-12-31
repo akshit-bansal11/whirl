@@ -52,7 +52,6 @@ echo text > crates/desktop/a.rs
 commit desktop
 expect "the desktop app does not run the Windows programs" smoke=false CI HEAD~1
 expect "the desktop app does run its own jobs" core=true CI HEAD~1
-expect "no media build for it" media=false CI HEAD~1
 echo text > something-new
 commit unknown
 expect "a file nothing knows turns everything on" site=true CI HEAD~1

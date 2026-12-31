@@ -34,5 +34,3 @@ has site '^(site/|assets/brand/|\.github/workflows/(ci|site|site-deploy)\.yml)'
 has smoke '^(src-tauri/|crates/(app|convert|core|render|shell-test)/|installer/|e2e/|\.cargo/|Cargo\.|rust-toolchain|\.github/workflows/(ci|smoke)\.yml)'
 # The installer: ci.yml builds it for these.
 has build '^(installer/|about\.toml|about\.hbs|scripts/notices\.ps1|scripts/licences/|\.github/workflows/(build|release)\.yml)'
-# whirl-media for Linux and macOS: only what goes into building it.
-has media '^(media-build/|\.github/workflows/(ci|media-unix)\.yml)'

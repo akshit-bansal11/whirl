@@ -1,5 +1,5 @@
 //! Documents, sheets and slides to PDF: a clean layout of the content, not a copy of how Word
-//! shows it. `shape` asks DirectWrite for lines, `flow` puts them on pages.
+//! shows it. `shape` asks the system for lines, `flow` puts them on pages.
 
 mod flow;
 mod font;
@@ -11,8 +11,11 @@ mod tests;
 
 use std::path::{Path, PathBuf};
 
+#[cfg(windows)]
 use windows::Data::Pdf::PdfDocument;
+#[cfg(windows)]
 use windows::Storage::Streams::{DataWriter, InMemoryRandomAccessStream};
+#[cfg(windows)]
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 
 use super::doc::Block;
@@ -116,7 +119,19 @@ fn stated(bytes: &[u8], kind: &str) -> Option<(f32, f32)> {
     Some((side(names[0])?, side(names[1])?))
 }
 
-/// Opens a PDF with Windows' own reader and counts its pages.
+/// Opens a PDF with the system's own reader and counts its pages.
+#[cfg(target_os = "macos")]
+fn page_count(bytes: &[u8]) -> Option<u32> {
+    crate::pdf::page_count(bytes)
+}
+
+/// Opens a PDF with the system's own reader and counts its pages.
+#[cfg(windows)]
+fn page_count(bytes: &[u8]) -> Option<u32> {
+    open(bytes).and_then(|d| d.PageCount()).ok()
+}
+
+#[cfg(windows)]
 fn open(bytes: &[u8]) -> windows::core::Result<PdfDocument> {
     let stream = InMemoryRandomAccessStream::new()?;
     let writer = DataWriter::CreateDataWriter(&stream.GetOutputStreamAt(0)?)?;
@@ -130,6 +145,7 @@ fn make(job: &Job, ctx: &Ctx, source: &Path, bytes: Vec<u8>) -> Result<(Vec<u8>,
     let kind = Kind::of(source);
     let kind = kind.ext();
     // SAFETY: COM for the pictures and Windows' PDF reader; setting it up twice is harmless.
+    #[cfg(windows)]
     let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
     let slides = SLIDES.contains(&kind);
     let paper = match job.option.unwrap_or_else(|| job.settings.text("doc.paper")) {
@@ -162,11 +178,8 @@ fn make(job: &Job, ctx: &Ctx, source: &Path, bytes: Vec<u8>) -> Result<(Vec<u8>,
 
 pub fn run(job: &Job, ctx: &Ctx, source: &Path, bytes: Vec<u8>) -> Result<Vec<PathBuf>, Error> {
     let (pdf, pages) = make(job, ctx, source, bytes)?;
-    // Done only if Windows opens it again with every page.
-    if !open(&pdf)
-        .and_then(|d| d.PageCount())
-        .is_ok_and(|n| n == pages)
-    {
+    // Done only if the system opens it again with every page.
+    if page_count(&pdf) != Some(pages) {
         return Err(Error::new("The PDF could not be written"));
     }
     Ok(vec![super::save(ctx, source, "pdf", &pdf)?])

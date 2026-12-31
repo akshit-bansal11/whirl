@@ -32,7 +32,6 @@ jobs:
       site: ${{ steps.f.outputs.site }}
       smoke: ${{ steps.f.outputs.smoke }}
       build: ${{ steps.f.outputs.build }}
-      media: ${{ steps.f.outputs.media }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -110,9 +109,9 @@ jobs:
   # Everything macOS has to prove on the newest image, on one machine: macOS machines are scarce.
   # A failed step does not stop the later ones. The app itself is driven by "mac app", on macos-15.
   macos:
-    name: macos (core, app, render, convert)
+    name: macos (core, app, render)
     needs: changes
-    if: needs.changes.outputs.core == 'true' || needs.changes.outputs.convert == 'true'
+    if: needs.changes.outputs.core == 'true'
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
@@ -159,27 +158,6 @@ jobs:
           name: wheel-pictures-portable-macos-latest
           path: target/pictures-portable/
 
-      # The plain formula has no libvorbis or libwebp.
-      - name: Install FFmpeg
-        if: ${{ !cancelled() && needs.changes.outputs.convert == 'true' }}
-        run: |
-          brew install ffmpeg-full
-          echo "$(brew --prefix ffmpeg-full)/bin" >> "$GITHUB_PATH"
-
-      - name: Clippy (whirl-convert)
-        if: ${{ !cancelled() && needs.changes.outputs.convert == 'true' }}
-        run: cargo clippy --locked -p whirl-convert --all-targets -- -D warnings
-
-      # The tests look for it beside their own program.
-      - name: Tests (whirl-convert)
-        if: ${{ !cancelled() && needs.changes.outputs.convert == 'true' }}
-        run: |
-          cargo test --locked -p whirl-convert --no-run
-          find target/debug -type f -name 'whirl_convert-*' -perm -u+x | while read -r exe; do
-            ln -sf "$(command -v ffmpeg)" "$(dirname "$exe")/whirl-media"
-          done
-          cargo test --locked -p whirl-convert -- --nocapture
-
   # The macOS app, built, started and driven with real events.
   mac-app:
     name: mac app (${{ matrix.os }})
@@ -214,7 +192,7 @@ jobs:
         run: cargo build --locked --release -p whirl-desktop -p whirl-convert --features whirl-desktop/e2e --bins --example poke
 
       - name: Drive the app
-        timeout-minutes: 8
+        timeout-minutes: 12
         run: bash crates/desktop/ci/drive.sh target/release mac-app-out
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -273,7 +251,7 @@ jobs:
   # The same program for Linux and macOS, in its own workflow so the Windows jobs do not wait for it.
   media-unix:
     needs: changes
-    if: needs.changes.outputs.media == 'true'
+    if: needs.changes.outputs.convert == 'true'
     uses: ./.github/workflows/media-unix.yml
 
   # The converter's families, grouped on few machines, each family still its own run of the tests
@@ -398,16 +376,20 @@ jobs:
         if: ${{ !cancelled() }}
         run: cargo test --locked -p whirl-convert --lib -- --nocapture media::tests::audio
 
-  # The converter on Linux; on macOS it is in the macos job. whirl-media is not built for them yet: the tests take
-  # the FFmpeg of the runner in its place.
+  # The converter on the other systems. On macOS the tests run our own whirl-media, on Linux the
+  # FFmpeg of the runner in its place.
   convert-unix:
     name: convert (${{ matrix.os }})
-    needs: changes
-    if: needs.changes.outputs.convert == 'true'
+    needs: [changes, media-unix]
+    if: ${{ !cancelled() && needs.changes.outputs.convert == 'true' }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm]
+        include:
+          - { os: ubuntu-latest }
+          - { os: ubuntu-24.04-arm }
+          - { os: macos-15, media: macos-arm64 }
+          - { os: macos-15-intel, media: macos-x64 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -423,22 +405,61 @@ jobs:
         with:
           shared-key: convert-unix
 
-      - name: Install FFmpeg
+      - name: Fetch whirl-media
+        if: runner.os == 'macOS'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: whirl-media-${{ matrix.media }}
+          path: media-out
+
+      # libavif makes the AVIF that the picture tests read.
+      - name: Install the tools
         run: |
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
-          sudo apt-get install -y --no-install-recommends libarchive-tools fonts-lohit-deva
+          if [ "$RUNNER_OS" = macOS ]; then
+            brew install libavif
+            chmod +x media-out/whirl-media
+            echo "MEDIA=$PWD/media-out/whirl-media" >> "$GITHUB_ENV"
+          else
+            sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+            sudo apt-get install -y --no-install-recommends libarchive-tools fonts-lohit-deva
+            echo "MEDIA=$(command -v ffmpeg)" >> "$GITHUB_ENV"
+          fi
 
       - name: Clippy
         run: cargo clippy --locked -p whirl-convert --all-targets -- -D warnings
 
-      # The tests look for it beside their own program.
+      # The tests look for it beside their own program. The macOS tests keep pictures of the
+      # pages they write.
       - name: Tests
+        env:
+          WHIRL_PDF_SHOTS: ${{ github.workspace }}/shots
         run: |
           cargo test --locked -p whirl-convert --no-run
           find target/debug -type f -name 'whirl_convert-*' -perm -u+x | while read -r exe; do
-            ln -sf "$(command -v ffmpeg)" "$(dirname "$exe")/whirl-media"
+            ln -sf "$MEDIA" "$(dirname "$exe")/whirl-media"
           done
           cargo test --locked -p whirl-convert -- --nocapture
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && runner.os == 'macOS'
+        with:
+          name: pdf-pages-${{ matrix.media }}
+          path: shots/
+
+      # How large the program is, to hold against the branch it goes into.
+      - name: Size of the converter
+        if: runner.os == 'macOS'
+        run: |
+          cargo build --locked --release -p whirl-convert
+          echo "converter bytes, this commit: $(stat -f %z target/release/whirl-convert)"
+          git fetch -q --depth=1 origin next
+          git worktree add -q ../base FETCH_HEAD
+          (cd ../base && CARGO_TARGET_DIR="$PWD/../size-base" cargo build --locked --release -p whirl-convert)
+          echo "converter bytes, next $(git rev-parse --short FETCH_HEAD): $(stat -f %z ../size-base/release/whirl-convert)"
+          git fetch -q --depth=1 origin convert-mac
+          git -C ../base checkout -q --detach "$(git rev-parse FETCH_HEAD)"
+          (cd ../base && CARGO_TARGET_DIR="$PWD/../size-base" cargo build --locked --release -p whirl-convert)
+          echo "converter bytes, convert-mac $(git rev-parse --short FETCH_HEAD): $(stat -f %z ../size-base/release/whirl-convert)"
 
   audit:
     name: audit

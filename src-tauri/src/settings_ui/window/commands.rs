@@ -493,7 +493,7 @@ fn enter(win: &Win) {
         .try_borrow()
         .is_ok_and(|state| state.top.canvas == focus);
     if canvas {
-        return edit_model(win, |m| canvas::key(m, 0xd, false));
+        return edit_model(win, |m| wheel::key(m, wheel::keys::ENTER, false));
     }
     match class_of(focus).as_str() {
         "Button" => {
