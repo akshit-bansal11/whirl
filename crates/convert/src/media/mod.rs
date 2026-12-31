@@ -202,13 +202,13 @@ fn offers_with(inputs: &[Kind], count: usize, encoders: Encoders) -> Vec<Offer> 
     if inputs.is_empty() {
         return Vec::new();
     }
+    let has_h264 = name_of(encoders, "h264").is_some();
+    let codecs: Vec<(&str, &str)> = [("h264", "H.264"), ("hevc", "HEVC"), ("av1", "AV1")]
+        .into_iter()
+        .filter(|(id, _)| name_of(encoders, id).is_some())
+        .collect();
     let mut offers = Vec::new();
     if video {
-        let has_h264 = name_of(encoders, "h264").is_some();
-        let codecs: Vec<(&str, &str)> = [("h264", "H.264"), ("hevc", "HEVC"), ("av1", "AV1")]
-            .into_iter()
-            .filter(|(id, _)| name_of(encoders, id).is_some())
-            .collect();
         // An MP4 is not made an MP4 again: the first slot makes it smaller, the codecs are a tool.
         if has_h264 {
             offers.push(if all(inputs, &["mp4"]) {

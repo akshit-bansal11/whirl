@@ -636,8 +636,7 @@ mod video {
         make(dir.path(), "a.mp4", 3.0, "3840x2160", MPEG4);
         let source = format!("file:{}", dir.path().join("a.mp4").display());
         for codec in ["vp9", "h264"] {
-            let encoder =
-                super::super::video::encoder(codec, 20_000_000, false).expect("encoder");
+            let encoder = super::super::video::encoder(codec, 20_000_000, false).expect("encoder");
             let mut args = vec!["-benchmark", "-i", &source, "-vf", "format=yuv420p"];
             args.extend(encoder.iter().map(|a| a.to_str().expect("text")));
             args.extend(["-c:a", "aac", "-f", "null", "-"]);
