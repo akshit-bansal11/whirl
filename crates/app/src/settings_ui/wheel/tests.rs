@@ -1,8 +1,8 @@
-//! Tests of the page model that need what only the Windows window has: its keys and its drops.
+//! The keys and the drops, on the page model.
 
-use super::canvas;
-use super::system::item_for;
-use whirl_app::settings_ui::form::{Model, Tile};
+use super::*;
+use crate::settings_ui::drop::item_for;
+use crate::settings_ui::form::Tile;
 use whirl_core::defaults::defaults;
 use whirl_core::editor::Spot;
 
@@ -31,9 +31,9 @@ fn ctrl_up_takes_an_item_out_and_ctrl_down_puts_it_back() {
     let mut model = model();
     model.select(Spot::Slot(0), false);
     model.select(Spot::Child(0, 0), false);
-    canvas::key(&mut model, 0x26, true);
+    key(&mut model, 0x26, true);
     assert_eq!(model.sel, Spot::Slot(1));
-    canvas::key(&mut model, 0x28, true);
+    key(&mut model, 0x28, true);
     assert!(matches!(model.sel, Spot::Child(0, _)));
 }
 
@@ -48,7 +48,7 @@ fn refused_in_a_submenu() -> Model {
 #[test]
 fn a_refused_address_goes_with_its_item_out_of_a_submenu() {
     let mut model = refused_in_a_submenu();
-    canvas::key(&mut model, 0x26, true);
+    key(&mut model, 0x26, true);
     assert!(matches!(model.sel, Spot::Slot(_)));
     assert_eq!(model.typed_at(None), Some("https:/"));
 }
@@ -58,11 +58,25 @@ fn a_late_picture_follows_its_item_out_of_a_submenu() {
     let mut model = model();
     model.add(Tile::App, Spot::Child(0, 5));
     let key = model.key().expect("item");
-    canvas::key(&mut model, 0x26, true);
+    key(&mut model, 0x26, true);
     assert!(matches!(model.sel, Spot::Slot(_)));
     let at = model.sel;
     model.select(Spot::Slot(2), false);
     assert!(model.give_icon(&key, "pic:0123456789abcdef"));
     let icon = model.face_at(at).map(|f| f.icon.to_owned());
     assert_eq!(icon.as_deref(), Some("pic:0123456789abcdef"));
+}
+
+#[test]
+fn a_point_of_the_picture_is_the_hub_a_slot_or_nothing() {
+    let model = model();
+    let side = SIZE as i32;
+    let middle = side / 2;
+    assert_eq!(hit(&model, middle, middle, side), Some(Target::Hub));
+    assert_eq!(hit(&model, 0, 0, side), None);
+    let top = (0..middle).find_map(|y| match hit(&model, middle, y, side) {
+        Some(Target::Spot(spot)) => Some(spot),
+        _ => None,
+    });
+    assert_eq!(top, Some(Spot::Slot(0)));
 }

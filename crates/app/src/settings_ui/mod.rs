@@ -2,9 +2,11 @@
 //! of each system draws it.
 
 pub mod addons_page;
+pub mod drop;
 pub mod form;
 pub mod pages;
 pub mod slide;
+pub mod wheel;
 
 use whirl_core::editor;
 

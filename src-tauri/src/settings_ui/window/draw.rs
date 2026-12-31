@@ -18,7 +18,7 @@ pub(super) fn draw_wheel_again(win: &Win, state: &State) {
         Some(Target::Spot(spot)) => Some(spot),
         _ => None,
     });
-    let picture = canvas::picture_of(model, over);
+    let picture = wheel::picture_of(model, over);
     let side = u32::try_from(client(state.top.canvas).right).unwrap_or(0);
     if side == 0
         || art

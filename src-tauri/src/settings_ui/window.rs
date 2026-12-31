@@ -53,11 +53,12 @@ use windows::core::{HSTRING, PCWSTR, Result, w};
 
 use super::Shared;
 use super::addons_page::Addons;
-use super::canvas::{self, Target};
+use super::canvas;
 use super::controls::*;
 use super::form::{self, Cmd, Field, Item, ItemKey, Model, Page, Tile, Value};
 use super::look::Look;
 use super::{grid, pages, slide, system};
+use whirl_app::settings_ui::wheel::{self, Target};
 use crate::paint::{Colours, Frame, Painter, Surface};
 use crate::settings::{self, App, AppChoice, Seen};
 
@@ -786,7 +787,7 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
         }
         APP_PRESS => {
             edit_model(win, |model| {
-                canvas::key(model, wparam.0 as u32, lparam.0 != 0);
+                wheel::key(model, wparam.0 as u32, lparam.0 != 0);
             });
             LRESULT(0)
         }
