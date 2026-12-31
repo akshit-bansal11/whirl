@@ -8,16 +8,14 @@ use objc2::encode::{Encoding, RefEncode};
 use objc2::rc::autoreleasepool;
 use objc2::{class, msg_send};
 use objc2_foundation::NSPoint;
-use whirl_app::run::NO_RETURN;
+use whirl_app::run::{NO_RETURN, PASSWORD, UNCHECKED};
 use whirl_core::keys::Chord;
 
 use super::ax::{self, Field};
 use super::sys::{Id, Ref};
 use super::{access, hotkey, shell};
 
-const PASSWORD: &str = "Whirl does not type into password fields";
 const NO_KEY: &str = "macOS has no such key";
-const UNCHECKED: &str = "Could not check the text field, so nothing was typed";
 const BETWEEN_CHORDS: Duration = Duration::from_millis(30);
 
 #[link(name = "CoreGraphics", kind = "framework")]

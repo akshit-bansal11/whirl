@@ -51,6 +51,11 @@ jobs:
       - name: Run smoke test
         run: node e2e/smoke.mjs
 
+      - name: Type and paste into other programs
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File e2e/typing.ps1
+
       - name: Draw the moments of a ring opening and a page turning
         shell: pwsh
         run: |
@@ -208,7 +213,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [smoke, drag, files, media]
+        part: [smoke, drag, files, media, typing]
     runs-on: windows-2022
     timeout-minutes: 30
     steps:
@@ -240,6 +245,7 @@ jobs:
           switch ('${{ matrix.part }}') {
             'smoke' { node e2e/smoke.mjs }
             'drag' { powershell -NoProfile -ExecutionPolicy Bypass -File e2e/drag-drive.ps1 }
+            'typing' { powershell -NoProfile -ExecutionPolicy Bypass -File e2e/typing.ps1 }
             default { powershell -NoProfile -ExecutionPolicy Bypass -File e2e/convert-real.ps1 -Part $_ }
           }
 
