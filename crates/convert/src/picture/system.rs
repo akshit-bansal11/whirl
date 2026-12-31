@@ -1,29 +1,46 @@
 //! Pictures on macOS and Linux; `wic.rs` is this module on Windows. PNG, GIF and WEBP are read
-//! here, the rest through `whirl-media`. A written JPG, BMP or TIFF holds no other metadata
-//! than a JPG's colour profile.
+//! here. The rest goes through ImageIO on macOS (`system/imageio.rs`) and through `whirl-media`
+//! on Linux, where a written JPG, BMP or TIFF holds no other metadata than a JPG's colour
+//! profile.
 
 use std::borrow::Cow;
-use std::io::{Cursor, Read, Write};
+use std::io::Cursor;
+#[cfg(not(target_os = "macos"))]
+use std::io::{Read, Write};
+#[cfg(not(target_os = "macos"))]
 use std::process::{Command, Stdio};
 
 use super::img::Img;
+#[cfg(not(target_os = "macos"))]
 use super::meta;
 use crate::Error;
+#[cfg(not(target_os = "macos"))]
 use crate::contract::{die_with_us, media_program, not_here};
 
+#[cfg(target_os = "macos")]
+mod imageio;
+#[cfg(target_os = "macos")]
+use imageio::{decode as other, encode as other_encode};
+#[cfg(target_os = "macos")]
+pub(crate) use imageio::{Rect, pages, pixels, raw, reads, writes};
+
 /// Read through `whirl-media`.
+#[cfg(not(target_os = "macos"))]
 const BY_MEDIA: &[&str] = &["jpg", "bmp", "dib", "tiff", "dds", "ico", "cur"];
 /// Nothing here reads these.
+#[cfg(not(target_os = "macos"))]
 const UNREAD: &[&str] = &[
     "heic", "heif", "avif", "jxr", "wdp", "cr2", "cr3", "nef", "arw", "dng", "orf", "rw2", "raf",
     "pef", "srw",
 ];
 const FAILED: &str = "This picture could not be converted";
 
+#[cfg(not(target_os = "macos"))]
 pub fn reads(ext: &str) -> bool {
     !UNREAD.contains(&ext) && (media_program().is_some() || !BY_MEDIA.contains(&ext))
 }
 
+#[cfg(not(target_os = "macos"))]
 pub fn writes(format: &str) -> bool {
     media_program().is_some() || !matches!(format, "jpg" | "bmp" | "tiff")
 }
@@ -34,6 +51,9 @@ pub enum Format {
     Jpg,
     Bmp,
     Tiff,
+    /// Only to make samples.
+    #[cfg(all(test, target_os = "macos"))]
+    Heic,
 }
 
 #[derive(Clone, Copy)]
@@ -43,12 +63,12 @@ pub struct Options<'a> {
     pub quality: u8,
     /// TIFF compression: 1 none, 6 ZIP, else LZW.
     pub tiff: u8,
-    /// Not written on this system.
-    #[allow(dead_code)]
+    /// Not written on Linux.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub dpi: f64,
     pub icc: &'a [u8],
-    /// Not copied on this system.
-    #[allow(dead_code)]
+    /// Not copied on Linux.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub metadata: Option<&'a [u8]>,
 }
 
@@ -56,6 +76,7 @@ fn too_large() -> Error {
     Error::new("The picture is too large")
 }
 
+#[cfg(not(target_os = "macos"))]
 /// One run of `whirl-media`, the input on stdin and the result from stdout.
 fn media(before: &[&str], after: &[&str], input: &[u8], most: u64) -> Result<Vec<u8>, Error> {
     let failed = || Error::new(FAILED);
@@ -133,7 +154,7 @@ fn png(file: &[u8], max_pixels: u64) -> Result<(Img, Vec<u8>), Error> {
 }
 
 /// The first picture of a file, turned upright, with its RGB colour profile (empty for none).
-/// `whirl-media` takes the largest picture of an icon by itself, so `_largest` is not needed.
+/// Only ImageIO needs `_largest`: `whirl-media` takes the largest picture of an icon by itself.
 pub fn decode(file: &[u8], _largest: bool, max_pixels: u64) -> Result<(Img, Vec<u8>), Error> {
     if file.starts_with(b"\x89PNG") {
         return png(file, max_pixels);
@@ -150,6 +171,11 @@ pub fn decode(file: &[u8], _largest: bool, max_pixels: u64) -> Result<(Img, Vec<
         let frame = frame.ok_or_else(|| Error::new("This picture is damaged"))?;
         return Ok((frame.img, picture.icc));
     }
+    other(file, _largest, max_pixels)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn other(file: &[u8], _: bool, max_pixels: u64) -> Result<(Img, Vec<u8>), Error> {
     let demuxer = match file {
         [0xff, 0xd8, 0xff, ..] => "jpeg_pipe",
         [b'B', b'M', ..] => "bmp_pipe",
@@ -170,16 +196,7 @@ pub fn decode(file: &[u8], _largest: bool, max_pixels: u64) -> Result<(Img, Vec<
     let (mut img, _) = png(&made, max_pixels)?;
     let mut icc = Vec::new();
     if let Some(info) = meta::jpeg(file) {
-        img = match info.orientation {
-            2 => img.flip_horizontal(),
-            3 => img.rotate(2),
-            4 => img.flip_vertical(),
-            5 => img.rotate(1).flip_horizontal(),
-            6 => img.rotate(1),
-            7 => img.rotate(3).flip_horizontal(),
-            8 => img.rotate(3),
-            _ => img,
-        };
+        img = img.upright(i64::from(info.orientation));
         if info.icc.get(16..20) == Some(b"RGB ".as_slice()) {
             icc = info.icc;
         }
@@ -187,6 +204,7 @@ pub fn decode(file: &[u8], _largest: bool, max_pixels: u64) -> Result<(Img, Vec<
     Ok((img, icc))
 }
 
+#[cfg(not(target_os = "macos"))]
 /// How many pages a TIFF file lists, at most 2.
 fn tiff_pages(file: &[u8]) -> usize {
     let little = file.starts_with(b"II");
@@ -211,6 +229,7 @@ fn tiff_pages(file: &[u8]) -> usize {
     }
 }
 
+#[cfg(not(target_os = "macos"))]
 /// Every page of a file. Only the first of a TIFF can be read here, so more are refused.
 pub fn pages(file: &[u8], max_pixels: u64) -> Result<Vec<(Img, Vec<u8>)>, Error> {
     if (file.starts_with(b"II") || file.starts_with(b"MM")) && tiff_pages(file) > 1 {
@@ -259,6 +278,11 @@ pub fn encode(img: &Img, options: &Options) -> Result<Vec<u8>, Error> {
     if options.format == Format::Png {
         return write_png(img, options.icc);
     }
+    other_encode(img, options)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn other_encode(img: &Img, options: &Options) -> Result<Vec<u8>, Error> {
     // FFmpeg's scale runs the other way, from 2 at its best.
     let scale = ((100 - u32::from(options.quality.min(100))) / 7)
         .max(2)

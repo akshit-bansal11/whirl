@@ -208,16 +208,20 @@ jobs:
       - name: Tests
         run: cargo test --locked -p whirl-convert --lib -- --nocapture ${{ matrix.tests }}
 
-  # The converter on the other systems. whirl-media is not built for them yet: the tests take
-  # the FFmpeg of the runner in its place.
+  # The converter on the other systems. On macOS the tests run our own whirl-media, on Linux the
+  # FFmpeg of the runner in its place.
   convert-unix:
     name: convert (${{ matrix.os }})
-    needs: changes
-    if: needs.changes.outputs.convert == 'true'
+    needs: [changes, media-unix]
+    if: ${{ !cancelled() && needs.changes.outputs.convert == 'true' }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+        include:
+          - { os: ubuntu-latest }
+          - { os: ubuntu-24.04-arm }
+          - { os: macos-15, media: macos-arm64 }
+          - { os: macos-15-intel, media: macos-x64 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -233,15 +237,24 @@ jobs:
         with:
           shared-key: convert-unix
 
-      - name: Install FFmpeg
+      - name: Fetch whirl-media
+        if: runner.os == 'macOS'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: whirl-media-${{ matrix.media }}
+          path: media-out
+
+      # libavif makes the AVIF that the picture tests read.
+      - name: Install the tools
         run: |
           if [ "$RUNNER_OS" = macOS ]; then
-            # The plain formula has no libvorbis or libwebp.
-            brew install ffmpeg-full
-            echo "$(brew --prefix ffmpeg-full)/bin" >> "$GITHUB_PATH"
+            brew install libavif
+            chmod +x media-out/whirl-media
+            echo "MEDIA=$PWD/media-out/whirl-media" >> "$GITHUB_ENV"
           else
             sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
             sudo apt-get install -y --no-install-recommends libarchive-tools fonts-lohit-deva
+            echo "MEDIA=$(command -v ffmpeg)" >> "$GITHUB_ENV"
           fi
 
       - name: Clippy
@@ -252,7 +265,7 @@ jobs:
         run: |
           cargo test --locked -p whirl-convert --no-run
           find target/debug -type f -name 'whirl_convert-*' -perm -u+x | while read -r exe; do
-            ln -sf "$(command -v ffmpeg)" "$(dirname "$exe")/whirl-media"
+            ln -sf "$MEDIA" "$(dirname "$exe")/whirl-media"
           done
           cargo test --locked -p whirl-convert -- --nocapture
 
