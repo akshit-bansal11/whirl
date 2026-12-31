@@ -129,7 +129,7 @@ fn later(app: &AppState, session: u32, task: impl FnOnce(&AppState) + Send + 'st
     thread::spawn(move || {
         thread::sleep(OWN_DROP);
         app.post(move |app| {
-            if open(session) {
+            if with_drag(session, |d| d.open()) == Some(true) {
                 task(app);
             }
         });

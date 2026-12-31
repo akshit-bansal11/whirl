@@ -288,7 +288,12 @@ fn escape_closes_a_wheel_without_the_keyboard_and_focus_is_followed() {
 
 #[test]
 fn a_dropped_file_waits_for_a_pick_and_then_no_longer() {
-    let mut wheel = Wheel::open(model());
+    // Only a wheel of converter pages waits for a pick after a drop in the middle.
+    let mut pages = model();
+    for (set, id) in pages.sets.iter_mut().zip(["convert", "more"]) {
+        id.clone_into(&mut set.id);
+    }
+    let mut wheel = Wheel::open(pages);
     let (x, y) = wheel.place(Hit::Hub);
     let effects = wheel.give(Input::Dropped { x, y });
     assert!(effects.contains(&Effect::DropKept(1)));

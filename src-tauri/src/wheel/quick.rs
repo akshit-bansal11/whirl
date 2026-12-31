@@ -69,7 +69,6 @@ fn input_desktop() -> Option<String> {
     name.split(|&c| c == 0).next().map(String::from_utf16_lossy)
 }
 
-
 /// Holds the wheel `session` open while `chord` is held. Keys already up let go at once.
 pub fn arm(app: &AppState, session: u32, chord: (u32, u16)) {
     disarm(app);
