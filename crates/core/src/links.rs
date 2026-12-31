@@ -43,11 +43,11 @@ const LANGUAGES: [&str; RING] = [
 /// The icon of one of `RATES`, a fuller signal for a higher one.
 fn signal(rate: u32) -> &'static str {
     match rate {
-        ..=96 => "SignalZero",
-        ..=128 => "SignalLow",
-        ..=160 => "SignalMedium",
-        ..=192 => "SignalHigh",
-        ..=256 => "Signal",
+        0..=96 => "SignalZero",
+        97..=128 => "SignalLow",
+        129..=160 => "SignalMedium",
+        161..=192 => "SignalHigh",
+        193..=256 => "Signal",
         _ => "AudioWaveform",
     }
 }
