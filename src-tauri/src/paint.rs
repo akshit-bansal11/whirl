@@ -12,8 +12,8 @@ use std::rc::Rc;
 pub use whirl_app::look::places;
 use whirl_app::look::{
     self, Drawn, Matrix, NOTE_BASELINE, NOTE_FONT, NOTE_LINE, NOTE_SIDE, PICTURE_GROW,
-    PICTURE_SIDE, Rgba, STILL, about, about_centre, chain, lit, place_of, plain,
-    ring_sectors, sectors, slot_angle, slot_sectors,
+    PICTURE_SIDE, Rgba, STILL, about, about_centre, chain, lit, place_of, plain, ring_sectors,
+    sectors, slot_angle, slot_sectors,
 };
 use whirl_core::geometry::{C, HUB, R, SIZE, pt, sector};
 #[cfg(test)]

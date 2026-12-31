@@ -23,9 +23,9 @@ pub(crate) use whirl_app::converter::{MISSING, find};
 pub(crate) use whirl_app::converter::{Outcome, fits};
 #[cfg(test)]
 pub(crate) use whirl_app::converter::{command, memory_limit};
+use whirl_core::convert::candidate;
 #[cfg(test)]
 use whirl_core::convert::{ConvertOp, Menu};
-use whirl_core::convert::candidate;
 use whirl_core::undo::fingerprint;
 use win::ComGuard;
 use windows::Win32::Foundation::{
@@ -401,10 +401,12 @@ pub(crate) fn recycle(folder: &Path) -> windows::core::Result<()> {
 
 /// Where `name` can go in `dir` without replacing anything, nor what `taken` holds already.
 fn free_name(dir: &Path, name: &str, taken: &mut HashSet<String>) -> Option<PathBuf> {
-    (1..=MAX_NAMES).map(|n| dir.join(candidate(name, n))).find(|to| {
-        matches!(fs::symlink_metadata(to), Err(e) if e.kind() == ErrorKind::NotFound)
-            && taken.insert(to.to_string_lossy().to_lowercase())
-    })
+    (1..=MAX_NAMES)
+        .map(|n| dir.join(candidate(name, n)))
+        .find(|to| {
+            matches!(fs::symlink_metadata(to), Err(e) if e.kind() == ErrorKind::NotFound)
+                && taken.insert(to.to_string_lossy().to_lowercase())
+        })
 }
 
 /// A path as the shell reads it: without `\\?\`. None when it is too long for the shell.
@@ -477,9 +479,9 @@ fn place(results: &[Placing]) -> Vec<Option<PathBuf>> {
         .iter()
         .zip(targets)
         .map(|((from, dir, name), to)| {
-            let arrived = to.filter(|to| {
-                matches!((fingerprint(from), fingerprint(to)), (Ok(a), Ok(b)) if a == b)
-            });
+            let arrived = to.filter(
+                |to| matches!((fingerprint(from), fingerprint(to)), (Ok(a), Ok(b)) if a == b),
+            );
             if arrived.is_none() {
                 // A path too long for the shell, or it refused: moved, with nothing to undo.
                 return move_new(from, dir, name).ok();
@@ -547,7 +549,10 @@ pub(crate) mod tests {
         let from = staging.join("a.txt");
         fs::write(&from, "new").expect("write");
         fs::write(staging.join("a.txt:Zone.Identifier"), "ZoneId=3").expect("mark");
-        let time = fs::metadata(&from).expect("metadata").modified().expect("time");
+        let time = fs::metadata(&from)
+            .expect("metadata")
+            .modified()
+            .expect("time");
         let placing = (from.clone(), dir.path().to_path_buf(), "a.txt".to_owned());
         let placed = place(&[placing]).pop().flatten().expect("placed");
         assert_eq!(placed, dir.path().join("a (2).txt"));
@@ -555,7 +560,13 @@ pub(crate) mod tests {
         assert_eq!(fs::read(&placed).expect("read"), b"new");
         let mark = dir.path().join("a (2).txt:Zone.Identifier");
         assert_eq!(fs::read(mark).expect("mark"), b"ZoneId=3");
-        assert_eq!(fs::metadata(&placed).expect("metadata").modified().expect("time"), time);
+        assert_eq!(
+            fs::metadata(&placed)
+                .expect("metadata")
+                .modified()
+                .expect("time"),
+            time
+        );
         assert!(!from.exists());
     }
 
