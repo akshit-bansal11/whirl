@@ -11,8 +11,6 @@ pub struct Frame {
     pub pose: Pose,
     /// How far the hold ring has filled. 0 draws none.
     pub hold: f32,
-    /// The Undo button has the keyboard.
-    pub undo_focused: bool,
     /// The wheel has the keyboard.
     pub focused: bool,
 }
@@ -24,7 +22,6 @@ impl Default for Frame {
             enter: 1.0,
             pose: Pose::default(),
             hold: 0.0,
-            undo_focused: false,
             focused: false,
         }
     }

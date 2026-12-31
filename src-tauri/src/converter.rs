@@ -1,6 +1,9 @@
 //! The Windows side of running the converter: the job that holds it, the Recycle Bin and the
 //! other things `whirl_app::converter` asks of a system.
 
+use std::collections::HashSet;
+use std::fs;
+use std::io::ErrorKind;
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::io::AsRawHandle;
 use std::path::{Path, PathBuf};
@@ -14,14 +17,16 @@ use std::time::Duration;
 
 #[cfg(test)]
 use serde_json::{Map, Value};
-use whirl_app::converter::{self as app, Files, Processes, Tree};
+use whirl_app::converter::{self as app, Files, Placing, Processes, Tree};
 pub(crate) use whirl_app::converter::{MISSING, find};
 #[cfg(test)]
 pub(crate) use whirl_app::converter::{Outcome, fits};
 #[cfg(test)]
 pub(crate) use whirl_app::converter::{command, memory_limit};
+use whirl_core::convert::candidate;
 #[cfg(test)]
 use whirl_core::convert::{ConvertOp, Menu};
+use whirl_core::undo::fingerprint;
 use win::ComGuard;
 use windows::Win32::Foundation::{
     CloseHandle, E_ABORT, ERROR_INVALID_PARAMETER, HANDLE, INVALID_HANDLE_VALUE, WAIT_OBJECT_0,
@@ -40,13 +45,14 @@ use windows::Win32::System::Threading::{
     OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, WaitForSingleObject,
 };
 use windows::Win32::UI::Shell::{
-    FOF_ALLOWUNDO, FOF_NO_CONNECTED_ELEMENTS, FOF_NO_UI, FOFX_RECYCLEONDELETE, FileOperation,
+    FOF_ALLOWUNDO, FOF_NO_CONNECTED_ELEMENTS, FOF_NO_UI, FOF_NOCONFIRMATION, FOF_NOERRORUI,
+    FOF_RENAMEONCOLLISION, FOF_SILENT, FOFX_ADDUNDORECORD, FOFX_RECYCLEONDELETE, FileOperation,
     IFileOperation, IFileOperationProgressSink, IFileOperationProgressSink_Impl, IShellItem,
     SHCreateItemFromParsingName, TSF_DELETE_RECYCLE_IF_POSSIBLE,
 };
 use windows::core::{HRESULT, PCWSTR, Ref, implement};
 
-use crate::shell::move_new;
+use crate::shell::{MAX_NAMES, SHELL_LIMIT, move_new};
 
 /// What `whirl_app` asks of Windows.
 #[derive(Clone, Copy)]
@@ -80,6 +86,10 @@ impl Processes for Windows {
 impl Files for Windows {
     fn move_new(&self, from: &Path, to_dir: &Path, name: &str) -> Result<PathBuf, String> {
         move_new(from, to_dir, name)
+    }
+
+    fn place(&self, results: &[Placing]) -> Vec<Option<PathBuf>> {
+        place(results)
     }
 
     fn recycle(&self, folder: &Path) -> bool {
@@ -380,13 +390,113 @@ pub(crate) fn recycle(folder: &Path) -> windows::core::Result<()> {
     // and `name` is NUL-terminated and outlives the calls.
     unsafe {
         let operation: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
-        let flags = FOF_ALLOWUNDO | FOF_NO_UI | FOF_NO_CONNECTED_ELEMENTS | FOFX_RECYCLEONDELETE;
+        // No `FOF_ALLOWUNDO`: the Recycle Bin is asked for by name, and Explorer's undo list is
+        // left to what the person expects there.
+        let flags = FOF_NO_UI | FOF_NO_CONNECTED_ELEMENTS | FOFX_RECYCLEONDELETE;
         operation.SetOperationFlags(flags)?;
         let item: IShellItem = SHCreateItemFromParsingName(PCWSTR(name.as_ptr()), None)?;
         let sink: IFileOperationProgressSink = RecycleOnly.into();
         operation.DeleteItem(&item, &sink)?;
         operation.PerformOperations()
     }
+}
+
+/// Where `name` can go in `dir` without replacing anything, nor what `taken` holds already.
+fn free_name(dir: &Path, name: &str, taken: &mut HashSet<String>) -> Option<PathBuf> {
+    (1..=MAX_NAMES)
+        .map(|n| dir.join(candidate(name, n)))
+        .find(|to| {
+            matches!(fs::symlink_metadata(to), Err(e) if e.kind() == ErrorKind::NotFound)
+                && taken.insert(to.to_string_lossy().to_lowercase())
+        })
+}
+
+/// A path as the shell reads it: without `\\?\`. None when it is too long for the shell.
+fn shell_path(path: &Path) -> Option<Vec<u16>> {
+    let text = path.to_str()?;
+    let text = match text.strip_prefix(r"\\?\UNC\") {
+        Some(share) => format!(r"\\{share}"),
+        None => text.strip_prefix(r"\\?\").unwrap_or(text).to_owned(),
+    };
+    let wide: Vec<u16> = text.encode_utf16().chain(Some(0)).collect();
+    (wide.len() <= SHELL_LIMIT).then_some(wide)
+}
+
+/// Copies each `(from, to)` as one operation that goes on Explorer's undo list.
+fn copy_undoably(copies: &[(&Path, &Path)]) -> windows::core::Result<()> {
+    let _com = ComGuard::new().map_err(|_| windows::core::Error::from(E_ABORT))?;
+    let item = |path: &Path| -> windows::core::Result<IShellItem> {
+        let wide = shell_path(path).ok_or_else(|| windows::core::Error::from(E_ABORT))?;
+        // SAFETY: COM is initialised by the guard, and `wide` is NUL-terminated.
+        unsafe { SHCreateItemFromParsingName(PCWSTR(wide.as_ptr()), None) }
+    };
+    // SAFETY: COM is initialised for this thread by the guard, which outlives every interface,
+    // and each name is NUL-terminated and outlives the call that takes it.
+    unsafe {
+        let operation: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
+        // Nothing is asked or shown, and a name that is taken after all is not replaced.
+        operation.SetOperationFlags(
+            FOF_ALLOWUNDO
+                | FOFX_ADDUNDORECORD
+                | FOF_SILENT
+                | FOF_NOCONFIRMATION
+                | FOF_NOERRORUI
+                | FOF_RENAMEONCOLLISION
+                | FOF_NO_CONNECTED_ELEMENTS,
+        )?;
+        for &(from, to) in copies {
+            let (Some(dir), Some(name)) = (to.parent(), to.file_name()) else {
+                continue;
+            };
+            // One that cannot be queued is left to the move.
+            if shell_path(to).is_none() {
+                continue;
+            }
+            let (Ok(from), Ok(dir)) = (item(from), item(dir)) else {
+                continue;
+            };
+            let name: Vec<u16> = name.encode_wide().chain(Some(0)).collect();
+            operation.CopyItem(&from, &dir, PCWSTR(name.as_ptr()), None)?;
+        }
+        operation.PerformOperations()
+    }
+}
+
+/// Puts the results of one conversion in their folders, so that Ctrl+Z in Explorer takes them
+/// away again. By copy: a move would be undone back into the staging folder.
+fn place(results: &[Placing]) -> Vec<Option<PathBuf>> {
+    let mut taken = HashSet::new();
+    let targets: Vec<Option<PathBuf>> = results
+        .iter()
+        .map(|(_, dir, name)| free_name(dir, name, &mut taken))
+        .collect();
+    let copies: Vec<(&Path, &Path)> = results
+        .iter()
+        .zip(&targets)
+        .filter_map(|((from, ..), to)| Some((from.as_path(), to.as_deref()?)))
+        .collect();
+    // What arrived is looked at file by file, whatever the shell says of the whole.
+    let _ = copy_undoably(&copies);
+    results
+        .iter()
+        .zip(targets)
+        .map(|((from, dir, name), to)| {
+            let arrived = to.filter(
+                |to| matches!((fingerprint(from), fingerprint(to)), (Ok(a), Ok(b)) if a == b),
+            );
+            if arrived.is_none() {
+                // A path too long for the shell, or it refused: moved, with nothing to undo.
+                return move_new(from, dir, name).ok();
+            }
+            // The one in the staging folder is our own.
+            let _ = if from.is_dir() {
+                fs::remove_dir_all(from)
+            } else {
+                fs::remove_file(from)
+            };
+            arrived
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -430,6 +540,36 @@ pub(crate) mod tests {
             cancelled,
             on_fraction,
         )
+    }
+
+    #[test]
+    fn placed_results_replace_nothing_and_keep_their_mark_and_time() {
+        let dir = Temp::new("place");
+        let staging = dir.path().join("staging");
+        fs::create_dir(&staging).expect("staging");
+        fs::write(dir.path().join("a.txt"), "mine").expect("write");
+        let from = staging.join("a.txt");
+        fs::write(&from, "new").expect("write");
+        fs::write(staging.join("a.txt:Zone.Identifier"), "ZoneId=3").expect("mark");
+        let time = fs::metadata(&from)
+            .expect("metadata")
+            .modified()
+            .expect("time");
+        let placing = (from.clone(), dir.path().to_path_buf(), "a.txt".to_owned());
+        let placed = place(&[placing]).pop().flatten().expect("placed");
+        assert_eq!(placed, dir.path().join("a (2).txt"));
+        assert_eq!(fs::read(dir.path().join("a.txt")).expect("read"), b"mine");
+        assert_eq!(fs::read(&placed).expect("read"), b"new");
+        let mark = dir.path().join("a (2).txt:Zone.Identifier");
+        assert_eq!(fs::read(mark).expect("mark"), b"ZoneId=3");
+        assert_eq!(
+            fs::metadata(&placed)
+                .expect("metadata")
+                .modified()
+                .expect("time"),
+            time
+        );
+        assert!(!from.exists());
     }
 
     #[test]

@@ -21,19 +21,6 @@ use crate::{context, drag, drop_target, input, run, shell, shell_hotkey, ui, win
 pub mod converting {
     pub use whirl_app::session::converting::*;
 
-    #[cfg(test)]
-    pub(crate) fn arm_undo(app: &super::AppState) {
-        *app.last() = Some(whirl_app::session::Last {
-            created: Vec::new(),
-            sources: Vec::new(),
-        });
-    }
-
-    #[cfg(test)]
-    pub(crate) fn undo_armed(app: &super::AppState) -> bool {
-        app.last().is_some()
-    }
-
     /// A conversion that runs until the test drops it.
     #[cfg(test)]
     pub(crate) fn arm_job(app: &super::AppState) {
