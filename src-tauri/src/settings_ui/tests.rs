@@ -851,9 +851,7 @@ fn shape(c: &Config) -> Vec<String> {
 fn free(window: HWND, app: &Arc<Fake>, i: usize) {
     click_wheel(window, slot_at(window, i));
     click(window, "Delete");
-    until("a free slot", || {
-        app.config().sets[0].slots.len() == 7
-    });
+    until("a free slot", || app.config().sets[0].slots.len() == 7);
 }
 
 /// Empties the first slot, which is selected, and puts a new item of a kind there: a new item
@@ -2126,9 +2124,7 @@ fn a_half_typed_site_is_not_asked_while_closing_is_in_question() {
     free(window, &app, 5);
     click_wheel(window, slot_at(window, 5));
     click(window, "Website");
-    until("the second site", || {
-        app.config().sets[0].slots.len() == 8
-    });
+    until("the second site", || app.config().sets[0].slots.len() == 8);
     sleep(Duration::from_millis(700));
     lock(&app.asked).clear();
     send(window, 0x6, 1, 0);

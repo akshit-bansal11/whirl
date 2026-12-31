@@ -15,9 +15,9 @@ use whirl_app::look::{
     PICTURE_SIDE, Rgba, STILL, about_centre, chain, lit, place_with, plain, ring_sectors, sectors,
     slot_angle, slot_sectors,
 };
-#[cfg(test)]
 use whirl_core::config::{MAX_CHILDREN, SLOTS};
 use whirl_core::geometry::{C, HUB, R, SIZE, hub_low_text, hub_name, pt, sector, text_width};
+#[cfg(test)]
 use whirl_core::geometry::{OPTION_OUTER, OUTER};
 use whirl_core::picture_icon;
 #[cfg(test)]
@@ -1571,7 +1571,7 @@ mod tests {
         ]
         .concat();
         let off = three_levels(&off);
-        let (before, after) = (places(&second).1, places(&third).1);
+        let after = places(&third).1;
         assert_eq!(
             after.iter().map(|p| p.label.as_str()).collect::<Vec<_>>(),
             ["4x", "Photo", "Anime", "Sharp"]

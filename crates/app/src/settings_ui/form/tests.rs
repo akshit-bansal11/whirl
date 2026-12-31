@@ -13,11 +13,12 @@ fn labels(items: &[Item]) -> Vec<&str> {
         .collect()
 }
 
-/// The everyday wheel with the second slot selected and emptied.
+/// The everyday wheel cut to its first item, with the empty place after it selected.
 fn model() -> Model {
-    let mut model = Model::new(defaults());
+    let mut config = defaults();
+    config.sets[0].slots.truncate(1);
+    let mut model = Model::new(config);
     model.select(Spot::Slot(1), false);
-    model.delete(Spot::Slot(1));
     model
 }
 
@@ -285,6 +286,7 @@ fn refused_in_a_submenu() -> Model {
 fn a_refused_address_stays_when_its_submenu_moves() {
     let mut model = refused_in_a_submenu();
     let at = model.sel;
+    model.add(Tile::Command, Dest::Before(Spot::Slot(1)));
     model.move_item(Spot::Slot(0), Dest::Before(Spot::Slot(2)));
     assert!(model.has_typed());
     model.select(Spot::Slot(1), false);

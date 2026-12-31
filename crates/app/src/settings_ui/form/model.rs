@@ -306,8 +306,7 @@ impl Model {
         rows.extend((0..slots).map(|i| row("Item", Spot::Slot(i))));
         match (self.ring, self.sub) {
             (Some(slot), None) => rows.extend(
-                (0..count(Spot::Child(slot, 0)))
-                    .map(|i| row("Submenu item", Spot::Child(slot, i))),
+                (0..count(Spot::Child(slot, 0))).map(|i| row("Submenu item", Spot::Child(slot, i))),
             ),
             (Some(slot), Some(child)) => {
                 rows.push(row("Submenu item", Spot::Child(slot, child)));
@@ -488,9 +487,10 @@ impl Model {
                 None => Spot::Slot(0),
             };
             let len = editor::len_of(config, &key.wheel, first);
-            found = Some((0..len).map(|i| first.at(i)).find(|&at| {
-                editor::entry(config, &key.wheel, at).is_some_and(|e| e.id == id)
-            })?);
+            found =
+                Some((0..len).map(|i| first.at(i)).find(|&at| {
+                    editor::entry(config, &key.wheel, at).is_some_and(|e| e.id == id)
+                })?);
         }
         found
     }

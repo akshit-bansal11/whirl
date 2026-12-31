@@ -6,11 +6,12 @@ use crate::settings_ui::form::Tile;
 use whirl_core::defaults::defaults;
 use whirl_core::editor::{Dest, Spot};
 
-/// The everyday wheel with the second slot selected and emptied.
+/// The everyday wheel cut to its first item, with the empty place after it selected.
 fn model() -> Model {
-    let mut model = Model::new(defaults());
+    let mut config = defaults();
+    config.sets[0].slots.truncate(1);
+    let mut model = Model::new(config);
     model.select(Spot::Slot(1), false);
-    model.delete(Spot::Slot(1));
     model
 }
 
@@ -113,7 +114,10 @@ fn a_wheel_of_one_can_be_emptied_and_filled_again() {
     assert!(picture_of(&model, None).on.is_none());
     model.add_at_end(Tile::App);
     assert_eq!((model.sel, labels(&model).len()), (Spot::Slot(0), 1));
-    assert_eq!(model.rows().0[1], format!("Item 1 of 1, {}", labels(&model)[0]));
+    assert_eq!(
+        model.rows().0[1],
+        format!("Item 1 of 1, {}", labels(&model)[0])
+    );
 }
 
 #[test]
@@ -123,7 +127,10 @@ fn a_full_level_says_which() {
         model.add_at_end(Tile::Text);
     }
     assert_eq!(labels(&model).len(), 10);
-    assert_eq!(model.message.as_deref(), Some("A wheel holds up to 10 items."));
+    assert_eq!(
+        model.message.as_deref(),
+        Some("A wheel holds up to 10 items.")
+    );
     assert!(model.level_full().is_some());
 }
 

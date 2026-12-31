@@ -16,7 +16,6 @@ use whirl_core::editor;
 
 use crate::settings::Icon;
 
-
 /// The icons that come with Whirl.
 pub fn builtin_icons() -> Vec<Icon> {
     editor::icon_choices()

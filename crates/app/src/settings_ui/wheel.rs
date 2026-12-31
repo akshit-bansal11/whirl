@@ -132,7 +132,12 @@ fn units(x: i32, y: i32, side: i32) -> (f64, f64) {
 pub fn hit(model: &Model, x: i32, y: i32, side: i32) -> Option<Target> {
     let (x, y) = units(x, y, side);
     let ring = model.ring.unwrap_or(0);
-    match geometry::hit_fan(x as f32, y as f32, count(model, Spot::Slot(0)), open_fan(model)) {
+    match geometry::hit_fan(
+        x as f32,
+        y as f32,
+        count(model, Spot::Slot(0)),
+        open_fan(model),
+    ) {
         Hit::Hub => Some(Target::Hub),
         Hit::Slot(i) => Some(Target::Spot(Spot::Slot(i))),
         Hit::Child(i) => Some(Target::Spot(match model.sub {

@@ -318,7 +318,15 @@ fn tray_places(items: &[Item], width: i32, m: &dyn Measure) -> (Vec<Placed>, i32
         }
         y += h + gap;
     }
-    let add = items.iter().any(|item| matches!(item, Item::Button { cmd: Cmd::AddItem, .. }));
+    let add = items.iter().any(|item| {
+        matches!(
+            item,
+            Item::Button {
+                cmd: Cmd::AddItem,
+                ..
+            }
+        )
+    });
     let under_bin = if add { pad + 2 * h + gap } else { 0 };
     (places, (y - gap).max(under_bin))
 }

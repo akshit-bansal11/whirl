@@ -196,7 +196,12 @@ pub(super) fn dropped(win: &Win, dropped: &system::Dropped) {
         let Ok(state) = win.state.try_borrow() else {
             return;
         };
-        under(win, &state, mapped(None, Some(win.window), dropped.at), None)
+        under(
+            win,
+            &state,
+            mapped(None, Some(win.window), dropped.at),
+            None,
+        )
     };
     let to = match target {
         Some(Target::Spot(spot)) => Some(Dest::Into(spot)),

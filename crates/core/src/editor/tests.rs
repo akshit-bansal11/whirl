@@ -454,7 +454,10 @@ fn every_level_has_its_limit_and_says_which_is_full() {
         fill(&mut c, Dest::Into(Spot::Child(2, 0))),
         (4, Refused::SubFull)
     );
-    assert_eq!(Refused::SubFull.text(), "A third level holds up to 5 items.");
+    assert_eq!(
+        Refused::SubFull.text(),
+        "A third level holds up to 5 items."
+    );
     assert_eq!(
         into_submenu(&mut c, "set-a", Spot::Sub(2, 0, 0)),
         Err(Refused::Nested)
@@ -503,10 +506,18 @@ fn a_submenu_moves_a_level_down_only_if_it_fits() {
         move_item(&mut c, "set-a", Spot::Slot(3), Dest::Into(Spot::Slot(2))),
         Ok(Spot::Child(2, 2))
     );
-    assert_eq!(entry(&c, "set-a", Spot::Child(2, 2)).and_then(|e| e.count), Some(1));
+    assert_eq!(
+        entry(&c, "set-a", Spot::Child(2, 2)).and_then(|e| e.count),
+        Some(1)
+    );
     // Not into itself, and no deeper.
     assert_eq!(
-        move_item(&mut c, "set-a", Spot::Slot(2), Dest::Into(Spot::Child(2, 2))),
+        move_item(
+            &mut c,
+            "set-a",
+            Spot::Slot(2),
+            Dest::Into(Spot::Child(2, 2))
+        ),
         Err(Refused::Nested)
     );
     insert(&mut c, "set-a", Dest::Before(Spot::Slot(0)), new_item()).expect("room");
@@ -521,14 +532,20 @@ fn a_submenu_moves_a_level_down_only_if_it_fits() {
 fn removing_chooses_the_neighbour_and_duplicating_keeps_ids_apart() {
     let mut c = arranged();
     assert_eq!(remove(&mut c, "set-a", Spot::Slot(1)), Ok(Spot::Slot(1)));
-    assert_eq!(remove(&mut c, "set-a", Spot::Child(1, 1)), Ok(Spot::Child(1, 0)));
+    assert_eq!(
+        remove(&mut c, "set-a", Spot::Child(1, 1)),
+        Ok(Spot::Child(1, 0))
+    );
     assert_eq!(
         duplicate(&mut c, "set-a", Spot::Child(1, 0)),
         Ok(Spot::Child(1, 1))
     );
     remove(&mut c, "set-a", Spot::Child(1, 0)).expect("one");
     // The last item of a submenu takes the submenu with it.
-    assert_eq!(remove(&mut c, "set-a", Spot::Child(1, 0)), Ok(Spot::Slot(0)));
+    assert_eq!(
+        remove(&mut c, "set-a", Spot::Child(1, 0)),
+        Ok(Spot::Slot(0))
+    );
     // The last item of the wheel.
     assert_eq!(remove(&mut c, "set-a", Spot::Slot(0)), Ok(Spot::Slot(0)));
     assert!(shape(&c).is_empty());
@@ -540,7 +557,10 @@ fn removing_chooses_the_neighbour_and_duplicating_keeps_ids_apart() {
 fn a_submenu_made_a_single_item_keeps_the_first_action() {
     let mut c = arranged();
     into_item(&mut c, "set-a", Spot::Slot(2)).expect("single");
-    assert_eq!(entry(&c, "set-a", Spot::Slot(2)).and_then(|e| e.action.cloned()), Some(open("a")));
+    assert_eq!(
+        entry(&c, "set-a", Spot::Slot(2)).and_then(|e| e.action.cloned()),
+        Some(open("a"))
+    );
 }
 
 #[test]

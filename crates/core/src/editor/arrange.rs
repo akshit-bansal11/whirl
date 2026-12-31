@@ -215,13 +215,15 @@ fn on_tree<T>(
 
 /// The list behind the items of `owners`.
 fn list<'a>(tree: &'a mut Vec<Node>, owners: &[usize]) -> Result<&'a mut Vec<Node>, Refused> {
-    owners.iter().try_fold(tree, |list, &i| match list.get_mut(i) {
-        Some(Node {
-            holds: Holds::Ring(kids),
-            ..
-        }) => Ok(kids),
-        _ => Err(Refused::Gone),
-    })
+    owners
+        .iter()
+        .try_fold(tree, |list, &i| match list.get_mut(i) {
+            Some(Node {
+                holds: Holds::Ring(kids),
+                ..
+            }) => Ok(kids),
+            _ => Err(Refused::Gone),
+        })
 }
 
 /// Whether an item can be in a list so many levels down.
