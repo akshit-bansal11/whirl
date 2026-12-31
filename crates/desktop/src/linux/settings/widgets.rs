@@ -26,22 +26,35 @@ pub enum Act {
     Pick(Field, usize),
     /// A step of the list.
     Select(usize),
-    MoveStep { from: usize, to: usize },
+    MoveStep {
+        from: usize,
+        to: usize,
+    },
     /// Delete on one of the person's own icons.
     Forget(usize),
 }
 
 enum Control {
     /// The keys recorders are not typed into: the window records before it asks here.
-    Edit { field: Field, typed: bool, one_line: bool },
+    Edit {
+        field: Field,
+        typed: bool,
+        one_line: bool,
+    },
     Choice {
         field: Field,
         names: Vec<String>,
         selected: Option<usize>,
     },
-    Check { field: Field, on: bool },
+    Check {
+        field: Field,
+        on: bool,
+    },
     Button(Cmd),
-    Steps { count: usize, selected: usize },
+    Steps {
+        count: usize,
+        selected: usize,
+    },
     Grid {
         field: Field,
         count: usize,
@@ -170,10 +183,7 @@ impl Widgets {
                     }
                     Control::Edit {
                         field: *field,
-                        typed: !matches!(
-                            field,
-                            Field::Shortcut | Field::Keys | Field::StepKeys(_)
-                        ),
+                        typed: !matches!(field, Field::Shortcut | Field::Keys | Field::StepKeys(_)),
                         one_line: *lines <= 1,
                     }
                 }
@@ -206,8 +216,12 @@ impl Widgets {
                     icons,
                     selected,
                 } => {
-                    let columns = usize::try_from(rect.w / self.cell.max(1)).unwrap_or(0).max(1);
-                    let rows = usize::try_from(rect.h / self.cell.max(1)).unwrap_or(0).max(1);
+                    let columns = usize::try_from(rect.w / self.cell.max(1))
+                        .unwrap_or(0)
+                        .max(1);
+                    let rows = usize::try_from(rect.h / self.cell.max(1))
+                        .unwrap_or(0)
+                        .max(1);
                     let last = icons.len().saturating_sub(1);
                     let at = match self.grids.iter().position(|g| g.field == *field) {
                         Some(i) => i,
@@ -438,8 +452,9 @@ impl Widgets {
             Control::Check { field, on } => Act::Check(*field, !on),
             Control::Button(cmd) => Act::Press(*cmd),
             Control::Steps { count, .. } => {
+                let last = count.saturating_sub(1);
                 let row = usize::try_from(in_list / self.row.max(1)).unwrap_or(0);
-                self.select_step(at, row.min(count.saturating_sub(1)))
+                self.select_step(at, row.min(last))
             }
             Control::Grid { field, .. } => {
                 let field = *field;
@@ -514,7 +529,9 @@ impl Widgets {
                 field, typed: true, ..
             } => {
                 let field = *field;
-                let edit = self.field_mut(field).map_or(Edit::None, |f| f.insert(typed));
+                let edit = self
+                    .field_mut(field)
+                    .map_or(Edit::None, |f| f.insert(typed));
                 Act::Text(field, edit)
             }
             // A letter goes to the next name that starts with it.

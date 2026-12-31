@@ -118,7 +118,12 @@ fn tab_goes_down_the_column_past_what_cannot_be_used() {
         order.push(w.focused().expect("focused"));
         // The focused control is scrolled into view.
         let at = w.focused().expect("focused");
-        let r = laid.places.iter().find(|p| p.item == at).expect("placed").rect;
+        let r = laid
+            .places
+            .iter()
+            .find(|p| p.item == at)
+            .expect("placed")
+            .rect;
         assert!(r.y >= w.scroll(), "{at}");
     }
     assert_eq!(order, [1, 2, 3, 6, 7, 8, 9]);
