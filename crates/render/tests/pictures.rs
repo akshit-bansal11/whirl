@@ -340,7 +340,8 @@ fn a_frame_is_fast_enough_and_its_memory_is_given_back() {
     let mut renderer = Renderer::new();
     println!("fonts read in {:?}", began.elapsed());
     let colours = Colours::slate();
-    // The limits are generous: the goal is 8 and 16 ms.
+    // The limits are generous: the goal is 8 and 16 ms. They hold as the apps are built: an
+    // unoptimised build only prints its times.
     for (size, limit) in [(780u32, 30), (1560, 60)] {
         let before = resident();
         let mut surface = Surface::new(size).expect("surface");
@@ -370,7 +371,9 @@ fn a_frame_is_fast_enough_and_its_memory_is_given_back() {
                 .min()
                 .expect("rounds");
             println!("{size}: {name}: median {median:?}, worst {worst:?}");
-            assert!(median < Duration::from_millis(limit), "{name}: {median:?}");
+            if !cfg!(debug_assertions) {
+                assert!(median < Duration::from_millis(limit), "{name}: {median:?}");
+            }
         }
         println!(
             "{size}: pixels {} bytes, fonts and icons {} bytes",
