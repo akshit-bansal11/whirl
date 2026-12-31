@@ -168,6 +168,8 @@ You can also convert without dragging. The **Convert** place has **Last file** (
 | Contacts and calendars | VCF, ICS | CSV, JSON. CSV to VCF |
 | Drawings | DXF (text) | SVG |
 
+The mark that Windows or macOS keeps on a downloaded file goes along to every result that could carry something that runs, such as an archive, extracted files, a PDF or an Office document; on macOS your approval of the original does not go with it.
+
 What it cannot do: a PDF made from a document does not look exactly as in Word. Old DOC and PPT files, DWG, STEP and books with DRM are not read. AVIF cannot be written. HEIC, AVIF and camera RAW input have not been tried on a real file.
 
 Sizes: at most 200 files in one drop, 512 MB for one input file, 2 GB when unpacked, 120 million pixels for a picture and 2,000 pages for a document. Some kinds of files have lower limits.

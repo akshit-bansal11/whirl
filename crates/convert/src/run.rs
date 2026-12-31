@@ -147,6 +147,35 @@ fn choice<'a>(options: &'a [Choice], id: &str) -> Option<&'a Choice> {
     })
 }
 
+/// Whether a result of this format can carry something active, and so gets the mark of its inputs:
+/// archives (CBZ is a ZIP, and so are 3MF and KMZ), HTML, SVG, e-books, Office formats, PDF, and
+/// fonts, whose instructions are copied. Raster pictures, sound, video, subtitles, plain text and
+/// data cannot: Whirl has written every byte of those anew, and a mark would only bring needless
+/// warnings. A new format has to be put here; until then it counts as active.
+fn known(format: &str) -> Option<bool> {
+    Some(match format {
+        "zip" | "7z" | "rar" | "tar" | "tar.gz" | "tgz" | "tar.bz2" | "tar.xz" | "tar.zst"
+        | "gz" | "bz2" | "xz" | "zst" | "iso" | "cab" | "cbz" | "3mf" | "kmz" | "html" | "svg"
+        | "svgz" | "epub" | "mobi" | "docx" | "xlsx" | "pptx" | "odt" | "ods" | "odp" | "rtf"
+        | "pdf" | "ttf" | "otf" | "woff" | "woff2" => true,
+        "jpg" | "png" | "apng" | "webp" | "gif" | "bmp" | "tiff" | "ico" | "icns" | "jp2"
+        | "tga" | "qoi" | "jxl" | "heic" | "avif" => false,
+        "mp4" | "m4v" | "mov" | "mkv" | "webm" | "avi" | "mp3" | "m4a" | "m4r" | "wav" | "flac"
+        | "ogg" | "opus" | "aac" | "ac3" | "aiff" | "wma" => false,
+        "srt" | "ass" | "ssa" | "vtt" | "lrc" | "ttml" => false,
+        "txt" | "md" | "csv" | "tsv" | "json" | "jsonl" | "yaml" | "toml" | "xml" | "vcf"
+        | "ics" | "stl" | "obj" | "ply" | "glb" | "gltf" | "geojson" | "kml" | "gpx" | "dxf" => {
+            false
+        }
+        _ => return None,
+    })
+}
+
+/// Whether this result gets the mark of the inputs. A folder holds extracted files.
+fn carries_mark(output: &Path) -> bool {
+    output.is_dir() || known(Kind::of(output).ext()).unwrap_or(true)
+}
+
 /// Runs the offer `to` on the files. Every line given to `emit` is one JSON event:
 /// `progress` (source, fraction), then `file` (source, state `done` with its outputs, or
 /// `failed` with an error). One input's failure does not stop the others.
@@ -211,14 +240,7 @@ pub fn run(
                 list: family.settings,
             },
         };
-        // One file made of several carries the mark any of them has. A comic book made this way
-        // holds pictures only, nothing that runs.
-        let several: &[PathBuf] = if inputs.len() > 1 && to != "cbz" {
-            inputs
-        } else {
-            &[]
-        };
-        let made = mark_of(several).and_then(|note| Ok((note, (family.run)(&job, &ctx)?)));
+        let made = mark_of(inputs).and_then(|note| Ok((note, (family.run)(&job, &ctx)?)));
         let result = made.and_then(|(note, outputs)| {
             // Only what is really there and inside the output folder is called done.
             let good = !outputs.is_empty()
@@ -228,10 +250,11 @@ pub fn run(
             let outputs = good
                 .then_some(outputs)
                 .ok_or_else(|| Error::new("Nothing could be saved"))?;
-            for output in &outputs {
+            for output in outputs.iter().filter(|o| carries_mark(o)) {
                 mark(output, note.as_deref()).inspect_err(|_| {
                     for output in &outputs {
                         let _ = std::fs::remove_file(output);
+                        let _ = std::fs::remove_dir_all(output);
                     }
                 })?;
             }
@@ -340,6 +363,21 @@ mod tests {
     #[test]
     fn nothing_for_an_unknown_kind() {
         assert_eq!(menu(&["nothing"], 1), r#"{"pages":[]}"#);
+    }
+
+    #[test]
+    fn every_format_offered_is_in_the_table_of_marks() {
+        for ext in KNOWN.split_whitespace() {
+            for count in [1, 2] {
+                for (_, offer) in offers(&vec![Kind::new(ext); count], count) {
+                    if !offer.tool {
+                        assert!(known(offer.id).is_some(), "{ext}: {}", offer.id);
+                    }
+                }
+            }
+        }
+        assert!(carries_mark(Path::new("a.unheard-of")));
+        assert!(!carries_mark(Path::new("a.png")));
     }
 
     #[test]

@@ -206,10 +206,7 @@ fn archives(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
     if job.to != "extract" && !repack {
         let target = ctx.output(source, job.to);
         packed_into(ctx, job.inputs, job.to, level, &target)?;
-        // A comic book made of single files holds pictures only, nothing that runs.
-        if job.to != "cbz" {
-            keep_mark(&target)?;
-        }
+        keep_mark(&target)?;
         return Ok(vec![target]);
     }
     let name = source.file_stem().unwrap_or_default().to_string_lossy();

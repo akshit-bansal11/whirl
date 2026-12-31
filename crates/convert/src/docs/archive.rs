@@ -217,6 +217,7 @@ fn with_stream(path: &Path) -> OsString {
     name
 }
 
+#[cfg(target_os = "macos")]
 const CANNOT_MARK: &str =
     "The mark of a file from the internet could not be kept, so nothing was saved";
 
@@ -310,20 +311,13 @@ fn set_mark(_: &Path, _: &[u8]) -> Result<(), Error> {
     Ok(())
 }
 
-/// The mark a file made of all these gets: that of any of them, or of a file in a folder among
-/// them. On Windows the one of the highest zone, kept as it is; elsewhere the first one found.
+/// The mark a result of these gets: that of any of them, or of a file in a folder among them. On
+/// Windows the one of the highest zone, kept as it is. On macOS one the person has not approved
+/// comes first, and no approval passes to a new file.
 pub(crate) fn mark_of(inputs: &[PathBuf]) -> Result<Option<Vec<u8>>, Error> {
-    fn zone(note: &[u8]) -> u32 {
-        String::from_utf8_lossy(note)
-            .lines()
-            .find_map(|line| line.trim().strip_prefix("ZoneId=")?.parse().ok())
-            .unwrap_or(0)
-    }
     fn walk(path: &Path, best: &mut Option<Vec<u8>>) -> Result<(), Error> {
         if let Some(note) = read_mark(path)?
-            && best
-                .as_ref()
-                .is_none_or(|had| cfg!(windows) && zone(&note) > zone(had))
+            && best.as_ref().is_none_or(|had| strictness(&note) > strictness(had))
         {
             *best = Some(note);
         }
@@ -342,7 +336,41 @@ pub(crate) fn mark_of(inputs: &[PathBuf]) -> Result<Option<Vec<u8>>, Error> {
     for input in inputs {
         walk(input, &mut best)?;
     }
-    Ok(best)
+    Ok(best.map(unapproved))
+}
+
+/// The bit of a quarantine value that says the person has approved the file.
+const APPROVED: u32 = 0x0040;
+
+/// The hexadecimal flags a quarantine value starts with, and the rest of it.
+fn quarantine(note: &[u8]) -> Option<(u32, &str)> {
+    let text = std::str::from_utf8(note).ok()?;
+    let (flags, rest) = text.split_at(text.find(';')?);
+    Some((u32::from_str_radix(flags, 16).ok()?, rest))
+}
+
+fn strictness(note: &[u8]) -> u32 {
+    if cfg!(windows) {
+        return String::from_utf8_lossy(note)
+            .lines()
+            .find_map(|line| line.trim().strip_prefix("ZoneId=")?.parse().ok())
+            .unwrap_or(0);
+    }
+    match quarantine(note) {
+        // One that cannot be read counts as the strictest.
+        None => 2,
+        Some((flags, _)) if flags & APPROVED == 0 => 1,
+        Some(_) => 0,
+    }
+}
+
+fn unapproved(note: Vec<u8>) -> Vec<u8> {
+    match quarantine(&note) {
+        Some((flags, rest)) if !cfg!(windows) => {
+            format!("{:04x}{rest}", flags & !APPROVED).into_bytes()
+        }
+        _ => note,
+    }
 }
 
 /// Puts the note on a file, or on every file of a folder of our own; on macOS on the folders too,
@@ -1058,12 +1086,13 @@ mod tests {
             writer.finish().unwrap();
             out
         };
-        for to in ["zip", "join"] {
+        for (to, carries) in [("zip", true), ("pdf", true), ("join", false)] {
             for note in [Some(NOTE), None] {
                 let bench = Bench::new(&[("a.png", &png), ("b.png", &png)]);
                 mark(&bench.inputs[1], note).unwrap();
                 let out = bench.run(to, None).unwrap();
-                assert_eq!(read_mark(&out[0]).unwrap().as_deref(), note, "{to}");
+                let expected = note.filter(|_| carries);
+                assert_eq!(read_mark(&out[0]).unwrap().as_deref(), expected, "{to}");
             }
         }
         let dir = tempfile::tempdir().unwrap();
@@ -1074,6 +1103,22 @@ mod tests {
         assert_eq!(mark_of(&folder).unwrap(), None);
         mark(&deep.join("c.txt"), Some(NOTE)).unwrap();
         assert_eq!(mark_of(&folder).unwrap().as_deref(), Some(NOTE));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn an_approval_never_passes_on() {
+        const APPROVED_ONE: &[u8] = b"00c1;00000000;a;";
+        const NEW_ONE: &[u8] = b"0081;00000000;b;";
+        let dir = tempfile::tempdir().unwrap();
+        let two = [dir.path().join("a"), dir.path().join("b")];
+        for (path, note) in two.iter().zip([APPROVED_ONE, NEW_ONE]) {
+            fs::write(path, b"x").unwrap();
+            mark(path, Some(note)).unwrap();
+        }
+        assert_eq!(mark_of(&two).unwrap().as_deref(), Some(NEW_ONE));
+        let one = mark_of(&two[..1]).unwrap();
+        assert_eq!(one.as_deref(), Some(&b"0081;00000000;a;"[..]));
     }
 
     #[test]
