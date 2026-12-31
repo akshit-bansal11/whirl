@@ -1,6 +1,8 @@
 //! What is dragged: from the wheel, from the row under it, and from other programs.
 
-use std::io::Read;
+use std::path::Path;
+
+use whirl_app::settings_ui::drop::{drop_items, is_svg, read_icon};
 
 use super::*;
 
@@ -45,7 +47,7 @@ pub fn press_canvas(window: HWND, lparam: LPARAM) {
         let at = point_of(lparam);
         let side = client(state.top.canvas).right;
         let from = mapped(Some(state.top.canvas), Some(win.window), at);
-        (canvas::hit(model, at.x, at.y, side), from)
+        (wheel::hit(model, at.x, at.y, side), from)
     };
     match target {
         Some(Target::Spot(spot)) => press(win, Carried::Item(spot), from),
@@ -80,7 +82,7 @@ fn under(win: &Win, state: &State, at: POINT) -> Option<Target> {
     if p.x < 0 || p.y < 0 || p.x >= side || p.y >= side {
         return None;
     }
-    canvas::hit(model, p.x, p.y, side)
+    wheel::hit(model, p.x, p.y, side)
 }
 
 /// The label that follows the pointer.
@@ -244,26 +246,7 @@ pub(super) fn dropped(win: &Win, dropped: &system::Dropped) {
         under(win, &state, mapped(None, Some(win.window), dropped.at))
     };
     if let Some(Target::Spot(at)) = target {
-        let items: Vec<_> = dropped
-            .items
-            .iter()
-            .filter_map(|i| system::item_for(i))
-            .collect();
-        let mut at = at;
-        let refused = items.len() < dropped.items.len();
-        edit_model(win, |model| {
-            for item in items {
-                model.add_item(item, at);
-                at = model.sel;
-                // The next one goes after it.
-                if let Spot::Slot(i) = at {
-                    at = Spot::Slot((i + 1) % 8);
-                }
-            }
-            if refused {
-                model.message = Some(form::BAD_ADDRESS.to_owned());
-            }
-        });
+        edit_model(win, |model| drop_items(model, &dropped.items, at));
         return;
     }
     // On the icon button, a picture or SVG file becomes the item's icon.
@@ -295,26 +278,9 @@ pub(super) fn dropped(win: &Win, dropped: &system::Dropped) {
 
 /// Makes an own icon of a file and gives it to the selected item.
 pub(super) fn import_file(win: &Win, path: &str) {
-    let svg = path.to_lowercase().ends_with(".svg");
+    let svg = is_svg(Path::new(path));
     let path = path.to_owned();
-    import_from(win, move || read_icon(&path), svg);
-}
-
-/// The most of a file that is taken for an icon.
-const ICON_BYTES: u64 = 8 * 1024 * 1024;
-
-fn read_icon(path: &str) -> std::result::Result<Vec<u8>, String> {
-    let unread = |_| "The file could not be read.".to_owned();
-    let mut bytes = Vec::new();
-    std::fs::File::open(path)
-        .map_err(unread)?
-        .take(ICON_BYTES + 1)
-        .read_to_end(&mut bytes)
-        .map_err(unread)?;
-    if bytes.len() as u64 > ICON_BYTES {
-        return Err("The file is over 8 MB.".to_owned());
-    }
-    Ok(bytes)
+    import_from(win, move || read_icon(Path::new(&path)), svg);
 }
 
 /// Makes an own icon, off this thread, for the item selected now.
@@ -403,21 +369,5 @@ pub fn press_tile(window: HWND, button: HWND, lparam: LPARAM) {
     if let Some(tile) = tile {
         let from = mapped(Some(button), Some(window), point_of(lparam));
         press(win, Carried::New(tile), from);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_file_over_the_limit_is_not_taken_for_an_icon() {
-        let path = std::env::temp_dir().join(format!("whirl-big-icon-{}", std::process::id()));
-        let file = std::fs::File::create(&path).expect("file");
-        file.set_len(ICON_BYTES).expect("size");
-        let path = path.to_string_lossy().into_owned();
-        assert!(read_icon(&path).is_ok());
-        file.set_len(ICON_BYTES + 1).expect("size");
-        assert_eq!(read_icon(&path), Err("The file is over 8 MB.".to_owned()));
     }
 }
