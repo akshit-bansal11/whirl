@@ -32,6 +32,10 @@ jobs:
     timeout-minutes: 10
     outputs:
       core: ${{ steps.f.outputs.core }}
+      linux: ${{ steps.f.outputs.linux }}
+      mac: ${{ steps.f.outputs.mac }}
+      audit: ${{ steps.f.outputs.audit }}
+      intel: ${{ steps.f.outputs.intel }}
       shell: ${{ steps.f.outputs.shell }}
       convert: ${{ steps.f.outputs.convert }}
       upscale: ${{ steps.f.outputs.upscale }}
@@ -173,7 +177,7 @@ jobs:
   mac-app:
     name: mac app and converter (macos-15)
     needs: [changes, media-unix]
-    if: ${{ !cancelled() && (needs.changes.outputs.core == 'true' || needs.changes.outputs.convert == 'true') }}
+    if: ${{ !cancelled() && (needs.changes.outputs.mac == 'true' || needs.changes.outputs.convert == 'true') }}
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -190,26 +194,26 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/next' }}
 
       - name: Clippy (whirl-desktop)
-        if: ${{ !cancelled() && needs.changes.outputs.core == 'true' }}
+        if: ${{ !cancelled() && needs.changes.outputs.mac == 'true' }}
         run: cargo clippy --locked -p whirl-desktop --all-targets --features e2e -- -D warnings
 
       - name: Tests (whirl-desktop)
-        if: ${{ !cancelled() && needs.changes.outputs.core == 'true' }}
+        if: ${{ !cancelled() && needs.changes.outputs.mac == 'true' }}
         run: cargo test --locked -p whirl-desktop --features e2e
 
       - name: Build
-        if: ${{ !cancelled() && needs.changes.outputs.core == 'true' }}
+        if: ${{ !cancelled() && needs.changes.outputs.mac == 'true' }}
         env:
           MACOSX_DEPLOYMENT_TARGET: "11.0"
         run: cargo build --locked --release -p whirl-desktop -p whirl-convert --features whirl-desktop/e2e --bins --example poke
 
       - name: Drive the app
-        if: ${{ !cancelled() && needs.changes.outputs.core == 'true' }}
+        if: ${{ !cancelled() && needs.changes.outputs.mac == 'true' }}
         timeout-minutes: 12
         run: bash crates/desktop/ci/drive.sh target/release mac-app-out
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() && needs.changes.outputs.core == 'true' }}
+        if: ${{ !cancelled() && needs.changes.outputs.mac == 'true' }}
         with:
           name: mac-app-macos-15
           path: mac-app-out/
@@ -321,6 +325,10 @@ jobs:
     needs: changes
     if: needs.changes.outputs.convert == 'true' || needs.changes.outputs.macpack == 'true' || needs.changes.outputs.linpack == 'true'
     uses: ./.github/workflows/media-unix.yml
+    with:
+      linux: ${{ needs.changes.outputs.convert == 'true' || needs.changes.outputs.linpack == 'true' }}
+      macos: ${{ needs.changes.outputs.convert == 'true' || needs.changes.outputs.macpack == 'true' }}
+      intel: ${{ needs.changes.outputs.intel == 'true' || needs.changes.outputs.macpack == 'true' }}
 
   # The converter's families, grouped on few machines, each family still its own run of the tests
   # with its name on a fold of the log. Those that need no whirl-media.exe do not wait for its build.
@@ -455,10 +463,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: ubuntu-latest, media: linux-x64 }
-          - { os: ubuntu-24.04-arm, media: linux-arm64 }
-          - { os: macos-15-intel, media: macos-x64 }
+        # The Intel Mac only when the converter or the media tools changed.
+        include: >-
+          ${{ fromJSON(needs.changes.outputs.intel == 'true'
+          && '[{"os":"ubuntu-latest","media":"linux-x64"},{"os":"ubuntu-24.04-arm","media":"linux-arm64"},{"os":"macos-15-intel","media":"macos-x64"}]'
+          || '[{"os":"ubuntu-latest","media":"linux-x64"},{"os":"ubuntu-24.04-arm","media":"linux-arm64"}]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -549,7 +558,7 @@ jobs:
   audit:
     name: audit
     needs: changes
-    if: needs.changes.outputs.core == 'true' || needs.changes.outputs.shell == 'true'
+    if: needs.changes.outputs.core == 'true' || needs.changes.outputs.shell == 'true' || needs.changes.outputs.audit == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -825,7 +834,7 @@ jobs:
   linux-app:
     name: linux app (${{ matrix.os }})
     needs: changes
-    if: needs.changes.outputs.core == 'true'
+    if: needs.changes.outputs.linux == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -904,6 +913,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # For the changes that do not start the core job, which checks it too.
+      - name: Format check
+        run: cargo fmt --all --check
 
       # The scripts release.yml relies on, tried with good and bad input.
       - name: Release scripts

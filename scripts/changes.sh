@@ -17,24 +17,38 @@ if [ "${WORKFLOW:-CI}" != CI ] || grep -qvE "$known|^$" <<<"$files"; then
   all=true
 fi
 
+# has <name> <pattern> [pattern of files that do not count]
 has() {
-  if [ "$all" = true ] || grep -qE "$2" <<<"$files"; then
+  local counted=$files
+  [ -z "${3:-}" ] || counted=$(grep -vE "$3" <<<"$files" || true)
+  if [ "$all" = true ] || grep -qE "$2" <<<"$counted"; then
     echo "$1=true"
   else
     echo "$1=false"
   fi
 }
 
-has core '^(crates/|Cargo\.|deny\.toml|rust-toolchain|scripts/changes|\.github/workflows/ci\.yml)'
-has shell '^(src-tauri/|crates/|installer/|e2e/(shell-drive|tap|drag)|\.cargo/|Cargo\.|rust-toolchain|\.github/workflows/ci\.yml)'
+# What the Windows, Linux and macOS programs share. The Windows ones never use crates/desktop.
+shared='^(crates/(app|convert|core|render|shell-test)/|Cargo\.|deny\.toml|rust-toolchain|scripts/changes|\.github/workflows/ci\.yml)'
+# What only one of the other two systems uses.
+linux_only='^(crates/desktop/src/linux/|crates/desktop/ci/(x11|wayland|others\.py|source\.py|target\.py|watcher\.py)|crates/desktop/examples/vpointer)'
+mac_only='^(crates/desktop/src/mac/|crates/desktop/ci/drive\.sh|crates/desktop/examples/poke)'
+
+has core "$shared"
+# The Linux app and the macOS app: each is run for the shared files and its own.
+has linux "$shared|^crates/desktop/" "$mac_only"
+has mac "$shared|^crates/desktop/" "$linux_only"
+has audit '(^|/)Cargo\.(toml|lock)$|^deny\.toml$'
+has shell '^(src-tauri/|crates/|installer/|e2e/(shell-drive|tap|drag)|\.cargo/|Cargo\.|rust-toolchain|\.github/workflows/ci\.yml)' '^crates/desktop/'
 has convert '^(crates/convert/|media-build/|crates/app/src/icons\.rs|crates/render/src/itemize\.rs|Cargo\.|rust-toolchain|\.github/workflows/(ci|media|media-unix)\.yml)'
-has upscale '^(crates/core/src/(addons|upscale)\.rs|crates/convert/src/(addon|picture/upscale)|e2e/upscale|\.github/workflows/ci\.yml)'
+# The converter and its media tools on an Intel Mac.
+has intel '^(crates/convert/|media-build/|\.github/workflows/media-unix\.yml)'
+has upscale '^(crates/core/src/(addons|upscale)\.rs|crates/convert/src/(addon|picture/upscale)|e2e/upscale)'
 has site '^(site/|assets/brand/|\.github/workflows/(ci|site|site-deploy)\.yml)'
-# The Windows programs do not depend on crates/desktop.
 has smoke '^(src-tauri/|crates/(app|convert|core|render|shell-test)/|installer/|e2e/|\.cargo/|Cargo\.|rust-toolchain|\.github/workflows/(ci|smoke)\.yml)'
 # The installer: ci.yml builds it for these.
 has build '^(installer/|about\.toml|about\.hbs|scripts/notices\.ps1|scripts/licences/|\.github/workflows/(build|release)\.yml)'
-# The macOS package.
-has macpack '^(crates/(app|convert|core|desktop|render)/|Cargo\.|rust-toolchain|about\.|media-build/|scripts/(mac/|notices\.ps1|licences/|changes)|\.github/workflows/(ci|build-macos|media-unix|release)\.yml)'
-# The Linux packages.
-has linpack '^(crates/(app|convert|core|desktop|render)/|Cargo\.|rust-toolchain|about\.|media-build/|scripts/(linux/|notices\.ps1|licences/|changes)|LICENSE|\.github/workflows/(ci|build-linux|media-unix|release)\.yml)'
+# The macOS and Linux packages: only for their packaging files.
+package='about\.|media-build/|scripts/(notices\.ps1|licences/)|\.github/workflows/(media-unix|release)\.yml'
+has macpack "^($package|scripts/mac/|\.github/workflows/build-macos\.yml)"
+has linpack "^($package|scripts/linux/|\.github/workflows/build-linux\.yml)"
