@@ -487,7 +487,8 @@ jobs:
             echo "MEDIA=$PWD/media-out/whirl-media" >> "$GITHUB_ENV"
           else
             sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
-            sudo apt-get install -y --no-install-recommends libarchive-tools fonts-lohit-deva
+            sudo apt-get install -y --no-install-recommends libarchive-tools fonts-lohit-deva \
+              fonts-dejavu-core fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji poppler-utils
             echo "MEDIA=$(command -v ffmpeg)" >> "$GITHUB_ENV"
           fi
 
@@ -507,9 +508,9 @@ jobs:
           cargo test --locked -p whirl-convert -- --nocapture
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always() && runner.os == 'macOS'
+        if: always()
         with:
-          name: pdf-pages-${{ matrix.media }}
+          name: pdf-pages-${{ matrix.media || matrix.os }}
           path: shots/
 
       # How large the program is, to hold against the branch it goes into.
@@ -779,6 +780,28 @@ jobs:
     if: needs.changes.outputs.site == 'true'
     uses: ./.github/workflows/site.yml
 
+  # glibc 2.28, the oldest the program is for, with no fonts and none of the tools the converter
+  # uses when a system has them: it has to start and offer less.
+  convert-oldest:
+    name: convert (glibc 2.28)
+    needs: changes
+    if: needs.changes.outputs.convert == 'true'
+    runs-on: ubuntu-latest
+    container: almalinux:8@sha256:768bedc30fe0a536adb0a65d2eddb7caad364e514fbddd0ae9e026975f590342
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Compiler
+        run: dnf install -y -q gcc
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+      - name: Tests of what is offered
+        run: cargo test --locked -p whirl-convert -- --nocapture exactly_when
+
   # The built program driven for real. It takes whirl-media.exe from the job above when that ran.
   # The Linux app, built, started and driven with real events on an X screen with no hardware.
   linux-app:
@@ -880,7 +903,7 @@ jobs:
     # the one of the push run.
     name: ${{ (github.event_name == 'pull_request' && github.head_ref == 'next' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository) && 'ci-ok (the push run of next decides)' || 'ci-ok' }}
     if: always()
-    needs: [changes, secrets, core, macos, mac-app, render, ffmpeg, media-unix, linux-app, convert, convert-unix, convert-media, audit, shell, link-media, links, shell-lite, site, smoke, installer, checks, upscale]
+    needs: [changes, secrets, core, macos, mac-app, render, ffmpeg, media-unix, linux-app, convert, convert-unix, convert-oldest, convert-media, audit, shell, link-media, links, shell-lite, site, smoke, installer, checks, upscale]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

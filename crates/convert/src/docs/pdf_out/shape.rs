@@ -1,10 +1,15 @@
 //! Text into lines of glyphs. The system breaks the lines, picks the fonts and shapes the
-//! scripts (`shape/dwrite.rs` on Windows, `shape/coretext.rs` on macOS); what a run of glyphs
+//! scripts (`shape/dwrite.rs` on Windows, `shape/coretext.rs` on macOS, and on Linux, which has
+//! no such engine, `shape/harfrust.rs`); what a run of glyphs
 //! means for the PDF is decided here, once.
 
 #[cfg_attr(windows, path = "shape/dwrite.rs")]
 #[cfg_attr(target_os = "macos", path = "shape/coretext.rs")]
+#[cfg_attr(all(unix, not(target_os = "macos")), path = "shape/harfrust.rs")]
 mod system;
+
+#[cfg(all(unix, not(target_os = "macos")))]
+pub use system::unavailable;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -103,6 +108,7 @@ enum Shown {
     /// With its own glyphs, from this font of the list.
     Font(usize),
     /// With another font's glyphs, one for each character, spread over the run's width.
+    #[cfg_attr(all(unix, not(target_os = "macos")), allow(dead_code))]
     Substitute(usize, Vec<u16>),
     #[cfg_attr(windows, allow(dead_code))]
     Picture(Bitmap),
@@ -337,7 +343,7 @@ mod tests {
         assert!(made.is_err());
     }
 
-    #[cfg(target_os = "macos")]
+    #[cfg(unix)]
     #[test]
     fn drawn_runs_are_shared_and_stay_inside_their_budget() {
         let mut shaper = Shaper::new().expect("shaper");

@@ -58,12 +58,27 @@ pub fn reads(kind: &str) -> bool {
     SHEETS.contains(&kind) || !document::targets(kind).is_empty()
 }
 
+/// Why no PDF can be written here: on Linux, a system without fonts.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn off() -> Option<String> {
+    shape::unavailable().map(String::from)
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+fn off() -> Option<String> {
+    None
+}
+
 pub fn offers(inputs: &[Kind]) -> Option<Offer> {
     (!inputs.is_empty() && inputs.iter().all(|k| reads(k.ext()))).then(|| {
-        Offer::format("pdf", "PDF", "FileText").options(&[
+        let offer = Offer::format("pdf", "PDF", "FileText").options(&[
             ("a4", "Clean A4", "RectangleVertical"),
             ("letter", "Clean Letter", "ScrollText"),
-        ])
+        ]);
+        Offer {
+            off: off(),
+            ..offer
+        }
     })
 }
 
@@ -125,6 +140,13 @@ fn page_count(bytes: &[u8]) -> Option<u32> {
     crate::pdf::page_count(bytes)
 }
 
+/// No system reader on Linux: the file is read again as any PDF is.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn page_count(bytes: &[u8]) -> Option<u32> {
+    let pages = lopdf::Document::load_mem(bytes).ok()?.get_pages().len();
+    u32::try_from(pages).ok()
+}
+
 /// Opens a PDF with the system's own reader and counts its pages.
 #[cfg(windows)]
 fn page_count(bytes: &[u8]) -> Option<u32> {
@@ -177,6 +199,10 @@ fn make(job: &Job, ctx: &Ctx, source: &Path, bytes: Vec<u8>) -> Result<(Vec<u8>,
 }
 
 pub fn run(job: &Job, ctx: &Ctx, source: &Path, bytes: Vec<u8>) -> Result<Vec<PathBuf>, Error> {
+    #[cfg(all(unix, not(target_os = "macos")))]
+    if let Some(why) = shape::unavailable() {
+        return Err(Error::new(why));
+    }
     let (pdf, pages) = make(job, ctx, source, bytes)?;
     // Done only if the system opens it again with every page.
     if page_count(&pdf) != Some(pages) {
