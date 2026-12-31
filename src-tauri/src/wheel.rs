@@ -22,7 +22,7 @@ pub mod converting {
 
     #[cfg(test)]
     pub(crate) fn arm_undo(app: &super::AppState) {
-        *app.last() = Some(super::Last {
+        *app.last() = Some(whirl_app::session::Last {
             created: Vec::new(),
             sources: Vec::new(),
         });
@@ -36,7 +36,7 @@ pub mod converting {
     /// A conversion that runs until the test drops it.
     #[cfg(test)]
     pub(crate) fn arm_job(app: &super::AppState) {
-        *app.job() = Some(super::Job {
+        *app.job() = Some(whirl_app::session::Job {
             session: 0,
             cancel: Default::default(),
             bounds: None,
@@ -52,9 +52,8 @@ pub mod converting {
 pub mod quick;
 
 pub use whirl_app::session::{
-    AppState, Handle, Host, Job, Last, OpenLink, activate, ask_for_drop, begin_hold, blur,
-    cancel_hold, close, close_wheel, current, drop_kept, notify, on_quit, open, opened_at,
-    ring_children, ring_opened, sample, still_held,
+    AppState, Handle, Host, activate, ask_for_drop, begin_hold, blur, cancel_hold, close,
+    close_wheel, drop_kept, open, opened_at, ring_children, ring_opened, sample, still_held,
 };
 
 struct Windows {
