@@ -4,6 +4,7 @@
 pub mod addons_page;
 pub mod drop;
 pub mod form;
+pub mod layout;
 pub mod pages;
 pub mod slide;
 pub mod wheel;

@@ -1,0 +1,41 @@
+//! The Linux app: one process, one window for the wheel, an item in the tray where there is one.
+//! What X11 and a later Wayland part share is here; each display system has a folder of its own.
+
+mod files;
+mod sys;
+mod tray;
+mod x11;
+
+use std::fs;
+use std::path::Path;
+
+use whirl_app::{logfile, places};
+use whirl_core::store;
+
+/// Held while the program runs, so that only one copy does. `None` when another holds it.
+fn lock(data: &Path) -> Option<fs::File> {
+    fs::create_dir_all(data).ok()?;
+    let file = fs::File::create(data.join("whirl.lock")).ok()?;
+    file.try_lock().ok()?;
+    Some(file)
+}
+
+pub fn run() {
+    let var = std::env::var_os;
+    let Some(places) = places::linux(var("XDG_CONFIG_HOME"), var("XDG_DATA_HOME"), var("HOME"))
+    else {
+        std::process::exit(1);
+    };
+    logfile::init(&places.data);
+    let Some(_lock) = lock(&places.data) else {
+        tracing::info!("already running");
+        return;
+    };
+    let loaded = store::load(&places.config);
+    // The reason can quote the file, so only the fact is logged.
+    if loaded.problem.is_some() {
+        tracing::warn!("config problem");
+    }
+    files::set_places(places);
+    x11::run(loaded);
+}
