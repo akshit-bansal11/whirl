@@ -12,6 +12,10 @@ log="$HOME/Library/Application Support/Whirl/logs/whirl.log"
 opt=524288
 failed=0
 
+# APP: a bundle made elsewhere, driven as it is.
+if [ -n "${APP:-}" ]; then
+  app=$APP
+else
 mkdir -p "$app/Contents/MacOS"
 cp "$bin/whirl" "$bin/whirl-convert" "$app/Contents/MacOS/"
 cat > "$app/Contents/Info.plist" <<PLIST
@@ -28,6 +32,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 codesign --force --sign - "$app"
+fi
 
 # Waits up to 15 s for the log to hold the text $1 (a fixed string) at least $2 times.
 seen() {
