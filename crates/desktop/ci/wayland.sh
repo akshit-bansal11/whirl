@@ -101,35 +101,53 @@ WAYLAND_DEBUG=1 "$bin/whirl" 2> "$out/protocol.log" &
 pid=$!
 check "starts again" seen "ready" 2
 
+# sway says where a resting pointer is only when a window loses the keyboard to the wheel, so
+# on an empty workspace the wheel opens in the middle.
+echo "== an empty workspace"
+move 400 300
+open
+check "opens in the middle there" seen "shown pointer=640,400 x=380 y=140 size=520"
+check "draws there too" seen "painted session=1"
+escape
+check "and closes" seen "close reason=esc"
+letgo
+sleep 1
+foot > "$out/foot.log" 2>&1 &
+window=$!
+sleep 2
+focused() { swaymsg -t get_tree | jq -e ".. | select(.focused? == true and .app_id? == \"foot\")" > /dev/null; }
+check "a window is in front" focused
+
 echo "== opens at the pointer, Escape closes"
 move 400 300
 open
 check "opens at the pointer" seen "shown pointer=400,300 x=140 y=40 size=520"
-check "draws" seen "painted session=1"
+check "draws" seen "painted session=2"
 sleep 0.5
 shot wayland-open
 escape
-check "Escape closes" seen "close reason=esc"
+check "Escape closes" seen "close reason=esc" 2
 letgo
 sleep 1
 shot wayland-closed
+check "the keyboard is back at the window" focused
 
 echo "== inside the screen at its corner"
 move 1275 795
 open
 check "stays on the screen" seen "x=760 y=280 size=520"
-check "draws there" seen "painted session=2"
+check "draws there" seen "painted session=3"
 sleep 0.5
 shot wayland-corner
 escape
-check "Escape closes it" seen "close reason=esc" 2
+check "Escape closes it" seen "close reason=esc" 3
 letgo
 sleep 1
 
 echo "== letting go over a slice runs it"
 move 400 300
 open
-check "opens" seen "painted session=3"
+check "opens" seen "painted session=4"
 sleep 0.5
 check "the slice is there" onto Snip
 sleep 0.5
@@ -145,7 +163,7 @@ rm_opened
 move 400 300
 wtype -M logo -P q -s 4000 -p q -m logo &
 typing=$!
-check "the bound key opens it" seen "painted session=4"
+check "the bound key opens it" seen "painted session=5"
 sleep 0.5
 check "the slice is there again" onto Snip
 wait "$typing"
@@ -166,7 +184,7 @@ sleep 1
 echo "== a press beside the wheel closes it"
 move 400 300
 open
-check "opens once more" seen "painted session=6"
+check "opens once more" seen "painted session=7"
 sleep 0.5
 move 1100 700
 echo down >&9
@@ -185,7 +203,7 @@ round() {
   local before
   before=$(count "close reason=esc")
   open
-  seen "painted session=" $((${1} + 6)) || return 1
+  seen "painted session=" $((${1} + 7)) || return 1
   sleep 0.2
   escape
   seen "close reason=esc" $((before + 1)) || return 1
@@ -223,7 +241,7 @@ letgo
 stop
 
 cp "$log" "$out/wayland.log"
-kill "$keyboard" 2> /dev/null
+kill "$keyboard" "$window" 2> /dev/null
 swaymsg exit > /dev/null 2>&1
 [ "$failed" = 0 ] || { echo "::group::protocol"; head -c 40000 "$out/protocol.log"; echo "::endgroup::"; }
 echo "::group::log"

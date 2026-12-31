@@ -851,7 +851,7 @@ jobs:
 
       - name: A Wayland compositor without a screen
         if: ${{ !cancelled() }}
-        run: sudo apt-get install -y --no-install-recommends sway grim wtype
+        run: sudo apt-get install -y --no-install-recommends sway grim wtype foot
 
       - name: Drive the app on Wayland
         if: ${{ !cancelled() }}

@@ -1,5 +1,6 @@
 //! Whirl on a Wayland compositor that has layer-shell: the wheel lies over the whole output.
-//! It learns the pointer from the first `enter`, and opens by `whirl --open`, which the person
+//! It learns the pointer from the first `enter` (sway sends none for a resting pointer on an
+//! empty workspace, where the wheel opens in the middle), and opens by `whirl --open`, which the person
 //! binds to a key in the desktop's settings.
 
 mod keys;
