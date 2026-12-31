@@ -15,14 +15,14 @@ use whirl_app::look::{
     PICTURE_SIDE, Rgba, STILL, UNDO_PAD, about, about_centre, chain, lit, place_with, plain,
     ring_sectors, sectors, slot_angle, slot_sectors,
 };
-use whirl_core::geometry::{C, HUB, R, SIZE, pt, sector, text_width};
+use whirl_core::geometry::{C, HUB, R, SIZE, hub_low_text, hub_name, pt, sector, text_width};
 #[cfg(test)]
 use whirl_core::geometry::{OUTER, THIN};
 use whirl_core::picture_icon;
 #[cfg(test)]
 use whirl_core::view::Mode;
 use whirl_core::view::WheelModel;
-use whirl_core::wheel_state::{Event, State, hub_text, note_of, shown, step};
+use whirl_core::wheel_state::{Event, State, hub_middle, hub_text, note_of, shown, step};
 use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Direct2D::Common::{
     D2D_RECT_F, D2D_SIZE_F, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BEZIER_SEGMENT, D2D1_COLOR_F,
@@ -1299,13 +1299,25 @@ fn paint(canvas: &mut Canvas<'_>, state: &State, frame: Frame, colours: &Colours
     if let Some(progress) = state.progress {
         canvas.arc(progress, colours.text)?;
     }
-    let [top, middle, low] = hub_text(state);
+    let [top, _, low] = hub_text(state);
+    let middle = hub_middle(state);
+    let mut width = |text: &str, font: f64, medium: bool| {
+        // A text that cannot be laid out is taken to be as wide as the wheel font makes it.
+        canvas
+            .label(text, font as f32, medium)
+            .map_or_else(|_| text_width(text, font), |(_, width, _)| width.into())
+    };
+    let name = hub_name(&middle, &mut |text, font| width(text, font, true));
+    let low = hub_low_text(&low, name.low_y, &mut |text, font| width(text, font, false));
     let c = C as f32;
     canvas.text(&top, (c, c - 16.0), 13.0, false, colours.sub, 1.0)?;
-    canvas.text(&middle, (c, c + 6.0), 18.0, true, colours.text, 1.0)?;
+    for (line, y) in [(&name.text, name.text_y), (&name.more, name.more_y)] {
+        canvas.text(line, (c, y as f32), name.font as f32, true, colours.text, 1.0)?;
+    }
+    let low_y = name.low_y as f32;
     let (low, more) = look::hub_low(&low);
-    canvas.text(low, (c, c + 27.0), 13.0, false, colours.sub, 1.0)?;
-    canvas.text(more, (c, c + 42.0), 13.0, false, colours.sub, 1.0)?;
+    canvas.text(low, (c, low_y), 13.0, false, colours.sub, 1.0)?;
+    canvas.text(more, (c, low_y + 15.0), 13.0, false, colours.sub, 1.0)?;
     Ok(())
 }
 
