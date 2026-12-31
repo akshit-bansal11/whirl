@@ -145,24 +145,29 @@ fn all(inputs: &[Kind], of: &[&str]) -> bool {
 fn joining(mut offer: Offer) -> Offer {
     offer.join = true;
     offer.options(&[
-        ("selected", "As selected"),
-        ("name", "By name"),
-        ("date", "Oldest first"),
+        ("selected", "As selected", "ListOrdered"),
+        ("name", "By name", "ArrowDownAZ"),
+        ("date", "Oldest first", "CalendarArrowDown"),
     ])
 }
 
-const LEVELS: &[(&str, &str)] = &[
-    ("light", "Light"),
-    ("medium", "Medium"),
-    ("strong", "Strong"),
+const LEVELS: &[(&str, &str, &str)] = &[
+    ("light", "Light", "SignalLow"),
+    ("medium", "Medium", "SignalMedium"),
+    ("strong", "Strong", "SignalHigh"),
 ];
-const SPEEDS: &[(&str, &str)] = &[
-    ("0.5", "0.5x"),
-    ("0.75", "0.75x"),
-    ("1.25", "1.25x"),
-    ("1.5", "1.5x"),
-    ("2", "2x"),
-    ("4", "4x"),
+const CODECS: &[(&str, &str, &str)] = &[
+    ("h264", "H.264", "FileVideo"),
+    ("hevc", "HEVC", "Film"),
+    ("av1", "AV1", "Clapperboard"),
+];
+const SPEEDS: &[(&str, &str, &str)] = &[
+    ("0.5", "0.5x", "Snail"),
+    ("0.75", "0.75x", "Turtle"),
+    ("1.25", "1.25x", "Footprints"),
+    ("1.5", "1.5x", "Rabbit"),
+    ("2", "2x", "FastForward"),
+    ("4", "4x", "Rocket"),
 ];
 
 fn needs_choice(mut offer: Offer) -> Offer {
@@ -175,16 +180,16 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
     let tool = Offer::tool;
     if all(inputs, SUBTITLES) {
         return [
-            ("srt", "SRT"),
-            ("vtt", "VTT"),
-            ("ass", "ASS"),
-            ("txt", "Text"),
-            ("smi", "SMI"),
-            ("lrc", "LRC"),
-            ("ttml", "TTML"),
+            ("srt", "SRT", "Captions"),
+            ("vtt", "VTT", "Globe"),
+            ("ass", "ASS", "Palette"),
+            ("txt", "Text", "FileText"),
+            ("smi", "SMI", "MessageSquare"),
+            ("lrc", "LRC", "Music"),
+            ("ttml", "TTML", "FileCode"),
         ]
         .into_iter()
-        .map(|(id, label)| format(id, label, "FileText"))
+        .map(|(id, label, icon)| format(id, label, icon))
         .collect();
     }
     let video = all(inputs, VIDEO);
@@ -194,80 +199,70 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
     if inputs.is_empty() {
         return Vec::new();
     }
+    let mp3 = format("mp3", "MP3", "FileMusic");
+    let m4a = format("m4a", "M4A", "FileAudio")
+        .options(&[("aac", "AAC", "AudioLines"), ("alac", "Lossless", "Gem")]);
+    let wav = format("wav", "WAV", "AudioWaveform");
     let mut offers = Vec::new();
     if video {
-        let h264 = [("h264", "H.264"), ("hevc", "HEVC"), ("av1", "AV1")];
-        // An MP4 is not made an MP4 again: the first slot makes it smaller, the codecs are a tool.
+        let mp4 = format("mp4", "MP4", "FileVideo").options(CODECS);
+        // An MP4 is not made an MP4 again without saying with which codec.
         offers.push(if all(inputs, &["mp4"]) {
-            let smaller = Offer::format("compress", "MP4 smaller", "Minimize2");
-            smaller.options(LEVELS)
+            needs_choice(mp4)
         } else {
-            format("mp4", "MP4", "Video").options(&h264)
+            mp4
         });
-        offers.push(format("gif", "GIF", "Image"));
-        offers.push(format("mp3", "MP3", "Music"));
         offers.extend([
-            format("mkv", "MKV", "Video"),
-            format("webm", "WEBM", "Video"),
-            format("mov", "MOV", "Video"),
-        ]);
-    } else {
-        offers.push(format("mp3", "MP3", "Music"));
-    }
-    offers.push(format("m4a", "M4A", "Music").options(&[("aac", "AAC"), ("alac", "Lossless")]));
-    offers.push(format("wav", "WAV", "Music"));
-    if video {
-        offers.extend([
+            format("gif", "GIF", "ImagePlay"),
+            mp3,
+            format("mkv", "MKV", "Film"),
+            format("webm", "WEBM", "Globe"),
+            format("mov", "MOV", "Clapperboard"),
+            m4a,
+            wav,
             format("avi", "AVI", "Video"),
-            format("webp", "WEBP", "Image"),
-            format("audio", "Sound as it is", "Music"),
+            format("webp", "WEBP", "FileImage"),
+            format("audio", "Sound as it is", "Headphones"),
+            format("frames", "Pictures", "Images").options(&[
+                ("second", "One a second", "Clock"),
+                ("ten", "One in 10 s", "Timer"),
+                ("all", "Every frame", "Images"),
+            ]),
+            format("subtitles", "Subtitles", "Captions"),
         ]);
-        if all(inputs, &["mp4"]) {
-            offers.push(tool("mp4", "Codec", "Video").options(&[
-                ("h264", "H.264"),
-                ("hevc", "HEVC"),
-                ("av1", "AV1"),
-            ]));
-        } else {
-            offers.push(tool("compress", "Compress", "Minimize2").options(LEVELS));
-        }
+        offers.push(tool("compress", "Compress", "Minimize2").options(LEVELS));
         offers.push(needs_choice(
-            tool("share", "For sharing", "Mail")
-                .options(&[("email", "E-mail"), ("discord", "Discord")]),
-        ));
-        offers.push(needs_choice(
-            tool("resize", "Resize", "Monitor").options(&[
-                ("1080", "1080p"),
-                ("720", "720p"),
-                ("480", "480p"),
+            tool("share", "For sharing", "Share2").options(&[
+                ("email", "E-mail", "Mail"),
+                ("discord", "Discord", "MessageCircle"),
             ]),
         ));
-        offers.push(tool("rotate", "Rotate", "RefreshCw").options(&[
-            ("right", "Right"),
-            ("left", "Left"),
-            ("turn", "Upside down"),
-        ]));
+        offers.push(needs_choice(tool("resize", "Resize", "Scaling").options(
+            &[
+                ("1080", "1080p", "Tv"),
+                ("720", "720p", "Monitor"),
+                ("480", "480p", "Smartphone"),
+            ],
+        )));
+        offers.extend([crate::turns::rotate(), crate::turns::flip()]);
         offers.push(tool("mute", "Mute", "VolumeX"));
         if count > 1 {
             offers.push(joining(tool("join", "Join", "Files")));
         }
         offers.push(needs_choice(
-            tool("speed", "Speed", "Clock").options(SPEEDS),
+            tool("speed", "Speed", "Gauge").options(SPEEDS),
         ));
-        offers.push(tool("frames", "Pictures", "Image").options(&[
-            ("second", "One a second"),
-            ("ten", "One in 10 s"),
-            ("all", "Every frame"),
-        ]));
-        offers.push(tool("subtitles", "Subtitles", "FileText"));
     } else {
         offers.extend([
-            format("flac", "FLAC", "Music"),
-            format("ogg", "OGG", "Music"),
-            format("opus", "OPUS", "Music"),
-            format("m4r", "Ringtone", "Music"),
+            mp3,
+            m4a,
+            wav,
+            format("flac", "FLAC", "Gem"),
+            format("ogg", "OGG", "Disc3"),
+            format("opus", "OPUS", "Radio"),
+            format("m4r", "Ringtone", "Bell"),
             format("aac", "AAC", "Music"),
-            format("aiff", "AIFF", "Music"),
+            format("aiff", "AIFF", "AudioLines"),
         ]);
         // Mixed video and audio: only the sound of each.
         if all(inputs, AUDIO) {
@@ -275,10 +270,10 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
             if count > 1 {
                 offers.push(joining(tool("join", "Join", "Files")));
             }
-            offers.push(tool("mono", "Mono", "Music"));
-            offers.push(tool("loudness", "Even loudness", "Sparkles"));
+            offers.push(tool("mono", "Mono", "Mic"));
+            offers.push(tool("loudness", "Even loudness", "Volume2"));
             offers.push(needs_choice(
-                tool("speed", "Speed", "Clock").options(SPEEDS),
+                tool("speed", "Speed", "Gauge").options(SPEEDS),
             ));
         }
     }

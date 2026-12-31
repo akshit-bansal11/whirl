@@ -5,7 +5,7 @@ mod states;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use states::{pictured, wheel};
+use states::{pictured, shaded, wheel};
 use whirl_core::config::{Action, Body, Slot};
 use whirl_core::defaults::defaults;
 use whirl_core::view::{Context, Mode, config_session};
@@ -178,7 +178,7 @@ fn view(s: &State) -> View {
     View {
         set: s.set,
         ring: s.ring,
-        sub: None,
+        sub: s.sub,
         lit: None,
     }
 }
@@ -349,15 +349,16 @@ fn a_frame_is_fast_enough_and_its_memory_is_given_back() {
         renderer.draw(&mut surface, &wheel(&[]), Frame::default(), &colours);
         println!("{size}: first frame {:?}", first.elapsed());
         let steps: Vec<u64> = (0..=30).map(|i| i * 5).collect();
-        for (name, after) in [
-            ("page turn", wheel(&[Key::PageDown])),
-            ("ring", wheel(&[Key::Char('1')])),
-            ("highlight", wheel(&[Key::Right])),
+        for (name, before, after) in [
+            ("page turn", wheel(&[]), wheel(&[Key::PageDown])),
+            ("ring", wheel(&[]), wheel(&[Key::Char('1')])),
+            ("highlight", wheel(&[]), wheel(&[Key::Right])),
+            ("thin ring", shaded(2, false), shaded(2, true)),
         ] {
             // The best of three: other work on the machine only ever adds time.
             let (median, worst) = (0..3)
                 .map(|_| {
-                    let mut times: Vec<Duration> = moving(&wheel(&[]), &after, &steps)
+                    let mut times: Vec<Duration> = moving(&before, &after, &steps)
                         .into_iter()
                         .map(|frame| {
                             let began = Instant::now();
@@ -389,5 +390,17 @@ fn a_frame_is_fast_enough_and_its_memory_is_given_back() {
         surface.trim();
         renderer.trim();
         assert_eq!(surface.held_bytes() + renderer.held_bytes(), 0);
+    }
+}
+
+#[test]
+fn every_icon_of_the_set_is_drawn() {
+    let mut renderer = Renderer::without_fonts();
+    for (name, _) in whirl_app::icons::ICONS {
+        let glyph = renderer
+            .glyph(name, 48, Colours::slate().text, false)
+            .expect("glyph");
+        let data = glyph.pixmap().expect("pixels").data();
+        assert!(data.iter().any(|&byte| byte != 0), "{name} has no ink");
     }
 }

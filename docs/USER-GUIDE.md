@@ -122,7 +122,7 @@ Only download what you have the right to. Many sites, YouTube among them, forbid
 Upscaling makes a picture 2, 4, 8 or 16 times as wide and high with an AI model that runs on your PC. It needs a graphics card with Vulkan.
 
 1. Open Settings, then **Add-ons**, and download a model. **Photo and drawings** holds two, **Fast** is small and quick, **High Fidelity** keeps close to the original. The engine comes with the first one.
-2. Drag, copy or pick your pictures as for any conversion, open the page **Tools** and choose **Upscale**, an amount, and a model if you have several. The middle shows the size of the result.
+2. Drag, copy or pick your pictures as for any conversion, open the page **Edit** and choose **Upscale**, an amount, and a model if you have several. The middle shows the size of the result.
 
 - The result is a new PNG such as `photo (4x).png`. Transparency and the colour profile are kept, other metadata is not. Undo removes it.
 - A result has at most 268 megapixels (16384 x 16384), so 16x takes pictures up to about 1 megapixel, 8x up to 4, and 4x and 2x up to 16.
@@ -137,7 +137,9 @@ Upscaling makes a picture 2, 4, 8 or 16 times as wide and high with an AI model 
 
 If the wheel cannot take them, for example when the other program runs as administrator, it says **Waiting** or **Drop the link here**: move onto the wheel and drop by hand.
 
-When there are more formats than fit, the converter has further pages. The middle of the wheel shows which page you are on, such as **1 of 3**. Turn the pages with the mouse wheel or Page Up and Page Down. If you are dropping by hand, those stay with File Explorer while you drag, so first drop the files in the middle of the wheel: it stays open and nothing is converted until you pick.
+The page **Convert** holds what makes another kind of file, such as MP3 from a video. The page **Edit** holds what changes the file and keeps its kind, such as **Compress** or **Rotate**. When there is more than fits on one page, there is also **Convert 2** or **Edit 2**. The middle of the wheel shows which page you are on, such as **1 of 3**. Turn the pages with the mouse wheel or Page Up and Page Down. If you are dropping by hand, those stay with File Explorer while you drag, so first drop the files in the middle of the wheel: it stays open and nothing is converted until you pick.
+
+Rotate turns by 90° or 180°, to the left or to the right; **Flip** swaps left and right (horizontal) or top and bottom (vertical). A turned or flipped video is encoded again, which takes a while for a long one. It comes out upright with square pixels, so every player shows it the same way.
 
 You can also convert without dragging. The **Convert** place has **Last file** (your newest download), **Copied** (files on the clipboard) and **Pick file**.
 
@@ -151,9 +153,9 @@ You can also convert without dragging. The **Convert** place has **Last file** (
 
 | Files | Reads | Makes |
 | --- | --- | --- |
-| Pictures | JPG, PNG, APNG, WEBP, GIF, BMP, DIB, TIFF, ICO, CUR, ICNS, HEIC, HEIF, AVIF, JXL, JXR, WDP, DDS, SVG, SVGZ, PSD, TGA, PCX, PPM, PGM, PBM, PNM, QOI, EXR, HDR, DPX, JP2, J2K, CR2, CR3, NEF, ARW, DNG, ORF, RW2, RAF, PEF, SRW | JPG, PNG, WEBP (lossy or lossless), PDF (one or separate), GIF, BMP, TIFF, ICO, ICNS, JP2, TGA, QOI, CBZ. Also: resize, rotate, greyscale, compress, remove information, trim edges, join |
+| Pictures | JPG, PNG, APNG, WEBP, GIF, BMP, DIB, TIFF, ICO, CUR, ICNS, HEIC, HEIF, AVIF, JXL, JXR, WDP, DDS, SVG, SVGZ, PSD, TGA, PCX, PPM, PGM, PBM, PNM, QOI, EXR, HDR, DPX, JP2, J2K, CR2, CR3, NEF, ARW, DNG, ORF, RW2, RAF, PEF, SRW | JPG, PNG, WEBP (lossy or lossless), PDF (one or separate), GIF, BMP, TIFF, ICO, ICNS, JP2, TGA, QOI, CBZ. Also: resize, compress, rotate, flip, join, remove information, trim edges, greyscale |
 | PDF | PDF | JPG, PNG, TIFF, TXT, DOCX, HTML. Also: merge, split pages, keep pages, rotate, 2 or 4 pages a sheet, compress, greyscale, remove information |
-| Video | MP4, M4V, MOV, MKV, WEBM, AVI, WMV, FLV, MPEG, MPG, TS, M2TS, MTS, 3GP, OGV, VOB, MXF | MP4 (H.264, HEVC, AV1), MKV, WEBM, MOV, AVI, GIF, WEBP, MP3, M4A (AAC, lossless), WAV, the sound as it is. Also: smaller MP4, compress, for e-mail or Discord, resize, rotate, mute, join, change speed, take pictures or text subtitles out |
+| Video | MP4, M4V, MOV, MKV, WEBM, AVI, WMV, FLV, MPEG, MPG, TS, M2TS, MTS, 3GP, OGV, VOB, MXF | MP4 (H.264, HEVC, AV1), MKV, WEBM, MOV, AVI, GIF, WEBP, MP3, M4A (AAC, lossless), WAV, the sound as it is. Also: take pictures or text subtitles out, compress, for e-mail or Discord, resize, rotate, flip, mute, join, change speed |
 | Audio | MP3, M4A, AAC, WAV, FLAC, OGG, OPUS, WMA, AIFF, AIF, AMR, APE, WV, TTA, DSF, AC3, DTS, M4R | MP3, M4A (AAC, lossless), WAV, FLAC, OGG, OPUS, M4R ringtone, AAC, AIFF. Also: compress, join, mono, even loudness, change speed |
 | Subtitles | SRT, ASS, SSA, VTT, SMI, SAMI, LRC, TTML, DFXP | SRT, VTT, ASS, TXT, SMI, LRC, TTML |
 | Documents | DOCX, DOCM, ODT, RTF, EML, MD, HTML, TXT | PDF, DOCX, ODT, HTML, Markdown, TXT, EPUB, RTF |

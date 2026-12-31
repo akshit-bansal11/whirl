@@ -19,7 +19,7 @@ use std::path::PathBuf;
 use tiny_skia::{Path, PathBuilder, Transform};
 use whirl_app::look::{
     self, Drawn, Matrix, NOTE_BASELINE, NOTE_FONT, NOTE_GAP, NOTE_LINE, NOTE_SIDE, PICTURE_GROW,
-    Rgba, STILL, UNDO_PAD, about_centre, chain,
+    Rgba, STILL, UNDO_PAD, about, about_centre, chain,
 };
 use whirl_app::motion::{Lit, Pose};
 use whirl_core::geometry::{C, CHAR, HUB, R, SIZE, pt, sector};
@@ -372,9 +372,11 @@ impl Scene<'_> {
             opacity
         };
         let place = look::place_of(drawn, item);
-        let with = ink(style.ink, opacity, upright);
+        // The line of the thin ring turns along the arc.
+        let turn = about((place.x, place.icon_y), 1.0, place.turn);
+        let with = ink(style.ink, opacity, chain(turn, upright));
         self.icon(&item.icon, (place.x, place.icon_y), place.icon, faded, with);
-        let at = (place.x, place.text_y);
+        let at = (place.text_x, place.text_y);
         self.text(&place.label, at, place.font, false, with);
     }
 

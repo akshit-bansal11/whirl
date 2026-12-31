@@ -66,6 +66,46 @@ fn upscale_menu() -> String {
     .to_string()
 }
 
+/// The second level of `slot`, or the third with its thin ring, in a wheel whose every slot
+/// holds six amounts of four models.
+pub fn shaded(slot: usize, third: bool) -> State {
+    let amounts = ["1x", "2x", "3x", "4x", "6x", "8x"].map(|amount| {
+        let models = ["Photo", "Drawings", "Fast", "Fidelity"]
+            .map(|name| serde_json::json!({"id": format!("{amount}:{name}"), "label": name}));
+        serde_json::json!({"id": amount, "label": amount, "options": models})
+    });
+    let entries: Vec<_> = (0..8)
+        .map(|i| {
+            serde_json::json!({
+                "id": format!("up{i}"), "label": "Upscale", "icon": "Sparkles",
+                "choose": true, "options": amounts.clone()
+            })
+        })
+        .collect();
+    let menu = serde_json::json!({"pages": [{"title": "Tools", "items": entries}]}).to_string();
+    let open = [
+        Event::Hover(Hit::Slot(slot)),
+        Event::Dwell(slot),
+        Event::DwellChild(1),
+    ];
+    converting(&menu, &open[..if third { 3 } else { 2 }])
+}
+
+/// The states with shades and with the thin ring, which the contrast theme is compared on too.
+pub fn ringed_states() -> Vec<(&'static str, State)> {
+    [
+        ("shades-slot-top", 0, false),
+        ("shades-slot-right", 2, false),
+        ("thin-top", 0, true),
+        ("thin-right", 2, true),
+        ("thin-bottom", 4, true),
+        ("thin-left", 6, true),
+    ]
+    .into_iter()
+    .map(|(name, slot, third)| (name, shaded(slot, third)))
+    .collect()
+}
+
 /// Name, state and the sides it is pictured at.
 pub fn pictured() -> Vec<(&'static str, State, &'static [u32])> {
     let ringed = [Event::Hover(Hit::Slot(0)), Event::Dwell(0)];
@@ -90,7 +130,7 @@ pub fn pictured() -> Vec<(&'static str, State, &'static [u32])> {
     let small: &[u32] = &[520, 780];
     let large: &[u32] = &[780];
     let one: &[u32] = &[520];
-    vec![
+    let mut all: Vec<(&'static str, State, &'static [u32])> = vec![
         ("wheel-full", wheel(&[]), one),
         ("ring", wheel(&[Key::Right, Key::Up]), one),
         ("second-level", converting(THREE_LEVELS, &ringed), small),
@@ -111,5 +151,11 @@ pub fn pictured() -> Vec<(&'static str, State, &'static [u32])> {
             converting(&upscale, &[Event::Progress(0.42)]),
             large,
         ),
-    ]
+    ];
+    all.extend(
+        ringed_states()
+            .into_iter()
+            .map(|(name, state)| (name, state, large)),
+    );
+    all
 }

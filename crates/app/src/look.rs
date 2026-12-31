@@ -2,9 +2,12 @@
 //! icons and labels go, and how they turn in a movement. All lengths are wheel units, a
 //! 520 x 520 square. Nothing is drawn here.
 
-use whirl_core::geometry::{self, C, HUB, HUE, ICON, OUTER, R, outer_label, pt};
+use whirl_core::geometry::{
+    self, C, HUB, HUE, ICON, OUTER, R, THIN, THIN_FONT, THIN_ICON, encode, from_oklab,
+    outer_label, pt, shade, thin_line, to_oklab,
+};
 use whirl_core::view::ViewItem;
-use whirl_core::wheel_state::{State, fan_of, label_width, outer_text, shown};
+use whirl_core::wheel_state::{State, clip, fan_of, label_width, outer_text, shown};
 
 use crate::motion::{Lit, Pose};
 
@@ -113,42 +116,19 @@ pub fn mix(from: Rgba, to: Rgba, by: f32) -> Rgba {
 
 /// `color-mix(in oklab, hue 42%, disc)`, the fill of a selected sector.
 pub fn selected_fill(hue: Rgba, disc: Rgba) -> Rgba {
-    let linear = |c: f32| {
-        if c <= 0.040_45 {
-            c / 12.92
-        } else {
-            ((c + 0.055) / 1.055).powf(2.4)
-        }
-    };
-    let encode = |c: f32| {
-        let c = c.clamp(0.0, 1.0);
-        if c <= 0.003_130_8 {
-            c * 12.92
-        } else {
-            1.055 * c.powf(1.0 / 2.4) - 0.055
-        }
-    };
+    // As 0xRRGGBB, the form the shared colour maths takes.
     let oklab = |c: Rgba| {
-        let (r, g, b) = (linear(c.r), linear(c.g), linear(c.b));
-        let l = (0.412_221_46 * r + 0.536_332_55 * g + 0.051_445_995 * b).cbrt();
-        let m = (0.211_903_5 * r + 0.680_699_5 * g + 0.107_396_96 * b).cbrt();
-        let s = (0.088_302_46 * r + 0.281_718_85 * g + 0.629_978_7 * b).cbrt();
-        [
-            0.210_454_26 * l + 0.793_617_8 * m - 0.004_072_047 * s,
-            1.977_998_5 * l - 2.428_592_2 * m + 0.450_593_7 * s,
-            0.025_904_037 * l + 0.782_771_77 * m - 0.808_675_77 * s,
-        ]
+        let byte = |v: f32| (v * 255.0).round() as u32;
+        to_oklab(geometry::linear(
+            (byte(c.r) << 16) | (byte(c.g) << 8) | byte(c.b),
+        ))
     };
     let (h, d) = (oklab(hue), oklab(disc));
-    let at = |i: usize| h[i] * 0.42 + d[i] * 0.58;
-    let (light, a, b) = (at(0), at(1), at(2));
-    let l = (light + 0.396_337_78 * a + 0.215_803_76 * b).powi(3);
-    let m = (light - 0.105_561_346 * a - 0.063_854_17 * b).powi(3);
-    let s = (light - 0.089_484_18 * a - 1.291_485_5 * b).powi(3);
+    let [r, g, b] = from_oklab([0, 1, 2].map(|i| h[i] * 0.42 + d[i] * 0.58));
     Rgba {
-        r: encode(4.076_741_7 * l - 3.307_711_6 * m + 0.230_969_94 * s),
-        g: encode(-1.268_438 * l + 2.609_757_4 * m - 0.341_319_38 * s),
-        b: encode(-0.004_196_086_3 * l - 0.703_418_6 * m + 1.707_614_7 * s),
+        r: encode(r) as f32,
+        g: encode(g) as f32,
+        b: encode(b) as f32,
         a: 1.0,
     }
 }
@@ -175,13 +155,18 @@ pub fn chain(first: Matrix, then: Matrix) -> Matrix {
 /// Scales by `k` and turns by `degrees`, both about the centre of the wheel.
 pub fn about_centre(k: f32, degrees: f32) -> Matrix {
     let c = C as f32;
+    about((c, c), k, degrees)
+}
+
+/// Scales by `k` and turns by `degrees`, both about `(x, y)`.
+pub fn about((x, y): (f32, f32), k: f32, degrees: f32) -> Matrix {
     let (sin, cos) = degrees.to_radians().sin_cos();
     chain(
         chain(
-            [1.0, 0.0, 0.0, 1.0, -c, -c],
+            [1.0, 0.0, 0.0, 1.0, -x, -y],
             [k * cos, k * sin, -k * sin, k * cos, 0.0, 0.0],
         ),
-        [1.0, 0.0, 0.0, 1.0, c, c],
+        [1.0, 0.0, 0.0, 1.0, x, y],
     )
 }
 
@@ -208,7 +193,8 @@ pub fn hub_low(low: &str) -> (&str, &str) {
 /// One drawn sector.
 pub struct Drawn<'a> {
     pub item: Option<&'a ViewItem>,
-    pub hue: usize,
+    /// Its colour, `0xRRGGBB`.
+    pub hue: u32,
     pub selected: bool,
     pub r: (f64, f64),
     pub a: (f64, f64),
@@ -219,22 +205,49 @@ pub struct Drawn<'a> {
 
 /// Where a sector's icon and label go.
 pub struct Place {
+    /// The middle of the icon.
     pub x: f32,
     pub icon_y: f32,
+    /// The middle of the label and its baseline, before the turn about the icon.
+    pub text_x: f32,
     pub text_y: f32,
+    /// Degrees clockwise.
+    pub turn: f32,
     pub font: f32,
     pub icon: f32,
     pub label: String,
 }
 
 pub fn place_of(drawn: &Drawn<'_>, item: &ViewItem) -> Place {
-    if drawn.gap > 2.0 {
+    if drawn.r.1 == THIN {
+        let mut label = outer_text(item);
+        let mut line = thin_line(drawn.a.0, drawn.a.1, label_width(&label));
+        if line.chars < label_width(&label) {
+            label = match line.chars {
+                0 => String::new(),
+                fit => clip(&label, fit),
+            };
+            line = thin_line(drawn.a.0, drawn.a.1, label_width(&label));
+        }
+        Place {
+            x: line.x as f32,
+            icon_y: line.y as f32,
+            text_x: line.text_x as f32,
+            text_y: line.text_y as f32,
+            turn: line.turn as f32,
+            font: THIN_FONT as f32,
+            icon: THIN_ICON as f32,
+            label,
+        }
+    } else if drawn.gap > 2.0 {
         let label = outer_text(item);
         let at = outer_label(drawn.a.0, drawn.a.1, label_width(&label));
         Place {
             x: at.x as f32,
             icon_y: at.icon_y as f32,
+            text_x: at.x as f32,
             text_y: at.text_y as f32,
+            turn: 0.0,
             font: at.font as f32,
             icon: ICON as f32,
             label,
@@ -245,7 +258,9 @@ pub fn place_of(drawn: &Drawn<'_>, item: &ViewItem) -> Place {
         Place {
             x: x as f32,
             icon_y: y as f32 - 10.0,
+            text_x: x as f32,
             text_y: y as f32 + 18.0,
+            turn: 0.0,
             font: 13.0,
             icon: 24.0,
             label: item.label.clone(),
@@ -265,11 +280,11 @@ pub struct Style {
     pub outline: Option<Rgba>,
 }
 
-/// The hue of the sector in place `index`, before anything else is taken into account.
-fn hue_of(index: usize, colours: &Colours) -> Rgba {
+/// The sector's colour, before anything else is taken into account.
+fn hue_of(hue: u32, colours: &Colours) -> Rgba {
     match colours.contrast {
         Some(_) => colours.text,
-        None => rgb(HUE[index % HUE.len()]),
+        None => rgb(hue),
     }
 }
 
@@ -380,7 +395,7 @@ pub fn slot_sectors<'a>(
         .enumerate()
         .map(|(i, &item)| Drawn {
             item,
-            hue: i,
+            hue: HUE[i % HUE.len()],
             selected: Some(i) == ring || Some(i) == on,
             r: (HUB + 4.0, R),
             a: (
@@ -403,14 +418,19 @@ pub fn ring_sectors<'a>(
         return Vec::new();
     };
     let n = held.len();
+    // The child whose options are showing keeps the plain colour: the shades are for them.
+    let first = usize::from(sub.is_some());
+    let outer = if sub.is_some() { THIN } else { OUTER };
     held.into_iter()
         .enumerate()
         .map(|(i, item)| Drawn {
             item: Some(item),
-            // The options of a child all have its colour.
-            hue: ring + sub.unwrap_or(i) + 1,
+            hue: match i.checked_sub(first) {
+                Some(at) => shade(ring, at, n - first),
+                None => HUE[ring % HUE.len()],
+            },
             selected: Some(i) == kid || (sub.is_some() && i == 0),
-            r: (geometry::G, OUTER),
+            r: (geometry::G, outer),
             a: (
                 fan.start + (i as f64 - 0.5) * fan.width,
                 fan.start + (i as f64 + 0.5) * fan.width - shave(n),

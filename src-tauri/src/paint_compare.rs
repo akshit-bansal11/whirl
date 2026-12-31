@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use whirl_render::tiny_skia::{Color, IntSize, Pixmap, PixmapPaint, Transform};
 use whirl_render::{Frame as Drawing, Renderer, Surface as Portable};
 
-use super::{Colours, Frame, Painter};
+use super::{Colours, Frame, Painter, rgb, shared};
 
 #[path = "../../crates/render/tests/states.rs"]
 mod states;
@@ -39,16 +39,35 @@ fn the_two_painters_draw_the_same_wheel() {
     let mut painter = Painter::new().expect("painter");
     let mut renderer = Renderer::new();
     let mut bad = Vec::new();
+    // A light contrast theme, on the states with shades and the thin ring.
+    let contrast = Colours {
+        disc: rgb(0xffffff),
+        hub: rgb(0xffffff),
+        text: rgb(0x000000),
+        sub: rgb(0x000000),
+        groove: Default::default(),
+        rim: rgb(0x000000),
+        dim: rgb(0x600000),
+        contrast: Some((rgb(0x37006e), rgb(0xffffff))),
+    };
+    let mut cases = Vec::new();
     for (name, state, sizes) in states::pictured() {
+        cases.push((name.to_owned(), state, sizes, Colours::slate()));
+    }
+    for (name, state) in states::ringed_states() {
+        let sizes: &[u32] = &[780];
+        cases.push((format!("{name}-contrast"), state, sizes, contrast));
+    }
+    for (name, state, sizes, colours) in cases {
         for &size in sizes {
             let surface = painter.surface(size).expect("surface");
             painter
-                .draw(&surface, &state, Frame::default(), &Colours::slate())
+                .draw(&surface, &state, Frame::default(), &colours)
                 .expect("draw");
             let ours = picture(surface.pixels(), size);
             let mut other = Portable::new(size).expect("surface");
-            let slate = whirl_render::Colours::slate();
-            renderer.draw(&mut other, &state, Drawing::default(), &slate);
+            let same = shared(&colours);
+            renderer.draw(&mut other, &state, Drawing::default(), &same);
             let theirs = other.pixmap().expect("pixels");
             side_by_side(&out.join(format!("{name}-{size}.png")), &ours, theirs);
 

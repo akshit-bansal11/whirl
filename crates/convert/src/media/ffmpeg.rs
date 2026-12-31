@@ -46,6 +46,8 @@ pub(super) struct Stream {
     pub width: u32,
     pub height: u32,
     pub fps: f64,
+    /// Bits a second of a picture, 0 if the file does not say.
+    pub rate: u64,
     /// A cover picture, not the film.
     pub cover: bool,
 }
@@ -160,6 +162,13 @@ fn stream(rest: &str) -> Option<Stream> {
                 && let (Ok(w), Ok(h)) = (w.parse::<u32>(), h.parse::<u32>())
             {
                 (stream.width, stream.height) = (w, h);
+            }
+            if let Some(kb) = part
+                .split(" (")
+                .next()
+                .and_then(|p| p.strip_suffix(" kb/s"))
+            {
+                stream.rate = kb.parse::<u64>().map_or(0, |kb| kb * 1000);
             }
             if let Some(fps) = part.strip_suffix(" fps") {
                 stream.fps = fps.parse().unwrap_or(0.0);
