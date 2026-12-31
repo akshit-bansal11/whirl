@@ -1,0 +1,121 @@
+name: Media (Linux and macOS)
+
+# Builds whirl-media for Linux and macOS. Called by CI. The Windows program is media.yml.
+# Artifacts: whirl-media-<target> (the program, on Linux with libopenh264.so.8 beside it; the
+# execute bit is lost in an artifact) and whirl-media-sources-<target>.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: linux-${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, os: ubuntu-24.04 }
+          - { arch: arm64, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      TARGET: linux-${{ matrix.arch }}
+      # glibc 2.28, the oldest the program is for.
+      IMAGE: almalinux:8@sha256:768bedc30fe0a536adb0a65d2eddb7caad364e514fbddd0ae9e026975f590342
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # A release never ships a cached program: a tag always builds, with the hash check.
+      - id: cache
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: media-out
+          key: whirl-media-${{ env.TARGET }}-${{ hashFiles('media-build/**') }}
+
+      - name: Build
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src "$IMAGE" bash -euc '
+            dnf install -y -q dnf-plugins-core
+            dnf config-manager --set-enabled powertools
+            dnf install -y -q gcc gcc-c++ make nasm meson ninja-build pkgconf-pkg-config perl \
+              diffutils findutils which xz bzip2 tar zip unzip gnupg2 python3
+            bash media-build/build.sh "$1" /tmp/media media-out
+          ' build "$TARGET"
+
+      - name: Check, on glibc 2.28
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -w /src "$IMAGE" bash -euc '
+            dnf install -y -q binutils bzip2
+            cat media-out/sizes.txt media-out/needed.txt
+            bash media-build/check.sh media-out/whirl-media
+          '
+
+      # The same program on a glibc new enough for Cisco's library: there H.264 has to work.
+      - name: Check, on the runner's own glibc
+        run: bash media-build/check.sh media-out/whirl-media
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: whirl-media-${{ env.TARGET }}
+          path: |
+            media-out
+            !media-out/whirl-media-sources.zip
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: whirl-media-sources-${{ env.TARGET }}
+          path: media-out/whirl-media-sources.zip
+          if-no-files-found: error
+
+  # Both on an Apple silicon machine: x64 is cross-built there and run through Rosetta.
+  macos:
+    name: macos-${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x64]
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      TARGET: macos-${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: cache
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: media-out
+          key: whirl-media-${{ env.TARGET }}-${{ hashFiles('media-build/**') }}
+
+      - name: Build
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          brew install bash nasm meson ninja pkgconf gnupg
+          "$(brew --prefix)/bin/bash" media-build/build.sh "$TARGET" "$RUNNER_TEMP/media" media-out
+
+      - name: Check
+        run: |
+          cat media-out/sizes.txt media-out/needed.txt
+          bash media-build/check.sh media-out/whirl-media
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: whirl-media-${{ env.TARGET }}
+          path: |
+            media-out
+            !media-out/whirl-media-sources.zip
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: whirl-media-sources-${{ env.TARGET }}
+          path: media-out/whirl-media-sources.zip
+          if-no-files-found: error
