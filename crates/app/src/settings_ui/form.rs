@@ -8,7 +8,8 @@ use whirl_core::convert::Setting;
 use whirl_core::editor::{self, ActionAt, Editor, Refused, Spot};
 use whirl_core::validate::is_editing_shortcut;
 
-use super::icon_source::{self, Icon};
+use super::{builtin_icons, search};
+use crate::settings::Icon;
 mod model;
 
 pub use model::{ItemKey, Model, NewWheel};
@@ -644,8 +645,8 @@ fn icon_items(out: &mut Vec<Item>, model: &Model, tile: Option<Tile>, current: &
     out.push(Item::Heading("All icons".to_owned()));
     out.push(Item::Label("Search icons".into()));
     out.push(line(Field::Search, &model.search));
-    let builtin = icon_source::builtin();
-    let icons: Vec<Icon> = icon_source::search(&builtin, &model.search)
+    let builtin = builtin_icons();
+    let icons: Vec<Icon> = search(&builtin, &model.search)
         .into_iter()
         .cloned()
         .collect();
