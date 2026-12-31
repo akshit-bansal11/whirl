@@ -337,8 +337,6 @@ pub struct Control {
     pub text: Option<HWND>,
 }
 
-/// A control and where it goes: x, y, width, height.
-
 /// How large text is in this window, for the shared layout.
 pub(super) struct Ruler<'a> {
     pub look: &'a Look,
