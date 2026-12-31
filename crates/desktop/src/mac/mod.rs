@@ -12,6 +12,11 @@ mod launch;
 mod launched;
 mod panel;
 mod picker;
+#[cfg(feature = "e2e")]
+mod settings {
+    pub mod app;
+    mod login;
+}
 mod shell;
 mod sys;
 mod system;
@@ -26,7 +31,8 @@ use objc2::{class, msg_send};
 use whirl_app::{converter, logfile, places, video};
 use whirl_core::store;
 
-use self::sys::Id;
+use self::sys::{Id, on_main};
+use crate::single;
 
 /// Held while the program runs, so that only one copy does. `None` when another holds it.
 fn lock(data: &Path) -> Option<fs::File> {
@@ -42,8 +48,12 @@ pub fn run() {
         std::process::exit(1);
     };
     logfile::init(&places.data);
+    let socket = single::path(None, &places.data);
     let Some(_lock) = lock(&places.data) else {
         tracing::info!("already running");
+        if single::ask(&socket).is_err() {
+            tracing::warn!("the running copy did not answer");
+        }
         return;
     };
     // SAFETY: the shared application, made and set up on the main thread. An accessory has no
@@ -65,6 +75,19 @@ pub fn run() {
     ui::init(&app);
     tray::create(&app);
     hotkey::install(&app);
+    let asking = app.clone();
+    let asked = move || asking.post(|app| app.host().open_settings());
+    if single::listen(&socket, asked).is_err() {
+        tracing::warn!("a second start cannot open the settings");
+    }
+    if std::env::args_os().any(|arg| arg == "--settings") {
+        // Once the loop runs, which the wheel that answers needs.
+        on_main(|| {
+            if let Some(app) = ui::app() {
+                app.host().open_settings();
+            }
+        });
+    }
     if let Err(why) = hotkey::claim(&hotkey) {
         tracing::warn!("shortcut not registered");
         let text = format!("{why}. Open Whirl from its menu bar item.");

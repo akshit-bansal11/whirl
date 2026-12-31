@@ -8,21 +8,19 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::MutexGuard;
 use std::sync::atomic::AtomicBool;
-use std::thread;
 
+use whirl_app::converter;
 use whirl_app::places::Places;
 use whirl_app::session::AppState;
 use whirl_app::settings::{App, AppChoice, Icon};
-use whirl_app::{auto_icons, converter, own_icons};
 use whirl_core::addons::AddOn;
 use whirl_core::config::Config;
 use whirl_core::convert::Setting;
-use whirl_core::editor;
 use whirl_core::picture_icon::What;
-use whirl_render::tiny_skia::Pixmap;
 
 use super::super::x11::{keys, launch};
 use super::super::{desktop, files};
+use crate::icons;
 
 /// The folders below `applications` that are looked into, and the files of all of them. Together
 /// they also end a chain of links that runs in a circle.
@@ -33,14 +31,6 @@ const MARK: &str = "X-Whirl-Autostart=true";
 const NO_ADDONS: &str = "Add-ons are not available on Linux yet";
 
 pub struct LinuxSettings(pub AppState);
-
-fn icons() -> Result<PathBuf, String> {
-    files::icons().ok_or_else(|| "No settings folder".to_owned())
-}
-
-fn picture(png: &[u8]) -> bool {
-    Pixmap::decode_png(png).is_ok()
-}
 
 /// The installed programs a person would pick from: of files with one name, the first counts.
 fn list(data_dirs: &[PathBuf], locale: &str) -> Vec<AppChoice> {
@@ -245,15 +235,7 @@ impl App for LinuxSettings {
     }
 
     fn own_icons(&self) -> Vec<Icon> {
-        let names = files::icons().map_or_else(Vec::new, |dir| own_icons::list(&dir));
-        names
-            .into_iter()
-            .map(|name| Icon {
-                label: editor::icon_label(&name),
-                words: String::new(),
-                name,
-            })
-            .collect()
+        icons::own(files::icons())
     }
 
     fn import_icon(
@@ -262,48 +244,16 @@ impl App for LinuxSettings {
         svg: bool,
         done: Box<dyn FnOnce(Result<String, String>) + Send>,
     ) {
-        thread::spawn(move || {
-            let helper = converter::find();
-            done(icons().and_then(|dir| {
-                if svg {
-                    let helper = helper.ok_or(converter::MISSING)?;
-                    own_icons::import(&files::Linux, &helper, &dir, &bytes)
-                } else {
-                    let _one = auto_icons::queue();
-                    let helper = helper.as_deref();
-                    auto_icons::import(&files::Linux, helper, Some(&dir), &bytes, picture)
-                }
-            }));
-        });
+        icons::import(files::Linux, files::icons(), bytes, svg, done);
     }
 
     fn remove_icon(&self, name: &str, editing: &Config) -> Result<(), String> {
-        let places = files::places().ok_or("No settings folder")?;
-        own_icons::remove(&places.config, &icons()?, editing, name, |paths| {
-            Ok(paths.iter().filter(|path| !files::trash(path)).count())
-        })
+        icons::remove(files::places(), files::icons(), editing, name, files::trash)
     }
 
     fn request_icon(&self, what: What, done: Box<dyn FnOnce(Result<String, String>) + Send>) {
-        let app = self.0.clone();
-        thread::spawn(move || {
-            let _one = auto_icons::queue();
-            // The switch is read when the helper is asked, not when the request was made.
-            let allowed = app.config().site_icons;
-            let readable = files::places().is_some_and(|p| auto_icons::readable(&p.config));
-            if matches!(what, What::Site(_)) && !readable {
-                done(Err(auto_icons::UNREAD.to_owned()));
-                return;
-            }
-            done(auto_icons::fetch(
-                &files::Linux,
-                converter::find().as_deref(),
-                files::icons().as_deref(),
-                &what,
-                allowed,
-                picture,
-            ));
-        });
+        let (app, places, dir) = (self.0.clone(), files::places(), files::icons());
+        icons::request(files::Linux, app, places, dir, what, done);
     }
 
     fn addons_page(&self) -> bool {

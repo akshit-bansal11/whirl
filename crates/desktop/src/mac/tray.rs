@@ -70,6 +70,28 @@ fn say(text: &'static str) {
     }
 }
 
+/// For the run that drives the app, until a window shows these: what the settings would be told.
+#[cfg(feature = "e2e")]
+fn report(app: AppState) {
+    use super::settings::app::MacSettings;
+    use whirl_app::settings::App as _;
+
+    std::thread::spawn(move || {
+        let settings = MacSettings(app);
+        if let Ok(on) = std::env::var("WHIRL_E2E_AUTOSTART")
+            && let Err(why) = settings.set_autostart(on == "on")
+        {
+            tracing::warn!("autostart not changed: {why}");
+        }
+        tracing::info!(
+            "settings apps={} programs={} autostart={}",
+            settings.apps().map_or(0, |apps| apps.len()),
+            settings.programs().len(),
+            settings.autostart() == Ok(true),
+        );
+    });
+}
+
 impl Host for Menu {
     fn set_tooltip(&self, text: &str) {
         if let Some(items) = ITEMS.with_borrow(|items| *items) {
@@ -89,6 +111,11 @@ impl Host for Menu {
     }
 
     fn open_settings(&self) {
+        tracing::info!("settings asked");
+        #[cfg(feature = "e2e")]
+        if let Some(app) = ui::app() {
+            report(app);
+        }
         say(NO_SETTINGS);
     }
 

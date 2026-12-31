@@ -101,7 +101,7 @@ pub fn activate(window: u32) {
 }
 
 /// The program a window belongs to, by the name of its process.
-pub fn program_of(window: u32) -> Option<String> {
+fn program_of(window: u32) -> Option<String> {
     let x = x::get();
     let pid = x.numbers(window, x.atoms._NET_WM_PID).first().copied()?;
     let name = std::fs::read_to_string(format!("/proc/{pid}/comm")).ok()?;
@@ -125,6 +125,12 @@ fn class_of(window: u32) -> Option<String> {
     Some(String::from_utf8_lossy(class).into_owned())
 }
 
+/// What a program is called, by its window: its class, else the name of its process. The settings
+/// list it by this, and in lower case its app wheel is chosen.
+pub fn name_of(window: u32) -> Option<String> {
+    class_of(window).or_else(|| program_of(window))
+}
+
 /// The windows the window manager lists, without Whirl's.
 pub fn programs() -> Vec<Program> {
     let x = x::get();
@@ -136,7 +142,7 @@ pub fn programs() -> Vec<Program> {
             if title.is_empty() {
                 title = x.bytes(window, AtomEnum::WM_NAME);
             }
-            let name = class_of(window).or_else(|| program_of(window))?;
+            let name = name_of(window)?;
             Some(Program {
                 window,
                 name,

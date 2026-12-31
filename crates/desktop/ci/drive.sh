@@ -106,6 +106,12 @@ sleep 3
 check "a second start leaves" bash -c "! kill -0 $second 2>/dev/null"
 kill "$second" 2>/dev/null
 check "and says so" seen "already running"
+check "and the running copy is asked for its settings" seen "settings asked"
+check "which lists apps" seen "settings apps="
+grep -F "settings apps=" "$log"
+# The wheel that says there is no window yet.
+sleep 1
+"$poke" tap:53:0 sleep:6000
 
 echo "== a file dropped on a slice converts"
 drop=$work/drop
@@ -195,6 +201,30 @@ run_slice() { # <label>: opens the wheel, points at the item, lets go
   letgo
   sleep 2
 }
+
+echo "== start at login, on and off, read back from the system"
+kill_app
+told=$(have 'settings apps=')
+WHIRL_E2E_AUTOSTART=on "$app/Contents/MacOS/whirl" --settings &
+check "is turned on" more 'settings apps=' "$told"
+grep -F -e 'settings apps=' -e 'autostart not changed' "$log" | tail -2
+check "and the system says so" bash -c "grep -F 'settings apps=' '$log' | tail -1 | grep -q 'autostart=true'"
+kill_app
+told=$(have 'settings apps=')
+WHIRL_E2E_AUTOSTART=off "$app/Contents/MacOS/whirl" --settings &
+check "is turned off" more 'settings apps=' "$told"
+check "and the system says so too" bash -c "grep -F 'settings apps=' '$log' | tail -1 | grep -q 'autostart=false'"
+
+echo "== an app wheel, by the name of the program in front"
+kill_app
+jq '.apps = [{exe: "textedit", set: (.sets[0] | .id = "apptest" | .name = "textedit")}]' "$pristine" >"$config"
+start_trusted
+kinds=$(have 'context kind=app')
+"$poke" move:400:300
+hold
+check "its app wheel opens" more 'context kind=app' "$kinds"
+"$poke" tap:53:$opt sleep:300
+letgo
 
 echo "== typed command"
 kill_app

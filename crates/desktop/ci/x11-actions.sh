@@ -168,6 +168,23 @@ paste_once "pastes over a form that is not on the list"
 check "and leaves the pasted text there too" test "$(clipboard)" = "hello from whirl"
 clear_up
 
+echo "== an app wheel, chosen by the window's class and not by its process"
+before=$(count "config reloaded")
+jq '.apps = [{exe: "whirltarget", set: (.sets[0] | .id = "apptest" | .name = "whirltarget")}]' \
+  "$config" > "$config.new" && mv "$config.new" "$config"
+check "the app wheel is read" seen "config reloaded" $((before + 1))
+target Whirltarget "$t/own"
+kinds=$(count "context kind=app")
+xdotool mousemove 640 400
+hold
+check "its app wheel opens" seen "context kind=app" $((kinds + 1))
+xdotool key Escape
+letgo
+clear_up
+before=$(count "config reloaded")
+jq '.apps = []' "$config" > "$config.new" && mv "$config.new" "$config"
+check "and is taken out again" seen "config reloaded" $((before + 1))
+
 echo "== keys, switch"
 target editor "$t/editor"
 pick Keys
