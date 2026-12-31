@@ -635,7 +635,8 @@ fn the_answer_of_a_dialog_goes_to_the_item_it_was_asked_for() {
     // Another place is selected before the answer.
     w.session.key(wheel::keys::RIGHT, false);
     let selected = w.session.model().expect("model").sel;
-    w.session.picked(then, Some("https://two.example".to_owned()));
+    w.session
+        .picked(then, Some("https://two.example".to_owned()));
     let config = w.session.editing().expect("config");
     let target = &config.sets[0].slots[0].as_ref().expect("slot").body;
     assert!(matches!(
