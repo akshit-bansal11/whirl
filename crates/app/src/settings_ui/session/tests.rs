@@ -719,9 +719,7 @@ fn the_first_thing_dropped_on_the_icon_button_is_its_picture() {
 /// A submenu in the second place, an item in the first, and nothing in the third.
 fn arranged(name: &str) -> Window {
     let mut config = defaults();
-    config.sets[0].slots[0] = Some(Tile::Website.slot());
-    config.sets[0].slots[1] = Some(Tile::Submenu.slot());
-    config.sets[0].slots[2] = None;
+    config.sets[0].slots = vec![Tile::Website.slot(), Tile::Submenu.slot()];
     open_with(name, config)
 }
 
@@ -740,7 +738,7 @@ fn carry(w: &mut Window, over: Option<Target>) -> (Drag, Moved) {
 
 fn places(w: &Window) -> [bool; 3] {
     let config = w.session.editing().expect("config");
-    std::array::from_fn(|i| config.sets[0].slots[i].is_some())
+    std::array::from_fn(|i| config.sets[0].slots.get(i).is_some())
 }
 
 #[test]
