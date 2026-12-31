@@ -36,7 +36,6 @@ pub struct WheelModel {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Note {
     pub text: String,
-    pub undo: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]

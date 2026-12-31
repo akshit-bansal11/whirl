@@ -18,22 +18,20 @@ use windows::Win32::System::DataExchange::{
 use windows::Win32::System::Ole::CF_HDROP;
 use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
 use windows::Win32::UI::Shell::{
-    DragQueryFileW, FO_DELETE, FOF_ALLOWUNDO, FOF_NO_CONNECTED_ELEMENTS, FOF_NOCONFIRMATION,
-    FOF_SILENT, FOF_WANTNUKEWARNING, FOLDERID_Downloads, FOS_ALLOWMULTISELECT, FOS_FORCEFILESYSTEM,
-    FileOpenDialog, HDROP, IFileOpenDialog, IShellItem, KF_FLAG_DEFAULT, SHFILEOPSTRUCTW,
-    SHFileOperationW, SHGetKnownFolderPath, SIGDN_FILESYSPATH,
+    DragQueryFileW, FOLDERID_Downloads, FOS_ALLOWMULTISELECT, FOS_FORCEFILESYSTEM, FileOpenDialog,
+    HDROP, IFileOpenDialog, IShellItem, KF_FLAG_DEFAULT, SHGetKnownFolderPath, SIGDN_FILESYSPATH,
 };
 use windows::core::{GUID, PCWSTR, PWSTR};
 
 const NO_UNDO: &str = "Can't undo on this drive";
-const MAX_NAMES: u32 = 999;
+pub(crate) const MAX_NAMES: u32 = 999;
 
 fn wide(path: &Path) -> Vec<u16> {
     path.as_os_str().encode_wide().chain(Some(0)).collect()
 }
 
 /// The longest path the shell's recycle call takes.
-const SHELL_LIMIT: usize = 259;
+pub(crate) const SHELL_LIMIT: usize = 259;
 
 /// `path` in the form that passes the 260 character limit of the file calls.
 fn long(path: &Path) -> PathBuf {
@@ -212,27 +210,12 @@ pub fn recycle(paths: &[PathBuf]) -> Result<usize, String> {
         .filter(|p| p.as_os_str().encode_wide().count() <= SHELL_LIMIT)
         .collect();
     let kept = all - paths.len();
-    if paths.is_empty() {
-        return Ok(kept);
-    }
-    // A list of NUL-terminated strings, ended by one more NUL.
-    let from: Vec<u16> = paths.iter().flat_map(|p| wide(p)).chain(Some(0)).collect();
-    // Without the last one, `report.html` would take the person's `report_files` folder with it.
-    let flags = FOF_ALLOWUNDO
-        | FOF_NOCONFIRMATION
-        | FOF_SILENT
-        | FOF_WANTNUKEWARNING
-        | FOF_NO_CONNECTED_ELEMENTS;
-    let mut operation = SHFILEOPSTRUCTW {
-        wFunc: FO_DELETE,
-        pFrom: PCWSTR(from.as_ptr()),
-        fFlags: flags.0 as u16,
-        ..Default::default()
-    };
-    // SAFETY: `from` is double-NUL terminated and outlives the call.
-    let code = unsafe { SHFileOperationW(&mut operation) };
-    if code != 0 || operation.fAnyOperationsAborted.as_bool() {
-        return Err("Could not move the files to the Recycle Bin".to_string());
+    // Not `SHFileOperationW`: that goes on Explorer's undo list, and a Ctrl+Z there after
+    // Whirl's own undo would bring the files back.
+    for path in paths {
+        if crate::converter::recycle(path).is_err() || path.exists() {
+            return Err("Could not move the files to the Recycle Bin".to_string());
+        }
     }
     Ok(kept)
 }
