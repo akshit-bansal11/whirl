@@ -653,7 +653,10 @@ impl System {
             return Ok(None);
         }
         let scale = SHARP.min((MAX_RUN_PIXELS / (wide * tall)).sqrt());
-        let (w, h) = ((wide * scale).ceil() as usize, (tall * scale).ceil() as usize);
+        let (w, h) = (
+            (wide * scale).ceil() as usize,
+            (tall * scale).ceil() as usize,
+        );
         if w == 0 || h == 0 || w.saturating_mul(h) > 2 * MAX_RUN_PIXELS as usize {
             return Ok(None);
         }
