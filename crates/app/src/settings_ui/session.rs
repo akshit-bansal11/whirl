@@ -32,9 +32,10 @@ pub const AUTOSAVE_MS: u32 = 400;
 pub enum Work {
     Apps(Vec<AppChoice>),
     Options(Result<Vec<Setting>, String>),
-    Icon(What, String, Result<String, String>),
-    /// An own icon was made, or not, for this item.
-    Imported(ItemKey, Result<String, String>),
+    /// With the load it was asked in: after another one it is dropped.
+    Icon(u64, What, String, Result<String, String>),
+    /// An own icon was made, or not, for this item, as asked in this load.
+    Imported(u64, ItemKey, Result<String, String>),
     /// Bytes so far and in all of the download.
     Progress(u64, u64),
     Downloaded(Result<(), String>),
@@ -148,6 +149,8 @@ pub struct Session {
     /// What a screen reader was told last.
     said: String,
     saved: bool,
+    /// Counts the loads: an item of an earlier one may share its id with another of this one.
+    generation: u64,
     download: Option<Download>,
 }
 
@@ -166,6 +169,7 @@ impl Session {
             asking: false,
             said: String::new(),
             saved: false,
+            generation: 0,
             download: None,
         }
     }
@@ -188,6 +192,7 @@ impl Session {
     /// before: it is a shell call, which may run messages.
     pub fn load(&mut self, downloads: Option<String>) -> Vec<Effect> {
         let out = vec![Effect::Stop(Timer::Save)];
+        self.generation += 1;
         self.pending = false;
         self.valid = None;
         self.asking = false;
@@ -255,9 +260,10 @@ impl Session {
             model.asked.push((what.clone(), old.clone()));
             let post = self.post.clone();
             let of = what.clone();
+            let generation = self.generation;
             self.app.request_icon(
                 what,
-                Box::new(move |answer| post(Work::Icon(of, old, answer))),
+                Box::new(move |answer| post(Work::Icon(generation, of, old, answer))),
             );
         }
     }
@@ -479,6 +485,7 @@ impl Session {
         };
         let mut out = Vec::new();
         let mut changed = false;
+        let now = self.generation;
         match done {
             Work::Progress(done, total) => {
                 model.addons.progress = (done, total);
@@ -494,12 +501,15 @@ impl Session {
             }
             Work::Apps(apps) => model.apps = apps,
             Work::Options(options) => model.options = Some(options),
-            Work::Icon(what, old, answer) => {
+            Work::Icon(of, ..) if of != now => return out,
+            Work::Icon(_, what, old, answer) => {
                 let before = model.config().clone();
                 model.arrived(&what, &old, answer);
                 changed = *model.config() != before;
             }
-            Work::Imported(key, answer) => {
+            // The icon was made all the same, and the grid lists it.
+            Work::Imported(of, ..) if of != now => model.own = self.app.own_icons(),
+            Work::Imported(_, key, answer) => {
                 model.own = self.app.own_icons();
                 match answer {
                     Ok(name) => changed = model.give_icon(&key, &name),
@@ -710,8 +720,9 @@ impl Session {
         };
         let post = self.post.clone();
         let app = self.app.clone();
+        let generation = self.generation;
         std::thread::spawn(move || {
-            let done = move |answer| post(Work::Imported(key, answer));
+            let done = move |answer| post(Work::Imported(generation, key, answer));
             match source() {
                 Ok(bytes) => app.import_icon(bytes, svg, Box::new(done)),
                 Err(e) => done(Err(e)),

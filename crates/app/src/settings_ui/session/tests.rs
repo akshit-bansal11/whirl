@@ -164,6 +164,16 @@ impl Window {
         config
     }
 
+    /// The answer to the icon asked for at the last load.
+    fn arrival(&self) -> Work {
+        Work::Icon(
+            self.session.generation,
+            site(ADDRESS),
+            "Globe".to_owned(),
+            Ok("auto:0123456789abcdef".to_owned()),
+        )
+    }
+
     /// The next result of this kind that a thread sends.
     fn next(&self, wanted: fn(&Work) -> bool) -> Work {
         loop {
@@ -467,34 +477,29 @@ fn a_field_left_while_closing_is_in_question_is_no_answer() {
 #[test]
 fn a_late_icon_does_not_land_on_what_changed_meanwhile() {
     let mut w = website("late");
-    let answer = || {
-        Work::Icon(
-            site(ADDRESS),
-            "Globe".to_owned(),
-            Ok("auto:0123456789abcdef".to_owned()),
-        )
-    };
-    // The file changed outside and was read again before the answer came.
-    let mut theirs = w.file();
-    if let Some(slot) = &mut theirs.sets[0].slots[0] {
-        slot.body = Body::Action(Action::Open {
-            target: "https://two.example".to_owned(),
-        });
-    }
-    store::save(&w.app.dir, &theirs).expect("outside");
+    w.address("https://two.example");
+    let edited = w.session.editing();
+    assert_eq!(w.session.work(w.arrival()), [Effect::Refresh]);
+    assert_eq!(w.session.editing(), edited);
+}
+
+#[test]
+fn what_was_asked_before_a_reload_is_dropped() {
+    let mut w = website("generation");
+    let old = w.arrival();
+    w.session.import(b"<svg/>".to_vec(), true);
+    let imported = w.next(|w| matches!(w, Work::Imported(..)));
     w.session.load(None);
-    assert_eq!(w.session.work(answer()), [Effect::Refresh]);
-    assert_eq!(w.session.editing(), Some(theirs));
+    let read = w.session.editing();
+    assert_eq!(w.session.work(old), []);
+    assert_eq!(w.session.work(imported), [Effect::Refresh]);
+    assert_eq!(w.session.editing(), read);
 }
 
 #[test]
 fn an_icon_that_arrives_is_saved() {
     let mut w = website("arrived");
-    let done = w.session.work(Work::Icon(
-        site(ADDRESS),
-        "Globe".to_owned(),
-        Ok("auto:0123456789abcdef".to_owned()),
-    ));
+    let done = w.session.work(w.arrival());
     assert_eq!(done, [SAVE, Effect::Refresh]);
     w.save();
     assert_eq!(icon(&w.file()), "auto:0123456789abcdef");
