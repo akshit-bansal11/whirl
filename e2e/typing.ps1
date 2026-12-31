@@ -33,18 +33,19 @@ function Set-Slots($items) {
 # A test window in front, with the keyboard in its field.
 function Start-Box($kind) {
   Remove-Item -LiteralPath $typed -ErrorAction SilentlyContinue
-  $box = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA', '-File', "`"$(Join-Path $PSScriptRoot 'typing-box.ps1')`"", '-Kind', $kind, '-Out', "`"$typed`""
+  # Its console is hidden, or it would be the window taken for the box.
+  $box = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-STA', '-File', "`"$(Join-Path $PSScriptRoot 'typing-box.ps1')`"", '-Kind', $kind, '-Out', "`"$typed`""
   $until = (Get-Date).AddSeconds(30)
   do {
     Start-Sleep -Milliseconds 500
-    $box.Refresh()
-    if ($box.MainWindowHandle -ne 0) {
+    $window = [W.U]::FindWindowW([NullString]::Value, 'Typing sample')
+    if ($window -ne [IntPtr]::Zero -and [W.U]::IsWindowVisible($window)) {
       [W.U]::SetCursorPos(200, 110) | Out-Null
       Set-Button $true
       Set-Button $false
     }
-  } while ([W.U]::GetForegroundWindow() -ne $box.MainWindowHandle -and (Get-Date) -lt $until)
-  Assert-Equal "$kind box in front" $true ([W.U]::GetForegroundWindow() -eq $box.MainWindowHandle)
+  } while (($window -eq [IntPtr]::Zero -or [W.U]::GetForegroundWindow() -ne $window) -and (Get-Date) -lt $until)
+  Assert-Equal "$kind box in front" $true ($window -ne [IntPtr]::Zero -and [W.U]::GetForegroundWindow() -eq $window)
   Start-Sleep -Milliseconds 500
   $box
 }
