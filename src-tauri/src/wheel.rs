@@ -15,7 +15,6 @@ use crate::{context, drag, drop_target, input, run, shell_hotkey, ui, window};
 pub mod converting;
 pub mod quick;
 
-pub use converting::open_for;
 pub use whirl_app::session::{
     AppState, Handle, Host, Job, Last, OpenLink, activate, ask_for_drop, begin_hold, blur,
     cancel_hold, close, close_wheel, current, drop_kept, notify, on_quit, open, opened_at,
