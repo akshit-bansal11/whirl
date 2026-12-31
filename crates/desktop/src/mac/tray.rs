@@ -2,12 +2,15 @@
 
 use std::cell::RefCell;
 
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicPtr, Ordering};
+
 use objc2::runtime::{AnyObject, ClassBuilder, Sel};
 use objc2::{class, msg_send, sel};
 use whirl_app::session::{self, AppState, Host, converting};
 
 use super::sys::{Id, guard, ns, on_main};
-use super::{hotkey, ui};
+use super::{access, hotkey, launch, picker, ui};
 
 const NO_SETTINGS: &str = "The settings window is not on macOS yet";
 
@@ -23,6 +26,33 @@ thread_local! {
 }
 
 pub struct Menu;
+
+/// What the menu entries and the picker are sent to.
+static TARGET: AtomicPtr<AnyObject> = AtomicPtr::new(std::ptr::null_mut());
+const NOTICES: &str = "THIRD-PARTY-NOTICES.txt";
+
+/// Has the main thread show the file picker. From any other thread.
+pub fn ask_for_files() {
+    let target = TARGET.load(Ordering::Relaxed);
+    if !target.is_null() {
+        // SAFETY: our own target, never released, which has this action.
+        unsafe {
+            let _: () = msg_send![target, performSelectorOnMainThread: sel!(pickFiles:), withObject: std::ptr::null_mut::<AnyObject>(), waitUntilDone: false];
+        }
+    }
+}
+
+/// The licences of what the program is made of, in the bundle or beside the program.
+fn notices() -> Option<PathBuf> {
+    let program = std::env::current_exe().ok()?;
+    let beside = program.parent()?;
+    [
+        beside.join(NOTICES),
+        beside.join("../Resources").join(NOTICES),
+    ]
+    .into_iter()
+    .find(|path| path.is_file())
+}
 
 fn set_hidden(pick: fn(Items) -> Id, hidden: bool) {
     if let Some(items) = ITEMS.with_borrow(|items| *items) {
@@ -95,6 +125,19 @@ extern "C-unwind" fn cancel(_: *mut AnyObject, _: Sel, _: Id) {
     guard(|| act(converting::cancel));
 }
 
+extern "C-unwind" fn accessibility(_: *mut AnyObject, _: Sel, _: Id) {
+    guard(access::open_settings);
+}
+
+extern "C-unwind" fn licences(_: *mut AnyObject, _: Sel, _: Id) {
+    guard(|| {
+        let opened = notices().is_some_and(|path| launch::open(&path.to_string_lossy()).is_ok());
+        if !opened {
+            tracing::warn!("licences did not open");
+        }
+    });
+}
+
 extern "C-unwind" fn quit(_: *mut AnyObject, _: Sel, _: Id) {
     guard(|| {
         act(|app| {
@@ -112,11 +155,14 @@ pub fn create(app: &AppState) {
         return;
     };
     type Action = extern "C-unwind" fn(*mut AnyObject, Sel, Id);
-    let actions: [(Sel, Action); 4] = [
+    let actions: [(Sel, Action); 7] = [
         (sel!(openWhirl:), open),
         (sel!(undoLast:), undo),
         (sel!(cancelRun:), cancel),
         (sel!(quitWhirl:), quit),
+        (sel!(openAccessibility:), accessibility),
+        (sel!(openLicences:), licences),
+        (sel!(pickFiles:), picker::show),
     ];
     // SAFETY: each takes the menu item that sent it, as an action does.
     unsafe {
@@ -129,6 +175,7 @@ pub fn create(app: &AppState) {
     // released.
     unsafe {
         let target: Id = msg_send![class, new];
+        TARGET.store(target, Ordering::Relaxed);
         let bar: Id = msg_send![class!(NSStatusBar), systemStatusBar];
         // -1 is as wide as its title.
         let item: Id = msg_send![bar, statusItemWithLength: -1.0f64];
@@ -156,6 +203,10 @@ pub fn create(app: &AppState) {
         let _: () = msg_send![cancel, setHidden: true];
         add("Settings", None);
         add(NO_SETTINGS, None);
+        add("Accessibility settings", Some(sel!(openAccessibility:)));
+        if notices().is_some() {
+            add("Licences", Some(sel!(openLicences:)));
+        }
         add("Quit", Some(sel!(quitWhirl:)));
         let _: () = msg_send![item, setMenu: menu];
         ITEMS.with_borrow_mut(|items| {

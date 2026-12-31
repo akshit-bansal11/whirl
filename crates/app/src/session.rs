@@ -772,7 +772,7 @@ pub fn activate(app: &AppState, session: u32, item: &ItemRef) -> Result<(), Stri
             Some(text)
         });
         drop(running);
-        if let Some(text) = note {
+        if let Some(text) = note.filter(|text| text != run::QUIET) {
             app.post(move |app| notify(app, text));
         }
     });

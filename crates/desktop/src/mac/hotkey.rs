@@ -308,7 +308,7 @@ fn carbon(modifiers: u32) -> u32 {
 /// The place on an ANSI keyboard of a Windows key code.
 // ponytail: by position, so a letter is where a US keyboard has it; ask the current layout when
 // someone with another one sets a letter.
-fn code_of(key: u16) -> Option<u32> {
+pub(super) fn code_of(key: u16) -> Option<u32> {
     const LETTERS: [u32; 26] = [
         0, 11, 8, 2, 14, 3, 5, 4, 34, 38, 40, 37, 46, 45, 31, 35, 12, 15, 1, 17, 32, 9, 13, 7, 16,
         6,
