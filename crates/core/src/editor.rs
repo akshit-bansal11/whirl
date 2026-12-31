@@ -8,6 +8,7 @@ use crate::config::{
     Action, AppWheel, Body, Child, Config, ConvertSource, SLOTS, SetDef, Slot, SystemCommand,
     TextOp,
 };
+pub use crate::config::{MAX_CHILDREN, MAX_OPTIONS};
 use crate::icon_name::{self, IconName};
 use crate::library_names::LIBRARY;
 use crate::validate::is_program;
@@ -17,7 +18,6 @@ pub use arrange::{Refused, Spot, duplicate, fresh, insert, label_at, move_item, 
 
 pub const MAX_SETS: usize = 8;
 pub const MAX_APPS: usize = 32;
-pub const MAX_CHILDREN: usize = 8;
 pub const MIN_STEPS: usize = 2;
 pub const MAX_STEPS: usize = 8;
 const HISTORY: usize = 50;
@@ -135,11 +135,11 @@ fn find_wheel_mut<'a>(c: &'a mut Config, id: &str) -> Option<&'a mut SetDef> {
 }
 
 pub fn slot<'a>(c: &'a Config, set: &str, index: usize) -> Option<&'a Slot> {
-    find_wheel(c, set)?.slots.get(index)?.as_ref()
+    find_wheel(c, set)?.slots.get(index)
 }
 
 pub fn slot_mut<'a>(c: &'a mut Config, set: &str, index: usize) -> Option<&'a mut Slot> {
-    find_wheel_mut(c, set)?.slots.get_mut(index)?.as_mut()
+    find_wheel_mut(c, set)?.slots.get_mut(index)
 }
 
 /// Swaps two slots.
@@ -153,8 +153,14 @@ pub fn move_slot(c: &mut Config, set: &str, from: usize, to: usize) {
 }
 
 pub fn set_slot(c: &mut Config, set: &str, index: usize, slot: Option<Slot>) {
-    if let Some(place) = find_wheel_mut(c, set).and_then(|set| set.slots.get_mut(index)) {
-        *place = slot;
+    let Some(set) = find_wheel_mut(c, set) else {
+        return;
+    };
+    match slot {
+        Some(slot) if index < set.slots.len() => set.slots[index] = slot,
+        Some(slot) if set.slots.len() < SLOTS => set.slots.push(slot),
+        None if index < set.slots.len() => drop(set.slots.remove(index)),
+        _ => {}
     }
 }
 
@@ -176,7 +182,8 @@ fn new_child(action: Action) -> Child {
         id: new_id(),
         label: "Item".to_owned(),
         icon: "lib:circle".to_owned(),
-        action,
+        action: Some(action),
+        items: Vec::new(),
     }
 }
 
@@ -211,7 +218,7 @@ fn empty_set(name: String) -> SetDef {
     SetDef {
         id: new_id(),
         name,
-        slots: vec![None; SLOTS],
+        slots: Vec::new(),
     }
 }
 
@@ -434,7 +441,7 @@ pub struct ActionAt {
 pub fn action_mut(slot: &mut Slot, at: ActionAt) -> Option<&mut Action> {
     let action = match (&mut slot.body, at.child) {
         (Body::Action(action), None) => action,
-        (Body::Ring(children), Some(child)) => &mut children.get_mut(child)?.action,
+        (Body::Ring(children), Some(child)) => children.get_mut(child)?.action.as_mut()?,
         _ => return None,
     };
     match (at.step, action) {

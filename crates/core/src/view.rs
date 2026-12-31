@@ -5,7 +5,9 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::config::{Action, Body, Config, SLOTS, SetDef, Slot, SystemCommand};
+use crate::config::{
+    Action, Body, Child, Config, MAX_CHILDREN, MAX_OPTIONS, SLOTS, SetDef, Slot, SystemCommand,
+};
 use crate::convert::{ConvertOp, Menu, MenuChoice};
 use crate::picture_icon;
 
@@ -150,7 +152,7 @@ pub fn take_action(
 }
 
 /// The most windows the ring shows, and the longest label of one.
-const MAX_WINDOWS: usize = 8;
+const MAX_WINDOWS: usize = MAX_CHILDREN;
 const LABEL_CHARS: usize = 10;
 
 /// The program's name: its exe without ".exe", capitalised and cut to a label.
@@ -281,60 +283,57 @@ pub fn is_converter(set: &str) -> bool {
 /// The pages of the converter wheel, as `whirl-convert menu` listed them.
 pub fn convert_session(menu: &Menu, title: String, session: u32, mode: Mode) -> Session {
     let mut actions = HashMap::new();
-    let sets =
-        menu.pages
-            .iter()
-            .take(4)
-            .map(|page| {
-                let set = page_id(&page.title);
-                let slots = (0u8..)
-                    .zip(page.items.iter().take(SLOTS))
-                    .map(|(slot, item)| {
-                        let at = ItemRef {
-                            set: set.to_owned(),
-                            slot,
-                            child: None,
-                            sub: None,
+    let sets = menu
+        .pages
+        .iter()
+        .take(4)
+        .map(|page| {
+            let set = page_id(&page.title);
+            let slots = (0u8..)
+                .zip(page.items.iter().take(SLOTS))
+                .map(|(slot, item)| {
+                    let at = ItemRef {
+                        set: set.to_owned(),
+                        slot,
+                        child: None,
+                        sub: None,
+                    };
+                    let mut view = plain(&item.label, &item.icon);
+                    view.off.clone_from(&item.off);
+                    // Nothing under an entry that cannot be used can be reached.
+                    if view.off.is_some() {
+                        return Some(view);
+                    }
+                    if !item.choose {
+                        let op = ConvertOp {
+                            to: item.id.clone(),
+                            option: None,
+                            join: item.join,
                         };
-                        let mut view = plain(&item.label, &item.icon);
-                        view.off.clone_from(&item.off);
-                        // Nothing under an entry that cannot be used can be reached.
-                        if view.off.is_some() {
-                            return Some(view);
-                        }
-                        if !item.choose {
-                            let op = ConvertOp {
-                                to: item.id.clone(),
-                                option: None,
-                                join: item.join,
-                            };
-                            actions.insert(at.clone(), SessionAction::Convert(op));
-                        }
-                        if !item.options.is_empty() {
-                            view.direct = !item.choose;
-                            let children = (0u8..).zip(item.options.iter().take(SLOTS)).map(
-                                |(child, option)| {
-                                    let at = ItemRef {
-                                        child: Some(child),
-                                        ..at.clone()
-                                    };
-                                    view_choice(&item.id, &item.icon, option, at, &mut actions)
-                                },
-                            );
-                            view.children = Some(children.collect());
-                        }
-                        Some(view)
-                    });
-                let mut slots: Vec<_> = slots.collect();
-                // Every page has the same eight places, so a format stays where it was learned.
-                slots.resize(SLOTS, None);
-                ViewSet {
-                    id: set.to_owned(),
-                    name: page.title.clone(),
-                    slots,
-                }
-            })
-            .collect();
+                        actions.insert(at.clone(), SessionAction::Convert(op));
+                    }
+                    if !item.options.is_empty() {
+                        view.direct = !item.choose;
+                        let children = (0u8..).zip(item.options.iter().take(MAX_CHILDREN)).map(
+                            |(child, option)| {
+                                let at = ItemRef {
+                                    child: Some(child),
+                                    ..at.clone()
+                                };
+                                view_choice(&item.id, &item.icon, option, at, &mut actions)
+                            },
+                        );
+                        view.children = Some(children.collect());
+                    }
+                    Some(view)
+                });
+            ViewSet {
+                id: set.to_owned(),
+                name: page.title.clone(),
+                slots: slots.collect(),
+            }
+        })
+        .collect();
     Session {
         model: WheelModel {
             session,
@@ -376,7 +375,7 @@ fn view_choice(
         };
         actions.insert(at, SessionAction::Convert(op));
     } else {
-        let options = (0u8..).zip(choice.options.iter().take(SLOTS));
+        let options = (0u8..).zip(choice.options.iter().take(MAX_OPTIONS));
         let children = options.map(|(index, option)| {
             let at = ItemRef {
                 sub: Some(index),
@@ -399,7 +398,7 @@ fn view_set(set: &SetDef, actions: &mut HashMap<ItemRef, SessionAction>) -> View
                 child: None,
                 sub: None,
             };
-            slot.as_ref().map(|slot| view_slot(slot, at, actions))
+            Some(view_slot(slot, at, actions))
         })
         .collect();
     ViewSet {
@@ -435,23 +434,38 @@ fn view_slot(slot: &Slot, at: ItemRef, actions: &mut HashMap<ItemRef, SessionAct
                     child: Some(index),
                     ..at.clone()
                 };
-                ViewItem {
-                    label: child.label.clone(),
-                    icon: picture_icon::shown(&child.icon, Some(&child.action)),
-                    hold: register(&child.action, at, actions),
-                    lazy: false,
-                    children: None,
-                    default_child: None,
-                    direct: false,
-                    detail: None,
-                    off: None,
-                }
+                view_child(child, at, actions)
             });
             item.children = Some(children.collect());
         }
         Body::OpenWindows => item.lazy = true,
     }
     item
+}
+
+/// An item of a submenu, with the third level behind it.
+fn view_child(
+    child: &Child,
+    at: ItemRef,
+    actions: &mut HashMap<ItemRef, SessionAction>,
+) -> ViewItem {
+    let mut view = plain(
+        &child.label,
+        &picture_icon::shown(&child.icon, child.action.as_ref()),
+    );
+    if let Some(action) = &child.action {
+        view.hold = register(action, at, actions);
+    } else {
+        let items = (0u8..).zip(&child.items).map(|(index, item)| {
+            let at = ItemRef {
+                sub: Some(index),
+                ..at.clone()
+            };
+            view_child(item, at, actions)
+        });
+        view.children = Some(items.collect());
+    }
+    view
 }
 
 /// Records what `at` runs and returns whether it needs a hold.
@@ -524,7 +538,7 @@ mod tests {
             [sets[0].id.as_str(), sets[1].id.as_str()],
             ["convert", "tools"]
         );
-        assert_eq!(sets[0].slots.len(), 8);
+        assert_eq!(sets[0].slots.len(), 3);
         let open = Some(&session);
         let op = |to: &str, option: Option<&str>, join| {
             SessionAction::Convert(ConvertOp {
@@ -608,7 +622,7 @@ mod tests {
         ] {
             assert_eq!(session.actions.get(&item), None, "{item:?}");
         }
-        assert!(session.model.sets[1].slots[6].is_none());
+        assert!(session.model.sets[1].slots.len() < 8);
         let windows = session.model.sets[0].slots[5].as_ref().unwrap();
         assert!(windows.lazy && windows.children.is_none());
     }

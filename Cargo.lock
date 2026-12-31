@@ -2429,6 +2429,7 @@ dependencies = [
  "serde_json",
  "tracing",
  "whirl-app",
+ "whirl-convert",
  "whirl-core",
  "whirl-render",
  "win",

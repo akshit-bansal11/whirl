@@ -201,7 +201,7 @@ impl Model {
                         id: &c.id,
                         label: &c.label,
                         icon: &c.icon,
-                        action: Some(&c.action),
+                        action: c.action.as_ref(),
                     })
             }
         }
@@ -241,7 +241,8 @@ impl Model {
     pub fn rows(&self) -> (Vec<String>, usize) {
         let name = editor::wheel_display_name(self.config(), &self.wheel);
         let mut rows = vec![format!("Wheel: {name}")];
-        for i in 0..8 {
+        let places = super::super::wheel::places(self);
+        for i in 0..places {
             let label = editor::label_at(self.config(), &self.wheel, Spot::Slot(i));
             let sub = editor::ring(self.config(), &self.wheel, i).is_some();
             rows.push(match label {
@@ -263,7 +264,7 @@ impl Model {
         let selected = match self.sel {
             _ if self.hub => 0,
             Spot::Slot(i) => 1 + i,
-            Spot::Child(_, i) => 9 + i,
+            Spot::Child(_, i) => 1 + places + i,
         };
         (rows, selected)
     }
@@ -405,9 +406,7 @@ impl Model {
     fn locate(&self, key: &ItemKey) -> Option<Spot> {
         let slots = &editor::find_wheel(self.config(), &key.wheel)?.slots;
         let outer = key.ring.as_ref().unwrap_or(&key.id);
-        let slot = slots
-            .iter()
-            .position(|s| s.as_ref().is_some_and(|s| s.id == *outer))?;
+        let slot = slots.iter().position(|s| s.id == *outer)?;
         if key.ring.is_none() {
             return Some(Spot::Slot(slot));
         }
@@ -441,7 +440,7 @@ impl Model {
             return key;
         };
         let mut found = Vec::new();
-        for slot in wheel.slots.iter().flatten() {
+        for slot in &wheel.slots {
             if slot.id == key.id {
                 found.push(None);
             }

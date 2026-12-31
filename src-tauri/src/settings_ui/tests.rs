@@ -837,15 +837,12 @@ fn shape(c: &Config) -> Vec<String> {
     c.sets[0]
         .slots
         .iter()
-        .map(|slot| match slot {
-            None => String::new(),
-            Some(slot) => match &slot.body {
-                Body::Ring(children) => {
-                    let names: Vec<&str> = children.iter().map(|c| c.label.as_str()).collect();
-                    format!("{}[{}]", slot.label, names.join(" "))
-                }
-                _ => slot.label.clone(),
-            },
+        .map(|slot| match &slot.body {
+            Body::Ring(children) => {
+                let names: Vec<&str> = children.iter().map(|c| c.label.as_str()).collect();
+                format!("{}[{}]", slot.label, names.join(" "))
+            }
+            _ => slot.label.clone(),
         })
         .collect()
 }
@@ -854,15 +851,19 @@ fn shape(c: &Config) -> Vec<String> {
 fn free(window: HWND, app: &Arc<Fake>, i: usize) {
     click_wheel(window, slot_at(window, i));
     click(window, "Delete");
-    until("a free slot", || app.config().sets[0].slots[i].is_none());
+    until("a free slot", || {
+        app.config().sets[0].slots.get(i).is_none()
+    });
 }
 
 /// Empties the first slot, which is selected, and puts a new item of a kind there.
 fn add(window: HWND, app: &Arc<Fake>, tile: &str) {
     click(window, "Delete");
-    until("an empty slot", || app.config().sets[0].slots[0].is_none());
+    until("an empty slot", || {
+        app.config().sets[0].slots.first().is_none()
+    });
     click(window, tile);
-    until(tile, || app.config().sets[0].slots[0].is_some());
+    until(tile, || app.config().sets[0].slots.first().is_some());
 }
 
 #[test]
@@ -926,8 +927,9 @@ fn escape_closes_from_any_page_and_field_and_keeps_the_edit() {
 }
 
 fn label_of(c: &Config) -> String {
-    c.sets[0].slots[0]
-        .as_ref()
+    c.sets[0]
+        .slots
+        .first()
         .map(|s| s.label.clone())
         .unwrap_or_default()
 }
@@ -1284,14 +1286,15 @@ fn a_dropped_file_and_picked_icons() {
     }
     add(window, &app, "App");
     let icon = |app: &Arc<Fake>| {
-        app.config().sets[0].slots[0]
-            .as_ref()
+        app.config().sets[0]
+            .slots
+            .first()
             .map(|s| s.icon.clone())
             .unwrap_or_default()
     };
     until("its icon", || icon(&app) == "Smile");
     click(window, "Undo");
-    until("one step", || app.config().sets[0].slots[0].is_none());
+    until("one step", || app.config().sets[0].slots.first().is_none());
 
     // One that has none says so.
     click(window, "Website");
@@ -1392,8 +1395,9 @@ fn every_action_is_filled_and_read_back() {
     let app = fake("actions");
     let window = open(&app, None);
     let saved = || {
-        store::load(&app.dir).config.sets[0].slots[0]
-            .as_ref()
+        store::load(&app.dir).config.sets[0]
+            .slots
+            .first()
             .and_then(|slot| match &slot.body {
                 Body::Action(action) => Some(action.clone()),
                 _ => None,
@@ -1543,8 +1547,9 @@ fn the_window() {
     let window = open(&app, None);
     type_in(labelled(window, "Name"), "Renamed");
     let renamed = |c: &Config| {
-        c.sets[0].slots[0]
-            .as_ref()
+        c.sets[0]
+            .slots
+            .first()
             .is_some_and(|s| s.label == "Renamed")
     };
     until("the rename", || renamed(&app.config()));
@@ -1601,7 +1606,7 @@ fn the_window() {
     click(window, "Delete wheel");
     until("the removal", || app.config().apps.len() == 1);
     click(window, "Again");
-    let first = |i: usize| app.config().sets[0].slots[i].as_ref().map(|s| s.id.clone());
+    let first = |i: usize| app.config().sets[0].slots.get(i).map(|s| s.id.clone());
     let one = first(0);
     wheel_key(window, 0x27, true);
     until("the move", || first(1) == one);
@@ -2048,7 +2053,7 @@ fn a_half_typed_site_is_not_asked_while_closing_is_in_question() {
     click_wheel(window, slot_at(window, 5));
     click(window, "Website");
     until("the second site", || {
-        app.config().sets[0].slots[5].is_some()
+        app.config().sets[0].slots.get(5).is_some()
     });
     sleep(Duration::from_millis(700));
     lock(&app.asked).clear();
@@ -2110,7 +2115,7 @@ fn a_host_changed_and_closed_at_once_saves_no_old_site_icon() {
     let mut config = defaults();
     let mut item = super::form::Tile::Website.slot();
     item.icon = "auto:0123456789abcdef".to_owned();
-    config.sets[0].slots[0] = Some(item);
+    config.sets[0].slots[0] = item;
     store::save(&app.dir, &config).expect("config");
     *lock(&app.config) = config;
     let window = open(&app, None);
@@ -2158,8 +2163,9 @@ fn every_icon_of_the_grid_is_reached_by_wheel_and_keys() {
         .map(|i| i.name.clone())
         .unwrap_or_default();
     until("the last icon", || {
-        app.config().sets[0].slots[0]
-            .as_ref()
+        app.config().sets[0]
+            .slots
+            .first()
             .is_some_and(|s| s.icon == last)
     });
     let _ = super::close();

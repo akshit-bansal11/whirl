@@ -66,14 +66,13 @@ fn first_of(slot: usize) -> (String, String) {
         .sets
         .first()
         .and_then(|set| set.slots.get(slot))
-        .and_then(Option::as_ref)
         .and_then(|slot| match &slot.body {
             Body::Ring(children) => children.first(),
             _ => None,
         });
     match first {
         Some(child) => match &child.action {
-            Action::Open { target } => (child.label.clone(), target.clone()),
+            Some(Action::Open { target }) => (child.label.clone(), target.clone()),
             _ => Default::default(),
         },
         None => Default::default(),

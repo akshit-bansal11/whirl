@@ -389,6 +389,7 @@ impl Tile {
                 "Submenu".clone_into(&mut slot.label);
                 let first = Self::App.slot();
                 slot.body = Body::Ring(vec![Child {
+                    items: Vec::new(),
                     id: first.id,
                     label: first.label,
                     icon: first.icon,
@@ -803,6 +804,7 @@ fn panel_items(model: &Model) -> Vec<Item> {
             push_error(&mut out, model.action_error(None));
         }
         (Some(action), _) => action_items(&mut out, model, action, None),
+        (None, None) => out.push(Item::Hint("It holds further items.".to_owned())),
         (None, Some(Body::Ring(children))) => {
             let n = children.len();
             out.push(Item::Hint(format!(

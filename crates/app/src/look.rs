@@ -3,11 +3,11 @@
 //! 520 x 520 square. Nothing is drawn here.
 
 use whirl_core::geometry::{
-    self, C, Fitted, HUB, HUE, ICON, OUTER, R, SLOT_ICON, THIN, THIN_FONT, THIN_ICON, encode,
-    from_oklab, ring_label, shade, slot_label, text_width, thin_line, to_oklab,
+    self, C, Fitted, HUB, HUE, ICON, OPTION_OUTER, OUTER, R, SLOT_ICON, encode, from_oklab,
+    option_label, ring_label, shade, slot_label, text_width, to_oklab,
 };
 use whirl_core::view::ViewItem;
-use whirl_core::wheel_state::{State, clip, fan_of, label_width, outer_text, shown};
+use whirl_core::wheel_state::{State, fan_of, shown};
 
 use crate::motion::{Lit, Pose};
 
@@ -205,11 +205,9 @@ pub struct Place {
     /// The middle of the icon.
     pub x: f32,
     pub icon_y: f32,
-    /// The middle of the label and its baseline, before the turn about the icon.
+    /// The middle of the label and its baseline.
     pub text_x: f32,
     pub text_y: f32,
-    /// Degrees clockwise.
-    pub turn: f32,
     pub font: f32,
     pub icon: f32,
     pub label: String,
@@ -224,7 +222,6 @@ fn stacked(at: Fitted, icon: f64) -> Place {
         icon_y: at.icon_y as f32,
         text_x: at.x as f32,
         text_y: at.text_y as f32,
-        turn: 0.0,
         font: at.font as f32,
         icon: icon as f32,
         label: at.text,
@@ -243,28 +240,8 @@ pub fn place_with(
     item: &ViewItem,
     width: &mut dyn FnMut(&str, f64) -> f64,
 ) -> Place {
-    if drawn.r.1 == THIN {
-        let mut label = outer_text(item);
-        let mut line = thin_line(drawn.a.0, drawn.a.1, label_width(&label));
-        if line.chars < label_width(&label) {
-            label = match line.chars {
-                0 => String::new(),
-                fit => clip(&label, fit),
-            };
-            line = thin_line(drawn.a.0, drawn.a.1, label_width(&label));
-        }
-        Place {
-            x: line.x as f32,
-            icon_y: line.y as f32,
-            text_x: line.text_x as f32,
-            text_y: line.text_y as f32,
-            turn: line.turn as f32,
-            font: THIN_FONT as f32,
-            icon: THIN_ICON as f32,
-            label,
-            more: String::new(),
-            line: 0.0,
-        }
+    if drawn.r.1 == OPTION_OUTER {
+        stacked(option_label(drawn.a.0, drawn.a.1, &item.label, width), ICON)
     } else if drawn.gap > 2.0 {
         stacked(ring_label(drawn.a.0, drawn.a.1, &item.label, width), ICON)
     } else {
@@ -281,8 +258,10 @@ pub struct Style {
     /// The stroke just inside the outer edge, and its width.
     pub edge: Rgba,
     pub width: f32,
-    /// The icon and the label.
+    /// The icon.
     pub ink: Rgba,
+    /// The label: white on every level, the colour of the place is left to the icon and the edge.
+    pub name: Rgba,
     /// A contrast theme outlines the whole sector as well.
     pub outline: Option<Rgba>,
 }
@@ -326,6 +305,11 @@ pub fn style(drawn: &Drawn<'_>, item: &ViewItem, colours: &Colours, lit: f32) ->
             None => 2.0 + 3.0 * lit,
         },
         ink,
+        // A contrast theme's colours are the system's; what cannot be used stays grey.
+        name: match colours.contrast {
+            None if item.off.is_none() => colours.text,
+            _ => ink,
+        },
         outline: colours.contrast.map(|_| colours.text),
     }
 }
@@ -427,7 +411,6 @@ pub fn ring_sectors<'a>(
     let n = held.len();
     // The child whose options are showing keeps the plain colour: the shades are for them.
     let first = usize::from(sub.is_some());
-    let outer = if sub.is_some() { THIN } else { OUTER };
     held.into_iter()
         .enumerate()
         .map(|(i, item)| Drawn {
@@ -437,7 +420,15 @@ pub fn ring_sectors<'a>(
                 None => HUE[ring % HUE.len()],
             },
             selected: Some(i) == kid || (sub.is_some() && i == 0),
-            r: (geometry::G, outer),
+            // The options are lower than the child they came from.
+            r: (
+                geometry::G,
+                if sub.is_some() && i > 0 {
+                    OPTION_OUTER
+                } else {
+                    OUTER
+                },
+            ),
             a: (
                 fan.start + (i as f64 - 0.5) * fan.width,
                 fan.start + (i as f64 + 0.5) * fan.width - shave(n),

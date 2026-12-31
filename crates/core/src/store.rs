@@ -195,6 +195,34 @@ mod tests {
     use crate::config::{Action, Body, Child, Slot};
     use crate::defaults::defaults;
 
+    #[test]
+    fn a_file_with_eight_places_and_gaps_is_read_without_loss() {
+        let old = include_str!("../tests/fixtures/config_8_places.json");
+        let config = parse(old.as_bytes()).unwrap();
+        let written = serde_json::to_value(&config).unwrap();
+        let mut expected: serde_json::Value = serde_json::from_str(old).unwrap();
+        // Only the empty places are gone: every item is there, in its order.
+        fn close_gaps(value: &mut serde_json::Value) {
+            match value {
+                serde_json::Value::Array(all) => {
+                    all.retain(|v| !v.is_null());
+                    all.iter_mut().for_each(close_gaps);
+                }
+                serde_json::Value::Object(map) => map.values_mut().for_each(close_gaps),
+                _ => {}
+            }
+        }
+        close_gaps(&mut expected);
+        assert_eq!(written, expected);
+        assert_eq!(config.sets[0].slots.len(), 7);
+        assert!(!config.text.slots.is_empty() && !config.apps.is_empty());
+        assert!(
+            !String::from_utf8(encode(&config).unwrap())
+                .unwrap()
+                .contains("null")
+        );
+    }
+
     fn backups(dir: &Path) -> Vec<Vec<u8>> {
         fs::read_dir(dir)
             .unwrap()
@@ -355,7 +383,7 @@ mod tests {
     #[test]
     fn config_too_large_to_load_is_not_saved() {
         let dir = tempfile::tempdir().unwrap();
-        let ring: Vec<Child> = (0..8)
+        let ring: Vec<Child> = (0..10)
             .map(|i| Child {
                 id: format!("c{i}"),
                 label: "Paste".to_string(),

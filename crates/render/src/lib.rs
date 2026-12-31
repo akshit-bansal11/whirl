@@ -20,9 +20,10 @@ use std::path::PathBuf;
 use tiny_skia::{Path, PathBuilder, Transform};
 use whirl_app::look::{
     self, Drawn, Matrix, NOTE_BASELINE, NOTE_FONT, NOTE_LINE, NOTE_SIDE, PICTURE_GROW, Rgba, STILL,
-    about, about_centre, chain,
+    about_centre, chain,
 };
 use whirl_app::motion::{Lit, Pose};
+use whirl_core::config::{MAX_CHILDREN, SLOTS};
 use whirl_core::geometry::{C, CHAR, HUB, R, SIZE, hub_low_text, hub_name, pt, sector, text_width};
 use whirl_core::picture_icon;
 use whirl_core::view::WheelModel;
@@ -41,6 +42,8 @@ use text::{Fonts, Role};
 
 /// Pieces of the hold ring and of the arcs of sectors.
 const QUARTER: f64 = 90.0;
+/// A place for every slot and every item of the open ring, as `shift` counts them.
+const SHIFTS: usize = SLOTS + MAX_CHILDREN;
 
 /// Fonts and what has been made of them and of icons. One is enough for an app: it can be made on
 /// any thread, once, at start.
@@ -101,7 +104,7 @@ struct Scene<'a> {
     /// A contrast theme: every icon takes the colour it is given.
     system: bool,
     /// How far each item is from its place: the slots, then the places of the open ring.
-    shift: [(f32, f32); 16],
+    shift: [(f32, f32); SHIFTS],
     /// Which of a sector is drawn: `ALL`, `BODY` or `CONTENT`.
     part: u8,
 }
@@ -361,14 +364,13 @@ impl Scene<'_> {
             // `text` makes a wider one smaller, to the wheel font's width.
             f64::from(line.width).min(text_width(text, font))
         });
-        // The line of the thin ring turns along the arc.
-        let turn = about((place.x, place.icon_y), 1.0, place.turn);
-        let with = ink(style.ink, opacity, chain(turn, upright));
+        let with = ink(style.ink, opacity, upright);
         self.icon(&item.icon, (place.x, place.icon_y), place.icon, faded, with);
+        let words = ink(style.name, opacity, upright);
         let at = (place.text_x, place.text_y);
-        self.text(&place.label, at, place.font, false, with);
+        self.text(&place.label, at, place.font, false, words);
         let below = (place.text_x, place.text_y + place.line);
-        self.text(&place.more, below, place.font, false, with);
+        self.text(&place.more, below, place.font, false, words);
     }
 
     /// The pages and rings, from the oldest to the newest.
@@ -454,7 +456,7 @@ impl Scene<'_> {
             let (local, upright) = look::fan_turn(drawn, from, out);
             // A ring on its way back has nothing that slides.
             let (dx, dy) = pose
-                .and_then(|_| self.shift.get(8 + i).copied())
+                .and_then(|_| self.shift.get(SLOTS + i).copied())
                 .unwrap_or_default();
             let upright = chain([1.0, 0.0, 0.0, 1.0, dx, dy], upright);
             // The child whose options are showing stays lit, as the slot of a ring does.
@@ -582,7 +584,7 @@ impl Renderer {
         frame: Frame,
         colours: &Colours,
     ) -> Option<Rect> {
-        self.draw_shifted(surface, state, frame, colours, [(0.0, 0.0); 16])
+        self.draw_shifted(surface, state, frame, colours, [(0.0, 0.0); SHIFTS])
     }
 
     /// `draw` with items away from their places, for the settings, where they slide.
@@ -592,7 +594,7 @@ impl Renderer {
         state: &State,
         frame: Frame,
         colours: &Colours,
-        shift: [(f32, f32); 16],
+        shift: [(f32, f32); SHIFTS],
     ) -> Option<Rect> {
         let k = surface.size() as f32 / SIZE as f32;
         let grow = 0.96 + 0.04 * frame.enter;
@@ -643,7 +645,7 @@ impl Renderer {
             base: STILL,
             scale: 1.0,
             system: contrast,
-            shift: [(0.0, 0.0); 16],
+            shift: [(0.0, 0.0); SHIFTS],
             part: ALL,
         };
         let middle = size as f32 / 2.0;

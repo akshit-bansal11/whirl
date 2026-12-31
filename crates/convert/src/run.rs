@@ -12,8 +12,8 @@ use crate::docs::archive::{mark, mark_of};
 use crate::{
     Choice, Ctx, Error, FAMILIES, Family, Input, Job, Kind, LIMITS, Offer, Setting, Settings,
 };
+use whirl_core::config::SLOTS;
 
-const SLOTS: usize = 8;
 /// The most bytes of settings that are read.
 const SETTINGS_LIMIT: u64 = 1 << 20;
 
@@ -92,9 +92,15 @@ pub fn menu_for(extensions: &[&str], count: usize, files: &[PathBuf]) -> String 
         (["Convert", "Convert 2"], conversions),
         (["Edit", "Edit 2"], edits),
     ] {
+        // A second page only when one cannot hold them, and never for a single entry.
+        let first = if list.len() > SLOTS {
+            SLOTS.min(list.len() - 2)
+        } else {
+            list.len()
+        };
         let mut list = list.into_iter();
-        for title in titles {
-            let items: Vec<Offer> = list.by_ref().take(SLOTS).collect();
+        for (title, count) in titles.into_iter().zip([first, SLOTS]) {
+            let items: Vec<Offer> = list.by_ref().take(count).collect();
             if !items.is_empty() {
                 pages.push(Page { title, items });
             }
@@ -298,6 +304,7 @@ pub fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use whirl_core::config::{MAX_CHILDREN, MAX_OPTIONS};
 
     #[test]
     fn settings_are_read_whole_or_not_at_all() {
@@ -444,7 +451,7 @@ mod tests {
             .collect()
     }
 
-    /// The entries of one page or ring are at most eight and their icons all differ.
+    /// The entries of one page or ring are at most ten and their icons all differ.
     fn distinct(entries: &[Value]) {
         assert!(entries.len() <= SLOTS, "{entries:?}");
         let mut icons: Vec<&str> = entries
@@ -459,7 +466,11 @@ mod tests {
     fn ring(options: &Value) {
         if let Some(options) = options.as_array() {
             distinct(options);
-            options.iter().for_each(|o| ring(&o["options"]));
+            for option in options {
+                let third = option["options"].as_array();
+                assert!(third.is_none_or(|t| t.len() <= MAX_OPTIONS), "{option:?}");
+                ring(&option["options"]);
+            }
         }
     }
 
@@ -519,7 +530,7 @@ mod tests {
                     let shown = format!("{} {}", at.text, at.more);
                     assert_eq!(shown.trim_end(), label, "{n}/{i}");
                 }
-                for count in 1..=SLOTS {
+                for count in 1..=MAX_CHILDREN {
                     let arc = child_arc(i, n, count);
                     let (a0, a1) = (arc.start - arc.width / 2.0, arc.start + arc.width / 2.0);
                     for label in &children {

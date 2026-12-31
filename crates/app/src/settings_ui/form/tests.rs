@@ -252,8 +252,8 @@ fn a_half_typed_value_stays_with_its_item() {
 #[test]
 fn the_same_id_on_another_wheel_is_another_item() {
     let mut config = defaults();
-    let id = config.sets[0].slots[1].as_ref().map(|s| s.id.clone());
-    if let Some(slot) = &mut config.text.slots[0] {
+    let id = config.sets[0].slots.get(1).map(|s| s.id.clone());
+    if let Some(slot) = config.text.slots.first_mut() {
         slot.id = id.unwrap_or_default();
     }
     let text = config.text.id.clone();

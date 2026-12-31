@@ -145,14 +145,14 @@ fn pictures_of_items_are_drawn_and_a_missing_one_has_a_stand_in() {
     .into_iter()
     .enumerate()
     {
-        config.sets[0].slots[i] = Some(Slot {
+        config.sets[0].slots[i] = Slot {
             id: format!("p{i}"),
             label: format!("Picture {i}"),
             icon: icon.to_owned(),
             body: Body::Action(Action::Open {
                 target: "x".to_owned(),
             }),
-        });
+        };
     }
     let mut renderer = Renderer::new();
     renderer.pictures_dir = Some(dir);
@@ -352,7 +352,7 @@ fn a_frame_is_fast_enough_and_its_memory_is_given_back() {
             ("page turn", wheel(&[]), wheel(&[Key::PageDown])),
             ("ring", wheel(&[]), wheel(&[Key::Char('1')])),
             ("highlight", wheel(&[]), wheel(&[Key::Right])),
-            ("thin ring", shaded(2, false), shaded(2, true)),
+            ("third level", shaded(2, false), shaded(2, true)),
         ] {
             // The best of three: other work on the machine only ever adds time.
             let (median, worst) = (0..3)

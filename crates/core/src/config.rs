@@ -3,7 +3,10 @@
 use serde::{Deserialize, Serialize};
 
 pub const CONFIG_VERSION: u32 = 1;
-pub const SLOTS: usize = 8;
+/// The most items on a wheel, in the ring of one of them, and behind an item of that ring.
+pub const SLOTS: usize = 10;
+pub const MAX_CHILDREN: usize = 10;
+pub const MAX_OPTIONS: usize = 5;
 
 fn on() -> bool {
     true
@@ -61,7 +64,17 @@ pub struct Config {
 pub struct SetDef {
     pub id: String,
     pub name: String,
-    pub slots: Vec<Option<Slot>>, // exactly 8
+    /// 0 to [`SLOTS`] items, which share the whole circle.
+    #[serde(deserialize_with = "filled")]
+    pub slots: Vec<Slot>,
+}
+
+/// Older files have eight places, some of them `null`: those fall away, and the order stays.
+fn filled<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Vec<Slot>, D::Error> {
+    Ok(Vec::<Option<Slot>>::deserialize(from)?
+        .into_iter()
+        .flatten()
+        .collect())
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -94,7 +107,12 @@ pub struct Child {
     pub id: String,
     pub label: String,
     pub icon: String,
-    pub action: Action,
+    /// What picking it runs. An item of a submenu has this or `items`, never both.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<Action>,
+    /// The third level: 1 to [`MAX_OPTIONS`] items, which hold no items of their own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub items: Vec<Child>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

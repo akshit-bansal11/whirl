@@ -8,14 +8,13 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use crate::config::{MAX_CHILDREN, MAX_OPTIONS};
 use crate::convert::{Menu, MenuChoice, MenuItem, MenuPage};
 use crate::text::web_address;
 
 pub const LOCAL: &str = "Addresses on this PC or network are not downloaded";
 /// The most `yt-dlp -J` may say.
 pub const MOST_JSON: u64 = 16 << 20;
-/// The most entries of a ring.
-const RING: usize = 8;
 const RATES: [u32; 6] = [96, 128, 160, 192, 256, 320];
 
 /// What a drag that carries no files carries.
@@ -521,7 +520,8 @@ fn heights(listing: &Listing, container: Container) -> Vec<(u32, &Format, Option
     });
     all.dedup_by_key(|(height, _)| *height);
     all.into_iter()
-        .take(RING)
+        // Two groups of the third level.
+        .take(2 * MAX_OPTIONS)
         .map(|(height, (_, video, sound))| (height, video, sound))
         .collect()
 }
@@ -613,6 +613,23 @@ fn group(id: &str, label: &str, options: Vec<MenuChoice>, off: Option<String>) -
     }
 }
 
+/// The group of `options`, and after it one of the lesser ones that the third level had no room
+/// for, if there are any.
+fn groups(
+    id: &str,
+    label: &str,
+    options: Vec<MenuChoice>,
+    lesser: Vec<MenuChoice>,
+    off: Option<String>,
+) -> Vec<MenuChoice> {
+    let mut all = vec![group(id, label, options, off)];
+    if !lesser.is_empty() {
+        let (id, label) = (format!("{id}-low"), format!("{label} low"));
+        all.push(group(&id, &label, lesser, None));
+    }
+    all
+}
+
 fn item(id: &str, label: &str, icon: &str, choose: bool, options: Vec<MenuChoice>) -> MenuItem {
     MenuItem {
         id: id.to_owned(),
@@ -628,8 +645,8 @@ fn item(id: &str, label: &str, icon: &str, choose: bool, options: Vec<MenuChoice
 fn video_ring(listing: &Listing, plans: &mut Plans) -> Vec<MenuChoice> {
     [Container::Mp4, Container::Webm, Container::Mkv]
         .into_iter()
-        .map(|container| {
-            let options: Vec<_> = heights(listing, container)
+        .flat_map(|container| {
+            let mut options: Vec<_> = heights(listing, container)
                 .into_iter()
                 .map(|(height, video, sound)| {
                     let mut note = Vec::new();
@@ -653,7 +670,15 @@ fn video_ring(listing: &Listing, plans: &mut Plans) -> Vec<MenuChoice> {
             let off = options
                 .is_empty()
                 .then(|| format!("No {} without re-encoding", container.label()));
-            group(container.extension(), container.label(), options, off)
+            // The highest come first.
+            let lesser = options.split_off(options.len().min(MAX_OPTIONS));
+            groups(
+                container.extension(),
+                container.label(),
+                options,
+                lesser,
+                off,
+            )
         })
         .collect()
 }
@@ -691,7 +716,7 @@ fn audio_ring(listing: &Listing, plans: &mut Plans) -> Vec<MenuChoice> {
     };
     [Sound::Mp3, Sound::M4a, Sound::Opus]
         .into_iter()
-        .map(|sound| {
+        .flat_map(|sound| {
             let plan = |source: &Format, rate| Plan {
                 video: None,
                 audio: Some(source.id.clone()),
@@ -703,18 +728,19 @@ fn audio_ring(listing: &Listing, plans: &mut Plans) -> Vec<MenuChoice> {
                 .iter()
                 .filter(|f| f.audio == Track::Is(sound.codec()))
                 .max_by(loudest);
+            let kept = usize::from(original.is_some());
             if let Some(&original) = original {
                 options.push(plans.choice("Original".to_owned(), None, plan(original, None)));
             }
             for &rate in &rates {
-                // Eight places.
-                if options.len() < RING {
-                    let label = format!("{rate} kbps");
-                    options.push(plans.choice(label, None, plan(best, Some(rate))));
-                }
+                let label = format!("{rate} kbps");
+                options.push(plans.choice(label, None, plan(best, Some(rate))));
             }
             let id = sound.extension();
-            group(id, &id.to_uppercase(), options, None)
+            // The rates go up: "Original" and the highest stay together.
+            let over = options.len().saturating_sub(MAX_OPTIONS);
+            let lesser = options.drain(kept..kept + over).collect();
+            groups(id, &id.to_uppercase(), options, lesser, None)
         })
         .collect()
 }
@@ -739,7 +765,7 @@ fn subtitle_ring(listing: &Listing, language: &str, plans: &mut Plans) -> Vec<Me
         (rank, s.lang.clone())
     });
     all.into_iter()
-        .take(RING)
+        .take(MAX_CHILDREN)
         .map(|s| {
             let plan = Plan {
                 video: None,

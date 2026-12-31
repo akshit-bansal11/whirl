@@ -12,7 +12,8 @@ fn child(id: &str) -> Child {
         id: id.to_owned(),
         label: id.to_owned(),
         icon: "Circle".to_owned(),
-        action: open(id),
+        action: Some(open(id)),
+        items: Vec::new(),
     }
 }
 
@@ -33,7 +34,7 @@ fn plain_slot() -> Slot {
     a_slot("plain-slot", Body::Action(open("plain")))
 }
 
-fn set(id: &str, slots: Vec<Option<Slot>>) -> SetDef {
+fn set(id: &str, slots: Vec<Slot>) -> SetDef {
     SetDef {
         id: id.to_owned(),
         name: id.to_owned(),
@@ -49,13 +50,13 @@ fn config() -> Config {
         version: 1,
         hotkey: "Ctrl+Space".to_owned(),
         sets: vec![
-            set("set-a", vec![Some(ring_slot()), Some(plain_slot()), None]),
-            set("set-b", vec![None]),
+            set("set-a", vec![ring_slot(), plain_slot()]),
+            set("set-b", Vec::new()),
         ],
-        text: set("text-set", vec![Some(ring_slot())]),
+        text: set("text-set", vec![ring_slot()]),
         apps: vec![AppWheel {
             exe: "editor.exe".to_owned(),
-            set: set("app-set", vec![Some(ring_slot())]),
+            set: set("app-set", vec![ring_slot()]),
         }],
     }
 }
@@ -66,7 +67,7 @@ fn after(change: impl FnOnce(&mut Config)) -> Config {
     c
 }
 
-fn slots<'a>(c: &'a Config, id: &str) -> &'a [Option<Slot>] {
+fn slots<'a>(c: &'a Config, id: &str) -> &'a [Slot] {
     &find_wheel(c, id).expect("wheel").slots
 }
 
@@ -160,8 +161,8 @@ fn keeps_only_the_most_recent_50_snapshots() {
 #[test]
 fn swaps_slots_and_ignores_invalid_or_unchanged_moves() {
     let moved = after(|c| move_slot(c, "set-a", 0, 1));
-    assert_eq!(slots(&moved, "set-a")[0], Some(plain_slot()));
-    assert_eq!(slots(&moved, "set-a")[1], Some(ring_slot()));
+    assert_eq!(slots(&moved, "set-a")[0], plain_slot());
+    assert_eq!(slots(&moved, "set-a")[1], ring_slot());
     assert_eq!(after(|c| move_slot(c, "set-a", 0, 0)), config());
     assert_eq!(after(|c| move_slot(c, "missing", 0, 1)), config());
     assert_eq!(after(|c| move_slot(c, "set-a", 0, 9)), config());
@@ -170,9 +171,9 @@ fn swaps_slots_and_ignores_invalid_or_unchanged_moves() {
 #[test]
 fn sets_or_clears_only_a_valid_slot() {
     let changed = after(|c| set_slot(c, "set-a", 1, Some(ring_slot())));
-    assert_eq!(slots(&changed, "set-a")[1], Some(ring_slot()));
+    assert_eq!(slots(&changed, "set-a")[1], ring_slot());
     let removed = after(|c| set_slot(c, "set-a", 0, None));
-    assert_eq!(slots(&removed, "set-a")[0], None);
+    assert_eq!(slots(&removed, "set-a"), [plain_slot()]);
     assert_eq!(
         after(|c| set_slot(c, "set-a", 0, Some(ring_slot()))),
         config()
@@ -183,13 +184,13 @@ fn sets_or_clears_only_a_valid_slot() {
 #[test]
 fn targets_text_and_app_sets_by_their_ids() {
     let text = after(|c| set_slot(c, "text-set", 0, None));
-    assert_eq!(text.text.slots[0], None);
+    assert_eq!(text.text.slots, []);
     let app = after(|c| set_slot(c, "app-set", 0, None));
-    assert_eq!(app.apps[0].set.slots[0], None);
+    assert_eq!(app.apps[0].set.slots, []);
 }
 
 #[test]
-fn adds_a_default_ring_item_up_to_eight() {
+fn adds_a_default_ring_item_up_to_ten() {
     let added = after(|c| add_child(c, "set-a", 0));
     let Some(Body::Ring(children)) = slot(&added, "set-a", 0).map(|s| &s.body) else {
         panic!("not a ring");
@@ -197,10 +198,10 @@ fn adds_a_default_ring_item_up_to_eight() {
     assert_eq!(children.len(), 3);
     assert_eq!(children[2].label, "Item");
     assert_eq!(children[2].icon, "Circle");
-    assert_eq!(children[2].action, open(""));
+    assert_eq!(children[2].action, Some(open("")));
 
     let mut full = config();
-    for _ in 0..6 {
+    for _ in 0..8 {
         add_child(&mut full, "set-a", 0);
     }
     let before = full.clone();
@@ -223,13 +224,13 @@ fn keeps_the_last_item_and_swaps_valid_ones() {
 }
 
 #[test]
-fn adds_sets_with_eight_empty_slots_and_stops_at_eight() {
+fn adds_empty_sets_and_stops_at_eight() {
     let mut c = config();
     let id = add_set(&mut c).expect("added");
     assert_eq!(c.sets.len(), 3);
     assert_eq!(c.sets[2].id, id);
     assert_eq!(c.sets[2].name, "New set");
-    assert_eq!(c.sets[2].slots, vec![None; 8]);
+    assert!(c.sets[2].slots.is_empty());
     while add_set(&mut c).is_some() {}
     assert_eq!(c.sets.len(), 8);
 }
@@ -318,7 +319,7 @@ fn changing_the_slot_type_keeps_the_face_and_the_action() {
         panic!("not a ring");
     };
     assert_eq!(id, "plain-slot");
-    assert_eq!(children[0].action, open("plain"));
+    assert_eq!(children[0].action, Some(open("plain")));
     let new = after(|c| set_slot_type(c, "set-a", 2, SlotType::Action));
     assert_eq!(
         slot(&new, "set-a", 2).map(|s| s.label.as_str()),
@@ -368,39 +369,28 @@ fn shape(c: &Config) -> Vec<String> {
         .slots
         .iter()
         .map(|slot| match slot {
-            None => String::new(),
-            Some(Slot {
+            Slot {
                 label,
                 body: Body::Ring(children),
                 ..
-            }) => {
+            } => {
                 let names: Vec<&str> = children.iter().map(|c| c.label.as_str()).collect();
                 format!("{label}[{}]", names.join(" "))
             }
-            Some(slot) => slot.label.clone(),
+            slot => slot.label.clone(),
         })
         .collect()
 }
 
-/// A wheel with `x` in slot 0, `y` in slot 1 and a submenu `r` of `a` and `b` in slot 2.
+/// A wheel with `x`, `y` and a submenu `r` of `a` and `b`.
 fn arranged() -> Config {
     let mut c = crate::defaults::defaults();
     c.sets[0].id = "set-a".to_owned();
-    c.sets[0].slots = vec![None; 8];
-    set_slot(
-        &mut c,
-        "set-a",
-        0,
-        Some(a_slot("x", Body::Action(open("x")))),
-    );
-    set_slot(
-        &mut c,
-        "set-a",
-        1,
-        Some(a_slot("y", Body::Action(open("y")))),
-    );
-    let ring = Body::Ring(vec![child("a"), child("b")]);
-    set_slot(&mut c, "set-a", 2, Some(a_slot("r", ring)));
+    c.sets[0].slots = vec![
+        a_slot("x", Body::Action(open("x"))),
+        a_slot("y", Body::Action(open("y"))),
+        a_slot("r", Body::Ring(vec![child("a"), child("b")])),
+    ];
     c
 }
 
@@ -409,22 +399,18 @@ fn new_item() -> Slot {
 }
 
 #[test]
-fn a_new_item_moves_the_others_along_to_the_next_empty_slot() {
+fn a_new_item_moves_the_others_along_or_goes_to_the_end() {
     let mut c = arranged();
     assert_eq!(
         insert(&mut c, "set-a", Spot::Slot(0), new_item()),
         Ok(Spot::Slot(0))
     );
-    assert_eq!(shape(&c), ["n", "x", "y", "r[a b]", "", "", "", ""]);
-    // Past the last slot it goes on at the first.
-    set_slot(
-        &mut c,
-        "set-a",
-        7,
-        Some(a_slot("z", Body::Action(open("z")))),
+    assert_eq!(shape(&c), ["n", "x", "y", "r[a b]"]);
+    assert_eq!(
+        insert(&mut c, "set-a", Spot::Slot(9), new_item()),
+        Ok(Spot::Slot(4))
     );
-    insert(&mut c, "set-a", Spot::Slot(7), new_item()).expect("room");
-    assert_eq!(shape(&c), ["z", "n", "x", "y", "r[a b]", "", "", "n"]);
+    assert_eq!(shape(&c), ["n", "x", "y", "r[a b]", "n"]);
 }
 
 #[test]
@@ -434,7 +420,7 @@ fn a_new_item_on_a_submenu_goes_inside_and_full_places_refuse() {
         insert(&mut c, "set-a", Spot::Slot(2), new_item()),
         Ok(Spot::Child(2, 2))
     );
-    for _ in 0..5 {
+    for _ in 0..7 {
         insert(&mut c, "set-a", Spot::Child(2, 0), new_item()).expect("room");
     }
     let full = c.clone();
@@ -443,7 +429,7 @@ fn a_new_item_on_a_submenu_goes_inside_and_full_places_refuse() {
         Err(Refused::RingFull)
     );
     assert_eq!(c, full);
-    for i in 3..8 {
+    for i in 3..10 {
         set_slot(&mut c, "set-a", i, Some(new_item()));
     }
     let full = c.clone();
@@ -465,25 +451,27 @@ fn dragging_swaps_puts_inside_takes_out_and_reorders() {
     assert_eq!(shape(&c)[..2], ["y", "x"]);
     assert_eq!(
         move_item(&mut c, "set-a", Spot::Slot(0), Spot::Slot(2)),
-        Ok(Spot::Child(2, 2))
+        Ok(Spot::Child(1, 2))
     );
-    assert_eq!(shape(&c)[..3], ["", "x", "r[a b y]"]);
-    move_item(&mut c, "set-a", Spot::Child(2, 2), Spot::Child(2, 0)).expect("reorder");
-    assert_eq!(shape(&c)[2], "r[y a b]");
+    assert_eq!(shape(&c), ["x", "r[a b y]"]);
+    move_item(&mut c, "set-a", Spot::Child(1, 2), Spot::Child(1, 0)).expect("reorder");
+    assert_eq!(shape(&c), ["x", "r[y a b]"]);
     assert_eq!(
-        move_item(&mut c, "set-a", Spot::Child(2, 0), Spot::Slot(1)),
+        move_item(&mut c, "set-a", Spot::Child(1, 0), Spot::Slot(0)),
         Err(Refused::Taken)
     );
-    move_item(&mut c, "set-a", Spot::Child(2, 0), Spot::Slot(4)).expect("out");
-    assert_eq!(shape(&c)[4], "y");
     assert_eq!(
-        move_item(&mut c, "set-a", Spot::Slot(2), Spot::Child(2, 0)),
+        move_item(&mut c, "set-a", Spot::Child(1, 0), Spot::Slot(4)),
+        Ok(Spot::Slot(2))
+    );
+    assert_eq!(shape(&c), ["x", "r[a b]", "y"]);
+    assert_eq!(
+        move_item(&mut c, "set-a", Spot::Slot(1), Spot::Child(1, 0)),
         Err(Refused::Nested)
     );
-    // A submenu dragged onto a filled slot changes places with it.
-    move_item(&mut c, "set-a", Spot::Slot(2), Spot::Slot(4)).expect("swap");
-    assert_eq!(shape(&c)[4], "r[a b]");
-    assert_eq!(shape(&c)[2], "y");
+    // A submenu dragged onto an item changes places with it.
+    move_item(&mut c, "set-a", Spot::Slot(1), Spot::Slot(0)).expect("swap");
+    assert_eq!(shape(&c), ["r[a b]", "x", "y"]);
 }
 
 #[test]
@@ -500,9 +488,9 @@ fn removing_and_duplicating_keep_ids_apart_and_submenus_valid() {
         remove(&mut c, "set-a", Spot::Child(2, 0)).expect("remove");
     }
     // The last item takes its submenu with it.
-    assert_eq!(shape(&c)[2], "");
+    assert_eq!(shape(&c), ["x", "y", "r[a b]"]);
     remove(&mut c, "set-a", Spot::Slot(0)).expect("remove");
-    assert_eq!(remove(&mut c, "set-a", Spot::Slot(0)), Err(Refused::Gone));
+    assert_eq!(remove(&mut c, "set-a", Spot::Slot(3)), Err(Refused::Gone));
 }
 
 #[test]
@@ -524,7 +512,7 @@ fn an_icon_that_arrives_later_is_part_of_the_step_that_added_the_item() {
     let item = fresh("n", "Circle", open("n"));
     let what = What::of(&open("n")).expect("what");
     editor.apply(None, |c| {
-        let _ = insert(c, "set-a", Spot::Slot(5), item);
+        let _ = insert(c, "set-a", Spot::Slot(3), item);
     });
     editor.apply(None, |c| rename_wheel(c, "set-a", "later"));
     assert!(editor.amend(|c| {
@@ -532,7 +520,7 @@ fn an_icon_that_arrives_later_is_part_of_the_step_that_added_the_item() {
     }));
     assert!(editor.undo());
     assert_eq!(
-        slot(editor.draft(), "set-a", 5).map(|s| s.icon.as_str()),
+        slot(editor.draft(), "set-a", 3).map(|s| s.icon.as_str()),
         Some("auto:1")
     );
     assert!(editor.undo());
