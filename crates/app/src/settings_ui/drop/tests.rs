@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use whirl_core::config::Body;
 use whirl_core::defaults::defaults;
+use whirl_core::editor::Spot;
 use whirl_core::validate::validate;
 
 use super::*;
@@ -171,7 +172,7 @@ fn only_an_svg_name_is_read_as_svg() {
 fn dropping_more_than_the_wheel_holds_leaves_it_sound() {
     let mut model = Model::new(defaults());
     let many: Vec<String> = (0..100).map(|i| at(&format!("file{i}.txt"))).collect();
-    drop_items(&mut model, &many, Spot::Slot(0));
+    drop_items(&mut model, &many, Dest::Before(Spot::Slot(0)));
     assert!(validate(model.config()).is_ok());
 }
 
@@ -180,7 +181,7 @@ fn one_refused_thing_is_said_and_the_others_are_kept() {
     let mut model = Model::new(defaults());
     model.delete(Spot::Slot(1));
     let both = ["some words".to_owned(), "https://example.org".to_owned()];
-    drop_items(&mut model, &both, Spot::Slot(1));
+    drop_items(&mut model, &both, Dest::Before(Spot::Slot(1)));
     assert_eq!(model.message.as_deref(), Some(BAD_ADDRESS));
     assert_eq!(model.face().map(|f| f.label), Some("example"));
 }

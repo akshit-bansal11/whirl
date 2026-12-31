@@ -1,7 +1,7 @@
 //! What is dragged on the wheel editor, from the press to where it is let go. Holding the
 //! pointer, the label that follows it and the timers are the window's.
 
-use whirl_core::editor::{self, Spot};
+use whirl_core::editor::Spot;
 
 use super::form::{Model, Tile};
 use super::wheel::Target;
@@ -75,12 +75,15 @@ impl Drag {
         let mut rest = Rest::Keep;
         if over != self.over || began {
             rest = Rest::Stop;
-            // Resting on a submenu opens it, but no submenu goes into one.
-            if let Some(Target::Spot(Spot::Slot(slot))) = over
-                && model.ring != Some(slot)
-                && !matches!(self.what, Carried::Item(Spot::Child(..)))
-                && self.what != Carried::Item(Spot::Slot(slot))
-                && editor::ring(model.config(), &model.wheel, slot).is_some()
+            // Resting on the middle of a submenu opens it.
+            if let Some(Target::Spot(at)) = over
+                && model.opens(at)
+                && self.what != Carried::Item(at)
+                && match at {
+                    Spot::Slot(slot) => model.ring != Some(slot),
+                    Spot::Child(_, child) => model.sub != Some(child),
+                    Spot::Sub(..) => false,
+                }
             {
                 rest = Rest::Start(REST_MS);
             }

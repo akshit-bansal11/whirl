@@ -14,7 +14,10 @@ use crate::library_names::LIBRARY;
 use crate::validate::is_program;
 
 mod arrange;
-pub use arrange::{Refused, Spot, duplicate, fresh, insert, label_at, move_item, remove, ring};
+pub use arrange::{
+    Dest, Entry, Refused, Spot, duplicate, entry, face_mut, fresh, insert, into_item, into_submenu,
+    label_at, len_of, move_item, remove, ring,
+};
 
 pub const MAX_SETS: usize = 8;
 pub const MAX_APPS: usize = 32;
@@ -434,6 +437,8 @@ pub fn default_action(kind: Kind) -> Action {
 /// Where one action sits in a slot: the slot's own or a ring item's, and maybe a combo step in it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ActionAt {
+    /// The item of the third level behind `child`.
+    pub option: Option<usize>,
     pub child: Option<usize>,
     pub step: Option<usize>,
 }
@@ -441,7 +446,13 @@ pub struct ActionAt {
 pub fn action_mut(slot: &mut Slot, at: ActionAt) -> Option<&mut Action> {
     let action = match (&mut slot.body, at.child) {
         (Body::Action(action), None) => action,
-        (Body::Ring(children), Some(child)) => children.get_mut(child)?.action.as_mut()?,
+        (Body::Ring(children), Some(child)) => {
+            let child = children.get_mut(child)?;
+            match at.option {
+                Some(option) => child.items.get_mut(option)?.action.as_mut()?,
+                None => child.action.as_mut()?,
+            }
+        }
         _ => return None,
     };
     match (at.step, action) {
