@@ -3,3 +3,4 @@
 @threads --enable-pthreads
 @own --enable-videotoolbox
 @video h264_videotoolbox,hevc_videotoolbox,tiff
+@own --enable-parser=gif
