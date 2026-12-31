@@ -1322,7 +1322,9 @@ fn paint(canvas: &mut Canvas<'_>, state: &State, frame: Frame, colours: &Colours
             .label(text, font as f32, medium)
             .map_or_else(|_| text_width(text, font), |(_, width, _)| width.into())
     };
-    let name = hub_name_sized(&middle, text_size, &mut |text, font| width(text, font, true));
+    let name = hub_name_sized(&middle, text_size, &mut |text, font| {
+        width(text, font, true)
+    });
     let low = hub_low_text(&low, name.low_y, &mut |text, font| width(text, font, false));
     let c = C as f32;
     canvas.text(&top, (c, c - 16.0), 13.0, false, colours.sub, 1.0)?;
@@ -2068,7 +2070,10 @@ mod tests {
                 .expect("draw");
             start.elapsed().as_secs_f64() * 1000.0
         };
-        println!("first frame of the largest look: {:.2} ms", draw(&mut painter));
+        println!(
+            "first frame of the largest look: {:.2} ms",
+            draw(&mut painter)
+        );
         let took = timed("a frame of the largest look", 6.0, || {
             let mut took: Vec<f64> = (0..21).map(|_| draw(&mut painter)).collect();
             took.sort_by(f64::total_cmp);

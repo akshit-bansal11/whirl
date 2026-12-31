@@ -50,6 +50,12 @@ pub fn for_system(system: System) -> Config {
             System::Mac | System::Linux => Vec::new(),
         },
         pick: Default::default(),
+        font: String::new(),
+        font_size: 100,
+        wheel_size: 100,
+        icon_size: 100,
+        icon_weight: Default::default(),
+        icon_motion: true,
     }
 }
 

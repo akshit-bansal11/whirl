@@ -128,7 +128,14 @@ pub fn paint_preview(window: HWND, preview: HWND) {
         {
             let side = picture.size as i32;
             let middle = |across: i32| (across - side) / 2;
-            canvas::blend(dc, picture, middle(area.right), middle(area.bottom), side, 255);
+            canvas::blend(
+                dc,
+                picture,
+                middle(area.right),
+                middle(area.bottom),
+                side,
+                255,
+            );
         }
         let _ = EndPaint(preview, &paint);
     }
