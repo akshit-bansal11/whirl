@@ -1035,7 +1035,13 @@ mod tests {
         for name in ["Files", "Subtitles", "Scroll mode"] {
             let at = assert_hub(name);
             assert_eq!(
-                (at.text.as_str(), at.more.as_str(), at.font, at.text_y, at.low_y),
+                (
+                    at.text.as_str(),
+                    at.more.as_str(),
+                    at.font,
+                    at.text_y,
+                    at.low_y
+                ),
                 (name, "", 18.0, C + 6.0, C + 27.0)
             );
         }

@@ -1312,7 +1312,14 @@ fn paint(canvas: &mut Canvas<'_>, state: &State, frame: Frame, colours: &Colours
     let c = C as f32;
     canvas.text(&top, (c, c - 16.0), 13.0, false, colours.sub, 1.0)?;
     for (line, y) in [(&name.text, name.text_y), (&name.more, name.more_y)] {
-        canvas.text(line, (c, y as f32), name.font as f32, true, colours.text, 1.0)?;
+        canvas.text(
+            line,
+            (c, y as f32),
+            name.font as f32,
+            true,
+            colours.text,
+            1.0,
+        )?;
     }
     let low_y = name.low_y as f32;
     let (low, more) = look::hub_low(&low);

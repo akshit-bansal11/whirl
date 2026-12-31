@@ -22,9 +22,7 @@ use whirl_app::look::{
     Rgba, STILL, UNDO_PAD, about, about_centre, chain,
 };
 use whirl_app::motion::{Lit, Pose};
-use whirl_core::geometry::{
-    C, CHAR, HUB, R, SIZE, hub_low_text, hub_name, pt, sector, text_width,
-};
+use whirl_core::geometry::{C, CHAR, HUB, R, SIZE, hub_low_text, hub_name, pt, sector, text_width};
 use whirl_core::picture_icon;
 use whirl_core::view::WheelModel;
 use whirl_core::wheel_state::{
@@ -560,13 +558,7 @@ impl Scene<'_> {
         }
         let low_y = name.low_y as f32;
         let (low, more) = look::hub_low(&low);
-        self.text(
-            low,
-            (c, low_y),
-            13.0,
-            false,
-            ink(colours.sub, 1.0, STILL),
-        );
+        self.text(low, (c, low_y), 13.0, false, ink(colours.sub, 1.0, STILL));
         self.text(
             more,
             (c, low_y + 15.0),
