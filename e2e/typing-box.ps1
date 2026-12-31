@@ -23,6 +23,12 @@ if ($Kind -eq 'secret') {
   if ($Kind -eq 'edit') { $box.UseSystemPasswordChar = $true }
   $form.Controls.Add($box)
   $timer = New-Object System.Windows.Forms.Timer -Property @{ Interval = 100 }
+  # What reached the field, for the log of a run that failed.
+  $seen = "$Out.keys"
+  [IO.File]::WriteAllText($seen, '')
+  $box.Add_KeyDown({ param($s, $e) [IO.File]::AppendAllText($seen, "down $($e.KeyData); clipboard '$([System.Windows.Forms.Clipboard]::GetText())'`n") })
+  $box.Add_GotFocus({ [IO.File]::AppendAllText($seen, "got focus`n") })
+  $box.Add_LostFocus({ [IO.File]::AppendAllText($seen, "lost focus`n") })
   $timer.Add_Tick({ [IO.File]::WriteAllText($Out, $box.Text) })
   $timer.Start()
   [void]$form.ShowDialog()

@@ -135,6 +135,7 @@ try {
   Invoke-Item 'Put' | Out-Null
   Start-Sleep -Seconds 3
   Assert-Equal 'P pasted' 'whirlpaste' (Get-Typed)
+  Write-Host "P field saw: $(Get-Content -LiteralPath "$typed.keys" -Raw)"
   Assert-Held 'P'
   Assert-Equal 'P given back out of history' $true ([System.Windows.Forms.Clipboard]::ContainsData('CanIncludeInClipboardHistory'))
   Save-Screen 'typing-pasted.png'
