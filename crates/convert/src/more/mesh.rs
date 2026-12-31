@@ -133,18 +133,22 @@ impl Builder {
 
 pub(super) fn offers(inputs: &[Kind]) -> Vec<Offer> {
     let all = [
-        Offer::format("glb", "GLB", "FileText").options(&[("model", "No textures, no motion")]),
-        Offer::format("stl", "STL", "FileText").options(&[
-            ("binary", "Binary, shape only"),
-            ("text", "Text, shape only"),
+        Offer::format("glb", "GLB", "Box").options(&[("model", "No textures, no motion", "Box")]),
+        Offer::format("stl", "STL", "Shapes").options(&[
+            ("binary", "Binary, shape only", "Binary"),
+            ("text", "Text, shape only", "Type"),
         ]),
-        Offer::format("obj", "OBJ", "FileText").options(&[("model", "Colours, no textures")]),
-        Offer::format("3mf", "3MF", "FileText").options(&[("model", "Colours, no textures")]),
-        Offer::format("ply", "PLY", "FileText").options(&[
-            ("binary", "Binary, no textures"),
-            ("text", "Text, no textures"),
+        Offer::format("obj", "OBJ", "Boxes").options(&[("model", "Colours, no textures", "Box")]),
+        Offer::format("3mf", "3MF", "Package").options(&[("model", "Colours, no textures", "Box")]),
+        Offer::format("ply", "PLY", "Pyramid").options(&[
+            ("binary", "Binary, no textures", "Binary"),
+            ("text", "Text, no textures", "Type"),
         ]),
-        Offer::format("gltf", "GLTF", "FileText").options(&[("model", "No textures, no motion")]),
+        Offer::format("gltf", "GLTF", "Cuboid").options(&[(
+            "model",
+            "No textures, no motion",
+            "Box",
+        )]),
         Offer::format("png", "PNG preview", "Image"),
     ];
     all.into_iter()

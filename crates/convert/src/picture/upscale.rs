@@ -49,6 +49,15 @@ fn installed() -> Vec<&'static Model> {
         .collect()
 }
 
+fn model_icon(key: &str) -> &'static str {
+    match key {
+        "photo" => "Camera",
+        "drawings" => "Brush",
+        "fast" => "Zap",
+        _ => "Gem",
+    }
+}
+
 /// The entry for these models. Without one it has no options, and whirl.exe opens the Add-ons
 /// page for it.
 fn entry(models: &[&Model]) -> Offer {
@@ -59,15 +68,23 @@ fn entry(models: &[&Model]) -> Offer {
     offer.choose = true;
     offer.options = AMOUNTS
         .iter()
-        .map(|amount| {
+        .zip(["Sparkle", "Sparkles", "Flame", "Rocket"])
+        .map(|(amount, icon)| {
             let label = format!("{amount}x");
             match models {
-                [one] => Choice::new(format!("{amount}x:{}", one.key), label),
+                [one] => Choice {
+                    icon: Some(icon),
+                    ..Choice::new(format!("{amount}x:{}", one.key), label)
+                },
                 _ => {
                     let mut choice = Choice::new(label.clone(), label);
+                    choice.icon = Some(icon);
                     choice.options = models
                         .iter()
-                        .map(|m| Choice::new(format!("{amount}x:{}", m.key), m.label))
+                        .map(|m| Choice {
+                            icon: Some(model_icon(m.key)),
+                            ..Choice::new(format!("{amount}x:{}", m.key), m.label)
+                        })
                         .collect();
                     choice
                 }

@@ -73,7 +73,9 @@ fn offers(kinds: &[Kind], count: usize) -> Vec<(&'static Family, Offer)> {
     all
 }
 
-/// The JSON of the wheel: the pages Formats, More and Tools, each only if it has items.
+/// The JSON of the wheel. The conversions, which make another kind of file, are on "Convert" and
+/// "Convert 2"; the edits, which keep the kind, on "Edit" and "Edit 2". A page is there only if
+/// it has items. No family offers more than two pages of either (see the tests).
 pub fn menu(extensions: &[&str], count: usize) -> String {
     menu_for(extensions, count, &[])
 }
@@ -83,24 +85,20 @@ pub fn menu_for(extensions: &[&str], count: usize, files: &[PathBuf]) -> String 
     let kinds: Vec<Kind> = extensions.iter().map(|e| Kind::new(e)).collect();
     let mut all: Vec<Offer> = offers(&kinds, count).into_iter().map(|(_, o)| o).collect();
     crate::picture::upscale::size_up(&mut all, files);
-    let (tools, formats): (Vec<Offer>, Vec<Offer>) = all
-        .into_iter()
-        .map(|mut offer| {
-            offer.options.truncate(SLOTS);
-            offer
-        })
-        .partition(|o| o.tool);
-    let mut formats = formats.into_iter();
-    let pages = [
-        ("Formats", formats.by_ref().take(SLOTS).collect()),
-        ("More", formats.take(SLOTS).collect()),
-        ("Tools", tools.into_iter().take(SLOTS).collect()),
-    ];
-    let pages: Vec<Page> = pages
-        .into_iter()
-        .map(|(title, items): (_, Vec<Offer>)| Page { title, items })
-        .filter(|p| !p.items.is_empty())
-        .collect();
+    let (edits, conversions): (Vec<Offer>, Vec<Offer>) = all.into_iter().partition(|o| o.tool);
+    let mut pages = Vec::new();
+    for (titles, list) in [
+        (["Convert", "Convert 2"], conversions),
+        (["Edit", "Edit 2"], edits),
+    ] {
+        let mut list = list.into_iter();
+        for title in titles {
+            let items: Vec<Offer> = list.by_ref().take(SLOTS).collect();
+            if !items.is_empty() {
+                pages.push(Page { title, items });
+            }
+        }
+    }
     json!({ "pages": pages }).to_string()
 }
 
@@ -299,7 +297,7 @@ mod tests {
             .expect("pages")
             .last()
             .expect("page");
-        assert_eq!(tools["title"], "Tools");
+        assert_eq!(tools["title"], "Edit");
         assert_eq!(tools["items"][0]["id"], "format");
     }
 
@@ -313,8 +311,12 @@ mod tests {
                      tar.gz tar.bz2 gz bz2 iso cab ttf otf woff woff2 stl obj geojson gpx vcf ics";
         for ext in kinds.split_whitespace() {
             for (_, offer) in offers(&[Kind::new(ext), Kind::new(ext)], 2) {
-                let entry = format!("\"{}\",", offer.icon);
-                assert!(have.contains(&entry), "{ext}: no icon {}", offer.icon);
+                let inner = offer.options.iter().flat_map(|c| &c.options);
+                let choices = offer.options.iter().chain(inner).filter_map(|c| c.icon);
+                for icon in choices.chain([offer.icon]) {
+                    let entry = format!("\"{icon}\",");
+                    assert!(have.contains(&entry), "{ext}: no icon {icon}");
+                }
             }
         }
     }
@@ -351,8 +353,9 @@ mod tests {
             .map(|p| {
                 let items = list(&p["items"]);
                 for item in &items {
-                    assert!(item["options"].as_array().is_none_or(|o| o.len() <= SLOTS));
+                    ring(&item["options"]);
                 }
+                distinct(&items);
                 (
                     text(&p["title"]),
                     items.iter().map(|i| text(&i["label"])).collect(),
@@ -361,11 +364,48 @@ mod tests {
             .collect()
     }
 
+    /// The entries of one page or ring are at most eight and their icons all differ.
+    fn distinct(entries: &[Value]) {
+        assert!(entries.len() <= SLOTS, "{entries:?}");
+        let mut icons: Vec<&str> = entries
+            .iter()
+            .map(|e| e["icon"].as_str().expect("an icon of its own"))
+            .collect();
+        icons.sort_unstable();
+        icons.dedup();
+        assert_eq!(icons.len(), entries.len(), "an icon twice: {entries:?}");
+    }
+
+    fn ring(options: &Value) {
+        if let Some(options) = options.as_array() {
+            distinct(options);
+            options.iter().for_each(|o| ring(&o["options"]));
+        }
+    }
+
     fn page(extensions: &[&str], count: usize, title: &str) -> Vec<String> {
         pages(extensions, count)
             .into_iter()
             .find(|p| p.0 == title)
             .map_or_else(Vec::new, |p| p.1)
+    }
+
+    /// Nothing is left out, and no conversion comes after an edit.
+    fn complete(extensions: &[&str], count: usize) {
+        let kinds: Vec<Kind> = extensions.iter().map(|e| Kind::new(e)).collect();
+        let pages = pages(extensions, count);
+        let shown: usize = pages.iter().map(|p| p.1.len()).sum();
+        assert_eq!(
+            shown,
+            offers(&kinds, count).len(),
+            "{extensions:?}: {pages:?}"
+        );
+        let order: Vec<&str> = pages.iter().map(|p| p.0.as_str()).collect();
+        let expected: Vec<&str> = ["Convert", "Convert 2", "Edit", "Edit 2"]
+            .into_iter()
+            .filter(|title| order.contains(title))
+            .collect();
+        assert_eq!(order, expected, "{extensions:?}");
     }
 
     #[test]
@@ -386,6 +426,7 @@ mod tests {
             assert!(claims.len() <= 1, "{ext} is claimed by families {claims:?}");
             for count in [1, 2] {
                 let kinds = vec![ext; count];
+                complete(&kinds, count);
                 let pages = pages(&kinds, count);
                 println!("{ext} x{count}: {pages:?}");
                 let mut labels: Vec<_> = pages.iter().flat_map(|p| p.1.clone()).collect();
@@ -393,7 +434,6 @@ mod tests {
                 labels.sort();
                 labels.dedup();
                 assert_eq!(labels.len(), all, "{ext}: a label twice");
-                assert!(pages.len() <= 3 && pages.iter().all(|p| p.1.len() <= SLOTS));
                 let ids: Vec<_> = offers(&[Kind::new(ext)], count)
                     .iter()
                     .map(|(_, o)| o.id)
@@ -405,17 +445,35 @@ mod tests {
         }
     }
 
+    /// Several files of different kinds together.
+    #[test]
+    fn mixed_drops_drop_nothing() {
+        let known: Vec<&str> = KNOWN.split_whitespace().collect();
+        for pair in known.windows(2) {
+            complete(pair, 2);
+        }
+    }
+
     #[test]
     fn the_most_useful_come_first() {
-        assert_eq!(page(&["jpg"], 1, "Formats")[..3], ["PNG", "WEBP", "PDF"]);
+        assert_eq!(page(&["jpg"], 1, "Convert")[..3], ["PNG", "WEBP", "PDF"]);
+        assert_eq!(page(&["mp4"], 1, "Convert")[..3], ["MP4", "GIF", "MP3"]);
+        assert_eq!(page(&["mov"], 1, "Convert")[..3], ["MP4", "GIF", "MP3"]);
+        assert_eq!(page(&["pdf"], 1, "Convert")[..2], ["JPG", "DOCX"]);
         assert_eq!(
-            page(&["mp4"], 1, "Formats")[..3],
-            ["MP4 smaller", "GIF", "MP3"]
+            page(&["mp4"], 1, "Edit"),
+            [
+                "Compress",
+                "For sharing",
+                "Resize",
+                "Rotate",
+                "Flip",
+                "Mute",
+                "Speed"
+            ]
         );
-        assert_eq!(page(&["mov"], 1, "Formats")[..3], ["MP4", "GIF", "MP3"]);
-        assert_eq!(page(&["pdf"], 1, "Formats")[..2], ["JPG", "DOCX"]);
         assert_eq!(
-            page(&["pdf", "pdf"], 2, "Tools")[..2],
+            page(&["pdf", "pdf"], 2, "Edit")[..2],
             ["Merge", "Split pages"]
         );
     }
@@ -424,7 +482,7 @@ mod tests {
     fn a_mixed_drop_offers_only_what_takes_all() {
         let mixed: Vec<&str> = KNOWN.split_whitespace().step_by(5).take(20).collect();
         assert_eq!(mixed.len(), 20);
-        assert_eq!(page(&mixed, 20, "Tools"), ["ZIP", "7Z"]);
+        assert_eq!(page(&mixed, 20, "Convert"), ["ZIP", "7Z"]);
         assert_eq!(pages(&mixed, 20).len(), 1);
     }
 }
