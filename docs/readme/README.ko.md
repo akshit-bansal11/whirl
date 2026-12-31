@@ -1,4 +1,4 @@
-<!-- source: sha256:091a1fabf13b -->
+<!-- source: sha256:c6927e65d5cf -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">마우스 포인터 위치에서 열리는 Windows용 원형 메뉴. 앱을 열고, 명령어를 실행하고, 선택한 텍스트를 다루고, 파일을 변환할 수 있습니다.</p>
@@ -17,7 +17,7 @@
 <p align="center">AI의 도움으로 번역되었습니다. <a href="../../README.md">영어 README</a>가 가장 최신입니다.</p>
 <!-- languages:end -->
 
-<p align="center"><img src="../../assets/wheel-full.png" width="520" alt="Whirl 휠: 앱, 폴더, 명령어 등을 놓을 수 있는 여덟 개의 둥근 자리."></p>
+<p align="center"><img src="../../assets/wheel-full.png" width="520" alt="Whirl 휠: 앱, 폴더, 명령어 등을 놓는 1~10개의 항목이 원을 가득 채웁니다."></p>
 
 ## Whirl을 쓰는 이유
 
@@ -26,7 +26,7 @@
 ## 기능
 
 - 앱, 파일, 폴더, 웹사이트를 열고, 명령어를 실행하고, 단축키를 누릅니다.
-- 하위 메뉴: 휠의 한 자리에 최대 8개까지 더 담을 수 있습니다.
+- 하위 메뉴: 한 항목에 최대 10개를 더 담을 수 있고, 그 각 항목에는 세 번째 단계로 최대 5개를 담을 수 있습니다.
 - 선택한 텍스트 전용 휠과, 지정한 앱마다 따로 쓰는 휠.
 - 내장 변환기: 파일을 원하는 형식 위로 드래그하세요.
 - 나만의 아이콘. 앱은 자체 아이콘을, 웹사이트는 해당 사이트의 아이콘을 보여 줍니다.

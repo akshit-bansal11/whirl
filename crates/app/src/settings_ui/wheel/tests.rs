@@ -148,7 +148,7 @@ fn the_third_level_is_made_filled_and_asked_about_before_it_goes() {
     }
     assert_eq!(
         model.message.as_deref(),
-        Some("A third level holds up to 5 items.")
+        Some("The third level holds up to 5 items.")
     );
     assert!(whirl_core::validate::validate(model.config()).is_ok());
     key(&mut model, keys::DOWN, false);
@@ -199,4 +199,78 @@ fn a_drop_between_two_and_into_a_submenu() {
     assert_eq!(at(step * 0.4), Some(Target::Gap(Spot::Slot(1))));
     assert_eq!(at(-step * 0.4), Some(Target::Gap(Spot::Slot(0))));
     assert!(mark(&model, Target::Gap(Spot::Slot(1))).is_some());
+}
+
+/// Every way of putting one more thing into the full list `first` is in is refused by the name
+/// of that level. `mover` is an item beside it and whether it goes out to get there.
+fn refuses_every_way(model: &mut Model, first: Spot, mover: (Spot, bool), text: &str) {
+    let full = model.config().clone();
+    let check = |model: &mut Model, way: &str| {
+        assert_eq!(model.message.as_deref(), Some(text), "{way}");
+        assert_eq!(model.config(), &full, "{way}");
+        model.message = None;
+    };
+    model.select(first, false);
+    // The button and a click on a tile.
+    model.add_at_end(Tile::Text);
+    check(model, "button");
+    model.add(Tile::Text, Dest::Before(first));
+    check(model, "tile dragged in");
+    drop_items(
+        model,
+        &["https://example.org".to_owned()],
+        Dest::Before(first),
+    );
+    check(model, "from outside");
+    model.duplicate();
+    check(model, "duplicate");
+    model.select(mover.0, false);
+    let out = if mover.1 {
+        keys::PAGE_UP
+    } else {
+        keys::PAGE_DOWN
+    };
+    key(model, out, true);
+    check(model, "keys");
+}
+
+fn fill(model: &mut Model, first: Spot) {
+    model.select(first, false);
+    while model.level_full().is_none() {
+        model.add_at_end(Tile::Text);
+    }
+}
+
+#[test]
+fn a_full_wheel_refuses_every_way_in() {
+    let mut model = Model::new(defaults());
+    fill(&mut model, Spot::Slot(0));
+    let text = "A wheel holds up to 10 items.";
+    refuses_every_way(&mut model, Spot::Slot(0), (Spot::Child(0, 0), true), text);
+}
+
+#[test]
+fn a_full_submenu_refuses_every_way_in() {
+    let mut model = Model::new(defaults());
+    model.add(Tile::Text, Dest::Before(Spot::Slot(1)));
+    fill(&mut model, Spot::Child(0, 0));
+    let text = "A submenu holds up to 10 items.";
+    refuses_every_way(&mut model, Spot::Child(0, 0), (Spot::Slot(1), false), text);
+    model.select(Spot::Slot(0), false);
+    assert_eq!(model.full_line().map(|f| f.text()), Some(text));
+}
+
+#[test]
+fn a_full_third_level_refuses_every_way_in() {
+    let mut model = Model::new(defaults());
+    model.select(Spot::Slot(0), false);
+    model.select(Spot::Child(0, 0), false);
+    model.into_submenu();
+    fill(&mut model, Spot::Sub(0, 0, 0));
+    let text = "The third level holds up to 5 items.";
+    let first = Spot::Sub(0, 0, 0);
+    refuses_every_way(&mut model, first, (Spot::Child(0, 1), false), text);
+    // The submenu itself chosen: the line names what is full inside it.
+    model.select(Spot::Child(0, 0), false);
+    assert_eq!(model.full_line().map(|f| f.text()), Some(text));
 }

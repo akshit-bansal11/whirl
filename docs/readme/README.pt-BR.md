@@ -1,4 +1,4 @@
-<!-- source: sha256:091a1fabf13b -->
+<!-- source: sha256:c6927e65d5cf -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Um menu redondo para Windows que abre no ponteiro do mouse: abra aplicativos, execute comandos, aja sobre texto selecionado e converta arquivos.</p>
@@ -17,7 +17,7 @@
 <p align="center">Traduzido com ajuda de IA. O <a href="../../README.md">README em inglês</a> é o mais recente.</p>
 <!-- languages:end -->
 
-<p align="center"><img src="../../assets/wheel-full.png" width="520" alt="A roda do Whirl: oito espaços redondos para aplicativos, pastas, comandos e mais."></p>
+<p align="center"><img src="../../assets/wheel-full.png" width="520" alt="A roda do Whirl: de 1 a 10 itens que preenchem o círculo, para aplicativos, pastas, comandos e mais."></p>
 
 ## Por que Whirl
 
@@ -26,7 +26,7 @@ As coisas que você usa com frequência ficam a uma tecla e um movimento de dist
 ## Recursos
 
 - Abra aplicativos, arquivos, pastas e sites, execute comandos e acione atalhos de teclado.
-- Submenus: um espaço da roda pode conter até outros oito.
+- Submenus: um item pode conter até outros 10, e cada um deles até 5 em um terceiro nível.
 - Uma roda diferente para texto selecionado e uma para cada aplicativo que você escolher.
 - Um conversor integrado: arraste arquivos para cima de um formato.
 - Seus próprios ícones. Os aplicativos mostram o próprio ícone e os sites mostram o deles.

@@ -1,4 +1,4 @@
-<!-- source: sha256:091a1fabf13b -->
+<!-- source: sha256:c6927e65d5cf -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">マウスポインターの位置で開く Windows 用の円形メニュー。アプリを開いたり、コマンドを実行したり、選択したテキストを操作したり、ファイルを変換したりできます。</p>
@@ -17,7 +17,7 @@
 <p align="center">AI の助けを借りて翻訳されています。最新版は<a href="../../README.md">英語の README</a>です。</p>
 <!-- languages:end -->
 
-<p align="center"><img src="../../assets/wheel-full.png" width="520" alt="Whirl のホイール: アプリ、フォルダー、コマンドなどを配置できる 8 つの丸いスロット。"></p>
+<p align="center"><img src="../../assets/wheel-full.png" width="520" alt="Whirl のホイール: アプリ、フォルダー、コマンドなどを配置でき、1～10 個の項目が円全体を埋めます。"></p>
 
 ## Whirl を使う理由
 
@@ -26,7 +26,7 @@
 ## 主な機能
 
 - アプリ、ファイル、フォルダー、ウェブサイトを開き、コマンドを実行し、ショートカットキーを押します。
-- サブメニュー: ホイール上の 1 つの場所に、さらに最大 8 個まで入れられます。
+- サブメニュー: 1 つの項目にさらに最大 10 個、その各項目には 3 階層目に最大 5 個まで入れられます。
 - 選択中のテキスト専用のホイールや、選んだアプリごとに別のホイールを用意できます。
 - 内蔵の変換機能: ファイルを形式の上にドラッグするだけです。
 - 自分だけのアイコン。アプリにはアプリ自身のアイコン、ウェブサイトにはそのサイトのアイコンが表示されます。

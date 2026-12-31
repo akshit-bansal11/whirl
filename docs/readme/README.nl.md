@@ -1,4 +1,4 @@
-<!-- source: sha256:091a1fabf13b -->
+<!-- source: sha256:c6927e65d5cf -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Een rond menu voor Windows dat bij je muisaanwijzer opent: open apps, voer opdrachten uit, werk met geselecteerde tekst en converteer bestanden.</p>
@@ -17,7 +17,7 @@
 <p align="center">Vertaald met behulp van AI. De <a href="../../README.md">Engelse README</a> is de nieuwste versie.</p>
 <!-- languages:end -->
 
-<p align="center"><img src="../../assets/wheel-full.png" width="520" alt="Het Whirl-wiel: acht ronde plekken voor apps, mappen, opdrachten en meer."></p>
+<p align="center"><img src="../../assets/wheel-full.png" width="520" alt="Het Whirl-wiel: 1 tot 10 items die de cirkel vullen, voor apps, mappen, opdrachten en meer."></p>
 
 ## Waarom Whirl
 
@@ -26,7 +26,7 @@ De dingen die je vaak gebruikt zijn één toetsaanslag en één beweging weg, wa
 ## Functies
 
 - Open apps, bestanden, mappen en websites, voer opdrachten uit en stuur sneltoetsen.
-- Submenu's: één plek op het wiel kan tot acht extra opties bevatten.
+- Submenu's: een item kan tot 10 extra items bevatten, en elk daarvan tot 5 op een derde niveau.
 - Een apart wiel voor geselecteerde tekst, en één voor elke app die je kiest.
 - Een ingebouwde converter: sleep bestanden naar een formaat.
 - Je eigen pictogrammen. Apps tonen hun eigen pictogram en websites tonen dat van hen.
