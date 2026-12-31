@@ -310,6 +310,41 @@ fn set_mark(_: &Path, _: &[u8]) -> Result<(), Error> {
     Ok(())
 }
 
+/// The mark a file made of all these gets: that of any of them, or of a file in a folder among
+/// them. On Windows the one of the highest zone, kept as it is; elsewhere the first one found.
+pub(crate) fn mark_of(inputs: &[PathBuf]) -> Result<Option<Vec<u8>>, Error> {
+    fn zone(note: &[u8]) -> u32 {
+        String::from_utf8_lossy(note)
+            .lines()
+            .find_map(|line| line.trim().strip_prefix("ZoneId=")?.parse().ok())
+            .unwrap_or(0)
+    }
+    fn walk(path: &Path, best: &mut Option<Vec<u8>>) -> Result<(), Error> {
+        if let Some(note) = read_mark(path)?
+            && best
+                .as_ref()
+                .is_none_or(|had| cfg!(windows) && zone(&note) > zone(had))
+        {
+            *best = Some(note);
+        }
+        if path.is_dir() {
+            for entry in fs::read_dir(path)? {
+                let entry = entry?;
+                // A link is not packed, so what it points to does not count.
+                if !entry.file_type()?.is_symlink() {
+                    walk(&entry.path(), best)?;
+                }
+            }
+        }
+        Ok(())
+    }
+    let mut best = None;
+    for input in inputs {
+        walk(input, &mut best)?;
+    }
+    Ok(best)
+}
+
 /// Puts the note on a file, or on every file of a folder of our own; on macOS on the folders too,
 /// since an app is one.
 pub fn mark(path: &Path, note: Option<&[u8]>) -> Result<(), Error> {
@@ -1008,6 +1043,37 @@ mod tests {
                 assert_eq!(read_mark(&path).unwrap().as_deref(), note, "{to} {path:?}");
             }
         }
+    }
+
+    #[cfg(any(windows, target_os = "macos"))]
+    #[test]
+    fn one_marked_file_of_several_marks_the_result() {
+        const NOTE: &[u8] = b"[ZoneTransfer]\r\nZoneId=3\r\n";
+        let png = {
+            let mut out = Vec::new();
+            let mut encoder = png::Encoder::new(&mut out, 1, 1);
+            encoder.set_color(png::ColorType::Rgba);
+            let mut writer = encoder.write_header().unwrap();
+            writer.write_image_data(&[1, 2, 3, 255]).unwrap();
+            writer.finish().unwrap();
+            out
+        };
+        for to in ["zip", "join"] {
+            for note in [Some(NOTE), None] {
+                let bench = Bench::new(&[("a.png", &png), ("b.png", &png)]);
+                mark(&bench.inputs[1], note).unwrap();
+                let out = bench.run(to, None).unwrap();
+                assert_eq!(read_mark(&out[0]).unwrap().as_deref(), note, "{to}");
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let deep = dir.path().join("a").join("b");
+        fs::create_dir_all(&deep).unwrap();
+        fs::write(deep.join("c.txt"), b"x").unwrap();
+        let folder = [dir.path().join("a")];
+        assert_eq!(mark_of(&folder).unwrap(), None);
+        mark(&deep.join("c.txt"), Some(NOTE)).unwrap();
+        assert_eq!(mark_of(&folder).unwrap().as_deref(), Some(NOTE));
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! Documents, sheets and data. Each has one model in the middle, so every reader serves every
 //! writer.
 
-mod archive;
+pub(crate) mod archive;
 pub(crate) mod base64;
 pub(crate) mod csv;
 mod data;
@@ -196,7 +196,7 @@ fn archives(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
     let repack = kind.is_any(archive::ARCHIVES) && job.inputs.len() == 1;
     let level = if job.to == "cbz" { "store" } else { level };
     // What Windows knows about where the archive came from goes to what comes out of it.
-    let mark = archive::read_mark(source)?;
+    let mark = archive::mark_of(job.inputs)?;
     // A result that cannot carry the mark is not left behind.
     let keep_mark = |target: &Path| {
         archive::mark(target, mark.as_deref()).inspect_err(|_| {
@@ -206,6 +206,7 @@ fn archives(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
     if job.to != "extract" && !repack {
         let target = ctx.output(source, job.to);
         packed_into(ctx, job.inputs, job.to, level, &target)?;
+        // A comic book made of single files holds pictures only, nothing that runs.
         if job.to != "cbz" {
             keep_mark(&target)?;
         }

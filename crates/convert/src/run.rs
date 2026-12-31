@@ -8,6 +8,7 @@ use std::sync::atomic::AtomicBool;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
+use crate::docs::archive::{mark, mark_of};
 use crate::{
     Choice, Ctx, Error, FAMILIES, Family, Input, Job, Kind, LIMITS, Offer, Setting, Settings,
 };
@@ -210,14 +211,31 @@ pub fn run(
                 list: family.settings,
             },
         };
-        let result = (family.run)(&job, &ctx).and_then(|outputs| {
+        // One file made of several carries the mark any of them has. A comic book made this way
+        // holds pictures only, nothing that runs.
+        let several: &[PathBuf] = if inputs.len() > 1 && to != "cbz" {
+            inputs
+        } else {
+            &[]
+        };
+        let made = mark_of(several).and_then(|note| Ok((note, (family.run)(&job, &ctx)?)));
+        let result = made.and_then(|(note, outputs)| {
             // Only what is really there and inside the output folder is called done.
             let good = !outputs.is_empty()
                 && outputs
                     .iter()
                     .all(|o| o.parent() == Some(out) && o.symlink_metadata().is_ok());
-            good.then_some(outputs)
-                .ok_or_else(|| Error::new("Nothing could be saved"))
+            let outputs = good
+                .then_some(outputs)
+                .ok_or_else(|| Error::new("Nothing could be saved"))?;
+            for output in &outputs {
+                mark(output, note.as_deref()).inspect_err(|_| {
+                    for output in &outputs {
+                        let _ = std::fs::remove_file(output);
+                    }
+                })?;
+            }
+            Ok(outputs)
         });
         match result {
             Ok(outputs) => {
