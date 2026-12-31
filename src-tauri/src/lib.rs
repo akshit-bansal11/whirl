@@ -15,7 +15,6 @@ mod drag;
 mod drop_target;
 mod escape;
 mod input;
-mod logfile;
 pub mod own_icons;
 mod paint;
 mod run;
@@ -33,7 +32,7 @@ mod video;
 mod wheel;
 mod window;
 
-pub(crate) use whirl_app::{icons, library_icons, motion, svg};
+pub(crate) use whirl_app::{icons, library_icons, logfile, motion, svg};
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;

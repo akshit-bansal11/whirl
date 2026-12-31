@@ -1,15 +1,15 @@
-//! Writes `tracing` events to `<dir>\logs\whirl.log`. Without a usable file it runs unlogged.
+//! Writes `tracing` events to `<dir>/logs/whirl.log`. Without a usable file it runs unlogged.
 
 use std::fmt::{Debug, Write as _};
 use std::fs::{self, File};
 use std::io::Write as _;
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tracing::field::{Field, Visit};
 use tracing::span::{Attributes, Id, Record};
 use tracing::{Event, Level, Metadata, Subscriber};
-use windows::Win32::System::SystemInformation::GetSystemTime;
 
 const LIMIT: u64 = 1024 * 1024;
 
@@ -55,12 +55,39 @@ impl Visit for Line {
 }
 
 fn now() -> String {
-    // SAFETY: no arguments; the time is returned by value.
-    let t = unsafe { GetSystemTime() };
-    format!(
-        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z",
-        t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, t.wMilliseconds
+    // A clock set before 1970 is logged as 1970.
+    stamp(
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default(),
     )
+}
+
+/// The UTC time that long after 1970-01-01, as `2024-02-29T12:00:00.000Z`.
+fn stamp(since: Duration) -> String {
+    let seconds = since.as_secs();
+    let (year, month, day) = date(seconds / 86_400);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:03}Z",
+        seconds / 3600 % 24,
+        seconds / 60 % 60,
+        seconds % 60,
+        since.subsec_millis()
+    )
+}
+
+/// Year, month and day of the day that many days after 1970-01-01.
+fn date(days: u64) -> (u64, u64, u64) {
+    // Howard Hinnant's `civil_from_days`: years are counted from 1 March, in eras of 400.
+    let z = days + 719_468;
+    let era = z / 146_097;
+    let doe = z % 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    (yoe + era * 400 + u64::from(month <= 2), month, day)
 }
 
 impl Subscriber for Log {
@@ -98,6 +125,17 @@ impl Subscriber for Log {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn times_are_utc_dates() {
+        let at = |millis| stamp(Duration::from_millis(millis));
+        assert_eq!(at(0), "1970-01-01T00:00:00.000Z");
+        assert_eq!(at(951_782_400_000), "2000-02-29T00:00:00.000Z");
+        assert_eq!(at(1_709_209_845_007), "2024-02-29T12:30:45.007Z");
+        assert_eq!(at(1_709_251_200_000), "2024-03-01T00:00:00.000Z");
+        assert_eq!(at(1_735_689_599_999), "2024-12-31T23:59:59.999Z");
+        assert_eq!(at(1_735_689_600_000), "2025-01-01T00:00:00.000Z");
+    }
 
     #[test]
     fn lines_are_written_and_a_big_log_moves_aside() {

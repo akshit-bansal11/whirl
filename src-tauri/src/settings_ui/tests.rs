@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+use whirl_app::places::Places;
 use whirl_core::addons::{
     AddOn, Download, Group, Installed, Keep, Record, Source, find, record_path, sha256,
 };
@@ -87,8 +88,11 @@ impl App for Fake {
         lock(&self.config)
     }
 
-    fn data_dir(&self) -> Option<PathBuf> {
-        Some(self.dir.clone())
+    fn places(&self) -> Option<Places> {
+        Some(Places {
+            config: self.dir.clone(),
+            data: self.dir.clone(),
+        })
     }
 
     fn registered(&self) -> Option<String> {
@@ -143,6 +147,15 @@ impl App for Fake {
             label: "Mine".to_owned(),
             words: String::new(),
         }]
+    }
+
+    fn import_icon(
+        &self,
+        bytes: Vec<u8>,
+        svg: bool,
+        done: Box<dyn FnOnce(Result<String, String>) + Send>,
+    ) {
+        super::icon_source::import(bytes, svg, done);
     }
 
     fn remove_icon(&self, _: &str, _: &Config) -> Result<(), String> {

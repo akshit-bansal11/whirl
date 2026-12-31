@@ -10,9 +10,6 @@
 #[path = "../../../src-tauri/src/autostart.rs"]
 mod autostart;
 #[cfg(windows)]
-#[path = "../../../src-tauri/src/logfile.rs"]
-mod logfile;
-#[cfg(windows)]
 mod program;
 #[cfg(windows)]
 #[path = "../../../src-tauri/src/shell_autostart.rs"]
