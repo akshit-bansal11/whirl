@@ -287,6 +287,12 @@ fn shows_shortcuts_as_printed_on_the_keys() {
         ("Alt+Space", "Alt+Space"),
         ("Ctrl+Shift+F2", "Ctrl+Shift+F2"),
     ] {
+        // A Mac prints Option on its Alt key.
+        let shown = if cfg!(target_os = "macos") {
+            shown.replace("Alt", "Option")
+        } else {
+            shown.to_owned()
+        };
         assert_eq!(shortcut_label(stored), shown);
     }
     #[cfg(windows)]
