@@ -20,18 +20,27 @@ function Get-Front {
 }
 
 # Ctrl+Z in what is in front, then the folder has to read as $expected, with no question asked.
-function Send-Undo($what, $folder, $expected, $front) {
+function Send-Undo($what, $folder, $expected, $front, [switch]$gone) {
   Assert-Equal "$what in front" $true ((Get-Front) -match $front)
   Send-Keys 'ctrl+z'
   $until = (Get-Date).AddSeconds(15)
   do { Start-Sleep -Milliseconds 300 } while ((Get-Tree $folder) -ne $expected -and (Get-Date) -lt $until)
   Start-Sleep -Seconds 2
   Assert-Equal "$what after Ctrl+Z" $expected (Get-Tree $folder)
+  # Explorer keeps its entry when Whirl's own undo was first. There is no way to take it back out,
+  # and Explorer then says that the item is not there. Nothing is touched; Escape closes it.
+  if ($gone -and (Get-Front) -notmatch $front) {
+    Write-Host "$what Explorer's message: $(Get-Front)"
+    Save-Screen "message-$what.png"
+    Send-Keys 'esc'
+    Start-Sleep -Seconds 2
+    Assert-Equal "$what after the message" $expected (Get-Tree $folder)
+  }
   Assert-Equal "$what no question box" $true ((Get-Front) -match $front)
 }
 
 # Ctrl+Z in a real Explorer window on $folder, which has to be a long path.
-function Undo-InExplorer($what, $folder, $expected) {
+function Undo-InExplorer($what, $folder, $expected, [switch]$gone) {
   $shell = New-Object -ComObject Shell.Application
   Start-Process explorer.exe "`"$folder`""
   $until = (Get-Date).AddSeconds(30)
@@ -42,7 +51,7 @@ function Undo-InExplorer($what, $folder, $expected) {
   if (-not $window) { $failures.Add("$what no Explorer window"); return }
   [W.U]::SetForegroundWindow([IntPtr]$window.HWND) | Out-Null
   Start-Sleep -Seconds 2
-  Send-Undo $what $folder $expected '^CabinetWClass$'
+  Send-Undo $what $folder $expected '^CabinetWClass$' -gone:$gone
   Save-Screen "explorer-$what.png"
   $window.Quit()
   Start-Sleep -Seconds 1

@@ -152,7 +152,7 @@ You can also convert without dragging. The **Convert** place has **Last file** (
 ### Take it back
 
 - **Ctrl+Z** in File Explorer or on the desktop removes what was just made, as **Undo Copy**. It is Explorer's own undo, so it takes its turn with what you did there after.
-- **Ctrl+Z** while the wheel has the keyboard, or **Undo last conversion** in the tray menu, sends the new files of the last conversion or download to the Recycle Bin, if you have not changed them. When they are gone already it says **Already undone**.
+- **Ctrl+Z** while the wheel has the keyboard, or **Undo last conversion** in the tray menu, sends the new files of the last conversion or download to the Recycle Bin, if you have not changed them. When they are gone already it says **Already undone**. After one of these two, Ctrl+Z in File Explorer can say **Item Not Found**: close it, nothing is changed.
 
 ## What it converts
 

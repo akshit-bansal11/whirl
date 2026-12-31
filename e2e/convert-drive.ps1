@@ -131,8 +131,8 @@ try {
   Undo-InWheel 'wheel' 'Undone'
   Assert-Equal '1 files after undo' 'a.json,b.json' (Get-Names $one)
   Assert-Equal '1 originals after undo' $before (Get-Hashes $one)
-  # Whirl was first: Explorer's Ctrl+Z after it neither asks nor takes anything else.
-  Undo-InExplorer 'whirl-first' $one (Get-Tree $one)
+  # Whirl was first: Explorer's Ctrl+Z after it takes nothing and brings nothing back.
+  Undo-InExplorer 'whirl-first' $one (Get-Tree $one) -gone
 
   # Explorer is first: Whirl then says the files are gone.
   $again = New-Folder 'run1b' 'a.json'
