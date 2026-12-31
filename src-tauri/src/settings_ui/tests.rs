@@ -1112,7 +1112,7 @@ fn saved_and_errors_are_announced() {
     until("the fix", || label_of(&app.config()) == "Fixed");
     // What is selected is said too.
     wheel_key(window, 0x27, false);
-    until("the slot", || said("Slot 2, "));
+    until("the item", || said("Item 2 of 8, "));
     let _ = super::close();
 }
 
@@ -1930,6 +1930,8 @@ fn settings_asked_for_again_keeps_what_can_be_undone() {
     open(&app, None);
     sleep(Duration::from_millis(500));
     click(window, "Undo");
+    click(window, "Undo");
+    // Deleting, adding and moving are a step each.
     click(window, "Undo");
     until("both undone", || shape(&app.config()) == first);
     let _ = super::close();
