@@ -5,6 +5,11 @@ name: Media (Linux and macOS)
 # execute bit is lost in an artifact) and whirl-media-sources-<target>.
 on:
   workflow_call:
+    inputs:
+      linux: { type: boolean, default: true }
+      macos: { type: boolean, default: true }
+      # The Intel build of the macOS program.
+      intel: { type: boolean, default: true }
 
 permissions:
   contents: read
@@ -12,6 +17,7 @@ permissions:
 jobs:
   linux:
     name: linux-${{ matrix.arch }}
+    if: inputs.linux
     strategy:
       fail-fast: false
       matrix:
@@ -83,6 +89,7 @@ jobs:
   # one does not stop the other.
   macos:
     name: macos (arm64, x64)
+    if: inputs.macos
     runs-on: macos-15
     timeout-minutes: 75
     steps:
@@ -100,14 +107,14 @@ jobs:
 
       # A release never ships a cached program: a tag always builds, with the hash check.
       - id: cache_x64
-        if: ${{ !cancelled() && !startsWith(github.ref, 'refs/tags/') }}
+        if: ${{ !cancelled() && inputs.intel && !startsWith(github.ref, 'refs/tags/') }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: media-x64
           key: whirl-media-macos-x64-macos-15-${{ hashFiles('media-build/**', '.github/workflows/media-unix.yml') }}
 
       - name: Build tools
-        if: steps.cache_arm64.outputs.cache-hit != 'true' || steps.cache_x64.outputs.cache-hit != 'true'
+        if: steps.cache_arm64.outputs.cache-hit != 'true' || (inputs.intel && steps.cache_x64.outputs.cache-hit != 'true')
         run: brew install bash nasm meson ninja pkgconf gnupg
 
       - name: Build (macos-arm64)
@@ -143,12 +150,12 @@ jobs:
           if-no-files-found: error
 
       - name: Build (macos-x64)
-        if: ${{ !cancelled() && steps.cache_x64.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && inputs.intel && steps.cache_x64.outputs.cache-hit != 'true' }}
         run: '"$(brew --prefix)/bin/bash" media-build/build.sh macos-x64 "$RUNNER_TEMP/media-x64" media-x64'
 
       - name: Check (macos-x64)
         id: check_x64
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && inputs.intel }}
         run: |
           cat media-x64/sizes.txt media-x64/needed.txt
           bash media-build/check.sh media-x64/whirl-media
