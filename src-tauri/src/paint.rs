@@ -2015,7 +2015,7 @@ mod tests {
         });
         let state = full_wheel(&[Event::Hover(Hit::Slot(0)), Event::Dwell(0)]);
         let surface = painter.surface(780).expect("surface");
-        let mut draw = |painter: &mut Painter| {
+        let draw = |painter: &mut Painter| {
             let start = std::time::Instant::now();
             painter
                 .draw(&surface, &state, Frame::default(), &Colours::slate())

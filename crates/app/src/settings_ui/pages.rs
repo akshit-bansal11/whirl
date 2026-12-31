@@ -381,11 +381,7 @@ pub fn set_folder(model: &mut Model, folder: String) {
 pub fn change(model: &mut Model, field: Field, value: Value) {
     match (field, value) {
         (
-            Field::Font
-            | Field::FontSize
-            | Field::WheelSize
-            | Field::IconSize
-            | Field::IconWeight,
+            Field::Font | Field::FontSize | Field::WheelSize | Field::IconSize | Field::IconWeight,
             Value::Index(at),
         ) => change_look(model, field, at),
         (Field::HowToPick, Value::Index(i)) => {

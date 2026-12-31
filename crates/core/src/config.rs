@@ -329,13 +329,7 @@ mod tests {
     #[test]
     fn an_old_file_has_the_default_look_and_it_is_not_written() {
         let json = serde_json::to_value(crate::defaults::defaults()).unwrap();
-        for key in [
-            "font",
-            "fontSize",
-            "wheelSize",
-            "iconSize",
-            "iconWeight",
-        ] {
+        for key in ["font", "fontSize", "wheelSize", "iconSize", "iconWeight"] {
             assert!(json.get(key).is_none(), "{key}");
         }
         let read: Config = serde_json::from_value(json).unwrap();
