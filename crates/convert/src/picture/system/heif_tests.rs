@@ -66,7 +66,9 @@ fn the_colour_profile_and_the_transparency_are_kept() {
 #[test]
 fn a_picture_over_the_limit_is_refused() {
     let file = include_bytes!("../testdata/heif/small.heic");
-    let error = decode(file, false, 200 * 150 - 1).map(|_| ()).expect_err("too large");
+    let error = decode(file, false, 200 * 150 - 1)
+        .map(|_| ())
+        .expect_err("too large");
     assert_eq!(error.0, "The picture is too large");
 }
 
