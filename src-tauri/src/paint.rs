@@ -1571,7 +1571,7 @@ mod tests {
         ]
         .concat();
         let off = three_levels(&off);
-        let (before, after) = (places(&second).1, places(&third).1);
+        let after = places(&third).1;
         assert_eq!(
             after.iter().map(|p| p.label.as_str()).collect::<Vec<_>>(),
             ["4x", "Photo", "Anime", "Sharp"]

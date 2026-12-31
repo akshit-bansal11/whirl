@@ -515,7 +515,7 @@ mod tests {
         let expected = ["sets[0].slots[0].ring: must have 1 to 10 entries"];
         assert_eq!(errors(|c| ring(c).clear()), expected);
         let found = errors(|c| {
-            for i in 0..4 {
+            for i in 0..10 {
                 let mut child = ring(c)[0].clone();
                 child.id = format!("extra{i}");
                 ring(c).push(child);

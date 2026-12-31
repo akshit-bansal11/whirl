@@ -6,11 +6,12 @@ use crate::settings_ui::form::Tile;
 use whirl_core::defaults::defaults;
 use whirl_core::editor::Spot;
 
-/// The everyday wheel with the second slot selected and emptied.
+/// The everyday wheel cut to its first item, with the empty place after it selected.
 fn model() -> Model {
-    let mut model = Model::new(defaults());
+    let mut config = defaults();
+    config.sets[0].slots.truncate(1);
+    let mut model = Model::new(config);
     model.select(Spot::Slot(1), false);
-    model.delete(Spot::Slot(1));
     model
 }
 
