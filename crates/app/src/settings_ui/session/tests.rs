@@ -17,6 +17,7 @@ use whirl_core::store;
 use super::*;
 use crate::places::Places;
 use crate::settings::{Icon, TAKEN};
+use crate::settings_ui::drag::{Moved, REST_MS, Rest, SLOP};
 use crate::settings_ui::form::Tile;
 use crate::testing::Temp;
 
@@ -37,6 +38,8 @@ struct Fake {
     /// What an icon was asked for.
     asked: Mutex<Vec<What>>,
     removed: Mutex<Vec<String>>,
+    /// Why "Start with Windows" cannot be read.
+    unread: Mutex<Option<String>>,
     /// Ends a download with what is sent.
     end: Mutex<Receiver<Result<(), String>>>,
     cancelled: AtomicBool,
@@ -68,7 +71,7 @@ impl App for Fake {
         Ok(())
     }
     fn autostart(&self) -> Result<bool, String> {
-        Ok(false)
+        lock(&self.unread).clone().map_or(Ok(false), Err)
     }
     fn set_autostart(&self, _: bool) -> Result<(), String> {
         Err("Not allowed".to_owned())
@@ -207,6 +210,7 @@ fn open_with(name: &str, config: Config) -> Window {
         taken: Mutex::default(),
         asked: Mutex::default(),
         removed: Mutex::default(),
+        unread: Mutex::default(),
         end: Mutex::new(ended),
         cancelled: AtomicBool::new(false),
     });
@@ -453,7 +457,10 @@ fn a_site_is_asked_once_its_field_is_left_and_the_save_is_written() {
     let mut w = website("ask-site");
     assert_eq!(*lock(&w.app.asked), [site(ADDRESS)]);
     w.address("https://two.example");
-    assert_eq!(w.session.field_left(), [SAVE, Effect::Refresh]);
+    assert_eq!(
+        w.session.field_left(Keyboard::Ours(None)),
+        [SAVE, Effect::Refresh]
+    );
     // Not before the file says website icons are on for this.
     assert_eq!(lock(&w.app.asked).len(), 1);
     w.save();
@@ -469,7 +476,7 @@ fn a_field_left_while_closing_is_in_question_is_no_answer() {
     w.name("");
     w.address("https://two.example");
     w.session.close_request();
-    assert_eq!(w.session.field_left(), []);
+    assert_eq!(w.session.field_left(Keyboard::Ours(None)), []);
     // Enter in the field is one.
     assert!(!w.session.enter_field().is_empty());
 }
@@ -662,4 +669,140 @@ fn the_answer_of_a_dialog_for_something_gone_is_dropped() {
     let read = w.session.editing();
     assert_eq!(w.session.picked(then, answer()), []);
     assert_eq!(w.session.editing(), read);
+}
+
+#[test]
+fn why_autostart_cannot_be_read_is_shown_beside_the_box() {
+    let mut w = open("autostart");
+    *lock(&w.app.unread) = Some("Approve it first".to_owned());
+    w.session.load(None);
+    w.session.press(Cmd::General);
+    let said = |item: &Item| matches!(item, Item::Error(text) if text == "Approve it first");
+    assert!(w.session.view().panel.iter().any(said));
+}
+
+#[test]
+fn a_program_picked_as_a_file_is_named_as_the_app_says() {
+    let mut w = open("program");
+    w.session.press(Cmd::NewWheel);
+    w.session.programs(Vec::new());
+    w.session
+        .picked(Pick::Program, Some("/apps/Editor.EXE".to_owned()));
+    let model = w.session.model().expect("model");
+    assert_eq!(model.new_wheel.as_ref().expect("new").program, "editor.exe");
+}
+
+#[test]
+fn a_field_is_not_left_while_the_keyboard_is_away_or_in_it() {
+    let mut w = website("leaving");
+    w.address("https://two.example");
+    assert_eq!(w.session.field_left(Keyboard::Elsewhere), []);
+    let same = Keyboard::Ours(Some(Field::Value(None)));
+    assert_eq!(w.session.field_left(same), []);
+    let name = Keyboard::Ours(Some(Field::Name));
+    assert_eq!(w.session.field_left(name), [SAVE, Effect::Refresh]);
+}
+
+#[test]
+fn the_first_thing_dropped_on_the_icon_button_is_its_picture() {
+    let mut w = open("icon-drop");
+    let file = w.app.dir.join("picture.svg");
+    fs::write(&file, "<svg/>").expect("file");
+    let file = file.to_string_lossy().into_owned();
+    w.session.drop_on_icon(&[file, "second".to_owned()]);
+    let done = w.next(|w| matches!(w, Work::Imported(..)));
+    w.session.work(done);
+    let config = w.session.editing().expect("config");
+    assert_eq!(icon(&config), "own:0123456789abcdef");
+}
+
+/// A submenu in the second place, an item in the first, and nothing in the third.
+fn arranged(name: &str) -> Window {
+    let mut config = defaults();
+    config.sets[0].slots[0] = Some(Tile::Website.slot());
+    config.sets[0].slots[1] = Some(Tile::Submenu.slot());
+    config.sets[0].slots[2] = None;
+    open_with(name, config)
+}
+
+fn spot(i: usize) -> Option<Target> {
+    Some(Target::Spot(Spot::Slot(i)))
+}
+
+/// Picks up the first item and takes it over `over`.
+fn carry(w: &mut Window, over: Option<Target>) -> (Drag, Moved) {
+    let (drag, _) = w.session.press_wheel(spot(0), (100, 100));
+    let mut drag = drag.expect("a drag");
+    let model = w.session.model().expect("model");
+    let moved = drag.moved((140, 100), over, SLOP, model).expect("moving");
+    (drag, moved)
+}
+
+fn places(w: &Window) -> [bool; 3] {
+    let config = w.session.editing().expect("config");
+    std::array::from_fn(|i| config.sets[0].slots[i].is_some())
+}
+
+#[test]
+fn a_press_that_stays_near_is_a_click() {
+    let mut w = arranged("click");
+    let (drag, _) = w.session.press_wheel(spot(1), (100, 100));
+    let mut drag = drag.expect("a drag");
+    let model = w.session.model().expect("model");
+    assert_eq!(drag.moved((105, 95), spot(2), SLOP, model), None);
+    assert_eq!(w.session.released(drag, spot(2)), [Effect::Refresh]);
+    assert_eq!(places(&w), [true, true, false]);
+    // A click on a submenu selects it and opens its ring.
+    let model = w.session.model().expect("model");
+    assert_eq!((model.sel, model.ring), (Spot::Slot(1), Some(1)));
+}
+
+#[test]
+fn a_drag_moves_an_item_and_the_bin_deletes_it() {
+    let mut w = arranged("move");
+    let (drag, moved) = carry(&mut w, spot(2));
+    assert_eq!(moved.rest, Rest::Stop);
+    assert_eq!(w.session.released(drag, spot(2)), [SAVE, Effect::Refresh]);
+    assert_eq!(places(&w), [false, true, true]);
+    w.session.undo();
+    let (drag, _) = carry(&mut w, Some(Target::Bin));
+    w.session.released(drag, Some(Target::Bin));
+    assert_eq!(places(&w), [false, true, false]);
+}
+
+#[test]
+fn letting_go_outside_changes_nothing() {
+    let mut w = arranged("outside-drag");
+    let before = w.session.editing();
+    let (drag, _) = carry(&mut w, None);
+    assert_eq!(w.session.released(drag, None), [Effect::Refresh]);
+    assert_eq!(w.session.editing(), before);
+}
+
+#[test]
+fn a_drag_that_rests_on_a_submenu_opens_it() {
+    let mut w = arranged("rest");
+    let (mut drag, moved) = carry(&mut w, spot(1));
+    assert_eq!(moved.rest, Rest::Start(REST_MS));
+    let model = w.session.model().expect("model");
+    let still = drag
+        .moved((141, 100), spot(1), SLOP, model)
+        .expect("moving");
+    assert_eq!(still.rest, Rest::Keep);
+    assert_eq!(model.ring, None);
+    assert_eq!(w.session.rest(&drag), [Effect::Refresh]);
+    assert_eq!(w.session.model().expect("model").ring, Some(1));
+}
+
+#[test]
+fn an_empty_place_carries_nothing_and_a_tile_is_added_by_a_click() {
+    let mut w = arranged("tile");
+    let (drag, _) = w.session.press_wheel(spot(2), (0, 0));
+    let mut drag = drag.expect("a drag");
+    let model = w.session.model().expect("model");
+    assert_eq!(drag.moved((50, 0), spot(0), SLOP, model), None);
+    w.session.released(drag, spot(2));
+    let tile = Drag::new(Carried::New(Tile::Text), (0, 0));
+    w.session.released(tile, None);
+    assert_eq!(places(&w), [true, true, true]);
 }

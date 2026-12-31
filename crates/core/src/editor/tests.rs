@@ -565,3 +565,14 @@ fn every_choice_is_valid_and_readable() {
     names.dedup();
     assert_eq!(names.len(), choices.len());
 }
+
+#[test]
+fn a_long_program_name_is_shortened_for_the_wheel_only() {
+    let mut config = crate::defaults::defaults();
+    let program = format!("{}é long program.exe", "x".repeat(23));
+    add_app_wheel(&mut config, &program).expect("added");
+    let added = config.apps.last().expect("a wheel");
+    assert_eq!(added.exe, program);
+    assert_eq!(added.set.name, format!("{}é", "x".repeat(23)));
+    assert_eq!(crate::validate::validate(&config), Ok(()));
+}

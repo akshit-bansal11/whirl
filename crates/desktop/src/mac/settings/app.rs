@@ -56,6 +56,11 @@ fn display_name(path: &str) -> Option<String> {
     })
 }
 
+/// What an app wheel is compared with: the app's name in lower case.
+fn wheel_name(path: &str) -> Option<String> {
+    display_name(path).map(|name| name.to_lowercase())
+}
+
 /// The apps below `roots`, by name. An app's own folder is not looked into.
 fn list(roots: &[PathBuf]) -> Vec<AppChoice> {
     let mut left = MAX_ENTRIES;
@@ -150,6 +155,10 @@ impl App for MacSettings {
         names
     }
 
+    fn program_name(&self, path: &str) -> Option<String> {
+        wheel_name(path)
+    }
+
     fn own_icons(&self) -> Vec<Icon> {
         icons::own(files::icons())
     }
@@ -197,6 +206,13 @@ impl App for MacSettings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_app_wheel_is_for_the_name_of_the_app() {
+        let name = wheel_name("/System/Applications/TextEdit.app").expect("a name");
+        assert_eq!(name, name.to_lowercase());
+        assert!(!name.ends_with(".app"), "{name}");
+    }
 
     #[test]
     fn apps_are_listed_to_a_depth_and_a_circle_of_links_ends() {

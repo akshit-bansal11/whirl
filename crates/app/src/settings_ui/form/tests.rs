@@ -476,3 +476,13 @@ fn how_to_pick_is_a_choice_under_the_shortcut() {
     change(&mut model, Field::HowToPick, Value::Index(0));
     assert_eq!(model.config().pick, whirl_core::config::PickMode::Quick);
 }
+
+#[test]
+fn a_recorder_takes_every_key_but_the_ones_that_leave_it() {
+    use super::super::wheel::keys;
+    assert_eq!(recording(keys::TAB, false), Recording::Pass);
+    assert_eq!(recording(keys::F4, true), Recording::Pass);
+    assert_eq!(recording(keys::F4, false), Recording::Take);
+    assert_eq!(recording(keys::ESCAPE, false), Recording::Next);
+    assert_eq!(recording(keys::ENTER, false), Recording::Take);
+}
