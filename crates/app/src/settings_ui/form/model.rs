@@ -51,6 +51,12 @@ fn stale_icon(old: &Action, new: &Action) -> Option<&'static str> {
     Some(tile.icon())
 }
 
+/// What the computer says about the look.
+pub struct LookPage {
+    pub fonts: Vec<String>,
+    pub reduced_motion: bool,
+}
+
 /// Everything the window shows.
 pub struct Model {
     pub editor: Editor,
