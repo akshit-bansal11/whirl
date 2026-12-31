@@ -16,7 +16,7 @@ use whirl_app::look::{
     slot_angle, slot_sectors,
 };
 use whirl_core::config::{MAX_CHILDREN, SLOTS};
-use whirl_core::geometry::{C, HUB, R, SIZE, hub_low_text, hub_name, pt, sector, text_width};
+use whirl_core::geometry::{Arc, C, HUB, R, SIZE, hub_low_text, hub_name, pt, sector, text_width};
 #[cfg(test)]
 use whirl_core::geometry::{OPTION_OUTER, OUTER};
 use whirl_core::picture_icon;
@@ -611,14 +611,13 @@ impl Canvas<'_> {
     ) -> Result<()> {
         self.transform(local);
         let shape = sector(drawn.r.0, drawn.r.1, drawn.a.0, drawn.a.1, drawn.gap);
-        let large = shape.outer.large;
         let body = self.path(|sink| {
             // SAFETY: a figure is begun before segments are added to it, and ended.
             unsafe {
                 sink.BeginFigure(point_of!(shape.outer.start), D2D1_FIGURE_BEGIN_FILLED);
-                sink.AddArc(&arc(shape.outer.end, shape.outer.r as f32, true, large));
+                add_arc(sink, &shape.outer, true);
                 sink.AddLine(point_of!(shape.inner.start));
-                sink.AddArc(&arc(shape.inner.end, shape.inner.r as f32, false, large));
+                add_arc(sink, &shape.inner, false);
                 sink.EndFigure(D2D1_FIGURE_END_CLOSED);
             }
         })?;
@@ -645,7 +644,7 @@ impl Canvas<'_> {
             // SAFETY: as above.
             unsafe {
                 sink.BeginFigure(point_of!(shape.rim.start), D2D1_FIGURE_BEGIN_FILLED);
-                sink.AddArc(&arc(shape.rim.end, shape.rim.r as f32, true, large));
+                add_arc(sink, &shape.rim, true);
                 sink.EndFigure(D2D1_FIGURE_END_OPEN);
             }
         })?;
@@ -829,6 +828,17 @@ fn circle(x: f32, y: f32, r: f32) -> D2D1_ELLIPSE {
         point: point!(x, y),
         radiusX: r,
         radiusY: r,
+    }
+}
+
+/// An arc of a sector. One over half a turn goes in two halves: Direct2D finds the middle from the
+/// two ends, which all but meet when one item fills the ring, and can put it in the wrong place.
+fn add_arc(sink: &windows::Win32::Graphics::Direct2D::ID2D1GeometrySink, a: &Arc, clockwise: bool) {
+    let r = a.r as f32;
+    let half = a.large.then(|| pt(a.r, (a.from + a.to) / 2.0));
+    for end in half.into_iter().chain([a.end]) {
+        // SAFETY: the caller has begun a figure on this sink.
+        unsafe { sink.AddArc(&arc(end, r, clockwise, false)) };
     }
 }
 
