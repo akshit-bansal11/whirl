@@ -1,5 +1,6 @@
 //! Every PDF is opened twice: by `lopdf`, which also reads its text back, and by the system's
-//! own reader (`Windows.Data.Pdf`, CoreGraphics), which also draws it.
+//! own reader (`Windows.Data.Pdf`, CoreGraphics), which also draws it. Linux has none: there
+//! `pdftoppm` draws, and `lopdf` counts the pages.
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -155,6 +156,21 @@ fn page_size(bytes: &[u8]) -> (f32, f32) {
 #[cfg(target_os = "macos")]
 fn draw(bytes: &[u8], index: u32) -> Vec<u8> {
     crate::pdf::draw(bytes, index, 108)
+}
+
+/// Page `index` as poppler draws it, as a PNG.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn draw(bytes: &[u8], index: u32) -> Vec<u8> {
+    let folder = tempfile::tempdir().expect("folder");
+    std::fs::write(folder.path().join("a.pdf"), bytes).expect("written");
+    let page = (index + 1).to_string();
+    let drawn = std::process::Command::new("pdftoppm")
+        .args(["-png", "-r", "108", "-singlefile", "-f", &page, "a.pdf", "page"])
+        .current_dir(folder.path())
+        .status()
+        .expect("pdftoppm, of poppler-utils");
+    assert!(drawn.success());
+    std::fs::read(folder.path().join("page.png")).expect("page")
 }
 
 /// Page `index` as Windows draws it, as a PNG.
@@ -562,4 +578,15 @@ fn the_menu_offers_pdf_first_with_its_page_sizes() {
     let menu = crate::menu(&["docx", "xlsx"], 2);
     assert!(menu.contains(r#""items":[{"id":"pdf""#), "{menu}");
     assert!(menu.contains("Clean Letter"), "{menu}");
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+#[test]
+fn pdf_is_offered_exactly_when_it_can_be_written() {
+    let off = super::shape::unavailable();
+    let menu = crate::menu(&["docx"], 1);
+    assert!(menu.contains(r#""items":[{"id":"pdf""#), "{menu}");
+    assert_eq!(menu.contains(r#""off":"#), off.is_some(), "{menu}");
+    let bench = Bench::new(&[("a.txt", b"words")]);
+    assert_eq!(bench.run("pdf", None).is_ok(), off.is_none());
 }
