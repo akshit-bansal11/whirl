@@ -675,12 +675,7 @@ impl Renderer {
     }
 
     /// `text`, without line breaks of its own, in lines at most `width` wide.
-    pub fn text_wrapped(
-        &mut self,
-        text: &str,
-        size: f32,
-        width: f32,
-    ) -> Vec<std::sync::Arc<Line>> {
+    pub fn text_wrapped(&mut self, text: &str, size: f32, width: f32) -> Vec<std::sync::Arc<Line>> {
         self.fonts.wrap(text, Role::Ui, size, width)
     }
 

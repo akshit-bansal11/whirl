@@ -181,7 +181,13 @@ fn shown<'f>(
 }
 
 /// The place in the text of a field at a point of its box.
-pub fn caret_at(t: &mut Type<'_>, field: &TextField, room: Rect, focused: bool, at: (i32, i32)) -> usize {
+pub fn caret_at(
+    t: &mut Type<'_>,
+    field: &TextField,
+    room: Rect,
+    focused: bool,
+    at: (i32, i32),
+) -> usize {
     let (lines, _, moved, first) = shown(t, field, room, focused);
     let row = usize::try_from((at.1 - room.y) / t.line_height(Font::Body).max(1)).unwrap_or(0);
     let (start, line) = lines[(first + row).min(lines.len() - 1)];
@@ -288,8 +294,13 @@ impl Painter<'_> {
                 width: width as f32,
                 ..Stroke::default()
             };
-            self.pix
-                .stroke_path(&path, &paint_of(colour), &stroke, Transform::identity(), None);
+            self.pix.stroke_path(
+                &path,
+                &paint_of(colour),
+                &stroke,
+                Transform::identity(),
+                None,
+            );
         }
     }
 
@@ -307,8 +318,13 @@ impl Painter<'_> {
                 width: width as f32,
                 ..Stroke::default()
             };
-            self.pix
-                .stroke_path(&path, &paint_of(colour), &stroke, Transform::identity(), None);
+            self.pix.stroke_path(
+                &path,
+                &paint_of(colour),
+                &stroke,
+                Transform::identity(),
+                None,
+            );
         }
     }
 
@@ -410,8 +426,20 @@ impl Painter<'_> {
         let [_, r, g, b] = pal.background.to_be_bytes();
         self.pix.fill(Color::from_rgba8(r, g, b, 255));
         let (view, frame) = (s.view, s.frame);
-        self.label(Font::Heading, &view.title, frame.title, pal.text, Align::Left);
-        self.label(Font::Body, view.status, frame.status, pal.hint, Align::Right);
+        self.label(
+            Font::Heading,
+            &view.title,
+            frame.title,
+            pal.text,
+            Align::Left,
+        );
+        self.label(
+            Font::Body,
+            view.status,
+            frame.status,
+            pal.hint,
+            Align::Right,
+        );
         let top = [
             view.undo.map(|on| (frame.undo, "Undo", on)),
             view.reload.then_some((frame.reload, "Reload", true)),
@@ -476,7 +504,13 @@ impl Painter<'_> {
             };
             self.label(Font::Body, text, inner, pal.text, Align::Left);
         }
-        self.label(Font::Body, &s.view.hint, s.frame.hint, pal.hint, Align::Centre);
+        self.label(
+            Font::Body,
+            &s.view.hint,
+            s.frame.hint,
+            pal.hint,
+            Align::Centre,
+        );
     }
 
     fn column(&mut self, s: &Scene<'_>, part: &Part<'_>) {
@@ -552,9 +586,14 @@ impl Painter<'_> {
             Item::Choice {
                 names, selected, ..
             } => {
-                let r = Rect { h: self.px(32), ..r };
+                let r = Rect {
+                    h: self.px(32),
+                    ..r
+                };
                 self.fill(r, 7, if hot { pal.hover } else { pal.soft });
-                let text = selected.and_then(|i| names.get(i)).map_or("", String::as_str);
+                let text = selected
+                    .and_then(|i| names.get(i))
+                    .map_or("", String::as_str);
                 let inner = Rect {
                     x: r.x + self.px(10),
                     w: r.w - self.px(34),
@@ -754,7 +793,15 @@ impl Painter<'_> {
         }
     }
 
-    fn field(&mut self, s: &Scene<'_>, part: &Part<'_>, at: usize, value: &str, lines: u32, r: Rect) {
+    fn field(
+        &mut self,
+        s: &Scene<'_>,
+        part: &Part<'_>,
+        at: usize,
+        value: &str,
+        lines: u32,
+        r: Rect,
+    ) {
         let pal = self.pal;
         let focused = part.focused == Some(at);
         let frame = field_frame(r, lines, self.text.scale);
@@ -861,11 +908,7 @@ pub fn popup_rect(list: Rect, column: Rect, window: i32) -> Rect {
 /// The soft frame around the box of a field.
 pub fn field_frame(r: Rect, lines: u32, scale: f32) -> Rect {
     let px = |v: i32| (v as f32 * scale).round() as i32;
-    let down = if lines > 1 {
-        px(6)
-    } else {
-        (px(32) - r.h) / 2
-    };
+    let down = if lines > 1 { px(6) } else { (px(32) - r.h) / 2 };
     Rect {
         x: r.x - px(8),
         y: r.y - down,

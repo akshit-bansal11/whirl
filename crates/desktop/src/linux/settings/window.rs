@@ -19,7 +19,7 @@ use whirl_app::settings_ui::wheel::keys as wheel_keys;
 use whirl_core::editor::{self, Spot};
 use whirl_render::Renderer;
 use whirl_render::tiny_skia::Pixmap;
-use x11rb::connection::Connection as _;
+use x11rb::connection::{Connection as _, RequestConnection as _};
 use x11rb::properties::{WmHints, WmSizeHints};
 use x11rb::protocol::Event;
 use x11rb::protocol::xproto::*;
@@ -489,12 +489,13 @@ impl Win {
                 let _ = self.conn.flush();
                 let at = self.save_at.into_iter().chain(self.blink_at).min();
                 next = match at {
-                    Some(at) => match queue.recv_timeout(at.saturating_duration_since(Instant::now()))
-                    {
-                        Ok(msg) => Some(msg),
-                        Err(RecvTimeoutError::Timeout) => None,
-                        Err(RecvTimeoutError::Disconnected) => break,
-                    },
+                    Some(at) => {
+                        match queue.recv_timeout(at.saturating_duration_since(Instant::now())) {
+                            Ok(msg) => Some(msg),
+                            Err(RecvTimeoutError::Timeout) => None,
+                            Err(RecvTimeoutError::Disconnected) => break,
+                        }
+                    }
                     None => match queue.recv() {
                         Ok(msg) => Some(msg),
                         Err(_) => break,
@@ -713,9 +714,8 @@ impl Win {
                 scale: self.scale,
             }),
         };
-        let frame = |tray| {
-            layout::frame(size, view.wheels, &view.banner, view.asking, tray, &ruler)
-        };
+        let frame =
+            |tray| layout::frame(size, view.wheels, &view.banner, view.asking, tray, &ruler);
         let mut at = frame(0);
         let nav = layout::column(Kind::Nav, &view.nav, at.nav.w, at.nav.h, &ruler);
         let mut tray = Column::default();
@@ -969,7 +969,7 @@ impl Win {
             self.primary = text;
             let _ = self
                 .conn
-                .set_selection_owner(self.window, AtomEnum::PRIMARY, CURRENT_TIME);
+                .set_selection_owner(self.window, AtomEnum::PRIMARY.into(), CURRENT_TIME);
         }
     }
 
@@ -1198,9 +1198,7 @@ impl Win {
                 let Some((mut key, ctrl_key)) = key else {
                     return;
                 };
-                let turned = self
-                    .value()
-                    .is_some_and(|text| draw::right_to_left(&text));
+                let turned = self.value().is_some_and(|text| draw::right_to_left(&text));
                 key = match key {
                     Key::Left if turned => Key::Right,
                     Key::Right if turned => Key::Left,
@@ -1293,8 +1291,13 @@ impl Win {
             }
             let rows = self.view.rows.len();
             if self.view.wheels
-                && let Some(row) = (0..rows)
-                    .find(|&i| inside(draw::wheel_row(self.frame.canvas, rows, i, self.scale), x, y))
+                && let Some(row) = (0..rows).find(|&i| {
+                    inside(
+                        draw::wheel_row(self.frame.canvas, rows, i, self.scale),
+                        x,
+                        y,
+                    )
+                })
             {
                 self.blur();
                 self.zone = Zone::Wheel;
@@ -1394,9 +1397,9 @@ impl Win {
                 self.dirty = true;
             }
             _ => {
-                let hover = self.column_at(at).and_then(|(i, x, y)| {
-                    self.widgets[i].hit(x, y).map(|item| (i, item))
-                });
+                let hover = self
+                    .column_at(at)
+                    .and_then(|(i, x, y)| self.widgets[i].hit(x, y).map(|item| (i, item)));
                 if hover != self.hover {
                     self.hover = hover;
                     self.dirty = true;
@@ -1569,7 +1572,11 @@ impl Win {
         }
         for i in 0..3 {
             let area = self.area(i);
-            for place in self.columns[i].places.iter().filter(|p| p.shown && !p.beside) {
+            for place in self.columns[i]
+                .places
+                .iter()
+                .filter(|p| p.shown && !p.beside)
+            {
                 let items = self.items(i);
                 let label = || {
                     let before = items[..place.item].iter().rev();
