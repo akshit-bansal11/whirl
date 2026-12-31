@@ -6,7 +6,6 @@ use whirl_app::settings_ui::form::{Model, Tile};
 use whirl_core::defaults::defaults;
 use whirl_core::editor::Spot;
 
-
 /// The everyday wheel with the second slot selected and emptied.
 fn model() -> Model {
     let mut model = Model::new(defaults());
