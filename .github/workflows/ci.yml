@@ -455,8 +455,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest }
-          - { os: ubuntu-24.04-arm }
+          - { os: ubuntu-latest, media: linux-x64 }
+          - { os: ubuntu-24.04-arm, media: linux-arm64 }
           - { os: macos-15-intel, media: macos-x64 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
@@ -475,7 +475,6 @@ jobs:
           shared-key: convert-unix
 
       - name: Fetch whirl-media
-        if: runner.os == 'macOS'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: whirl-media-${{ matrix.media }}
@@ -516,20 +515,35 @@ jobs:
           name: pdf-pages-${{ matrix.media || matrix.os }}
           path: shots/
 
+      # The system's libcurl is another one on the oldest Linux the program is for: its website
+      # icons and downloads are tested against that one too, with the runner's own toolchain.
+      - name: Icons and downloads on glibc 2.28
+        if: runner.os == 'Linux'
+        env:
+          IMAGE: almalinux:8@sha256:768bedc30fe0a536adb0a65d2eddb7caad364e514fbddd0ae9e026975f590342
+        run: |
+          chmod +x media-out/whirl-media
+          docker run --rm -v "$PWD:/src" -w /src -v "$(rustc --print sysroot):/rust:ro" \
+            -v "$HOME/.cargo:/cargo" -e CARGO_HOME=/cargo -e CARGO_TARGET_DIR=/tmp/target \
+            "$IMAGE" bash -euc '
+              dnf install -y -q gcc >/dev/null
+              export PATH="/rust/bin:$PATH"
+              cargo test --locked -p whirl-convert --lib --no-run
+              find /tmp/target/debug/deps -type f -name "whirl_convert-*" -perm -u+x | while read -r exe; do
+                ln -sf /src/media-out/whirl-media "$(dirname "$exe")/whirl-media"
+              done
+              cargo test --locked -p whirl-convert --lib -- addon:: item_icon:: curl:: net::'
+
       # How large the program is, to hold against the branch it goes into.
       - name: Size of the converter
-        if: runner.os == 'macOS'
         run: |
+          size() { wc -c < "$1" | tr -d ' '; }
           cargo build --locked --release -p whirl-convert
-          echo "converter bytes, this commit: $(stat -f %z target/release/whirl-convert)"
+          echo "converter bytes, this commit: $(size target/release/whirl-convert)"
           git fetch -q --depth=1 origin next
           git worktree add -q ../base FETCH_HEAD
           (cd ../base && CARGO_TARGET_DIR="$PWD/../size-base" cargo build --locked --release -p whirl-convert)
-          echo "converter bytes, next $(git rev-parse --short FETCH_HEAD): $(stat -f %z ../size-base/release/whirl-convert)"
-          git fetch -q --depth=1 origin convert-mac
-          git -C ../base checkout -q --detach "$(git rev-parse FETCH_HEAD)"
-          (cd ../base && CARGO_TARGET_DIR="$PWD/../size-base" cargo build --locked --release -p whirl-convert)
-          echo "converter bytes, convert-mac $(git rev-parse --short FETCH_HEAD): $(stat -f %z ../size-base/release/whirl-convert)"
+          echo "converter bytes, next $(git rev-parse --short FETCH_HEAD): $(size ../size-base/release/whirl-convert)"
 
   audit:
     name: audit
