@@ -1,7 +1,6 @@
 //! What the window draws itself: the wheel, the icons, the check boxes and the colours.
 
 use super::*;
-use whirl_core::config::WHEEL_SIZE;
 use whirl_core::view::{Context, Mode, config_session};
 
 /// Redraws the wheel if what it shows has changed.
@@ -65,8 +64,8 @@ pub(super) fn draw_wheel_again(win: &Win, state: &State) {
     render(win, art);
 }
 
-/// Draws the preview of the General page, if it is on screen. Its side stands for the largest
-/// wheel, so the wheel size is seen too.
+/// Draws the preview of the General page, if it is on screen. At 100 % its square is as wide as
+/// the control, which the ring fills two thirds of: a larger wheel grows into the rest.
 pub(super) fn draw_preview(win: &Win, state: &State) {
     let Ok(mut art) = win.art.try_borrow_mut() else {
         return;
@@ -84,7 +83,7 @@ pub(super) fn draw_preview(win: &Win, state: &State) {
     let config = model.config();
     let look = config.look();
     let side = client(control.window).right * i32::from(look.wheel_size);
-    let Ok(side) = u32::try_from(side / i32::from(WHEEL_SIZE.1)) else {
+    let Ok(side) = u32::try_from(side / 100) else {
         return;
     };
     if side == 0 {

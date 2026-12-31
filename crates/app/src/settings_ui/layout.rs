@@ -235,7 +235,7 @@ pub fn column(kind: Kind, items: &[Item], width: i32, visible: i32, m: &dyn Meas
             Item::Button { .. } => {}
             Item::Preview => {
                 let side = inner.min(px(PREVIEW));
-                places.push(placed(at, rect(pad, y, side, side)));
+                places.push(placed(at, rect(pad + (inner - side) / 2, y, side, side)));
                 y += side + px(10);
             }
             Item::Title { name, size } => {

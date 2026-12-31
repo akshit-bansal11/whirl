@@ -1716,8 +1716,10 @@ fn pictures(app: &Arc<Fake>) {
                     unsafe { windows::Win32::UI::WindowsAndMessaging::GetParent(reset) }.ok()
                 })
             {
-                // Page down: WM_VSCROLL, SB_PAGEDOWN.
-                send(panel, 0x115, 3, 0);
+                // WM_VSCROLL: some lines down to the group's heading, then a page to its end.
+                for _ in 0..9 {
+                    send(panel, 0x115, 1, 0);
+                }
                 shot("general-look");
                 send(panel, 0x115, 3, 0);
                 shot("general-look-end");

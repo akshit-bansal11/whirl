@@ -461,7 +461,7 @@ fn halves(label: &str, font: f64, width: Measure<'_>) -> Option<(String, String)
         .map(|(_, a, b)| (a.to_owned(), b.to_owned()))
 }
 
-/// Tries the label on one line and on two at each font, then at each smaller icon, then cut
+/// Tries the label on one line and on two at each font, then with each smaller icon, then cut
 /// ever shorter at the smallest of both. `place` answers where a pair of lines goes, if anywhere.
 fn shrink(
     label: &str,
@@ -472,10 +472,11 @@ fn shrink(
     let fonts = sizes.fonts();
     let icons = sizes.icons();
     let smallest_icon = icons.last().copied().unwrap_or(sizes.icon);
-    let tries = icons
-        .iter()
-        .flat_map(|&icon| fonts.iter().map(move |&font| (icon, font)))
-        .chain(sizes.spare_fonts().map(|font| (smallest_icon, font)));
+    // The label is what is too wide, as a rule: the font gives way first, then the icon.
+    let tries = icons.iter().flat_map(|&icon| {
+        let all = fonts.into_iter().chain(sizes.spare_fonts());
+        all.map(move |font| (icon, font))
+    });
     let mut font = fonts[fonts.len() - 1];
     for (icon, size) in tries {
         font = size;

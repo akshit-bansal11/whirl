@@ -2009,7 +2009,11 @@ mod tests {
     #[test]
     fn the_largest_look_costs_little_more_than_the_usual_one() {
         let state = full_wheel(&[Event::Hover(Hit::Slot(0)), Event::Dwell(0)]);
-        let frame = |name: &str, look: Look, size: u32| {
+        let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/pictures");
+        std::fs::create_dir_all(&out).expect("folder");
+        // Kept beside the pictures: what a passing test prints is not shown.
+        let mut said = String::new();
+        let mut frame = |name: &str, look: Look, size: u32| {
             let mut painter = Painter::new().expect("painter");
             painter.set_look(&look);
             let surface = painter.surface(size).expect("surface");
@@ -2020,11 +2024,12 @@ mod tests {
                     .expect("draw");
                 start.elapsed().as_secs_f64() * 1000.0
             };
-            println!("{name} at {size}: first frame {:.2} ms", draw());
+            let first = draw();
             let mut took: Vec<f64> = (0..21).map(|_| draw()).collect();
             took.sort_by(f64::total_cmp);
-            println!("{name} at {size}: frame {:.2} ms", took[took.len() / 2]);
-            took[took.len() / 2]
+            let median = took[took.len() / 2];
+            said += &format!("{name} at {size}: first {first:.2} ms, frame {median:.2} ms\n");
+            median
         };
         let largest = Look {
             font: "Verdana".to_owned(),
@@ -2035,6 +2040,7 @@ mod tests {
         frame("usual", Look::default(), 520);
         let usual = frame("usual", Look::default(), 780);
         let large = frame("largest", largest, 780);
+        std::fs::write(out.join("look-speed.txt"), said).expect("written");
         assert!(large < (1.5 * usual).max(6.0), "{large} against {usual}");
     }
 
