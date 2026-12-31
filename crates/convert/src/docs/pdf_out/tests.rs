@@ -439,6 +439,17 @@ fn emoji_keep_their_text_and_are_seen() {
 }
 
 #[test]
+fn very_many_large_emoji_are_quick_and_small() {
+    let text = "# \u{1F600} \u{1F680} \u{1F600}\n\n".repeat(1_500);
+    let started = Instant::now();
+    let out = pdf("a.md", text.as_bytes());
+    let took = started.elapsed();
+    eprintln!("{} bytes, {took:?}", out.len());
+    assert!(took.as_secs() < 60, "{took:?}");
+    assert!(out.len() < 3 << 20, "{}", out.len());
+}
+
+#[test]
 fn a_word_document_has_its_table_picture_link_and_bookmarks() {
     let mut blocks = markup::md(SAMPLE).expect("markdown");
     blocks.push(super::super::doc::Block::Picture(

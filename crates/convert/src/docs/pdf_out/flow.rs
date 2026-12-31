@@ -100,13 +100,7 @@ impl<'a> Flow<'a> {
     }
 
     fn check(&self) -> Result<(), Error> {
-        if self.ctx.cancelled() {
-            Err(Error::new("Conversion cancelled"))
-        } else if self.started.elapsed() > MAX_TIME {
-            Err(Error::new("The conversion took too long"))
-        } else {
-            Ok(())
-        }
+        check(self.ctx, self.started)
     }
 
     fn new_page(&mut self) -> Result<(), Error> {
@@ -138,17 +132,28 @@ impl<'a> Flow<'a> {
 
     fn lines(&mut self, spans: &[Span], style: Style, width: f32) -> Result<Vec<Line>, Error> {
         self.check()?;
-        self.shaper.lines(spans, style, width).map_err(fail)
+        let (ctx, started) = (self.ctx, self.started);
+        self.shaper
+            .lines(spans, style, width, &|| check(ctx, started))
     }
 
     fn glyphs(&mut self, run: &Run, x: f32, baseline: f32) {
         let height = self.paper.1;
         if let (Some(drawn), Some(text)) = (&run.picture, &run.actual) {
-            // Only a PDF past its size limit refuses it, and then the whole file fails later.
-            let Ok(id) = picture::rgba(&mut self.pdf, drawn.w, drawn.h, &drawn.rgba) else {
-                return;
+            let image = &drawn.image;
+            let id = match image.object.get() {
+                Some(id) => id,
+                None => {
+                    // Only a PDF past its size limit refuses it, and then the whole file fails.
+                    let pixels = image.rgba.take();
+                    let Ok(id) = picture::rgba(&mut self.pdf, image.w, image.h, &pixels) else {
+                        return;
+                    };
+                    image.object.set(Some(id));
+                    self.images.push(id);
+                    id
+                }
             };
-            self.images.push(id);
             let page = self.pages.last_mut().expect("a page");
             page.content.push_str(&format!(
                 "/Span << /ActualText <FEFF{}> >> BDC\nq {:.2} 0 0 {:.2} {:.2} {:.2} cm /Im{id} Do Q\nEMC\n",
@@ -333,7 +338,9 @@ impl<'a> Flow<'a> {
 
     fn picture(&mut self, picture: &Picture) -> Result<(), Error> {
         self.check()?;
-        let left = (MAX_ALL_PIXELS - self.pixels).min(self.ctx.limits.pixels);
+        let left = MAX_ALL_PIXELS
+            .saturating_sub(self.pixels + self.shaper.drawn())
+            .min(self.ctx.limits.pixels);
         let image = picture::image(&mut self.pdf, &picture.bytes, left).map_err(Error)?;
         let Some((id, w, h)) = image else {
             // What cannot be shown is at least named.
@@ -727,6 +734,16 @@ impl<'a> Flow<'a> {
         pdf.object(info, &format!("<< /Title {} >>", text_string(title)))
             .map_err(Error)?;
         Ok((pdf.finish(root, info), ids.len() as u32))
+    }
+}
+
+fn check(ctx: &Ctx, started: Instant) -> Result<(), Error> {
+    if ctx.cancelled() {
+        Err(Error::new("Conversion cancelled"))
+    } else if started.elapsed() > MAX_TIME {
+        Err(Error::new("The conversion took too long"))
+    } else {
+        Ok(())
     }
 }
 

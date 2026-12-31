@@ -2,12 +2,15 @@
 //! scripts come from the system. A run whose font cannot be embedded, such as colour emoji, is
 //! drawn as a picture and keeps its text.
 
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::ffi::c_void;
 use std::ptr::{null, null_mut};
+use std::rc::Rc;
 
 use super::super::super::doc::Span;
 use super::super::font::{Fonts, MAX_FONT};
-use super::{Bitmap, Line, Raw, Shown, Style, right_to_left};
+use super::{Bitmap, Image, Line, Raw, Shown, Style, right_to_left};
 use crate::Error;
 use crate::cf::{self, Cf, Ref};
 
@@ -54,6 +57,8 @@ const ALL: Range = Range {
 
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
+    fn CFStringCreateWithCharacters(allocator: Ref, units: *const u16, count: isize) -> Ref;
+    fn CFStringGetLength(text: Ref) -> isize;
     fn CFAttributedStringCreateMutable(allocator: Ref, most: isize) -> Ref;
     fn CFAttributedStringReplaceString(attributed: Ref, range: Range, text: Ref);
     fn CFAttributedStringSetAttribute(attributed: Ref, range: Range, name: Ref, value: Ref);
@@ -75,6 +80,7 @@ unsafe extern "C" {
         mask: u32,
     ) -> Ref;
     fn CTFontGetSymbolicTraits(font: Ref) -> u32;
+    fn CTFontGetSize(font: Ref) -> f64;
     fn CTFontCopyPostScriptName(font: Ref) -> Ref;
     fn CTFontCopyAvailableTables(font: Ref, options: u32) -> Ref;
     fn CTFontCopyTable(font: Ref, tag: u32, options: u32) -> Ref;
@@ -144,7 +150,22 @@ pub struct Face {
     shift: f64,
 }
 
-pub struct System;
+/// Pixels of all runs that are drawn as pictures, each distinct one counted once.
+const MAX_DRAWN: u64 = 64_000_000;
+
+/// What makes two drawn runs the same: the font, the size, and each glyph with its place.
+type Key = (String, u32, Vec<(u16, i32)>);
+
+pub struct System {
+    drawn: HashMap<Key, Rc<Image>>,
+    pixels: u64,
+    /// The most `pixels` may reach.
+    pub(super) most: u64,
+}
+
+pub fn report(error: Error) -> Error {
+    error
+}
 
 /// One text with its fonts, and the typesetter that breaks it.
 struct Set {
@@ -173,8 +194,22 @@ fn font(size: f32, bold: bool, italic: bool) -> Result<Cf, Error> {
 fn set(spans: &[Span], style: Style) -> Result<Set, Error> {
     let text: String = spans.iter().map(|s| s.text.as_str()).collect();
     let units: Vec<u16> = text.encode_utf16().collect();
-    // A tab has no glyph of its own in a PDF: it is set as a space.
-    let shown = cf::string(&text.replace('\t', " ")).ok_or_else(failed)?;
+    // A tab has no glyph of its own in a PDF: it is set as a space. The string is made of these
+    // very units, so that every range counted in them lies inside it: a decoder could drop a
+    // byte order mark.
+    let spaced: Vec<u16> = units
+        .iter()
+        .map(|&u| if u == 9 { 32 } else { u })
+        .collect();
+    // SAFETY: the units and their count, which are copied.
+    let shown = Cf::owned(unsafe {
+        CFStringCreateWithCharacters(null(), spaced.as_ptr(), spaced.len() as isize)
+    })
+    .ok_or_else(failed)?;
+    // SAFETY: a string.
+    if unsafe { CFStringGetLength(shown.get()) } != units.len() as isize {
+        return Err(failed());
+    }
     // SAFETY: the default allocator and no limit.
     let attributed =
         Cf::owned(unsafe { CFAttributedStringCreateMutable(null(), 0) }).ok_or_else(failed)?;
@@ -286,7 +321,16 @@ fn words(units: &[u16]) -> Vec<(usize, usize)> {
 
 impl System {
     pub fn new() -> Result<System, Error> {
-        Ok(System)
+        Ok(System {
+            drawn: HashMap::new(),
+            pixels: 0,
+            most: MAX_DRAWN,
+        })
+    }
+
+    /// Pixels drawn so far, which count with those of the document's pictures.
+    pub fn drawn(&self) -> u64 {
+        self.pixels
     }
 
     /// The narrowest width without a broken word, and the width without any wrapping.
@@ -400,7 +444,7 @@ impl System {
         if let Some(substitute) = substitute(raw, fonts)? {
             return Ok(substitute);
         }
-        Ok(picture(&raw.face)?.map_or(Shown::Nothing, Shown::Picture))
+        Ok(self.picture(&raw.face)?.map_or(Shown::Nothing, Shown::Picture))
     }
 }
 
@@ -584,8 +628,10 @@ fn substitute(raw: &Raw, fonts: &mut Fonts) -> Result<Option<Shown>, Error> {
         .map(|font| Shown::Substitute(font, glyphs)))
 }
 
-/// The run as the system draws it.
-fn picture(face: &Face) -> Result<Option<Bitmap>, Error> {
+impl System {
+    /// The run as the system draws it. The same run is drawn once, and the pixels are counted
+    /// before they are made.
+    fn picture(&mut self, face: &Face) -> Result<Option<Bitmap>, Error> {
     let run = face.run.get();
     let (mut ascent, mut descent) = (0.0, 0.0);
     // SAFETY: a run and places for its measures.
@@ -612,6 +658,34 @@ fn picture(face: &Face) -> Result<Option<Bitmap>, Error> {
     if w == 0 || h == 0 || w.saturating_mul(h) > 2 * MAX_RUN_PIXELS as usize {
         return Ok(None);
     }
+    let mut glyphs = vec![0u16; count];
+    // SAFETY: one place for each glyph, and the run's font, which `face` holds.
+    let size = unsafe {
+        CTRunGetGlyphs(run, ALL, glyphs.as_mut_ptr());
+        CTFontGetSize(face.font.get())
+    };
+    let key: Key = (
+        name_of(&face.font),
+        (size as f32).to_bits(),
+        glyphs
+            .iter()
+            .zip(&positions)
+            .map(|(&g, p)| (g, ((p.x - left) * 100.0) as i32))
+            .collect(),
+    );
+    let place = |image: Rc<Image>| Bitmap {
+        x: (left + face.shift - 1.0) as f32,
+        up: (first.y - descent - 1.0) as f32,
+        size: ((w as f64 / scale) as f32, (h as f64 / scale) as f32),
+        image,
+    };
+    if let Some(image) = self.drawn.get(&key) {
+        return Ok(Some(place(image.clone())));
+    }
+    self.pixels += (w * h) as u64;
+    if self.pixels > self.most {
+        return Err(Error::new("The document has too many pictures for a PDF"));
+    }
     let mut rgba = vec![0u8; w * h * 4];
     {
         // SAFETY: a named colour space of the system.
@@ -637,12 +711,13 @@ fn picture(face: &Face) -> Result<Option<Bitmap>, Error> {
             }
         }
     }
-    Ok(Some(Bitmap {
-        x: (left + face.shift - 1.0) as f32,
-        up: (first.y - descent - 1.0) as f32,
-        size: ((w as f64 / scale) as f32, (h as f64 / scale) as f32),
+    let image = Rc::new(Image {
         w: w as u32,
         h: h as u32,
-        rgba,
-    }))
+        rgba: RefCell::new(rgba),
+        object: Cell::new(None),
+    });
+    self.drawn.insert(key, image.clone());
+    Ok(Some(place(image)))
+    }
 }

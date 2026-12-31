@@ -9,6 +9,7 @@ use windows_core::{BOOL, IUnknown, Ref, Result, implement, w};
 use super::super::super::doc::Span;
 use super::super::font::{Fonts, MAX_FONT};
 use super::{Line, Raw, Shown, Style, right_to_left};
+use crate::Error;
 
 pub type Failure = windows_core::Error;
 pub type Face = IDWriteFontFace;
@@ -153,6 +154,10 @@ impl IDWriteTextRenderer_Impl for Sink_Impl {
     }
 }
 
+pub fn report(_: Failure) -> Error {
+    Error::new("Windows could not lay out the text")
+}
+
 pub struct System {
     factory: IDWriteFactory,
     /// Used where a face may not be embedded.
@@ -215,6 +220,11 @@ impl System {
             }
             Ok(layout)
         }
+    }
+
+    /// Nothing is drawn as a picture here.
+    pub fn drawn(&self) -> u64 {
+        0
     }
 
     /// The narrowest width without a broken word, and the width without any wrapping.

@@ -2,12 +2,16 @@
 //! scripts (`shape/dwrite.rs` on Windows, `shape/coretext.rs` on macOS); what a run of glyphs
 //! means for the PDF is decided here, once.
 
-#[cfg_attr(windows, path = "dwrite.rs")]
-#[cfg_attr(target_os = "macos", path = "coretext.rs")]
+#[cfg_attr(windows, path = "shape/dwrite.rs")]
+#[cfg_attr(target_os = "macos", path = "shape/coretext.rs")]
 mod system;
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 use super::super::doc::{Span, safe_link};
 use super::font::Fonts;
+use crate::Error;
 
 /// Longer paragraphs are shaped in pieces, so one layout stays small.
 const PIECE: usize = 8_000;
@@ -51,15 +55,23 @@ pub struct Style {
     pub trailing: bool,
 }
 
-/// A run as a picture: straight RGBA, `w` by `h` pixels, `size` in points, its lower left
-/// corner `x` from the left edge of the layout and `up` from the baseline.
+/// A run as a picture: `size` in points, its lower left corner `x` from the left edge of the
+/// layout and `up` from the baseline.
 pub struct Bitmap {
     pub x: f32,
     pub up: f32,
     pub size: (f32, f32),
+    pub image: Rc<Image>,
+}
+
+/// The pixels of a drawn run, shared by every place that shows the same.
+pub struct Image {
     pub w: u32,
     pub h: u32,
-    pub rgba: Vec<u8>,
+    /// Straight RGBA; emptied when written.
+    pub rgba: RefCell<Vec<u8>>,
+    /// The object of the PDF, once written.
+    pub object: Cell<Option<usize>>,
 }
 
 /// A run as the system shaped it.
@@ -159,6 +171,11 @@ impl Shaper {
         })
     }
 
+    /// Pixels of the runs drawn as pictures.
+    pub fn drawn(&self) -> u64 {
+        self.system.drawn()
+    }
+
     /// The narrowest width without a broken word, and the width without any wrapping.
     pub fn widths(&self, spans: &[Span], style: Style) -> Result<(f32, f32), system::Failure> {
         let short: Vec<Span> = pieces(spans).swap_remove(0);
@@ -170,12 +187,18 @@ impl Shaper {
         spans: &[Span],
         style: Style,
         width: f32,
-    ) -> Result<Vec<Line>, system::Failure> {
+        check: &dyn Fn() -> Result<(), Error>,
+    ) -> Result<Vec<Line>, Error> {
         let mut all = Vec::new();
         for piece in pieces(spans) {
-            let (mut lines, runs) = self.system.piece(&piece, style, width, &links(&piece))?;
+            check()?;
+            let (mut lines, runs) = self
+                .system
+                .piece(&piece, style, width, &links(&piece))
+                .map_err(system::report)?;
             for (line, raw) in runs {
-                if let Some(run) = self.run(raw)? {
+                check()?;
+                if let Some(run) = self.run(raw).map_err(system::report)? {
                     lines[line].runs.push(run);
                 }
             }
@@ -265,4 +288,70 @@ fn links(spans: &[Span]) -> Vec<(u32, u32, String)> {
         at += length;
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::docs::doc::plain;
+
+    const BODY: Style = Style {
+        size: 10.5,
+        bold: false,
+        trailing: false,
+    };
+
+    fn go_on() -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn lines(shaper: &mut Shaper, text: &str) -> Result<Vec<Line>, Error> {
+        shaper.lines(&plain(text), BODY, 200.0, &go_on)
+    }
+
+    /// Text whose length a decoder or a layout could count otherwise than we do.
+    #[test]
+    fn odd_text_is_laid_out() {
+        let mut shaper = Shaper::new().expect("shaper");
+        for text in [
+            "\u{feff}start",
+            "mid\u{feff}dle",
+            "\u{feff}",
+            "a\ttab\tb",
+            "ends with a pair \u{1F600}",
+            "\u{feff}\t\u{1F600}",
+            "",
+        ] {
+            assert!(lines(&mut shaper, text).is_ok(), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_cancelled_job_stops_between_pieces() {
+        let mut shaper = Shaper::new().expect("shaper");
+        let stop = || Err(Error::new("Conversion cancelled"));
+        let made = shaper.lines(&plain("words"), BODY, 200.0, &stop);
+        assert!(made.is_err());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn drawn_runs_are_shared_and_stay_inside_their_budget() {
+        let mut shaper = Shaper::new().expect("shaper");
+        let text = "a \u{1F600} b\n".repeat(2_000);
+        let made = lines(&mut shaper, &text).expect("lines");
+        let images: Vec<_> = made
+            .iter()
+            .flat_map(|l| &l.runs)
+            .filter_map(|r| r.picture.as_ref().map(|p| Rc::as_ptr(&p.image)))
+            .collect();
+        assert!(images.len() >= 2_000);
+        assert!(images.iter().all(|&i| i == images[0]));
+        let one = shaper.drawn();
+        assert!(one > 0 && one < 100_000, "{one}");
+
+        shaper.system.most = one;
+        let other = lines(&mut shaper, "\u{1F680}");
+        assert!(other.err().is_some_and(|e| e.0.contains("too many")));
+    }
 }
