@@ -16,23 +16,9 @@ pub(crate) fn draw(file: &[u8], index: u32, dpi: u32) -> Vec<u8> {
     let pages = render::Pages::open(file).expect("opens");
     pages.png(index, dpi, 1 << 26).expect("drawn")
 }
-#[cfg(not(any(windows, target_os = "macos")))]
-mod render {
-    use crate::Error;
-    use crate::contract::not_here;
-
-    pub enum Pages {}
-
-    impl Pages {
-        pub fn open(_: &[u8]) -> Result<Self, Error> {
-            Err(not_here())
-        }
-
-        pub fn png(&self, _: u32, _: u32, _: u64) -> Result<Vec<u8>, Error> {
-            match *self {}
-        }
-    }
-}
+#[cfg(all(unix, not(target_os = "macos")))]
+#[path = "poppler.rs"]
+mod render;
 #[cfg(test)]
 mod tests;
 mod write;
@@ -147,12 +133,25 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
         Offer::tool("sheet", "Pages a sheet", "LayoutGrid")
             .options(&[("two", "2", "Columns2"), ("four", "4", "Grid2x2")]),
     );
-    // Nothing here draws a page yet.
-    if cfg!(not(any(windows, target_os = "macos"))) {
-        all.retain(|o| !matches!(o.id, "jpg" | "png" | "tiff"));
-    }
+    drawing(&mut all);
     all
 }
+
+/// Pictures of pages need poppler on Linux, and `whirl-media` for the two it cannot write itself.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn drawing(offers: &mut Vec<Offer>) {
+    offers.retain(|o| !matches!(o.id, "jpg" | "tiff") || system::writes(o.id));
+    if !render::installed() {
+        for offer in offers {
+            if matches!(offer.id, "jpg" | "png" | "tiff") {
+                offer.off = Some(render::MISSING.to_owned());
+            }
+        }
+    }
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+fn drawing(_: &mut Vec<Offer>) {}
 
 fn save(ctx: &Ctx, source: &Path, ext: &str, bytes: &[u8]) -> Result<PathBuf, Error> {
     let path = ctx.output(source, ext);

@@ -8,6 +8,7 @@ pub mod layout;
 pub mod pages;
 pub mod slide;
 pub mod wheel;
+pub mod words;
 
 use whirl_core::editor;
 

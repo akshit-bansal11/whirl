@@ -37,10 +37,9 @@ pub fn validate(c: &Config) -> Result<(), Vec<String>> {
     let mut exes = HashSet::new();
     for (i, app) in c.apps.iter().enumerate() {
         let path = format!("apps[{i}]");
-        if !is_exe(&app.exe) || app.exe != app.exe.to_lowercase() {
-            e.push(format!(
-                "{path}.exe: must be a lowercase name ending in .exe"
-            ));
+        if !is_program(&app.exe) || app.exe != app.exe.to_lowercase() {
+            let ending = if cfg!(windows) { " ending in .exe" } else { "" };
+            e.push(format!("{path}.exe: must be a lowercase name{ending}"));
         }
         if !exes.insert(app.exe.as_str()) {
             e.push(format!("{path}.exe: is used twice"));
@@ -96,8 +95,14 @@ pub fn is_editing_shortcut(hotkey: &str) -> bool {
         || (only(&["ctrl", "control"]) && ["a", "c", "s", "v", "x", "y", "z"].contains(&letter))
 }
 
-fn is_exe(name: &str) -> bool {
-    name.len() > ".exe".len() && name.ends_with(".exe")
+/// Whether a program can be told by this name. Windows names programs by their .exe files; the
+/// other systems have no such rule.
+pub(crate) fn is_program(name: &str) -> bool {
+    if cfg!(windows) {
+        name.len() > ".exe".len() && name.ends_with(".exe")
+    } else {
+        !name.is_empty()
+    }
 }
 
 fn check_set<'a>(e: &mut Vec<String>, path: &str, set: &'a SetDef, set_ids: &mut HashSet<&'a str>) {
@@ -173,8 +178,9 @@ fn check_action(e: &mut Vec<String>, path: &str, action: &Action) {
         Action::Open { target } => check_command(e, &format!("{path}.target"), target),
         Action::Run { command } => check_command(e, &format!("{path}.command"), command),
         Action::Switch { exe } => {
-            if !is_exe(exe) || exe.contains(['\\', '/']) {
-                e.push(format!("{path}.exe: must be a file name ending in .exe"));
+            if !is_program(exe) || exe.contains(['\\', '/']) {
+                let ending = if cfg!(windows) { " ending in .exe" } else { "" };
+                e.push(format!("{path}.exe: must be a file name{ending}"));
             }
         }
         Action::Paste { text } => check_length(e, &format!("{path}.text"), text, 10_000),
@@ -486,6 +492,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
     fn switch_exe_is_a_file_name() {
         for exe in ["", ".exe", "code", "code.bat", r"c:\code.exe", "a/code.exe"] {
             assert_eq!(
@@ -577,6 +584,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
     fn app_exe_is_lowercase_and_ends_in_exe() {
         for exe in ["", ".exe", "Code.exe", "code.EXE", "code"] {
             assert_eq!(

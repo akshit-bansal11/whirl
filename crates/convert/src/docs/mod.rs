@@ -12,25 +12,7 @@ mod layout;
 mod markup;
 mod mobi;
 pub(crate) mod pack;
-#[cfg(any(windows, target_os = "macos"))]
 mod pdf_out;
-
-/// Writing a PDF needs a text shaper, which Windows and macOS give here.
-#[cfg(not(any(windows, target_os = "macos")))]
-mod pdf_out {
-    use std::path::{Path, PathBuf};
-
-    use crate::contract::not_here;
-    use crate::{Ctx, Error, Job, Kind, Offer};
-
-    pub fn offers(_: &[Kind]) -> Option<Offer> {
-        None
-    }
-
-    pub fn run(_: &Job, _: &Ctx, _: &Path, _: Vec<u8>) -> Result<Vec<PathBuf>, Error> {
-        Err(not_here())
-    }
-}
 mod read;
 #[cfg(test)]
 mod samples;
@@ -47,9 +29,7 @@ pub(crate) const FAMILY: Family = Family {
     offers,
     run,
     settings: &[
-        #[cfg(any(windows, target_os = "macos"))]
         pdf_out::PAPER,
-        #[cfg(any(windows, target_os = "macos"))]
         pdf_out::MARGIN,
         Setting {
             key: "archive.level",

@@ -49,7 +49,7 @@ pub fn clean_jpeg(bytes: &[u8]) -> Option<(Vec<u8>, u8)> {
 }
 
 /// Width, height and pixels as blue, green, red, alpha.
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 pub(super) fn decode(
     bytes: &[u8],
     max_pixels: u64,

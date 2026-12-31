@@ -4,6 +4,10 @@
 mod desktop;
 mod files;
 mod portal;
+#[cfg(feature = "e2e")]
+mod settings {
+    pub mod app;
+}
 mod sys;
 mod system;
 mod tray;
@@ -14,6 +18,8 @@ use std::path::Path;
 
 use whirl_app::{logfile, places};
 use whirl_core::store;
+
+use crate::single;
 
 /// Held while the program runs, so that only one copy does. `None` when another holds it.
 fn lock(data: &Path) -> Option<fs::File> {
@@ -30,8 +36,12 @@ pub fn run() {
         std::process::exit(1);
     };
     logfile::init(&places.data);
+    let socket = single::path(var("XDG_RUNTIME_DIR"), &places.data);
     let Some(_lock) = lock(&places.data) else {
         tracing::info!("already running");
+        if single::ask(&socket).is_err() {
+            tracing::warn!("the running copy did not answer");
+        }
         return;
     };
     let loaded = store::load(&places.config);
@@ -41,5 +51,6 @@ pub fn run() {
     }
     let config = places.config.clone();
     files::set_places(places);
-    x11::run(loaded, config);
+    let settings = std::env::args_os().any(|arg| arg == "--settings");
+    x11::run(loaded, config, socket, settings);
 }

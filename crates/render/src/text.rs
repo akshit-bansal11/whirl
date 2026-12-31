@@ -13,7 +13,8 @@ use skrifa::instance::Size;
 use skrifa::outline::{DrawSettings, OutlinePen};
 use tiny_skia::{Path, PathBuilder};
 use unicode_bidi::{BidiInfo, Level};
-use unicode_script::{Script, UnicodeScript};
+
+use crate::itemize::{FALLBACKS, Faces, itemize, visual};
 
 /// What the text is for. They differ only on Windows, as in the Windows app.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -49,38 +50,6 @@ fn families(_: Role) -> &'static [&'static str] {
 fn families(_: Role) -> &'static [&'static str] {
     &["DejaVu Sans", "Noto Sans", "Liberation Sans"]
 }
-
-/// Where a character the main font lacks is looked for first, before every font there is.
-const FALLBACKS: &[&str] = &[
-    // Arabic
-    "Geeza Pro",
-    "Noto Sans Arabic",
-    "Noto Naskh Arabic",
-    // Hindi
-    "Kohinoor Devanagari",
-    "Devanagari Sangam MN",
-    "Noto Sans Devanagari",
-    "Nirmala UI",
-    // Chinese, Japanese, Korean
-    "PingFang SC",
-    "Hiragino Sans GB",
-    "Noto Sans CJK SC",
-    "Microsoft YaHei",
-    "Hiragino Sans",
-    "Noto Sans CJK JP",
-    "Yu Gothic",
-    "Apple SD Gothic Neo",
-    "Noto Sans CJK KR",
-    "Malgun Gothic",
-    // Symbols and emoji with outlines
-    "Segoe UI Emoji",
-    "Segoe UI Symbol",
-    "Apple Symbols",
-    "Noto Emoji",
-    "DejaVu Sans",
-    "Noto Sans",
-    "Segoe UI",
-];
 
 /// One line of text, its baseline at 0 and starting at 0.
 pub(crate) struct Line {
@@ -146,11 +115,39 @@ impl OutlinePen for Pen<'_> {
     }
 }
 
-/// Characters that are never looked for in another font: they go with their neighbour.
-fn joins(c: char) -> bool {
-    c.is_whitespace()
-        || matches!(c, '\u{200b}'..='\u{200f}' | '\u{fe00}'..='\u{fe0f}' | '\u{e0100}'..='\u{e01ef}')
-        || c.script() == Script::Inherited
+impl Faces for Fonts {
+    fn covers(&mut self, face: ID, c: char) -> bool {
+        let db = &self.db;
+        *self.covers.entry((face, c)).or_insert_with(|| {
+            db.with_face_data(face, |data, index| {
+                let font = skrifa::FontRef::from_index(data, index).ok()?;
+                let glyph = font.charmap().map(c)?;
+                // A font of colour pictures has the character and nothing to fill.
+                font.outline_glyphs().get(glyph).map(drop)
+            })
+            .flatten()
+            .is_some()
+        })
+    }
+
+    fn fallback(&mut self, c: char) -> Option<ID> {
+        if let Some(&found) = self.fallback.get(&c) {
+            return found;
+        }
+        let listed: Vec<ID> = FALLBACKS
+            .iter()
+            .filter_map(|f| self.named(f, Weight::NORMAL))
+            .collect();
+        let found = listed
+            .into_iter()
+            .find(|&face| self.covers(face, c))
+            .or_else(|| {
+                let all: Vec<ID> = self.db.faces().map(|face| face.id).collect();
+                all.into_iter().find(|&face| self.covers(face, c))
+            });
+        self.fallback.insert(c, found);
+        found
+    }
 }
 
 impl Fonts {
@@ -224,40 +221,6 @@ impl Fonts {
         found
     }
 
-    /// Whether `face` has an outline for `c`.
-    fn covers(&mut self, face: ID, c: char) -> bool {
-        let db = &self.db;
-        *self.covers.entry((face, c)).or_insert_with(|| {
-            db.with_face_data(face, |data, index| {
-                let font = skrifa::FontRef::from_index(data, index).ok()?;
-                let glyph = font.charmap().map(c)?;
-                // A font of colour pictures has the character and nothing to fill.
-                font.outline_glyphs().get(glyph).map(drop)
-            })
-            .flatten()
-            .is_some()
-        })
-    }
-
-    fn fallback(&mut self, c: char) -> Option<ID> {
-        if let Some(&found) = self.fallback.get(&c) {
-            return found;
-        }
-        let listed: Vec<ID> = FALLBACKS
-            .iter()
-            .filter_map(|f| self.named(f, Weight::NORMAL))
-            .collect();
-        let found = listed
-            .into_iter()
-            .find(|&face| self.covers(face, c))
-            .or_else(|| {
-                let all: Vec<ID> = self.db.faces().map(|face| face.id).collect();
-                all.into_iter().find(|&face| self.covers(face, c))
-            });
-        self.fallback.insert(c, found);
-        found
-    }
-
     /// `text` on one line at `size`, shaped, right-to-left parts turned.
     pub fn line(&mut self, text: &str, role: Role, size: f32, medium: bool) -> Arc<Line> {
         let key = (text.to_owned(), role, size.to_bits(), medium);
@@ -280,52 +243,21 @@ impl Fonts {
         if text.is_empty() {
             return none;
         }
-        // Each character's face and script, then runs of the same two.
-        let mut face = primary;
-        let mut script = Script::Common;
-        let mut chars = Vec::new();
-        for (at, c) in text.char_indices() {
-            if !joins(c) {
-                face = if self.covers(primary, c) {
-                    primary
-                } else if self.covers(face, c) {
-                    face
-                } else {
-                    self.fallback(c).unwrap_or(primary)
-                };
-            }
-            if !matches!(c.script(), Script::Common | Script::Inherited) {
-                script = c.script();
-            }
-            chars.push((at, face, script));
-        }
+        let chars = itemize(text, self, |_| primary);
         let bidi = BidiInfo::new(text, Some(Level::ltr()));
         let mut out = PathBuilder::new();
         let mut x = 0.0;
         for paragraph in &bidi.paragraphs {
-            let (levels, runs) = bidi.visual_runs(paragraph, paragraph.range.clone());
-            for run in runs {
-                let rtl = levels[run.start].is_rtl();
-                let mut parts: Vec<(usize, usize, ID, Script)> = Vec::new();
-                for &(at, face, script) in chars.iter().filter(|c| run.contains(&c.0)) {
-                    let end = at + text[at..].chars().next().map_or(0, char::len_utf8);
-                    match parts.last_mut() {
-                        Some(part) if part.2 == face && part.3 == script => part.1 = end,
-                        _ => parts.push((at, end, face, script)),
-                    }
-                }
-                if rtl {
-                    parts.reverse();
-                }
-                for (from, to, face, _) in parts {
-                    let how = Run {
-                        face,
-                        rtl,
-                        size,
-                        medium,
-                    };
-                    x += self.run(&text[from..to], how, x, &mut out);
-                }
+            let line = paragraph.range.clone();
+            let parts = visual(text, &chars, &bidi, paragraph, line, |_, _| false);
+            for (from, to, face, rtl) in parts {
+                let how = Run {
+                    face,
+                    rtl,
+                    size,
+                    medium,
+                };
+                x += self.run(&text[from..to], how, x, &mut out);
             }
         }
         Line {

@@ -14,7 +14,9 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Map, Value};
-use whirl_core::convert::{ConvertOp, Line, Menu, menu_args, parse_line, patterned, run_args};
+use whirl_core::convert::{
+    ConvertOp, Line, Menu, Setting, menu_args, parse_line, patterned, run_args,
+};
 use whirl_core::undo::{Created, fingerprint};
 
 pub const EXE: &str = "whirl-convert";
@@ -157,6 +159,12 @@ pub fn settings_list(system: &impl Processes, exe: &Path) -> Result<String, Stri
     let mut ask = command(exe);
     ask.arg("settings");
     answer(system, ask, MENU_LIMIT)
+}
+
+/// Every option some part of the converter reads. Starts it, so not for a UI thread.
+pub fn options(system: &impl Processes, exe: &Path) -> Result<Vec<Setting>, String> {
+    let json = settings_list(system, exe)?;
+    serde_json::from_str(&json).map_err(|_| "The converter's options could not be read".to_owned())
 }
 
 /// Half of this PC's memory, at least 2 GB and at most 4 GB, for the converter and all it starts.

@@ -32,7 +32,7 @@ jobs:
       # A release never ships a cached program: a tag always builds, with the hash check.
       - id: cache
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: media-out
           key: whirl-media-${{ env.TARGET }}-${{ matrix.os }}-${{ hashFiles('media-build/**', '.github/workflows/media-unix.yml') }}
@@ -59,6 +59,12 @@ jobs:
       # The same program on a glibc new enough for Cisco's library: there H.264 has to work.
       - name: Check, on the runner's own glibc
         run: bash media-build/check.sh media-out/whirl-media
+
+      - if: ${{ github.ref == 'refs/heads/next' && steps.cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: media-out
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -87,7 +93,7 @@ jobs:
       # A release never ships a cached program: a tag always builds, with the hash check.
       - id: cache_arm64
         if: ${{ !cancelled() && !startsWith(github.ref, 'refs/tags/') }}
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: media-arm64
           key: whirl-media-macos-arm64-macos-15-${{ hashFiles('media-build/**', '.github/workflows/media-unix.yml') }}
@@ -95,7 +101,7 @@ jobs:
       # A release never ships a cached program: a tag always builds, with the hash check.
       - id: cache_x64
         if: ${{ !cancelled() && !startsWith(github.ref, 'refs/tags/') }}
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: media-x64
           key: whirl-media-macos-x64-macos-15-${{ hashFiles('media-build/**', '.github/workflows/media-unix.yml') }}
@@ -114,6 +120,12 @@ jobs:
         run: |
           cat media-arm64/sizes.txt media-arm64/needed.txt
           bash media-build/check.sh media-arm64/whirl-media
+
+      - if: ${{ !cancelled() && steps.check_arm64.outcome == 'success' && github.ref == 'refs/heads/next' && steps.cache_arm64.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: media-arm64
+          key: ${{ steps.cache_arm64.outputs.cache-primary-key }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() && steps.check_arm64.outcome == 'success' }}
@@ -140,6 +152,12 @@ jobs:
         run: |
           cat media-x64/sizes.txt media-x64/needed.txt
           bash media-build/check.sh media-x64/whirl-media
+
+      - if: ${{ !cancelled() && steps.check_x64.outcome == 'success' && github.ref == 'refs/heads/next' && steps.cache_x64.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: media-x64
+          key: ${{ steps.cache_x64.outputs.cache-primary-key }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() && steps.check_x64.outcome == 'success' }}

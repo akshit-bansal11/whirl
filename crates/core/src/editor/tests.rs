@@ -251,8 +251,11 @@ fn adds_lowercase_program_wheels_once_and_caps_them_at_32() {
     });
     assert_eq!(added.apps[1].exe, "new.exe");
     assert_eq!(new_app_exe(&config(), "EDITOR.EXE"), None);
+    #[cfg(windows)]
     assert_eq!(new_app_exe(&config(), "not-an-exe"), None);
+    #[cfg(windows)]
     assert_eq!(new_app_exe(&config(), ".exe"), None);
+    assert_eq!(new_app_exe(&config(), "  "), None);
     let mut full = config();
     full.apps = vec![full.apps[0].clone(); 32];
     assert_eq!(add_app_wheel(&mut full, "new.exe"), None);
@@ -283,10 +286,17 @@ fn shows_shortcuts_as_printed_on_the_keys() {
         ("Ctrl+Digit1", "Ctrl+1"),
         ("Alt+Space", "Alt+Space"),
         ("Ctrl+Shift+F2", "Ctrl+Shift+F2"),
-        ("Super+Backquote", "Win+`"),
     ] {
+        // A Mac prints Option on its Alt key.
+        let shown = if cfg!(target_os = "macos") {
+            shown.replace("Alt", "Option")
+        } else {
+            shown.to_owned()
+        };
         assert_eq!(shortcut_label(stored), shown);
     }
+    #[cfg(windows)]
+    assert_eq!(shortcut_label("Super+Backquote"), "Win+`");
 }
 
 #[test]
