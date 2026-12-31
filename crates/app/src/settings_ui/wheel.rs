@@ -13,7 +13,10 @@ use super::form::{Model, Page};
 /// The key numbers [`key`] takes. They are the ones Windows sends; the window of another system
 /// translates its own to them.
 pub mod keys {
+    pub const TAB: u32 = 0x9;
     pub const ENTER: u32 = 0xd;
+    pub const ESCAPE: u32 = 0x1b;
+    pub const F4: u32 = 0x73;
     pub const LEFT: u32 = 0x25;
     pub const UP: u32 = 0x26;
     pub const RIGHT: u32 = 0x27;

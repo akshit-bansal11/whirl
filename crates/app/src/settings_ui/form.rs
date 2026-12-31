@@ -8,6 +8,7 @@ use whirl_core::convert::Setting;
 use whirl_core::editor::{self, ActionAt, Editor, Refused, Spot};
 use whirl_core::validate::is_editing_shortcut;
 
+use super::wheel::keys;
 use super::{builtin_icons, search, words};
 use crate::settings::Icon;
 mod model;
@@ -53,6 +54,34 @@ pub enum Field {
     RemoveInfo,
     /// A converter option, by its place in the list.
     Convert(usize),
+}
+
+/// What a key does in a box that records a shortcut.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Recording {
+    /// Tab and Alt+F4 do what they do everywhere.
+    Pass,
+    /// Escape moves the keyboard on to the next control.
+    Next,
+    /// Any other key is taken: see `Session::record`.
+    Take,
+}
+
+/// The key numbers are those of [`keys`].
+pub fn recording(key: u32, alt: bool) -> Recording {
+    match key {
+        keys::TAB => Recording::Pass,
+        keys::F4 if alt => Recording::Pass,
+        keys::ESCAPE => Recording::Next,
+        _ => Recording::Take,
+    }
+}
+
+impl Field {
+    /// Keys are pressed into these, not typed.
+    pub fn is_recorder(self) -> bool {
+        matches!(self, Self::Shortcut | Self::Keys | Self::StepKeys(_))
+    }
 }
 
 /// A button.

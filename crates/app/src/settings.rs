@@ -46,6 +46,12 @@ pub trait App: Send + Sync {
 
     /// The programs with a window now, for a new wheel.
     fn programs(&self) -> Vec<String>;
+    /// What an app wheel is compared with, for the program picked as a file: as [`App::programs`]
+    /// names it. Windows names a program by its file, which is what this does.
+    fn program_name(&self, path: &str) -> Option<String> {
+        let name = std::path::Path::new(path).file_name()?;
+        name.to_str().map(str::to_lowercase)
+    }
     /// The icons the user added.
     fn own_icons(&self) -> Vec<Icon>;
     /// Makes an own icon of SVG or of a picture. Returns at once; `done` gets the icon's name or
