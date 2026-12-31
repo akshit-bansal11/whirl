@@ -7,10 +7,10 @@ mod jxl;
 mod media;
 pub(crate) mod meta;
 pub(crate) mod svg;
-#[cfg(test)]
-mod tests;
 #[cfg_attr(windows, path = "wic.rs")]
 pub(crate) mod system;
+#[cfg(test)]
+mod tests;
 #[cfg(windows)]
 pub(crate) mod upscale;
 

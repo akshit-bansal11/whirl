@@ -61,7 +61,13 @@ fn media(before: &[&str], after: &[&str], input: &[u8], most: u64) -> Result<Vec
     let failed = || Error::new(FAILED);
     let mut command = Command::new(media_program().ok_or_else(not_here)?);
     command
-        .args(["-hide_banner", "-loglevel", "error", "-protocol_whitelist", "pipe"])
+        .args([
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-protocol_whitelist",
+            "pipe",
+        ])
         .args(before)
         .args(["-i", "pipe:0"])
         .args(after)
@@ -192,7 +198,11 @@ fn tiff_pages(file: &[u8]) -> usize {
         let entries = number(first, 2)?;
         number(first.checked_add(2 + 12 * entries)?, 4)
     };
-    if next().is_some_and(|at| at != 0) { 2 } else { 1 }
+    if next().is_some_and(|at| at != 0) {
+        2
+    } else {
+        1
+    }
 }
 
 /// Every page of a file. Only the first of a TIFF can be read here, so more are refused.

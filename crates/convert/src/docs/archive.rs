@@ -317,7 +317,9 @@ fn set_mark(_: &Path, _: &[u8]) -> Result<(), Error> {
 pub(crate) fn mark_of(inputs: &[PathBuf]) -> Result<Option<Vec<u8>>, Error> {
     fn walk(path: &Path, best: &mut Option<Vec<u8>>) -> Result<(), Error> {
         if let Some(note) = read_mark(path)?
-            && best.as_ref().is_none_or(|had| strictness(&note) > strictness(had))
+            && best
+                .as_ref()
+                .is_none_or(|had| strictness(&note) > strictness(had))
         {
             *best = Some(note);
         }
