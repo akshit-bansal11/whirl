@@ -198,7 +198,6 @@ fn wheel_model(v: &Value) -> WheelModel {
         active_set: u8::try_from(number(&v["activeSet"])).expect("a set"),
         note: v["note"]["text"].as_str().map(|t| Note {
             text: t.to_owned(),
-            undo: v["note"]["undo"] == true,
         }),
         loading: None,
     }

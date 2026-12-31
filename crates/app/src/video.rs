@@ -431,8 +431,13 @@ fn steps(
         _ => format!("{}.{extension}", file_name(title)),
     };
     system.mark_downloaded(&out);
-    system.move_new(&out, dest, &name)
+    system
+        .place(&[(out, dest.to_path_buf(), name)])
+        .pop()
+        .flatten()
+        .ok_or_else(|| "Could not move the downloaded file".to_owned())
 }
+
 
 /// Downloads what `plan` says into `dest`, never over a file that is there. Whatever happens, no
 /// half file stays.

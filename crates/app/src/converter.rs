@@ -44,8 +44,19 @@ pub trait Processes {
     fn running(&self, pid: u32) -> bool;
 }
 
+/// A finished result on its way: where it is, the folder it goes to and the name wished for.
+pub type Placing = (PathBuf, PathBuf, String);
+
 /// What only the system can do with the files of a conversion.
 pub trait Files {
+    /// Puts the results of one whole conversion in place, as [`Files::move_new`] does, all at
+    /// once so that a system can undo them as one. None for one that stayed where it was.
+    fn place(&self, results: &[Placing]) -> Vec<Option<PathBuf>> {
+        results
+            .iter()
+            .map(|(from, to_dir, name)| self.move_new(from, to_dir, name).ok())
+            .collect()
+    }
     /// Moves `from` into `to_dir` as `name`, or as `name (2)` and so on. Never replaces anything.
     fn move_new(&self, from: &Path, to_dir: &Path, name: &str) -> Result<PathBuf, String>;
     /// Sends a folder to the bin, or leaves it. True when the system took it.
@@ -68,6 +79,9 @@ impl<T: Processes + ?Sized> Processes for &T {
 }
 
 impl<T: Files + ?Sized> Files for &T {
+    fn place(&self, results: &[Placing]) -> Vec<Option<PathBuf>> {
+        (**self).place(results)
+    }
     fn move_new(&self, from: &Path, to_dir: &Path, name: &str) -> Result<PathBuf, String> {
         (**self).move_new(from, to_dir, name)
     }
@@ -703,21 +717,18 @@ fn finished(dir: &Path, wanted: &HashSet<PathBuf>, out: &mut Vec<PathBuf>) -> bo
     all
 }
 
-/// Moves the finished outputs into place and records them, then clears the staging folder.
-/// What is left after a run that was not `clean` is partial output and is deleted. After a clean
-/// run it is something unexpected and stays. True when the folder is still there.
-fn settle(
-    system: &impl Files,
-    staging: &Path,
-    record: &Path,
-    dest: &Path,
-    outputs: &[&String],
+/// A staging folder after its run, with what may be moved out of it.
+struct Staged {
+    staging: PathBuf,
+    record: PathBuf,
+    dest: PathBuf,
+    ready: Vec<PathBuf>,
     clean: bool,
-    (pattern, created): (&str, &mut Vec<Created>),
-) -> bool {
-    let Ok(root) = fs::canonicalize(staging) else {
-        return staging.exists();
-    };
+}
+
+/// The finished outputs in `staging`. None when the folder cannot be read.
+fn ready_in(staging: &Path, outputs: &[String]) -> Option<Vec<PathBuf>> {
+    let root = fs::canonicalize(staging).ok()?;
     // Only what really lies inside the staging folder, however the path was written.
     let wanted: HashSet<PathBuf> = outputs
         .iter()
@@ -726,33 +737,60 @@ fn settle(
         .collect();
     let mut ready = Vec::new();
     finished(&root, &wanted, &mut ready);
-    let mut stuck = false;
-    for from in ready {
-        let name = from.file_name().unwrap_or_default().to_string_lossy();
-        match system.move_new(&from, dest, &patterned(&name, pattern)) {
-            // Without a fingerprint undo leaves the file alone.
-            Ok(path) => {
-                if let Ok(print) = fingerprint(&path) {
-                    created.push(Created { path, print });
+    Some(ready)
+}
+
+/// Puts the finished outputs of every run into place and records them, then clears the staging
+/// folders. What is left after a run that was not `clean` is partial output and is deleted. After
+/// a clean run it is something unexpected and stays. Names each folder that is still there.
+fn settle(
+    system: &impl Files,
+    runs: Vec<Staged>,
+    pattern: &str,
+    created: &mut Vec<Created>,
+) -> Vec<String> {
+    let placing: Vec<Placing> = runs
+        .iter()
+        .flat_map(|run| {
+            run.ready.iter().map(|from| {
+                let name = from.file_name().unwrap_or_default().to_string_lossy();
+                (from.clone(), run.dest.clone(), patterned(&name, pattern))
+            })
+        })
+        .collect();
+    let mut placed = system.place(&placing).into_iter();
+    let mut leftovers = Vec::new();
+    for run in runs {
+        let mut stuck = false;
+        for _ in &run.ready {
+            match placed.next().flatten() {
+                // Without a fingerprint undo leaves the file alone.
+                Some(path) => {
+                    if let Ok(print) = fingerprint(&path) {
+                        created.push(Created { path, print });
+                    }
                 }
+                None => stuck = true,
             }
-            Err(_) => stuck = true,
+        }
+        // A failed removal is found by the `exists` check.
+        if !stuck {
+            let _ = if run.clean {
+                fs::remove_dir(&run.staging)
+            } else {
+                fs::remove_dir_all(&run.staging)
+            };
+        }
+        let left = run.staging.exists();
+        // What the person is told about is theirs to look at, so no later start touches it.
+        if !left || run.clean || stuck {
+            let _ = fs::remove_file(&run.record);
+        }
+        if left {
+            leftovers.push(named(&run.staging));
         }
     }
-    // A failed removal is found by the `exists` check.
-    if !stuck {
-        let _ = if clean {
-            fs::remove_dir(staging)
-        } else {
-            fs::remove_dir_all(staging)
-        };
-    }
-    let left = staging.exists();
-    // What the person is told about is theirs to look at, so no later start touches it.
-    if !left || clean || stuck {
-        let _ = fs::remove_file(record);
-    }
-    left
+    leftovers
 }
 
 /// A leftover folder as the note names it: its own name and the one above, never the path.
@@ -796,6 +834,7 @@ pub fn run_conversion(
     let total = files.len().max(1) as f64;
     let mut done = 0;
     let mut leftovers = Vec::new();
+    let mut runs = Vec::new();
     for (dest, group) in groups(op, files, folder) {
         if cancelled.load(Ordering::SeqCst) {
             break;
@@ -839,19 +878,19 @@ pub fn run_conversion(
             }
         }
         let clean = !stopped && failed == 0 && run.success;
-        let outputs: Vec<&String> = run.outputs.iter().collect();
-        if settle(
-            system,
-            &staging,
-            &record,
-            &dest,
-            &outputs,
-            clean,
-            (pattern, &mut outcome.created),
-        ) {
-            leftovers.push(named(&staging));
+        match ready_in(&staging, &run.outputs) {
+            Some(ready) => runs.push(Staged {
+                staging,
+                record,
+                dest,
+                ready,
+                clean,
+            }),
+            None if staging.exists() => leftovers.push(named(&staging)),
+            None => {}
         }
     }
+    leftovers.extend(settle(system, runs, pattern, &mut outcome.created));
     if !leftovers.is_empty() {
         outcome.leftover = Some(format!("Some files are still in {}", leftovers.join(", ")));
     }

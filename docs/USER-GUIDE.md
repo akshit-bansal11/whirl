@@ -113,7 +113,7 @@ The page **Converter** has **Save new files** (next to the original, in Download
 3. Press **Alt+Q**. The wheel takes the link; let go of the mouse button. Nothing is asked from the site before the wheel has the link.
 4. Pick **Best quality**, **Video**, **Audio** or **Subtitles**. Video goes by container, then height; audio by format, then rate. Only what the link has, and what fits without re-encoding the picture, is offered.
 
-The file goes to your Downloads folder and never replaces one. **Undo** moves it to the Recycle Bin. **Escape** cancels. Live streams, copy-protected videos and videos that need a login cannot be downloaded. If a site stops working, update the download tools.
+The file goes to your Downloads folder and never replaces one. It is taken back as a conversion is, see **Take it back** below. **Escape** cancels. Live streams, copy-protected videos and videos that need a login cannot be downloaded. If a site stops working, update the download tools.
 
 Only download what you have the right to. Many sites, YouTube among them, forbid downloading in their terms.
 
@@ -124,7 +124,7 @@ Upscaling makes a picture 2, 4, 8 or 16 times as wide and high with an AI model 
 1. Open Settings, then **Add-ons**, and download a model. **Photo and drawings** holds two, **Fast** is small and quick, **High Fidelity** keeps close to the original. The engine comes with the first one.
 2. Drag, copy or pick your pictures as for any conversion, open the page **Edit** and choose **Upscale**, an amount, and a model if you have several. The middle shows the size of the result.
 
-- The result is a new PNG such as `photo (4x).png`. Transparency and the colour profile are kept, other metadata is not. Undo removes it.
+- The result is a new PNG such as `photo (4x).png`. Transparency and the colour profile are kept, other metadata is not.
 - A result has at most 268 megapixels (16384 x 16384), so 16x takes pictures up to about 1 megapixel, 8x up to 4, and 4x and 2x up to 16.
 - Animated pictures are not offered.
 - A slow graphics chip can take minutes. **Cancel** stops it.
@@ -145,9 +145,14 @@ You can also convert without dragging. The **Convert** place has **Last file** (
 
 - New files are saved next to the originals, or in the folder set in Settings. A name that is taken gets a number, such as `photo (2).jpg`.
 - Originals are not changed and nothing is overwritten.
-- **Undo last conversion** in the tray menu sends the new files to the Recycle Bin, if you have not changed them.
+- When it has worked, the wheel closes by itself. It stays only to say what did not work.
 - **Cancel conversion** in the tray menu, or a click on the middle of the wheel, stops a running one. Finished files stay.
 - Files of different kinds only offer what works for all of them, which can be just packing them into a ZIP or 7Z.
+
+### Take it back
+
+- **Ctrl+Z** in File Explorer or on the desktop removes what was just made, as **Undo Copy**. It is Explorer's own undo, so it takes its turn with what you did there after.
+- **Ctrl+Z** while the wheel has the keyboard, or **Undo last conversion** in the tray menu, sends the new files of the last conversion or download to the Recycle Bin, if you have not changed them. When they are gone already it says **Already undone**.
 
 ## What it converts
 

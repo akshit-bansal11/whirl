@@ -473,7 +473,7 @@ fn toggle(state: &AppState, chord: Option<(u32, u16)>) {
         }
         session.model.note = lock(&state.problem)
             .take()
-            .map(|text| Note { text, undo: false });
+            .map(|text| Note { text });
     }
     let model = session.model.clone();
     *lock(&state.session) = Some(session);
@@ -537,7 +537,7 @@ pub fn notify(app: &AppState, text: String) {
         waiting: false,
         sets: Vec::new(),
         active_set: 0,
-        note: Some(Note { text, undo: false }),
+        note: Some(Note { text }),
         loading: None,
     };
     *lock(&state.session) = Some(Session {

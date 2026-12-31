@@ -107,11 +107,7 @@ impl Wheel {
 
     fn press(&mut self, hit: Hit) -> Vec<Effect> {
         let (x, y) = self.place(hit);
-        self.give(Input::Press {
-            x,
-            y,
-            on_undo: false,
-        })
+        self.give(Input::Press { x, y })
     }
 
     fn key(&mut self, key: Key) -> Vec<Effect> {
@@ -184,7 +180,7 @@ fn a_hold_runs_only_after_its_time() {
             .any(|e| matches!(e, Effect::Held { session: 1, .. }))
     );
     // Let go before the time: nothing runs.
-    let effects = wheel.give(Input::Release { on_undo: false });
+    let effects = wheel.give(Input::Release);
     assert!(effects.contains(&Effect::CancelHold));
     assert!(effects.contains(&Effect::StopTimer(TimerId::Hold)));
     assert_eq!(runs(&effects), None);
@@ -210,29 +206,23 @@ fn letting_the_shortcut_go_picks_what_is_lit() {
 }
 
 #[test]
-fn a_note_closes_by_its_timer_and_undo_waits_longer() {
-    for (undo, ms) in [(false, NOTE_MS), (true, UNDO_NOTE_MS)] {
-        let mut wheel = Wheel::open(model());
-        let mut noted = model();
-        noted.sets.clear();
-        noted.note = Some(Note {
-            text: "Done".to_owned(),
-            undo,
-        });
-        let effects = wheel.give(Input::Model(noted));
-        assert!(effects.contains(&Effect::Announce("Done".to_owned())));
-        assert_eq!(wheel.view.undo_focused, undo);
-        if undo {
-            assert_eq!(wheel.key(Key::Enter), [Effect::Undo]);
-            let repeated = Input::Key {
-                key: Key::Enter,
-                repeat: true,
-            };
-            assert_eq!(wheel.give(repeated), []);
-        }
-        assert!(effects.contains(&Effect::StartTimer(TimerId::Note, ms)));
-        wheel.give(Input::Timer(TimerId::Note));
-    }
+fn a_note_closes_by_its_timer() {
+    let mut wheel = Wheel::open(model());
+    let mut noted = model();
+    noted.sets.clear();
+    noted.note = Some(Note {
+        text: "Done".to_owned(),
+    });
+    let effects = wheel.give(Input::Model(noted));
+    assert!(effects.contains(&Effect::Announce("Done".to_owned())));
+    assert!(effects.contains(&Effect::StartTimer(TimerId::Note, NOTE_MS)));
+}
+
+#[test]
+fn ctrl_z_undoes_from_an_open_wheel_only() {
+    let mut wheel = Wheel::open(model());
+    assert_eq!(wheel.give(Input::Undo), [Effect::Undo]);
+    assert_eq!(View::default().handle(Input::Undo, Instant::now()), []);
 }
 
 #[test]

@@ -571,7 +571,6 @@ fn random_event(random: &mut Random, state: &State) -> Event {
             let noted = WheelModel {
                 note: Some(Note {
                     text: "No".to_owned(),
-                    undo: false,
                 }),
                 ..model()
             };

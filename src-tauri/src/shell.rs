@@ -26,14 +26,14 @@ use windows::Win32::UI::Shell::{
 use windows::core::{GUID, PCWSTR, PWSTR};
 
 const NO_UNDO: &str = "Can't undo on this drive";
-const MAX_NAMES: u32 = 999;
+pub(crate) const MAX_NAMES: u32 = 999;
 
 fn wide(path: &Path) -> Vec<u16> {
     path.as_os_str().encode_wide().chain(Some(0)).collect()
 }
 
 /// The longest path the shell's recycle call takes.
-const SHELL_LIMIT: usize = 259;
+pub(crate) const SHELL_LIMIT: usize = 259;
 
 /// `path` in the form that passes the 260 character limit of the file calls.
 fn long(path: &Path) -> PathBuf {
