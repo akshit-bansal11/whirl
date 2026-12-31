@@ -967,9 +967,9 @@ impl Win {
             && text != self.primary
         {
             self.primary = text;
-            let _ = self
-                .conn
-                .set_selection_owner(self.window, AtomEnum::PRIMARY.into(), CURRENT_TIME);
+            let _ =
+                self.conn
+                    .set_selection_owner(self.window, AtomEnum::PRIMARY.into(), CURRENT_TIME);
         }
     }
 

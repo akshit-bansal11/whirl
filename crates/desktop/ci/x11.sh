@@ -235,7 +235,7 @@ awk '/^Private_(Clean|Dirty)/ {kb += $2} END {printf "idle private MB=%.1f\n", k
 grep -F -e 'painted session=' -e 'warmed ms=' "$log"
 check "still running" kill -0 "$pid"
 . "$ci/x11-actions.sh"
-gdbus call --session --dest "$item" --object-path /MenuBar --method com.canonical.dbusmenu.Event 6 clicked "<0>" 0 > /dev/null
+gdbus call --session --dest "$item" --object-path /MenuBar --method com.canonical.dbusmenu.Event 5 clicked "<0>" 0 > /dev/null
 check "Quit ends it" seen "quit"
 stop
 
