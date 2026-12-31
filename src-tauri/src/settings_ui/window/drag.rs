@@ -1,7 +1,5 @@
 //! What is dragged: from the wheel, from the row under it, and from other programs.
 
-use whirl_app::settings_ui::session::Pick;
-
 use super::*;
 
 pub(super) fn point_of(lparam: LPARAM) -> POINT {
@@ -276,8 +274,11 @@ pub(super) fn dropped(win: &Win, dropped: &system::Dropped) {
 
 /// Makes an own icon of a file and gives it to the selected item.
 pub(super) fn import_file(win: &Win, path: &str) {
-    let path = Some(path.to_owned());
-    act(win, |session| session.picked(Pick::Icon, path));
+    let path = path.to_owned();
+    act(win, |session| {
+        session.drop_on_icon(path);
+        Vec::new()
+    });
 }
 
 /// Removes the own icon at `index` of the grid, unless an item has it or Undo could bring one back.

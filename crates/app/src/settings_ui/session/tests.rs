@@ -521,11 +521,13 @@ fn an_imported_icon_goes_to_the_item_it_was_made_for() {
 fn dialogs_the_clipboard_and_shell_calls_are_left_to_the_window() {
     let mut w = open("effects");
     let pick = |folder, then| vec![Effect::PickPath { folder, then }];
-    assert_eq!(w.session.press(Cmd::ChooseIcon), pick(false, Pick::Icon));
+    let asked = w.session.asked().expect("an item");
+    let icon = Pick::Icon(asked);
+    assert_eq!(w.session.press(Cmd::ChooseIcon), pick(false, icon.clone()));
     let folder = w.session.change(Field::OutputFolder, Value::Index(2));
     assert_eq!(folder, pick(true, Pick::Folder));
     assert_eq!(w.session.picked(Pick::Folder, None), [Effect::Refresh]);
-    assert_eq!(w.session.picked(Pick::Icon, None), []);
+    assert_eq!(w.session.picked(icon, None), []);
     assert_eq!(w.session.press(Cmd::PasteSvg), [Effect::PasteSvg]);
     w.session.pasted("words".to_owned());
     assert!(w.session.view().hint.contains("no SVG"));
@@ -617,4 +619,46 @@ fn a_shutdown_writes_an_icon_that_had_just_arrived() {
     w.name("");
     w.session.shutdown();
     assert_eq!(icon(&w.file()), "auto:0123456789abcdef");
+}
+
+fn browse(w: &mut Window) -> Pick {
+    match w.session.press(Cmd::BrowseFile(None)).pop() {
+        Some(Effect::PickPath { then, .. }) => then,
+        other => panic!("no dialog: {other:?}"),
+    }
+}
+
+#[test]
+fn the_answer_of_a_dialog_goes_to_the_item_it_was_asked_for() {
+    let mut w = website("asked-item");
+    let then = browse(&mut w);
+    // Another place is selected before the answer.
+    w.session.key(wheel::keys::RIGHT, false);
+    let selected = w.session.model().expect("model").sel;
+    w.session.picked(then, Some("https://two.example".to_owned()));
+    let config = w.session.editing().expect("config");
+    let target = &config.sets[0].slots[0].as_ref().expect("slot").body;
+    assert!(matches!(
+        target,
+        Body::Action(Action::Open { target }) if target == "https://two.example"
+    ));
+    assert_eq!(config.sets[0].slots[1], w.file().sets[0].slots[1]);
+    assert_eq!(w.session.model().expect("model").sel, selected);
+}
+
+#[test]
+fn the_answer_of_a_dialog_for_something_gone_is_dropped() {
+    let mut w = website("asked-gone");
+    let answer = || Some("https://two.example".to_owned());
+    let then = browse(&mut w);
+    w.session.press(Cmd::Delete);
+    let deleted = w.session.editing();
+    w.session.picked(then, answer());
+    assert_eq!(w.session.editing(), deleted);
+    w.session.undo();
+    let then = browse(&mut w);
+    w.session.load(None);
+    let read = w.session.editing();
+    assert_eq!(w.session.picked(then, answer()), []);
+    assert_eq!(w.session.editing(), read);
 }

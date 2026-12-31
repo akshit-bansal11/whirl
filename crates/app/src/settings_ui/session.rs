@@ -50,17 +50,25 @@ pub enum Timer {
     Save,
 }
 
+/// The item a dialog was opened for. A dialog that does not block can be answered when another
+/// item is selected, or after the file was read again.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Asked {
+    generation: u64,
+    item: ItemKey,
+}
+
 /// What a file or folder dialog was opened for.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Pick {
     /// What the item, or one of its steps, opens.
-    Target(Option<usize>),
+    Target(Asked, Option<usize>),
     /// Where the converter puts new files.
     Folder,
     /// The program of a new wheel.
     Program,
     /// A file for an own icon.
-    Icon,
+    Icon(Asked),
 }
 
 /// What the window has to do, in the order given.
@@ -608,10 +616,10 @@ impl Session {
                 m.search.clear();
             }),
             Cmd::Automatic => self.edit(Model::automatic),
-            Cmd::ChooseIcon => pick(false, Pick::Icon),
+            Cmd::ChooseIcon => self.ask_path(false, Pick::Icon),
             Cmd::PasteSvg => vec![Effect::PasteSvg],
-            Cmd::BrowseFile(step) => pick(false, Pick::Target(step)),
-            Cmd::BrowseFolder(step) => pick(true, Pick::Target(step)),
+            Cmd::BrowseFile(step) => self.ask_path(false, |asked| Pick::Target(asked, step)),
+            Cmd::BrowseFolder(step) => self.ask_path(true, |asked| Pick::Target(asked, step)),
             Cmd::AddStep => self.edit(Model::add_step),
             Cmd::RemoveStep => self.edit(Model::remove_step),
             Cmd::NewEveryday => self.edit(|m| {
@@ -649,6 +657,25 @@ impl Session {
         }
     }
 
+    /// The selected item, to ask something for. `None` when the selection is not an item.
+    fn asked(&self) -> Option<Asked> {
+        let item = self.model.as_ref()?.key()?;
+        Some(Asked {
+            generation: self.generation,
+            item,
+        })
+    }
+
+    fn ask_path(&self, folder: bool, then: impl FnOnce(Asked) -> Pick) -> Vec<Effect> {
+        self.asked()
+            .map(|asked| Effect::PickPath {
+                folder,
+                then: then(asked),
+            })
+            .into_iter()
+            .collect()
+    }
+
     /// The answer of the dialog. `None` when it was cancelled, or the window went meanwhile.
     pub fn picked(&mut self, then: Pick, path: Option<String>) -> Vec<Effect> {
         let Some(path) = path else {
@@ -660,7 +687,12 @@ impl Session {
             };
         };
         match then {
-            Pick::Target(step) => self.edit(|m| m.set_value(step, path, false)),
+            Pick::Target(asked, step) => {
+                if asked.generation != self.generation {
+                    return Vec::new();
+                }
+                self.edit(|m| m.on_item(&asked.item, |m| m.set_value(step, path, false)))
+            }
             Pick::Folder => self.edit(|m| pages::set_folder(m, path)),
             Pick::Program => {
                 let name = Path::new(&path)
@@ -679,12 +711,25 @@ impl Session {
                     }
                 })
             }
-            Pick::Icon => {
-                let svg = is_svg(Path::new(&path));
-                self.import_from(move || read_icon(Path::new(&path)), svg);
+            Pick::Icon(asked) => {
+                if asked.generation == self.generation {
+                    self.import_file(asked.item, path);
+                }
                 Vec::new()
             }
         }
+    }
+
+    /// A file dropped on the icon button: its picture becomes the selected item's icon.
+    pub fn drop_on_icon(&mut self, path: String) {
+        if let Some(asked) = self.asked() {
+            self.import_file(asked.item, path);
+        }
+    }
+
+    fn import_file(&self, item: ItemKey, path: String) {
+        let svg = is_svg(Path::new(&path));
+        self.import_from(item, move || read_icon(Path::new(&path)), svg);
     }
 
     /// The programs that have a window now: a new wheel is for one of them.
@@ -707,17 +752,17 @@ impl Session {
 
     /// Makes an own icon, off this thread, for the item selected now.
     pub fn import(&mut self, bytes: Vec<u8>, svg: bool) {
-        self.import_from(move || Ok(bytes), svg);
+        if let Some(asked) = self.asked() {
+            self.import_from(asked.item, move || Ok(bytes), svg);
+        }
     }
 
     fn import_from(
         &self,
+        key: ItemKey,
         source: impl FnOnce() -> Result<Vec<u8>, String> + Send + 'static,
         svg: bool,
     ) {
-        let Some(key) = self.model.as_ref().and_then(Model::key) else {
-            return;
-        };
         let post = self.post.clone();
         let app = self.app.clone();
         let generation = self.generation;
