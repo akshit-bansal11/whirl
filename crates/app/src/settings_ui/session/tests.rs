@@ -736,6 +736,12 @@ fn carry(w: &mut Window, over: Option<Target>) -> (Drag, Moved) {
     (drag, moved)
 }
 
+/// What the first item of the everyday wheel is called.
+fn first(w: &Window) -> String {
+    let config = w.session.editing().expect("config");
+    config.sets[0].slots[0].label.clone()
+}
+
 fn places(w: &Window) -> [bool; 3] {
     let config = w.session.editing().expect("config");
     std::array::from_fn(|i| config.sets[0].slots.get(i).is_some())
@@ -761,11 +767,13 @@ fn a_drag_moves_an_item_and_the_bin_deletes_it() {
     let (drag, moved) = carry(&mut w, spot(2));
     assert_eq!(moved.rest, Rest::Stop);
     assert_eq!(w.session.released(drag, spot(2)), [SAVE, Effect::Refresh]);
-    assert_eq!(places(&w), [false, true, true]);
+    // Dropped on the empty place, it goes to the end.
+    assert_eq!(places(&w), [true, true, false]);
+    assert_eq!(first(&w), "Submenu");
     w.session.undo();
     let (drag, _) = carry(&mut w, Some(Target::Bin));
     w.session.released(drag, Some(Target::Bin));
-    assert_eq!(places(&w), [false, true, false]);
+    assert_eq!(places(&w), [true, false, false]);
 }
 
 #[test]

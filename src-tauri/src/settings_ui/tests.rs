@@ -1836,7 +1836,7 @@ fn settings_asked_for_again_reads_a_file_changed_outside() {
     let app = fake("changed");
     let window = open(&app, None);
     let mut outside = lock(&app.config).clone();
-    if let Some(slot) = &mut outside.sets[0].slots[0] {
+    if let Some(slot) = outside.sets[0].slots.first_mut() {
         slot.label = "Outside".to_owned();
     }
     store::save(&app.dir, &outside).expect("outside");

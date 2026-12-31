@@ -389,17 +389,22 @@ mod tests {
     }
 
     #[test]
-    fn the_slices_are_at_the_same_places_everywhere() {
+    fn the_slices_keep_their_order_everywhere() {
         let windows = for_system(System::Windows);
         for system in [System::Mac, System::Linux] {
             for (set, theirs) in for_system(system).sets.iter().zip(&windows.sets) {
-                for (slot, their) in set.slots.iter().zip(&theirs.slots) {
-                    assert_eq!(slot.icon, their.icon, "{system:?}");
-                    // The system's own settings carry its name.
-                    if slot.label != "Mac" {
-                        assert_eq!(slot.id, their.id, "{system:?}");
-                    }
-                }
+                // A system may lack an item; those after it then move up.
+                let order: Vec<usize> = set
+                    .slots
+                    .iter()
+                    .filter_map(|slot| {
+                        theirs
+                            .slots
+                            .iter()
+                            .position(|t| t.id == slot.id && t.icon == slot.icon)
+                    })
+                    .collect();
+                assert!(!order.is_empty() && order.is_sorted(), "{system:?} {order:?}");
             }
         }
     }

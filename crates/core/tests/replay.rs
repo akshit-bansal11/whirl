@@ -4,7 +4,7 @@
 
 use serde_json::Value;
 use whirl_core::geometry::{self, Arc, Hit, Ring};
-use whirl_core::view::{ItemRef, Mode, Note, ViewItem, ViewSet, WheelModel};
+use whirl_core::view::{ItemRef, Mode, Note, ViewItem, ViewSet, WheelModel, is_converter};
 use whirl_core::wheel_state::{
     Event, Intent, Key, State, announcement, current, expires, hit_at, hub_text, item_name,
     note_of, outer_text, shown, step,
@@ -298,6 +298,18 @@ fn old_escape(mut state: State) -> (State, Intent) {
     step(state, press(Key::Escape))
 }
 
+/// A search now reaches the third level of every wheel and lists up to ten matches. The
+/// recording has neither, so a sequence is compared up to the first such list.
+fn past_the_recording(state: &State) -> bool {
+    let found = shown(state);
+    !state.query.is_empty()
+        && (found.len() > 8
+            || found
+                .iter()
+                .flatten()
+                .any(|s| s.item_ref.sub.is_some() && !is_converter(&s.item_ref.set)))
+}
+
 /// 9 and 0 used to start a search; now they pick the ninth and the tenth place. The recording is
 /// replayed with what those keys did then.
 fn old_digit(mut state: State, digit: char, repeat: bool) -> (State, Intent) {
@@ -402,6 +414,7 @@ fn step_matches_the_recording() {
     let sequences = rows(include_str!("fixtures/ts/step.jsonl"));
     let mut bad = Vec::new();
     let mut total = 0;
+    let mut left_out = 0;
     for (q, sequence) in sequences.iter().enumerate() {
         let mut state = State::default();
         let steps = sequence.as_array().expect("a sequence");
@@ -422,6 +435,10 @@ fn step_matches_the_recording() {
                 event => step(state.clone(), event),
             };
             state = next;
+            if past_the_recording(&state) {
+                left_out += steps.len() - i;
+                break;
+            }
             let seen = observe(&state, &intent);
             if hash.as_u64() != Some(fnv(&seen)) {
                 // What follows a difference differs too.
@@ -430,6 +447,7 @@ fn step_matches_the_recording() {
             }
         }
     }
+    assert!(left_out * 2 < total, "{left_out} of {total} left out");
     report(&bad, total);
-    println!("{total} steps match");
+    println!("{} steps match, {left_out} left out", total - left_out);
 }
