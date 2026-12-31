@@ -1,7 +1,7 @@
 //! The keys and the drops, on the page model.
 
 use super::*;
-use crate::settings_ui::drop::item_for;
+use crate::settings_ui::drop::{drop_items, item_for};
 use crate::settings_ui::form::Tile;
 use whirl_core::defaults::defaults;
 use whirl_core::editor::{Dest, Spot};
