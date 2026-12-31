@@ -73,7 +73,7 @@
       "pictures": {
         "name": "Pictures",
         "inputs": "JPG, PNG, APNG, WEBP, GIF, BMP, DIB, TIFF, ICO, CUR, ICNS, HEIC, HEIF, AVIF, JXL, JXR, WDP, DDS, SVG, SVGZ, PSD, TGA, PCX, PPM, PGM, PBM, PNM, QOI, EXR, HDR, DPX, JP2, J2K, CR2, CR3, NEF, ARW, DNG, ORF, RW2, RAF, PEF, SRW",
-        "outputs": "JPG, PNG, WEBP (lossy or lossless), PDF (one or separate), GIF, BMP, TIFF, ICO, ICNS, JP2, TGA, QOI, CBZ; resize, rotate, greyscale, compress, remove info, trim edges, join"
+        "outputs": "JPG, PNG, WEBP (lossy or lossless), PDF (one or separate), GIF, BMP, TIFF, ICO, ICNS, JP2, TGA, QOI, CBZ; resize, rotate, flip, greyscale, compress, remove info, trim edges, join"
       },
       "pdf": {
         "name": "PDF",
@@ -83,7 +83,7 @@
       "video": {
         "name": "Video",
         "inputs": "MP4, M4V, MOV, MKV, WEBM, AVI, WMV, FLV, MPEG, MPG, TS, M2TS, MTS, 3GP, OGV, VOB, MXF",
-        "outputs": "MP4 (H.264, HEVC, AV1), GIF, MP3, MKV, WEBM, MOV, M4A (AAC, Lossless), WAV, AVI, WEBP, sound as it is; MP4 smaller, compress, for sharing (E-mail, Discord), resize, mute, join, speed, pictures out, text subtitles out"
+        "outputs": "MP4 (H.264, HEVC, AV1), GIF, MP3, MKV, WEBM, MOV, M4A (AAC, Lossless), WAV, AVI, WEBP, sound as it is; compress, for sharing (E-mail, Discord), resize, rotate, flip, mute, join, speed, pictures out, text subtitles out"
       },
       "audio": {
         "name": "Audio",
@@ -331,9 +331,10 @@
     },
     "convert": {
       "pages": {
-        "formats": "Formats",
-        "more": "More",
-        "tools": "Tools"
+        "convert": "Convert",
+        "convert2": "Convert 2",
+        "edit": "Edit",
+        "edit2": "Edit 2"
       },
       "presets": {
         "photo": { "title": "photo.jpg" },
@@ -365,9 +366,9 @@
         "wav": "WAV",
         "avi": "AVI",
         "mp3": "MP3",
-        "mp4Smaller": "MP4 smaller",
+        "mp4": "MP4",
+        "sevenZip": "7Z",
         "soundAsIs": "Sound as it is",
-        "codec": "Codec",
         "h264": "H.264",
         "hevc": "HEVC",
         "av1": "AV1",
@@ -392,11 +393,16 @@
         "p75": "75%",
         "px1920": "1920 px",
         "px1280": "1280 px",
-        "right": "Right",
-        "left": "Left",
-        "halfTurn": "Half turn",
-        "mirror": "Mirror",
-        "upsideDown": "Upside down",
+        "right90": "Right 90°",
+        "left90": "Left 90°",
+        "right180": "Right 180°",
+        "left180": "Left 180°",
+        "flip": "Flip",
+        "horizontal": "Horizontal",
+        "vertical": "Vertical",
+        "upscale": "Upscale",
+        "s8": "8x",
+        "s16": "16x",
         "high": "High",
         "medium": "Medium",
         "low": "Low",

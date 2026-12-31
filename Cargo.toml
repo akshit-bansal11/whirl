@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/convert", "crates/core", "crates/shell-test", "src-tauri"]
+members = ["crates/app", "crates/convert", "crates/core", "crates/render", "crates/shell-test", "src-tauri"]
 
 [workspace.package]
 version = "0.1.0"
@@ -16,7 +16,9 @@ tempfile = "3.27"
 windows = "0.101"
 win = { git = "https://github.com/akshit-bansal11/flick", tag = "v1.0.2" }
 index-apps = { git = "https://github.com/akshit-bansal11/flick", tag = "v1.0.2" }
+whirl-app = { path = "crates/app" }
 whirl-core = { path = "crates/core" }
+whirl-render = { path = "crates/render" }
 
 [profile.release]
 lto = "fat"
@@ -28,3 +30,11 @@ panic = "unwind"
 # The converter's tests time 16 MB inputs.
 [profile.dev.package.whirl-convert]
 opt-level = 2
+
+# Pixel work: "z" makes a frame of the wheel on macOS and Linux several times slower.
+[profile.release.package.whirl-render]
+opt-level = 3
+[profile.release.package.tiny-skia]
+opt-level = 3
+[profile.release.package.tiny-skia-path]
+opt-level = 3

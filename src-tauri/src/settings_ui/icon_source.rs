@@ -1,18 +1,9 @@
 //! The icons to pick from, and how new ones are made.
 
+pub use whirl_app::settings::Icon;
 use whirl_core::editor;
 
 use crate::{auto_icons, own_icons};
-
-/// An icon of a list.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Icon {
-    /// The name a slot stores.
-    pub name: String,
-    pub label: String,
-    /// What else it is found by.
-    pub words: String,
-}
 
 /// The icons that come with Whirl.
 pub fn builtin() -> Vec<Icon> {

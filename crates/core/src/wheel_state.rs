@@ -202,7 +202,7 @@ pub fn note_of(state: &State) -> Option<&Note> {
     state.model.as_ref()?.note.as_ref()
 }
 
-/// A note with nothing behind it closes by itself. One with Undo stays longer.
+/// A note with nothing behind it closes by itself.
 pub fn expires(state: &State) -> bool {
     note_of(state).is_some() && state.model.as_ref().is_some_and(|m| m.sets.is_empty())
 }
@@ -450,6 +450,11 @@ fn wrap(text: &str) -> (String, String) {
         return (clip(&rest, 11), String::new());
     }
     (first, clip(&rest, 15))
+}
+
+/// The whole of the middle line, for [`geometry::hub_name`] to place.
+pub fn hub_middle(state: &State) -> String {
+    hub(state).middle
 }
 
 /// The three lines in the hub, top to bottom, cut to what fits.
