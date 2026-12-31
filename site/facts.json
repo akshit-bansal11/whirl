@@ -269,6 +269,348 @@
       ["r", 2, 3, 20, 5, 1],
       ["p", "M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"],
       ["p", "M10 12h4"]
+    ],
+    "Aperture": [
+      ["c", 12, 12, 10],
+      ["p", "m14.31 8 5.74 9.94"],
+      ["p", "M9.69 8h11.48"],
+      ["p", "m7.38 12 5.74-9.94"],
+      ["p", "M9.69 16 3.95 6.06"],
+      ["p", "M14.31 16H2.83"],
+      ["p", "m16.62 12-5.74 9.94"]
+    ],
+    "Apple": [
+      ["p", "M12 20.94c1.5 0 2.75 1.06 4 1.06 3 0 6-8 6-12.22A4.91 4.91 0 0 0 17 5c-2.22 0-4 1.44-5 2-1-.56-2.78-2-5-2a4.9 4.9 0 0 0-5 4.78C2 14 5 22 8 22c1.25 0 2.5-1.06 4-1.06Z"],
+      ["p", "M10 2c1 .5 2 2 2 5"]
+    ],
+    "ArrowDown": [
+      ["p", "M12 5v14"],
+      ["p", "m19 12-7 7-7-7"]
+    ],
+    "ArrowDownUp": [
+      ["p", "m3 16 4 4 4-4"],
+      ["p", "M7 20V4"],
+      ["p", "m21 8-4-4-4 4"],
+      ["p", "M17 4v16"]
+    ],
+    "ArrowRight": [
+      ["p", "M5 12h14"],
+      ["p", "m12 5 7 7-7 7"]
+    ],
+    "AudioLines": [
+      ["p", "M2 10v3"],
+      ["p", "M6 6v11"],
+      ["p", "M10 3v18"],
+      ["p", "M14 8v7"],
+      ["p", "M18 5v13"],
+      ["p", "M22 10v3"]
+    ],
+    "AudioWaveform": [
+      ["p", "M2 13a2 2 0 0 0 2-2V7a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0V4a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0v-4a2 2 0 0 1 2-2"]
+    ],
+    "Bookmark": [
+      ["p", "m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"]
+    ],
+    "Captions": [
+      ["r", 3, 5, 18, 14, 2],
+      ["p", "M7 15h4M15 15h2M7 11h2M13 11h4"]
+    ],
+    "ChevronFirst": [
+      ["p", "m17 18-6-6 6-6"],
+      ["p", "M7 6v12"]
+    ],
+    "Clapperboard": [
+      ["p", "M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z"],
+      ["p", "m6.2 5.3 3.1 3.9"],
+      ["p", "m12.4 3.4 3.1 4"],
+      ["p", "M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"]
+    ],
+    "Columns2": [
+      ["r", 3, 3, 18, 18, 2],
+      ["p", "M12 3v18"]
+    ],
+    "Crop": [
+      ["p", "M6 2v14a2 2 0 0 0 2 2h14"],
+      ["p", "M18 22V8a2 2 0 0 0-2-2H2"]
+    ],
+    "Expand": [
+      ["p", "m21 21-6-6m6 6v-4.8m0 4.8h-4.8"],
+      ["p", "M3 16.2V21m0 0h4.8M3 21l6-6"],
+      ["p", "M21 7.8V3m0 0h-4.8M21 3l-6 6"],
+      ["p", "M3 7.8V3m0 0h4.8M3 3l6 6"]
+    ],
+    "FastForward": [
+      ["p", "M13 19 L22 12 L13 5 L13 19 Z"],
+      ["p", "M2 19 L11 12 L2 5 L2 19 Z"]
+    ],
+    "Feather": [
+      ["p", "M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z"],
+      ["p", "M16 8 2 22"],
+      ["p", "M17.5 15H9"]
+    ],
+    "FileArchive": [
+      ["p", "M10 12v-1"],
+      ["p", "M10 18v-2"],
+      ["p", "M10 7V6"],
+      ["p", "M14 2v4a2 2 0 0 0 2 2h4"],
+      ["p", "M15.5 22H18a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v16a2 2 0 0 0 .274 1.01"],
+      ["c", 10, 20, 2]
+    ],
+    "FileAudio": [
+      ["p", "M17.5 22h.5a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v3"],
+      ["p", "M14 2v4a2 2 0 0 0 2 2h4"],
+      ["p", "M2 19a2 2 0 1 1 4 0v1a2 2 0 1 1-4 0v-4a6 6 0 0 1 12 0v4a2 2 0 1 1-4 0v-1a2 2 0 1 1 4 0"]
+    ],
+    "FileCode": [
+      ["p", "M10 12.5 8 15l2 2.5"],
+      ["p", "m14 12.5 2 2.5-2 2.5"],
+      ["p", "M14 2v4a2 2 0 0 0 2 2h4"],
+      ["p", "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"]
+    ],
+    "FileImage": [
+      ["p", "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"],
+      ["p", "M14 2v4a2 2 0 0 0 2 2h4"],
+      ["c", 10, 12, 2],
+      ["p", "m20 17-1.296-1.296a2.41 2.41 0 0 0-3.408 0L9 22"]
+    ],
+    "FileMusic": [
+      ["p", "M10.5 22H18a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v8.4"],
+      ["p", "M8 18v-7.7L16 9v7"],
+      ["c", 14, 16, 2],
+      ["c", 6, 18, 2]
+    ],
+    "FileType": [
+      ["p", "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"],
+      ["p", "M14 2v4a2 2 0 0 0 2 2h4"],
+      ["p", "M9 13v-1h6v1"],
+      ["p", "M12 12v6"],
+      ["p", "M11 18h2"]
+    ],
+    "FileVideo": [
+      ["p", "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"],
+      ["p", "M14 2v4a2 2 0 0 0 2 2h4"],
+      ["p", "m10 11 5 3-5 3v-6Z"]
+    ],
+    "Film": [
+      ["r", 3, 3, 18, 18, 2],
+      ["p", "M7 3v18"],
+      ["p", "M3 7.5h4"],
+      ["p", "M3 12h18"],
+      ["p", "M3 16.5h4"],
+      ["p", "M17 3v18"],
+      ["p", "M17 7.5h4"],
+      ["p", "M17 16.5h4"]
+    ],
+    "Flame": [
+      ["p", "M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"]
+    ],
+    "FlipHorizontal2": [
+      ["p", "m3 7 5 5-5 5V7"],
+      ["p", "m21 7-5 5 5 5V7"],
+      ["p", "M12 20v2"],
+      ["p", "M12 14v2"],
+      ["p", "M12 8v2"],
+      ["p", "M12 2v2"]
+    ],
+    "FlipVertical2": [
+      ["p", "m17 3-5 5-5-5h10"],
+      ["p", "m17 21-5-5-5 5h10"],
+      ["p", "M4 12H2"],
+      ["p", "M10 12H8"],
+      ["p", "M16 12h-2"],
+      ["p", "M22 12h-2"]
+    ],
+    "Footprints": [
+      ["p", "M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"],
+      ["p", "M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"],
+      ["p", "M16 17h4"],
+      ["p", "M4 13h4"]
+    ],
+    "GalleryVertical": [
+      ["p", "M3 2h18"],
+      ["r", 3, 6, 18, 12, 2],
+      ["p", "M3 22h18"]
+    ],
+    "Gamepad2": [
+      ["p", "M6 11L10 11"],
+      ["p", "M8 9L8 13"],
+      ["p", "M15 12L15.01 12"],
+      ["p", "M18 10L18.01 10"],
+      ["p", "M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z"]
+    ],
+    "Gauge": [
+      ["p", "m12 14 4-4"],
+      ["p", "M3.34 19a10 10 0 1 1 17.32 0"]
+    ],
+    "Gem": [
+      ["p", "M6 3h12l4 6-10 13L2 9Z"],
+      ["p", "M11 3 8 9l4 13 4-13-3-6"],
+      ["p", "M2 9h20"]
+    ],
+    "Globe": [
+      ["c", 12, 12, 10],
+      ["p", "M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"],
+      ["p", "M2 12h20"]
+    ],
+    "Grid2x2": [
+      ["r", 3, 3, 18, 18, 2],
+      ["p", "M3 12h18"],
+      ["p", "M12 3v18"]
+    ],
+    "HardDrive": [
+      ["p", "M22 12L2 12"],
+      ["p", "M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"],
+      ["p", "M6 16L6.01 16"],
+      ["p", "M10 16L10.01 16"]
+    ],
+    "Headphones": [
+      ["p", "M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"]
+    ],
+    "ImagePlay": [
+      ["p", "m11 16-5 5"],
+      ["p", "M11 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6.5"],
+      ["p", "M15.765 22a.5.5 0 0 1-.765-.424V13.38a.5.5 0 0 1 .765-.424l5.878 3.674a1 1 0 0 1 0 1.696z"],
+      ["c", 9, 9, 2]
+    ],
+    "Images": [
+      ["p", "M18 22H4a2 2 0 0 1-2-2V6"],
+      ["p", "m22 13-1.296-1.296a2.41 2.41 0 0 0-3.408 0L11 18"],
+      ["c", 12, 8, 2],
+      ["r", 6, 2, 16, 16, 2]
+    ],
+    "IterationCcw": [
+      ["p", "M20 10c0-4.4-3.6-8-8-8s-8 3.6-8 8 3.6 8 8 8h8"],
+      ["p", "M16 14 L20 18 L16 22"]
+    ],
+    "IterationCw": [
+      ["p", "M4 10c0-4.4 3.6-8 8-8s8 3.6 8 8-3.6 8-8 8H4"],
+      ["p", "M8 22 L4 18 L8 14"]
+    ],
+    "Layers": [
+      ["p", "m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"],
+      ["p", "m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"],
+      ["p", "m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"]
+    ],
+    "ListFilter": [
+      ["p", "M3 6h18"],
+      ["p", "M7 12h10"],
+      ["p", "M10 18h4"]
+    ],
+    "Maximize": [
+      ["p", "M8 3H5a2 2 0 0 0-2 2v3"],
+      ["p", "M21 8V5a2 2 0 0 0-2-2h-3"],
+      ["p", "M3 16v3a2 2 0 0 0 2 2h3"],
+      ["p", "M16 21h3a2 2 0 0 0 2-2v-3"]
+    ],
+    "MessageCircle": [
+      ["p", "M7.9 20A9 9 0 1 0 4 16.1L2 22Z"]
+    ],
+    "Minimize": [
+      ["p", "M8 3v3a2 2 0 0 1-2 2H3"],
+      ["p", "M21 8h-3a2 2 0 0 1-2-2V3"],
+      ["p", "M3 16h3a2 2 0 0 1 2 2v3"],
+      ["p", "M16 21v-3a2 2 0 0 1 2-2h3"]
+    ],
+    "Rabbit": [
+      ["p", "M13 16a3 3 0 0 1 2.24 5"],
+      ["p", "M18 12h.01"],
+      ["p", "M18 21h-8a4 4 0 0 1-4-4 7 7 0 0 1 7-7h.2L9.6 6.4a1 1 0 1 1 2.8-2.8L15.8 7h.2c3.3 0 6 2.7 6 6v1a2 2 0 0 1-2 2h-1a3 3 0 0 0-3 3"],
+      ["p", "M20 8.54V4a2 2 0 1 0-4 0v3"],
+      ["p", "M7.612 12.524a3 3 0 1 0-1.6 4.3"]
+    ],
+    "Rocket": [
+      ["p", "M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"],
+      ["p", "m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"],
+      ["p", "M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"],
+      ["p", "M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"]
+    ],
+    "RotateCcw": [
+      ["p", "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"],
+      ["p", "M3 3v5h5"]
+    ],
+    "RotateCw": [
+      ["p", "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"],
+      ["p", "M21 3v5h-5"]
+    ],
+    "Scaling": [
+      ["p", "M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"],
+      ["p", "M14 15H9v-5"],
+      ["p", "M16 3h5v5"],
+      ["p", "M21 3 9 15"]
+    ],
+    "Scissors": [
+      ["c", 6, 6, 3],
+      ["p", "M8.12 8.12 12 12"],
+      ["p", "M20 4 8.12 15.88"],
+      ["c", 6, 18, 3],
+      ["p", "M14.8 14.8 20 20"]
+    ],
+    "Share2": [
+      ["c", 18, 5, 3],
+      ["c", 6, 12, 3],
+      ["c", 18, 19, 3],
+      ["p", "M8.59 13.51L15.42 17.49"],
+      ["p", "M15.41 6.51L8.59 10.49"]
+    ],
+    "Shrink": [
+      ["p", "m15 15 6 6m-6-6v4.8m0-4.8h4.8"],
+      ["p", "M9 19.8V15m0 0H4.2M9 15l-6 6"],
+      ["p", "M15 4.2V9m0 0h4.8M15 9l6-6"],
+      ["p", "M9 4.2V9m0 0H4.2M9 9 3 3"]
+    ],
+    "SignalHigh": [
+      ["p", "M2 20h.01"],
+      ["p", "M7 20v-4"],
+      ["p", "M12 20v-8"],
+      ["p", "M17 20V8"]
+    ],
+    "SignalLow": [
+      ["p", "M2 20h.01"],
+      ["p", "M7 20v-4"]
+    ],
+    "SignalMedium": [
+      ["p", "M2 20h.01"],
+      ["p", "M7 20v-4"],
+      ["p", "M12 20v-8"]
+    ],
+    "Smartphone": [
+      ["r", 5, 2, 14, 20, 2],
+      ["p", "M12 18h.01"]
+    ],
+    "Snail": [
+      ["p", "M2 13a6 6 0 1 0 12 0 4 4 0 1 0-8 0 2 2 0 0 0 4 0"],
+      ["c", 10, 13, 8],
+      ["p", "M2 21h12c4.4 0 8-3.6 8-8V7a2 2 0 1 0-4 0v6"],
+      ["p", "M18 3 19.1 5.2"],
+      ["p", "M22 3 20.9 5.2"]
+    ],
+    "Sparkle": [
+      ["p", "M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"]
+    ],
+    "Tally1": [
+      ["p", "M4 4v16"]
+    ],
+    "Tally2": [
+      ["p", "M4 4v16"],
+      ["p", "M9 4v16"]
+    ],
+    "Timer": [
+      ["p", "M10 2L14 2"],
+      ["p", "M12 14L15 11"],
+      ["c", 12, 14, 8]
+    ],
+    "Turtle": [
+      ["p", "m12 10 2 4v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3a8 8 0 1 0-16 0v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3l2-4h4Z"],
+      ["p", "M4.82 7.9 8 10"],
+      ["p", "M15.18 7.9 12 10"],
+      ["p", "M16.93 10H20a2 2 0 0 1 0 4H2"]
+    ],
+    "Tv": [
+      ["r", 2, 7, 20, 15, 2],
+      ["p", "M17 2 L12 7 L7 2"]
+    ],
+    "Zap": [
+      ["p", "M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"]
     ]
   },
   "defaultSets": [
@@ -384,75 +726,91 @@
       "pages": [
         {
           "id": "convert",
-          "nameKey": "app.convert.pages.formats",
+          "nameKey": "app.convert.pages.convert",
           "slots": [
             { "id": "png", "labelKey": "app.convert.labels.png", "icon": "Image", "out": ["photo.png"] },
             {
-              "id": "webp", "labelKey": "app.convert.labels.webp", "icon": "Image", "out": ["photo.webp"],
+              "id": "webp", "labelKey": "app.convert.labels.webp", "icon": "Globe", "out": ["photo.webp"],
               "children": [
-                { "id": "lossy", "labelKey": "app.convert.labels.lossy", "icon": "Image", "out": ["photo.webp"] },
-                { "id": "lossless", "labelKey": "app.convert.labels.lossless", "icon": "Image", "out": ["photo.webp"] }
+                { "id": "lossy", "labelKey": "app.convert.labels.lossy", "icon": "Feather", "out": ["photo.webp"] },
+                { "id": "lossless", "labelKey": "app.convert.labels.lossless", "icon": "Gem", "out": ["photo.webp"] }
               ]
             },
             { "id": "pdf", "labelKey": "app.convert.labels.pdf", "icon": "FileText", "out": ["photo.pdf"] },
-            { "id": "gif", "labelKey": "app.convert.labels.gif", "icon": "Image", "out": ["photo.gif"] },
-            { "id": "bmp", "labelKey": "app.convert.labels.bmp", "icon": "Image", "out": ["photo.bmp"] },
-            { "id": "tiff", "labelKey": "app.convert.labels.tiff", "icon": "Image", "out": ["photo.tiff"] },
-            { "id": "ico", "labelKey": "app.convert.labels.ico", "icon": "Image", "out": ["photo.ico"] },
-            { "id": "icns", "labelKey": "app.convert.labels.icns", "icon": "Image", "out": ["photo.icns"] }
+            { "id": "gif", "labelKey": "app.convert.labels.gif", "icon": "ImagePlay", "out": ["photo.gif"] },
+            { "id": "bmp", "labelKey": "app.convert.labels.bmp", "icon": "Grid2x2", "out": ["photo.bmp"] },
+            { "id": "tiff", "labelKey": "app.convert.labels.tiff", "icon": "Layers", "out": ["photo.tiff"] },
+            { "id": "ico", "labelKey": "app.convert.labels.ico", "icon": "AppWindow", "out": ["photo.ico"] },
+            { "id": "icns", "labelKey": "app.convert.labels.icns", "icon": "Apple", "out": ["photo.icns"] }
           ]
         },
         {
-          "id": "more",
-          "nameKey": "app.convert.pages.more",
+          "id": "convert2",
+          "nameKey": "app.convert.pages.convert2",
           "slots": [
-            { "id": "jp2", "labelKey": "app.convert.labels.jp2", "icon": "Image", "out": ["photo.jp2"] },
-            { "id": "tga", "labelKey": "app.convert.labels.tga", "icon": "Image", "out": ["photo.tga"] },
-            { "id": "qoi", "labelKey": "app.convert.labels.qoi", "icon": "Image", "out": ["photo.qoi"] },
+            { "id": "jp2", "labelKey": "app.convert.labels.jp2", "icon": "Aperture", "out": ["photo.jp2"] },
+            { "id": "tga", "labelKey": "app.convert.labels.tga", "icon": "Gamepad2", "out": ["photo.tga"] },
+            { "id": "qoi", "labelKey": "app.convert.labels.qoi", "icon": "Zap", "out": ["photo.qoi"] },
             { "id": "cbz", "labelKey": "app.convert.labels.cbz", "icon": "BookOpen", "out": ["photo.cbz"] },
-            null, null, null, null
+            null,
+            null,
+            null,
+            null
           ]
         },
         {
-          "id": "tools",
-          "nameKey": "app.convert.pages.tools",
+          "id": "edit",
+          "nameKey": "app.convert.pages.edit",
           "slots": [
             {
-              "id": "resize", "labelKey": "app.convert.labels.resize", "icon": "Scan", "out": ["photo (2).jpg"],
+              "id": "resize", "labelKey": "app.convert.labels.resize", "icon": "Scaling", "out": ["photo (2).jpg"],
               "children": [
-                { "id": "half", "labelKey": "app.convert.labels.half", "icon": "Scan", "out": ["photo (2).jpg"] },
-                { "id": "double", "labelKey": "app.convert.labels.double", "icon": "Scan", "out": ["photo (2).jpg"] },
-                { "id": "p25", "labelKey": "app.convert.labels.p25", "icon": "Scan", "out": ["photo (2).jpg"] },
-                { "id": "p75", "labelKey": "app.convert.labels.p75", "icon": "Scan", "out": ["photo (2).jpg"] },
-                { "id": "long1920", "labelKey": "app.convert.labels.px1920", "icon": "Scan", "out": ["photo (2).jpg"] },
-                { "id": "long1280", "labelKey": "app.convert.labels.px1280", "icon": "Scan", "out": ["photo (2).jpg"] }
+                { "id": "half", "labelKey": "app.convert.labels.half", "icon": "Shrink", "out": ["photo (2).jpg"] },
+                { "id": "double", "labelKey": "app.convert.labels.double", "icon": "Expand", "out": ["photo (2).jpg"] },
+                { "id": "p25", "labelKey": "app.convert.labels.p25", "icon": "Minimize", "out": ["photo (2).jpg"] },
+                { "id": "p75", "labelKey": "app.convert.labels.p75", "icon": "Maximize", "out": ["photo (2).jpg"] },
+                { "id": "long1920", "labelKey": "app.convert.labels.px1920", "icon": "Tv", "out": ["photo (2).jpg"] },
+                { "id": "long1280", "labelKey": "app.convert.labels.px1280", "icon": "Monitor", "out": ["photo (2).jpg"] }
+              ]
+            },
+            {
+              "id": "compress", "labelKey": "app.convert.labels.compress", "icon": "Minimize2", "out": ["photo (2).jpg"],
+              "children": [
+                { "id": "high", "labelKey": "app.convert.labels.high", "icon": "SignalHigh", "out": ["photo (2).jpg"] },
+                { "id": "medium", "labelKey": "app.convert.labels.medium", "icon": "SignalMedium", "out": ["photo (2).jpg"] },
+                { "id": "low", "labelKey": "app.convert.labels.low", "icon": "SignalLow", "out": ["photo (2).jpg"] },
+                { "id": "mb1", "labelKey": "app.convert.labels.under1mb", "icon": "HardDrive", "out": ["photo (2).jpg"] },
+                { "id": "kb200", "labelKey": "app.convert.labels.under200kb", "icon": "Feather", "out": ["photo (2).jpg"] }
               ]
             },
             {
               "id": "rotate", "labelKey": "app.convert.labels.rotate", "icon": "RefreshCw", "out": ["photo (2).jpg"],
               "children": [
-                { "id": "right", "labelKey": "app.convert.labels.right", "icon": "RefreshCw", "out": ["photo (2).jpg"] },
-                { "id": "left", "labelKey": "app.convert.labels.left", "icon": "RefreshCw", "out": ["photo (2).jpg"] },
-                { "id": "turn", "labelKey": "app.convert.labels.halfTurn", "icon": "RefreshCw", "out": ["photo (2).jpg"] },
-                { "id": "fliph", "labelKey": "app.convert.labels.mirror", "icon": "RefreshCw", "out": ["photo (2).jpg"] },
-                { "id": "flipv", "labelKey": "app.convert.labels.upsideDown", "icon": "RefreshCw", "out": ["photo (2).jpg"] }
+                { "id": "l90", "labelKey": "app.convert.labels.left90", "icon": "RotateCcw", "out": ["photo (2).jpg"] },
+                { "id": "r90", "labelKey": "app.convert.labels.right90", "icon": "RotateCw", "out": ["photo (2).jpg"] },
+                { "id": "l180", "labelKey": "app.convert.labels.left180", "icon": "IterationCcw", "out": ["photo (2).jpg"] },
+                { "id": "r180", "labelKey": "app.convert.labels.right180", "icon": "IterationCw", "out": ["photo (2).jpg"] }
               ]
             },
-            { "id": "grey", "labelKey": "app.convert.labels.greyscale", "icon": "Moon", "out": ["photo (2).jpg"] },
             {
-              "id": "compress", "labelKey": "app.convert.labels.compress", "icon": "Minimize2", "out": ["photo (2).jpg"],
+              "id": "flip", "labelKey": "app.convert.labels.flip", "icon": "FlipHorizontal2", "out": ["photo (2).jpg"],
               "children": [
-                { "id": "high", "labelKey": "app.convert.labels.high", "icon": "Minimize2", "out": ["photo (2).jpg"] },
-                { "id": "medium", "labelKey": "app.convert.labels.medium", "icon": "Minimize2", "out": ["photo (2).jpg"] },
-                { "id": "low", "labelKey": "app.convert.labels.low", "icon": "Minimize2", "out": ["photo (2).jpg"] },
-                { "id": "mb1", "labelKey": "app.convert.labels.under1mb", "icon": "Minimize2", "out": ["photo (2).jpg"] },
-                { "id": "kb200", "labelKey": "app.convert.labels.under200kb", "icon": "Minimize2", "out": ["photo (2).jpg"] }
+                { "id": "h", "labelKey": "app.convert.labels.horizontal", "icon": "FlipHorizontal2", "out": ["photo (2).jpg"] },
+                { "id": "v", "labelKey": "app.convert.labels.vertical", "icon": "FlipVertical2", "out": ["photo (2).jpg"] }
+              ]
+            },
+            {
+              "id": "upscale", "labelKey": "app.convert.labels.upscale", "icon": "Sparkles", "choose": true,
+              "children": [
+                { "id": "2x", "labelKey": "app.convert.labels.s2", "icon": "Sparkle", "out": ["photo (2x).png"] },
+                { "id": "4x", "labelKey": "app.convert.labels.s4", "icon": "Sparkles", "out": ["photo (4x).png"] },
+                { "id": "8x", "labelKey": "app.convert.labels.s8", "icon": "Flame", "out": ["photo (8x).png"] },
+                { "id": "16x", "labelKey": "app.convert.labels.s16", "icon": "Rocket", "out": ["photo (16x).png"] }
               ]
             },
             { "id": "clean", "labelKey": "app.convert.labels.removeInfo", "icon": "Trash2", "out": ["photo (2).jpg"] },
-            { "id": "trim", "labelKey": "app.convert.labels.trimEdges", "icon": "Minus", "out": ["photo (2).jpg"] },
-            null,
-            null
+            { "id": "trim", "labelKey": "app.convert.labels.trimEdges", "icon": "Crop", "out": ["photo (2).jpg"] },
+            { "id": "grey", "labelKey": "app.convert.labels.greyscale", "icon": "Moon", "out": ["photo (2).jpg"] }
           ]
         }
       ]
@@ -463,63 +821,64 @@
       "pages": [
         {
           "id": "convert",
-          "nameKey": "app.convert.pages.formats",
+          "nameKey": "app.convert.pages.convert",
           "slots": [
-            { "id": "jpg", "labelKey": "app.convert.labels.jpg", "icon": "Image", "out": ["report.jpg"] },
-            { "id": "docx", "labelKey": "app.convert.labels.docx", "icon": "FileText", "out": ["report.docx"] },
+            { "id": "jpg", "labelKey": "app.convert.labels.jpg", "icon": "FileImage", "out": ["report.jpg"] },
+            { "id": "docx", "labelKey": "app.convert.labels.docx", "icon": "FileType", "out": ["report.docx"] },
             { "id": "png", "labelKey": "app.convert.labels.png", "icon": "Image", "out": ["report.png"] },
-            { "id": "tiff", "labelKey": "app.convert.labels.tiff", "icon": "Image", "out": ["report.tiff"] },
+            { "id": "tiff", "labelKey": "app.convert.labels.tiff", "icon": "Layers", "out": ["report.tiff"] },
             { "id": "txt", "labelKey": "app.convert.labels.txt", "icon": "FileText", "out": ["report.txt"] },
-            { "id": "html", "labelKey": "app.convert.labels.html", "icon": "Code", "out": ["report.html"] },
+            { "id": "html", "labelKey": "app.convert.labels.html", "icon": "FileCode", "out": ["report.html"] },
             null,
             null
           ]
         },
         {
-          "id": "tools",
-          "nameKey": "app.convert.pages.tools",
+          "id": "edit",
+          "nameKey": "app.convert.pages.edit",
           "slots": [
-            { "id": "split", "labelKey": "app.convert.labels.splitPages", "icon": "Copy", "out": ["report (2).pdf", "report (3).pdf"] },
+            { "id": "split", "labelKey": "app.convert.labels.splitPages", "icon": "Scissors", "out": ["report (2).pdf", "report (3).pdf"] },
             {
-              "id": "pages", "labelKey": "app.convert.labels.keepPages", "icon": "Scan", "out": ["report (2).pdf"],
+              "id": "compress", "labelKey": "app.convert.labels.compress", "icon": "Minimize2", "out": ["report (2).pdf"],
               "children": [
-                { "id": "range", "labelKey": "app.convert.labels.range", "icon": "Scan", "out": ["report (2).pdf"] },
-                { "id": "odd", "labelKey": "app.convert.labels.odd", "icon": "Scan", "out": ["report (2).pdf"] },
-                { "id": "even", "labelKey": "app.convert.labels.even", "icon": "Scan", "out": ["report (2).pdf"] },
-                { "id": "reverse", "labelKey": "app.convert.labels.reverse", "icon": "Scan", "out": ["report (2).pdf"] },
-                { "id": "first", "labelKey": "app.convert.labels.first", "icon": "Scan", "out": ["report (2).pdf"] }
+                { "id": "high", "labelKey": "app.convert.labels.high", "icon": "SignalHigh", "out": ["report (2).pdf"] },
+                { "id": "medium", "labelKey": "app.convert.labels.medium", "icon": "SignalMedium", "out": ["report (2).pdf"] },
+                { "id": "low", "labelKey": "app.convert.labels.low", "icon": "SignalLow", "out": ["report (2).pdf"] }
               ]
             },
             {
               "id": "rotate", "labelKey": "app.convert.labels.rotate", "icon": "RefreshCw", "out": ["report (2).pdf"],
               "children": [
-                { "id": "right", "labelKey": "app.convert.labels.right", "icon": "RefreshCw", "out": ["report (2).pdf"] },
-                { "id": "left", "labelKey": "app.convert.labels.left", "icon": "RefreshCw", "out": ["report (2).pdf"] },
-                { "id": "turn", "labelKey": "app.convert.labels.halfTurn", "icon": "RefreshCw", "out": ["report (2).pdf"] }
+                { "id": "l90", "labelKey": "app.convert.labels.left90", "icon": "RotateCcw", "out": ["report (2).pdf"] },
+                { "id": "r90", "labelKey": "app.convert.labels.right90", "icon": "RotateCw", "out": ["report (2).pdf"] },
+                { "id": "l180", "labelKey": "app.convert.labels.left180", "icon": "IterationCcw", "out": ["report (2).pdf"] },
+                { "id": "r180", "labelKey": "app.convert.labels.right180", "icon": "IterationCw", "out": ["report (2).pdf"] }
               ]
             },
             {
-              "id": "sheet", "labelKey": "app.convert.labels.pagesASheet", "icon": "LayoutGrid", "out": ["report (2).pdf"],
+              "id": "pages", "labelKey": "app.convert.labels.keepPages", "icon": "Bookmark", "out": ["report (2).pdf"],
               "children": [
-                { "id": "two", "labelKey": "app.convert.labels.two", "icon": "LayoutGrid", "out": ["report (2).pdf"] },
-                { "id": "four", "labelKey": "app.convert.labels.four", "icon": "LayoutGrid", "out": ["report (2).pdf"] }
+                { "id": "range", "labelKey": "app.convert.labels.range", "icon": "ListFilter", "out": ["report (2).pdf"] },
+                { "id": "odd", "labelKey": "app.convert.labels.odd", "icon": "Tally1", "out": ["report (2).pdf"] },
+                { "id": "even", "labelKey": "app.convert.labels.even", "icon": "Tally2", "out": ["report (2).pdf"] },
+                { "id": "reverse", "labelKey": "app.convert.labels.reverse", "icon": "ArrowDownUp", "out": ["report (2).pdf"] },
+                { "id": "first", "labelKey": "app.convert.labels.first", "icon": "ChevronFirst", "out": ["report (2).pdf"] }
               ]
             },
-            {
-              "id": "compress", "labelKey": "app.convert.labels.compress", "icon": "Minimize2", "out": ["report (2).pdf"],
-              "children": [
-                { "id": "high", "labelKey": "app.convert.labels.high", "icon": "Minimize2", "out": ["report (2).pdf"] },
-                { "id": "medium", "labelKey": "app.convert.labels.medium", "icon": "Minimize2", "out": ["report (2).pdf"] },
-                { "id": "low", "labelKey": "app.convert.labels.low", "icon": "Minimize2", "out": ["report (2).pdf"] }
-              ]
-            },
+            { "id": "clean", "labelKey": "app.convert.labels.removeInfo", "icon": "Trash2", "out": ["report (2).pdf"] },
             {
               "id": "grey", "labelKey": "app.convert.labels.greyscale", "icon": "Moon", "out": ["report (2).pdf"],
               "children": [
                 { "id": "look", "labelKey": "app.convert.labels.looksGrey", "icon": "Moon", "out": ["report (2).pdf"] }
               ]
             },
-            { "id": "clean", "labelKey": "app.convert.labels.removeInfo", "icon": "Trash2", "out": ["report (2).pdf"] },
+            {
+              "id": "sheet", "labelKey": "app.convert.labels.pagesASheet", "icon": "LayoutGrid", "out": ["report (2).pdf"],
+              "children": [
+                { "id": "two", "labelKey": "app.convert.labels.two", "icon": "Columns2", "out": ["report (2).pdf"] },
+                { "id": "four", "labelKey": "app.convert.labels.four", "icon": "Grid2x2", "out": ["report (2).pdf"] }
+              ]
+            },
             null
           ]
         }
@@ -531,89 +890,107 @@
       "pages": [
         {
           "id": "convert",
-          "nameKey": "app.convert.pages.formats",
+          "nameKey": "app.convert.pages.convert",
           "slots": [
             {
-              "id": "compress", "labelKey": "app.convert.labels.mp4Smaller", "icon": "Minimize2", "out": ["video (2).mp4"],
+              "id": "mp4", "labelKey": "app.convert.labels.mp4", "icon": "FileVideo", "choose": true,
               "children": [
-                { "id": "light", "labelKey": "app.convert.labels.light", "icon": "Minimize2", "out": ["video (2).mp4"] },
-                { "id": "medium", "labelKey": "app.convert.labels.medium", "icon": "Minimize2", "out": ["video (2).mp4"] },
-                { "id": "strong", "labelKey": "app.convert.labels.strong", "icon": "Minimize2", "out": ["video (2).mp4"] }
+                { "id": "h264", "labelKey": "app.convert.labels.h264", "icon": "FileVideo", "out": ["video (2).mp4"] },
+                { "id": "hevc", "labelKey": "app.convert.labels.hevc", "icon": "Film", "out": ["video (2).mp4"] },
+                { "id": "av1", "labelKey": "app.convert.labels.av1", "icon": "Clapperboard", "out": ["video (2).mp4"] }
               ]
             },
-            { "id": "gif", "labelKey": "app.convert.labels.gif", "icon": "Image", "out": ["video.gif"] },
-            { "id": "mp3", "labelKey": "app.convert.labels.mp3", "icon": "Music", "out": ["video.mp3"] },
-            { "id": "mkv", "labelKey": "app.convert.labels.mkv", "icon": "Video", "out": ["video.mkv"] },
-            { "id": "webm", "labelKey": "app.convert.labels.webm", "icon": "Video", "out": ["video.webm"] },
-            { "id": "mov", "labelKey": "app.convert.labels.mov", "icon": "Video", "out": ["video.mov"] },
+            { "id": "gif", "labelKey": "app.convert.labels.gif", "icon": "ImagePlay", "out": ["video.gif"] },
+            { "id": "mp3", "labelKey": "app.convert.labels.mp3", "icon": "FileMusic", "out": ["video.mp3"] },
+            { "id": "mkv", "labelKey": "app.convert.labels.mkv", "icon": "Film", "out": ["video.mkv"] },
+            { "id": "webm", "labelKey": "app.convert.labels.webm", "icon": "Globe", "out": ["video.webm"] },
+            { "id": "mov", "labelKey": "app.convert.labels.mov", "icon": "Clapperboard", "out": ["video.mov"] },
             {
-              "id": "m4a", "labelKey": "app.convert.labels.m4a", "icon": "Music", "out": ["video.m4a"],
+              "id": "m4a", "labelKey": "app.convert.labels.m4a", "icon": "FileAudio", "out": ["video.m4a"],
               "children": [
-                { "id": "aac", "labelKey": "app.convert.labels.aac", "icon": "Music", "out": ["video.m4a"] },
-                { "id": "alac", "labelKey": "app.convert.labels.lossless", "icon": "Music", "out": ["video.m4a"] }
+                { "id": "aac", "labelKey": "app.convert.labels.aac", "icon": "AudioLines", "out": ["video.m4a"] },
+                { "id": "alac", "labelKey": "app.convert.labels.lossless", "icon": "Gem", "out": ["video.m4a"] }
               ]
             },
-            { "id": "wav", "labelKey": "app.convert.labels.wav", "icon": "Music", "out": ["video.wav"] }
+            { "id": "wav", "labelKey": "app.convert.labels.wav", "icon": "AudioWaveform", "out": ["video.wav"] }
           ]
         },
         {
-          "id": "more",
-          "nameKey": "app.convert.pages.more",
+          "id": "convert2",
+          "nameKey": "app.convert.pages.convert2",
           "slots": [
             { "id": "avi", "labelKey": "app.convert.labels.avi", "icon": "Video", "out": ["video.avi"] },
-            { "id": "webp", "labelKey": "app.convert.labels.webp", "icon": "Image", "out": ["video.webp"] },
-            { "id": "audio", "labelKey": "app.convert.labels.soundAsIs", "icon": "Music", "out": ["video.m4a"] },
-            null, null, null, null, null
+            { "id": "webp", "labelKey": "app.convert.labels.webp", "icon": "FileImage", "out": ["video.webp"] },
+            { "id": "audio", "labelKey": "app.convert.labels.soundAsIs", "icon": "Headphones", "out": ["video.m4a"] },
+            {
+              "id": "frames", "labelKey": "app.convert.labels.pictures", "icon": "Images", "out": ["video.frames"],
+              "children": [
+                { "id": "second", "labelKey": "app.convert.labels.oneASecond", "icon": "Clock", "out": ["video.frames"] },
+                { "id": "ten", "labelKey": "app.convert.labels.oneIn10s", "icon": "Timer", "out": ["video.frames"] },
+                { "id": "all", "labelKey": "app.convert.labels.everyFrame", "icon": "Images", "out": ["video.frames"] }
+              ]
+            },
+            { "id": "subtitles", "labelKey": "app.convert.labels.subtitles", "icon": "Captions", "out": ["video.srt"] },
+            null,
+            null,
+            null
           ]
         },
         {
-          "id": "tools",
-          "nameKey": "app.convert.pages.tools",
+          "id": "edit",
+          "nameKey": "app.convert.pages.edit",
           "slots": [
             {
-              "id": "mp4", "labelKey": "app.convert.labels.codec", "icon": "Video", "out": ["video (2).mp4"],
+              "id": "compress", "labelKey": "app.convert.labels.compress", "icon": "Minimize2", "out": ["video (2).mp4"],
               "children": [
-                { "id": "h264", "labelKey": "app.convert.labels.h264", "icon": "Video", "out": ["video (2).mp4"] },
-                { "id": "hevc", "labelKey": "app.convert.labels.hevc", "icon": "Video", "out": ["video (2).mp4"] },
-                { "id": "av1", "labelKey": "app.convert.labels.av1", "icon": "Video", "out": ["video (2).mp4"] }
+                { "id": "light", "labelKey": "app.convert.labels.light", "icon": "SignalLow", "out": ["video (2).mp4"] },
+                { "id": "medium", "labelKey": "app.convert.labels.medium", "icon": "SignalMedium", "out": ["video (2).mp4"] },
+                { "id": "strong", "labelKey": "app.convert.labels.strong", "icon": "SignalHigh", "out": ["video (2).mp4"] }
               ]
             },
             {
-              "id": "share", "labelKey": "app.convert.labels.forSharing", "icon": "Mail", "choose": true,
+              "id": "share", "labelKey": "app.convert.labels.forSharing", "icon": "Share2", "choose": true,
               "children": [
                 { "id": "email", "labelKey": "app.convert.labels.email", "icon": "Mail", "out": ["video (2).mp4"] },
-                { "id": "discord", "labelKey": "app.convert.labels.discord", "icon": "Mail", "out": ["video (2).mp4"] }
+                { "id": "discord", "labelKey": "app.convert.labels.discord", "icon": "MessageCircle", "out": ["video (2).mp4"] }
               ]
             },
             {
-              "id": "resize", "labelKey": "app.convert.labels.resize", "icon": "Monitor", "choose": true,
+              "id": "resize", "labelKey": "app.convert.labels.resize", "icon": "Scaling", "choose": true,
               "children": [
-                { "id": "1080", "labelKey": "app.convert.labels.p1080", "icon": "Monitor", "out": ["video (2).mp4"] },
+                { "id": "1080", "labelKey": "app.convert.labels.p1080", "icon": "Tv", "out": ["video (2).mp4"] },
                 { "id": "720", "labelKey": "app.convert.labels.p720", "icon": "Monitor", "out": ["video (2).mp4"] },
-                { "id": "480", "labelKey": "app.convert.labels.p480", "icon": "Monitor", "out": ["video (2).mp4"] }
+                { "id": "480", "labelKey": "app.convert.labels.p480", "icon": "Smartphone", "out": ["video (2).mp4"] }
+              ]
+            },
+            {
+              "id": "rotate", "labelKey": "app.convert.labels.rotate", "icon": "RefreshCw", "out": ["video (2).mp4"],
+              "children": [
+                { "id": "l90", "labelKey": "app.convert.labels.left90", "icon": "RotateCcw", "out": ["video (2).mp4"] },
+                { "id": "r90", "labelKey": "app.convert.labels.right90", "icon": "RotateCw", "out": ["video (2).mp4"] },
+                { "id": "l180", "labelKey": "app.convert.labels.left180", "icon": "IterationCcw", "out": ["video (2).mp4"] },
+                { "id": "r180", "labelKey": "app.convert.labels.right180", "icon": "IterationCw", "out": ["video (2).mp4"] }
+              ]
+            },
+            {
+              "id": "flip", "labelKey": "app.convert.labels.flip", "icon": "FlipHorizontal2", "out": ["video (2).mp4"],
+              "children": [
+                { "id": "h", "labelKey": "app.convert.labels.horizontal", "icon": "FlipHorizontal2", "out": ["video (2).mp4"] },
+                { "id": "v", "labelKey": "app.convert.labels.vertical", "icon": "FlipVertical2", "out": ["video (2).mp4"] }
               ]
             },
             { "id": "mute", "labelKey": "app.convert.labels.mute", "icon": "VolumeX", "out": ["video (2).mp4"] },
             {
-              "id": "speed", "labelKey": "app.convert.labels.speed", "icon": "Clock", "choose": true,
+              "id": "speed", "labelKey": "app.convert.labels.speed", "icon": "Gauge", "choose": true,
               "children": [
-                { "id": "0.5", "labelKey": "app.convert.labels.s05", "icon": "Clock", "out": ["video (2).mp4"] },
-                { "id": "0.75", "labelKey": "app.convert.labels.s075", "icon": "Clock", "out": ["video (2).mp4"] },
-                { "id": "1.25", "labelKey": "app.convert.labels.s125", "icon": "Clock", "out": ["video (2).mp4"] },
-                { "id": "1.5", "labelKey": "app.convert.labels.s15", "icon": "Clock", "out": ["video (2).mp4"] },
-                { "id": "2", "labelKey": "app.convert.labels.s2", "icon": "Clock", "out": ["video (2).mp4"] },
-                { "id": "4", "labelKey": "app.convert.labels.s4", "icon": "Clock", "out": ["video (2).mp4"] }
+                { "id": "0.5", "labelKey": "app.convert.labels.s05", "icon": "Snail", "out": ["video (2).mp4"] },
+                { "id": "0.75", "labelKey": "app.convert.labels.s075", "icon": "Turtle", "out": ["video (2).mp4"] },
+                { "id": "1.25", "labelKey": "app.convert.labels.s125", "icon": "Footprints", "out": ["video (2).mp4"] },
+                { "id": "1.5", "labelKey": "app.convert.labels.s15", "icon": "Rabbit", "out": ["video (2).mp4"] },
+                { "id": "2", "labelKey": "app.convert.labels.s2", "icon": "FastForward", "out": ["video (2).mp4"] },
+                { "id": "4", "labelKey": "app.convert.labels.s4", "icon": "Rocket", "out": ["video (2).mp4"] }
               ]
             },
-            {
-              "id": "frames", "labelKey": "app.convert.labels.pictures", "icon": "Image", "out": ["video.frames"],
-              "children": [
-                { "id": "second", "labelKey": "app.convert.labels.oneASecond", "icon": "Image", "out": ["video.frames"] },
-                { "id": "ten", "labelKey": "app.convert.labels.oneIn10s", "icon": "Image", "out": ["video.frames"] },
-                { "id": "all", "labelKey": "app.convert.labels.everyFrame", "icon": "Image", "out": ["video.frames"] }
-              ]
-            },
-            { "id": "subtitles", "labelKey": "app.convert.labels.subtitles", "icon": "FileText", "out": ["video.srt"] },
             null
           ]
         }
@@ -625,88 +1002,118 @@
       "pages": [
         {
           "id": "convert",
-          "nameKey": "app.convert.pages.formats",
+          "nameKey": "app.convert.pages.convert",
           "slots": [
             { "id": "png", "labelKey": "app.convert.labels.png", "icon": "Image", "out": ["photo-1.png", "photo-2.png", "photo-3.png"] },
             {
-              "id": "webp", "labelKey": "app.convert.labels.webp", "icon": "Image", "out": ["photo-1.webp", "photo-2.webp", "photo-3.webp"],
+              "id": "webp", "labelKey": "app.convert.labels.webp", "icon": "Globe", "out": ["photo-1.webp", "photo-2.webp", "photo-3.webp"],
               "children": [
-                { "id": "lossy", "labelKey": "app.convert.labels.lossy", "icon": "Image", "out": ["photo-1.webp", "photo-2.webp", "photo-3.webp"] },
-                { "id": "lossless", "labelKey": "app.convert.labels.lossless", "icon": "Image", "out": ["photo-1.webp", "photo-2.webp", "photo-3.webp"] }
+                { "id": "lossy", "labelKey": "app.convert.labels.lossy", "icon": "Feather", "out": ["photo-1.webp", "photo-2.webp", "photo-3.webp"] },
+                { "id": "lossless", "labelKey": "app.convert.labels.lossless", "icon": "Gem", "out": ["photo-1.webp", "photo-2.webp", "photo-3.webp"] }
               ]
             },
             {
               "id": "pdf", "labelKey": "app.convert.labels.pdf", "icon": "FileText", "choose": true,
               "children": [
-                { "id": "one", "labelKey": "app.convert.labels.onePdf", "icon": "FileText", "out": ["photo-1.pdf"] },
-                { "id": "separate", "labelKey": "app.convert.labels.separate", "icon": "FileText", "out": ["photo-1.pdf", "photo-2.pdf", "photo-3.pdf"] }
+                { "id": "one", "labelKey": "app.convert.labels.onePdf", "icon": "Files", "out": ["photo-1.pdf"] },
+                { "id": "separate", "labelKey": "app.convert.labels.separate", "icon": "Copy", "out": ["photo-1.pdf", "photo-2.pdf", "photo-3.pdf"] }
               ]
             },
-            { "id": "gif", "labelKey": "app.convert.labels.gif", "icon": "Image", "out": ["photo-1.gif", "photo-2.gif", "photo-3.gif"] },
-            { "id": "bmp", "labelKey": "app.convert.labels.bmp", "icon": "Image", "out": ["photo-1.bmp", "photo-2.bmp", "photo-3.bmp"] },
-            { "id": "tiff", "labelKey": "app.convert.labels.tiff", "icon": "Image", "out": ["photo-1.tiff", "photo-2.tiff", "photo-3.tiff"] },
-            { "id": "ico", "labelKey": "app.convert.labels.ico", "icon": "Image", "out": ["photo-1.ico", "photo-2.ico", "photo-3.ico"] },
-            { "id": "icns", "labelKey": "app.convert.labels.icns", "icon": "Image", "out": ["photo-1.icns", "photo-2.icns", "photo-3.icns"] }
+            { "id": "gif", "labelKey": "app.convert.labels.gif", "icon": "ImagePlay", "out": ["photo-1.gif", "photo-2.gif", "photo-3.gif"] },
+            { "id": "bmp", "labelKey": "app.convert.labels.bmp", "icon": "Grid2x2", "out": ["photo-1.bmp", "photo-2.bmp", "photo-3.bmp"] },
+            { "id": "tiff", "labelKey": "app.convert.labels.tiff", "icon": "Layers", "out": ["photo-1.tiff", "photo-2.tiff", "photo-3.tiff"] },
+            { "id": "ico", "labelKey": "app.convert.labels.ico", "icon": "AppWindow", "out": ["photo-1.ico", "photo-2.ico", "photo-3.ico"] },
+            { "id": "icns", "labelKey": "app.convert.labels.icns", "icon": "Apple", "out": ["photo-1.icns", "photo-2.icns", "photo-3.icns"] }
           ]
         },
         {
-          "id": "more",
-          "nameKey": "app.convert.pages.more",
+          "id": "convert2",
+          "nameKey": "app.convert.pages.convert2",
           "slots": [
-            { "id": "jp2", "labelKey": "app.convert.labels.jp2", "icon": "Image", "out": ["photo-1.jp2", "photo-2.jp2", "photo-3.jp2"] },
-            { "id": "tga", "labelKey": "app.convert.labels.tga", "icon": "Image", "out": ["photo-1.tga", "photo-2.tga", "photo-3.tga"] },
-            { "id": "qoi", "labelKey": "app.convert.labels.qoi", "icon": "Image", "out": ["photo-1.qoi", "photo-2.qoi", "photo-3.qoi"] },
+            { "id": "jp2", "labelKey": "app.convert.labels.jp2", "icon": "Aperture", "out": ["photo-1.jp2", "photo-2.jp2", "photo-3.jp2"] },
+            { "id": "tga", "labelKey": "app.convert.labels.tga", "icon": "Gamepad2", "out": ["photo-1.tga", "photo-2.tga", "photo-3.tga"] },
+            { "id": "qoi", "labelKey": "app.convert.labels.qoi", "icon": "Zap", "out": ["photo-1.qoi", "photo-2.qoi", "photo-3.qoi"] },
             { "id": "cbz", "labelKey": "app.convert.labels.cbz", "icon": "BookOpen", "out": ["photo-1.cbz"] },
-            null, null, null, null
+            { "id": "zip", "labelKey": "app.convert.labels.zip", "icon": "Archive", "out": ["photo-1.zip"] },
+            { "id": "7z", "labelKey": "app.convert.labels.sevenZip", "icon": "FileArchive", "out": ["photo-1.7z"] },
+            null,
+            null
           ]
         },
         {
-          "id": "tools",
-          "nameKey": "app.convert.pages.tools",
+          "id": "edit",
+          "nameKey": "app.convert.pages.edit",
           "slots": [
             {
-              "id": "resize", "labelKey": "app.convert.labels.resize", "icon": "Scan", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"],
+              "id": "resize", "labelKey": "app.convert.labels.resize", "icon": "Scaling", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"],
               "children": [
-                { "id": "half", "labelKey": "app.convert.labels.half", "icon": "Scan", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] },
-                { "id": "double", "labelKey": "app.convert.labels.double", "icon": "Scan", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] },
-                { "id": "p25", "labelKey": "app.convert.labels.p25", "icon": "Scan", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] },
-                { "id": "p75", "labelKey": "app.convert.labels.p75", "icon": "Scan", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] },
-                { "id": "long1920", "labelKey": "app.convert.labels.px1920", "icon": "Scan", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] },
-                { "id": "long1280", "labelKey": "app.convert.labels.px1280", "icon": "Scan", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] }
+                { "id": "half", "labelKey": "app.convert.labels.half", "icon": "Shrink", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] },
+                { "id": "double", "labelKey": "app.convert.labels.double", "icon": "Expand", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] },
+                { "id": "p25", "labelKey": "app.convert.labels.p25", "icon": "Minimize", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] },
+                { "id": "p75", "labelKey": "app.convert.labels.p75", "icon": "Maximize", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] },
+                { "id": "long1920", "labelKey": "app.convert.labels.px1920", "icon": "Tv", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] },
+                { "id": "long1280", "labelKey": "app.convert.labels.px1280", "icon": "Monitor", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] }
+              ]
+            },
+            {
+              "id": "compress", "labelKey": "app.convert.labels.compress", "icon": "Minimize2", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"],
+              "children": [
+                { "id": "high", "labelKey": "app.convert.labels.high", "icon": "SignalHigh", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] },
+                { "id": "medium", "labelKey": "app.convert.labels.medium", "icon": "SignalMedium", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] },
+                { "id": "low", "labelKey": "app.convert.labels.low", "icon": "SignalLow", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] },
+                { "id": "mb1", "labelKey": "app.convert.labels.under1mb", "icon": "HardDrive", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] },
+                { "id": "kb200", "labelKey": "app.convert.labels.under200kb", "icon": "Feather", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] }
               ]
             },
             {
               "id": "rotate", "labelKey": "app.convert.labels.rotate", "icon": "RefreshCw", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"],
               "children": [
-                { "id": "right", "labelKey": "app.convert.labels.right", "icon": "RefreshCw", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] },
-                { "id": "left", "labelKey": "app.convert.labels.left", "icon": "RefreshCw", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] },
-                { "id": "turn", "labelKey": "app.convert.labels.halfTurn", "icon": "RefreshCw", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] },
-                { "id": "fliph", "labelKey": "app.convert.labels.mirror", "icon": "RefreshCw", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] },
-                { "id": "flipv", "labelKey": "app.convert.labels.upsideDown", "icon": "RefreshCw", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] }
+                { "id": "l90", "labelKey": "app.convert.labels.left90", "icon": "RotateCcw", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] },
+                { "id": "r90", "labelKey": "app.convert.labels.right90", "icon": "RotateCw", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] },
+                { "id": "l180", "labelKey": "app.convert.labels.left180", "icon": "IterationCcw", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] },
+                { "id": "r180", "labelKey": "app.convert.labels.right180", "icon": "IterationCw", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] }
               ]
             },
-            { "id": "grey", "labelKey": "app.convert.labels.greyscale", "icon": "Moon", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] },
             {
-              "id": "compress", "labelKey": "app.convert.labels.compress", "icon": "Minimize2", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"],
+              "id": "flip", "labelKey": "app.convert.labels.flip", "icon": "FlipHorizontal2", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"],
               "children": [
-                { "id": "high", "labelKey": "app.convert.labels.high", "icon": "Minimize2", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] },
-                { "id": "medium", "labelKey": "app.convert.labels.medium", "icon": "Minimize2", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] },
-                { "id": "low", "labelKey": "app.convert.labels.low", "icon": "Minimize2", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] },
-                { "id": "mb1", "labelKey": "app.convert.labels.under1mb", "icon": "Minimize2", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] },
-                { "id": "kb200", "labelKey": "app.convert.labels.under200kb", "icon": "Minimize2", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] }
+                { "id": "h", "labelKey": "app.convert.labels.horizontal", "icon": "FlipHorizontal2", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] },
+                { "id": "v", "labelKey": "app.convert.labels.vertical", "icon": "FlipVertical2", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] }
               ]
             },
-            { "id": "clean", "labelKey": "app.convert.labels.removeInfo", "icon": "Trash2", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] },
-            { "id": "trim", "labelKey": "app.convert.labels.trimEdges", "icon": "Minus", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] },
             {
               "id": "join", "labelKey": "app.convert.labels.join", "icon": "LayoutGrid", "out": ["photo-1 (2).jpg"],
               "children": [
-                { "id": "down", "labelKey": "app.convert.labels.below", "icon": "LayoutGrid", "out": ["photo-1 (2).jpg"] },
-                { "id": "right", "labelKey": "app.convert.labels.sideBySide", "icon": "LayoutGrid", "out": ["photo-1 (2).jpg"] },
-                { "id": "long", "labelKey": "app.convert.labels.longPicture", "icon": "LayoutGrid", "out": ["photo-1 (2).jpg"] }
+                { "id": "down", "labelKey": "app.convert.labels.below", "icon": "ArrowDown", "out": ["photo-1 (2).jpg"] },
+                { "id": "right", "labelKey": "app.convert.labels.sideBySide", "icon": "ArrowRight", "out": ["photo-1 (2).jpg"] },
+                { "id": "long", "labelKey": "app.convert.labels.longPicture", "icon": "GalleryVertical", "out": ["photo-1 (2).jpg"] }
               ]
             },
-            { "id": "zip", "labelKey": "app.convert.labels.zip", "icon": "Archive", "out": ["photo-1.zip"] }
+            {
+              "id": "upscale", "labelKey": "app.convert.labels.upscale", "icon": "Sparkles", "choose": true,
+              "children": [
+                { "id": "2x", "labelKey": "app.convert.labels.s2", "icon": "Sparkle", "out": ["photo-1 (2x).png", "photo-2 (2x).png", "photo-3 (2x).png"] },
+                { "id": "4x", "labelKey": "app.convert.labels.s4", "icon": "Sparkles", "out": ["photo-1 (4x).png", "photo-2 (4x).png", "photo-3 (4x).png"] },
+                { "id": "8x", "labelKey": "app.convert.labels.s8", "icon": "Flame", "out": ["photo-1 (8x).png", "photo-2 (8x).png", "photo-3 (8x).png"] },
+                { "id": "16x", "labelKey": "app.convert.labels.s16", "icon": "Rocket", "out": ["photo-1 (16x).png", "photo-2 (16x).png", "photo-3 (16x).png"] }
+              ]
+            },
+            { "id": "clean", "labelKey": "app.convert.labels.removeInfo", "icon": "Trash2", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] },
+            { "id": "trim", "labelKey": "app.convert.labels.trimEdges", "icon": "Crop", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] }
+          ]
+        },
+        {
+          "id": "edit2",
+          "nameKey": "app.convert.pages.edit2",
+          "slots": [
+            { "id": "grey", "labelKey": "app.convert.labels.greyscale", "icon": "Moon", "out": ["photo-1 (2).jpg", "photo-2 (2).jpg", "photo-3 (2).jpg"] },
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
           ]
         }
       ]
