@@ -15,9 +15,9 @@ use whirl_core::picture_icon::What;
 use whirl_core::store;
 
 use super::*;
-use crate::settings_ui::drag::{Moved, REST_MS, Rest, SLOP};
 use crate::places::Places;
 use crate::settings::{Icon, TAKEN};
+use crate::settings_ui::drag::{Moved, REST_MS, Rest, SLOP};
 use crate::settings_ui::form::Tile;
 use crate::testing::Temp;
 
@@ -689,10 +689,7 @@ fn a_program_picked_as_a_file_is_named_as_the_app_says() {
     w.session
         .picked(Pick::Program, Some("/apps/Editor.EXE".to_owned()));
     let model = w.session.model().expect("model");
-    assert_eq!(
-        model.new_wheel.as_ref().expect("new").program,
-        "editor.exe"
-    );
+    assert_eq!(model.new_wheel.as_ref().expect("new").program, "editor.exe");
 }
 
 #[test]
@@ -788,7 +785,9 @@ fn a_drag_that_rests_on_a_submenu_opens_it() {
     let (mut drag, moved) = carry(&mut w, spot(1));
     assert_eq!(moved.rest, Rest::Start(REST_MS));
     let model = w.session.model().expect("model");
-    let still = drag.moved((141, 100), spot(1), SLOP, model).expect("moving");
+    let still = drag
+        .moved((141, 100), spot(1), SLOP, model)
+        .expect("moving");
     assert_eq!(still.rest, Rest::Keep);
     assert_eq!(model.ring, None);
     assert_eq!(w.session.rest(&drag), [Effect::Refresh]);

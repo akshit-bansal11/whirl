@@ -35,7 +35,10 @@ const NO_ADDONS: &str = "Add-ons are not available on Linux yet";
 fn window_class(path: &Path) -> Option<String> {
     let name = if path.extension().is_some_and(|e| e == "desktop") {
         let text = desktop::text(path);
-        match text.as_deref().and_then(|t| desktop::value(t, "StartupWMClass")) {
+        match text
+            .as_deref()
+            .and_then(|t| desktop::value(t, "StartupWMClass"))
+        {
             Some(class) => return Some(class.to_lowercase()),
             None => path.file_stem()?,
         }
