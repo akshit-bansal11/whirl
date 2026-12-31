@@ -369,14 +369,9 @@ impl Ctx<'_> {
         tick: &mut dyn FnMut(&str),
     ) -> Result<String, Error> {
         let missing = || Error::new("A part of Whirl is missing. Install Whirl again.");
-        let exe = std::env::current_exe()?
-            .parent()
-            .ok_or_else(missing)?
-            .join("whirl-media.exe");
-        if !exe.is_file() {
-            return Err(missing());
-        }
+        let exe = media_program().ok_or_else(missing)?;
         let mut command = Command::new(exe);
+        die_with_us(&mut command);
         command.args(["-hide_banner", "-nostdin", "-n", "-progress", "pipe:1"]);
         for arg in args {
             if arg == "-i" {
@@ -429,4 +424,35 @@ impl Ctx<'_> {
             Err(Error::new("The file could not be converted"))
         }
     }
+}
+
+/// The one answer for a job this system has no way to do. Its entry is left out of the menu.
+#[cfg(not(windows))]
+pub(crate) fn not_here() -> Error {
+    Error::new("This is not possible on this system")
+}
+
+/// `whirl-media`, if it lies next to this program.
+pub(crate) fn media_program() -> Option<PathBuf> {
+    let name = format!("whirl-media{}", std::env::consts::EXE_SUFFIX);
+    let path = std::env::current_exe().ok()?.parent()?.join(name);
+    path.is_file().then_some(path)
+}
+
+/// On Windows the job of whirl.exe holds every child. On Linux the child asks to be killed when
+/// this program ends; macOS has no such request, and relies on the process group.
+pub(crate) fn die_with_us(command: &mut Command) {
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::process::CommandExt;
+        // SAFETY: `prctl` is safe to call between fork and exec.
+        unsafe {
+            command.pre_exec(|| {
+                libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
+                Ok(())
+            });
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = command;
 }

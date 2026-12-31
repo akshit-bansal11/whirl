@@ -16,7 +16,7 @@ use crate::{Ctx, Job, LIMITS, Settings};
 fn ffmpeg(args: &[&str]) -> (bool, String) {
     let exe = std::env::current_exe()
         .expect("test program")
-        .with_file_name("whirl-media.exe");
+        .with_file_name(format!("whirl-media{}", std::env::consts::EXE_SUFFIX));
     let out = Command::new(&exe)
         .args(["-hide_banner", "-nostdin", "-y"])
         .args(args)
@@ -509,7 +509,7 @@ mod video {
         super::super::video::palette_pass(&mut all, "[0:v]null", palette.as_os_str());
         let exe = std::env::current_exe()
             .expect("test program")
-            .with_file_name("whirl-media.exe");
+            .with_file_name(format!("whirl-media{}", std::env::consts::EXE_SUFFIX));
         // Read no faster than it plays, so that the run takes long enough to report often.
         let mut run = Command::new(exe)
             .args(["-hide_banner", "-nostdin", "-loglevel", "error"])

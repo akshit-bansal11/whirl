@@ -47,7 +47,7 @@ fn dimensions(path: &Path) -> (u32, u32) {
             (n(18), n(22))
         }
         _ => {
-            let (img, _) = super::wic::decode(&file, true, 1 << 24).expect("picture");
+            let (img, _) = super::system::decode(&file, true, 1 << 24).expect("picture");
             (img.w, img.h)
         }
     }
@@ -293,9 +293,10 @@ fn rare_formats_come_in() {
     assert!(failed.is_empty(), "{failed:?}");
 }
 
+#[cfg(windows)]
 #[test]
 fn what_windows_itself_writes_comes_back() {
-    use super::wic::{Format, Options, encode};
+    use super::system::{Format, Options, encode};
     for (ext, format) in [("jxr", Format::Jxr), ("dds", Format::Dds)] {
         let options = Options {
             format,
@@ -312,6 +313,7 @@ fn what_windows_itself_writes_comes_back() {
     }
 }
 
+#[cfg(windows)]
 #[test]
 fn a_cursor_comes_in() {
     let mut cur = icons::ico(&[(
@@ -326,6 +328,7 @@ fn a_cursor_comes_in() {
     assert_eq!(dimensions(&out[0]), (32, 32));
 }
 
+#[cfg(windows)]
 #[test]
 fn a_missing_codec_is_named_and_leaves_nothing() {
     for (name, codec) in [
@@ -368,7 +371,7 @@ fn a_percent_in_a_name_is_only_a_letter() {
     let out = bench.run("png", None).expect("png");
     for (path, colour) in out.iter().zip([[255, 0, 0, 255], [0, 0, 255, 255]]) {
         let file = std::fs::read(path).expect("output");
-        let (img, _) = super::wic::decode(&file, false, 100).expect("PNG");
+        let (img, _) = super::system::decode(&file, false, 100).expect("PNG");
         assert_eq!(img.get(0, 0), colour, "{}", path.display());
     }
 }
@@ -397,6 +400,7 @@ fn a_moving_jxl_keeps_its_frames() {
 }
 
 /// A TIFF of two grey pages, one pixel each.
+#[cfg(windows)]
 fn two_page_tiff() -> Vec<u8> {
     let mut out = b"II*\0\x08\0\0\0".to_vec();
     const ENTRIES: usize = 9;
@@ -427,6 +431,7 @@ fn two_page_tiff() -> Vec<u8> {
     out
 }
 
+#[cfg(windows)]
 #[test]
 fn every_page_of_a_tiff() {
     let bench = Bench::new(&[("a.tiff", &two_page_tiff())]);

@@ -9,8 +9,25 @@ pub(crate) mod meta;
 pub(crate) mod svg;
 #[cfg(test)]
 mod tests;
+#[cfg_attr(windows, path = "wic.rs")]
+pub(crate) mod system;
+#[cfg(windows)]
 pub(crate) mod upscale;
-pub(crate) mod wic;
+
+/// Upscaling is not on this system yet: it needs the download of the engine.
+#[cfg(not(windows))]
+pub(crate) mod upscale {
+    use std::path::PathBuf;
+
+    use crate::contract::not_here;
+    use crate::{Ctx, Error, Job, Offer};
+
+    pub(crate) fn size_up(_: &mut Vec<Offer>, _: &[PathBuf]) {}
+
+    pub(super) fn run(_: &Job, _: &Ctx) -> Result<Vec<PathBuf>, Error> {
+        Err(not_here())
+    }
+}
 
 use std::path::{Path, PathBuf};
 
@@ -162,14 +179,12 @@ pub(crate) const FAMILY: Family = Family {
 };
 
 fn has_media() -> bool {
-    std::env::current_exe()
-        .ok()
-        .and_then(|exe| Some(exe.parent()?.join("whirl-media.exe").is_file()))
-        .unwrap_or(false)
+    crate::contract::media_program().is_some()
 }
 
 pub(crate) fn readable(kind: &Kind) -> bool {
-    kind.is_any(NATIVE) || kind.is_any(RAW) || (kind.is_any(RARE) && has_media())
+    ((kind.is_any(NATIVE) || kind.is_any(RAW)) && system::reads(kind.ext()))
+        || (kind.is_any(RARE) && has_media())
 }
 
 pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
@@ -178,7 +193,7 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
     }
     let mut all: Vec<Offer> = TARGETS
         .iter()
-        .filter(|(id, _)| !inputs.iter().all(|k| k.ext() == *id))
+        .filter(|(id, _)| system::writes(id) && !inputs.iter().all(|k| k.ext() == *id))
         .map(|&(id, label)| {
             if id == "pdf" && count > 1 {
                 let mut offer = Offer::format(id, label, "FileText");
@@ -227,6 +242,7 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
     ]));
     all.push(Offer::tool("clean", "Remove info", "Trash2"));
     all.push(Offer::tool("trim", "Trim edges", "Minus"));
+    #[cfg(windows)]
     all.push(upscale::offer());
     // What holds one picture says which one it takes from an animation.
     if inputs.iter().any(|k| k.is_any(&["gif", "jxl"])) {
@@ -322,7 +338,7 @@ pub(crate) fn decode(source: &Path, ctx: &Ctx) -> Result<Picture, Error> {
         });
     }
     if kind.is_any(RARE) {
-        let (img, icc) = wic::decode(&media::to_png(source, ctx)?, false, max)?;
+        let (img, icc) = system::decode(&media::to_png(source, ctx)?, false, max)?;
         return Ok(Picture::still(img, icc));
     }
     if file.starts_with(b"GIF8") {
@@ -344,7 +360,7 @@ pub(crate) fn decode(source: &Path, ctx: &Ctx) -> Result<Picture, Error> {
     if file.starts_with(b"icns") {
         let png = icons::icns_largest_png(&file)
             .ok_or_else(|| Error::new("This icon file has no picture that can be read"))?;
-        let (img, icc) = wic::decode(png, false, max)?;
+        let (img, icc) = system::decode(png, false, max)?;
         return Ok(Picture::still(img, icc));
     }
     if kind.ext() == "webp"
@@ -354,7 +370,7 @@ pub(crate) fn decode(source: &Path, ctx: &Ctx) -> Result<Picture, Error> {
     }
     if kind.is_any(&["tiff", "heic", "heif", "avif"]) {
         let hint = |e| codec_hint(&kind).map_or(e, Error::new);
-        let mut all = wic::pages(&file, max).map_err(hint)?.into_iter();
+        let mut all = system::pages(&file, max).map_err(hint)?.into_iter();
         let (img, icc) = all
             .next()
             .ok_or_else(|| Error::new("This picture is damaged"))?;
@@ -369,13 +385,13 @@ pub(crate) fn decode(source: &Path, ctx: &Ctx) -> Result<Picture, Error> {
     if kind.ext() == "cur" {
         icons::cursor_as_icon(&mut file);
     }
-    match wic::decode(&file, kind.is_any(&["ico", "cur"]), max) {
+    match system::decode(&file, kind.is_any(&["ico", "cur"]), max) {
         Ok((img, icc)) => Ok(Picture::still(img, icc)),
         // Windows without the WEBP extension.
         Err(error) if kind.ext() == "webp" => read_webp(&file, max).ok_or(error),
         // Windows reads only the block-compressed kinds of DDS.
         Err(_) if kind.ext() == "dds" && has_media() => {
-            let (img, icc) = wic::decode(&media::to_png(source, ctx)?, false, max)?;
+            let (img, icc) = system::decode(&media::to_png(source, ctx)?, false, max)?;
             Ok(Picture::still(img, icc))
         }
         Err(error) => Err(codec_hint(&kind).map_or(error, Error::new)),
@@ -444,6 +460,7 @@ pub(crate) fn first_frame_only(picture: &mut Picture, kind: &Kind) -> Result<(),
 const STILL: &[&str] = &["jpg", "bmp", "tiff", "ico", "icns", "jp2", "tga", "qoi"];
 
 /// The pixels of a still WEBP, for an icon on a Windows without the extension.
+#[cfg(windows)]
 pub(crate) fn read_webp_still(file: &[u8], max_pixels: u64) -> Option<Img> {
     read_webp(file, max_pixels)?
         .frames
@@ -596,10 +613,10 @@ fn icon_png(img: &Img) -> Result<Vec<u8>, Error> {
 }
 
 fn png_of(img: &Img, icc: &[u8]) -> Result<Vec<u8>, Error> {
-    wic::encode(
+    system::encode(
         img,
-        &wic::Options {
-            format: wic::Format::Png,
+        &system::Options {
+            format: system::Format::Png,
             quality: 100,
             tiff: 0,
             dpi: 0.0,
@@ -612,11 +629,11 @@ fn png_of(img: &Img, icc: &[u8]) -> Result<Vec<u8>, Error> {
 fn encode(picture: &Picture, write: &Write) -> Result<Vec<u8>, Error> {
     let first = &picture.frames[0].img;
     let format = match write.format {
-        "jpg" => wic::Format::Jpg,
-        "bmp" => wic::Format::Bmp,
-        "tiff" => wic::Format::Tiff,
+        "jpg" => system::Format::Jpg,
+        "bmp" => system::Format::Bmp,
+        "tiff" => system::Format::Tiff,
         "png" if picture.frames.len() > 1 => return anim::write_apng(&picture.frames),
-        "png" => wic::Format::Png,
+        "png" => system::Format::Png,
         "gif" => return anim::write_gif(&picture.frames),
         "webp" => return webp(picture, write),
         "ico" => {
@@ -639,12 +656,12 @@ fn encode(picture: &Picture, write: &Write) -> Result<Vec<u8>, Error> {
         _ => return Err(Error::new("This format cannot be written")),
     };
     let mut img = first.clone();
-    if format == wic::Format::Jpg {
+    if format == system::Format::Jpg {
         img.flatten(background(write.settings));
     }
-    wic::encode(
+    system::encode(
         &img,
-        &wic::Options {
+        &system::Options {
             format,
             quality: write.quality,
             tiff: match write.settings.text("tiff.compression") {
@@ -715,7 +732,7 @@ fn compress(
     let clear = picture.frames.iter().any(|f| !f.img.opaque());
     let format = match source_format {
         "gif" => "gif",
-        _ if clear => "png",
+        _ if clear || !system::writes("jpg") => "png",
         _ => "jpg",
     };
     for _ in 0..40 {

@@ -511,6 +511,7 @@ fn fonts_are_read_only_for_letters_and_before_the_drawing_starts() {
     assert_eq!(steps(shape), ["drawing"]);
 }
 
+#[cfg(windows)]
 /// How many faces `body` of a drawing gets, and whether `family` is among them.
 fn faces(body: &str, family: &str) -> (usize, bool) {
     let svg = format!(r#"<svg viewBox="0 0 24 24">{body}</svg>"#);
@@ -530,10 +531,12 @@ fn faces(body: &str, family: &str) -> (usize, bool) {
     got
 }
 
+#[cfg(windows)]
 fn text(family: &str, letters: &str) -> String {
     format!(r#"<text y="20" font-family="{family}">{letters}</text>"#)
 }
 
+#[cfg(windows)]
 #[test]
 fn the_first_fonts_are_enough_for_their_names_and_letters() {
     for family in ["Arial", "sans-serif", "monospace", "'Segoe UI', serif"] {
@@ -546,6 +549,7 @@ fn the_first_fonts_are_enough_for_their_names_and_letters() {
     }
 }
 
+#[cfg(windows)]
 #[test]
 fn another_name_is_found_among_all_the_fonts() {
     let styled = r#"<style>text { font-family: Verdana }</style><text y="20">W</text>"#;
@@ -562,6 +566,7 @@ fn another_name_is_found_among_all_the_fonts() {
     }
 }
 
+#[cfg(windows)]
 #[test]
 fn a_letter_the_first_fonts_lack_reads_them_all() {
     // Japanese and Hindi.
@@ -570,6 +575,7 @@ fn a_letter_the_first_fonts_lack_reads_them_all() {
     }
 }
 
+#[cfg(windows)]
 #[test]
 fn too_many_names_are_not_compared() {
     let names: Vec<String> = (0..65).map(|i| format!("Arial {i}")).collect();
