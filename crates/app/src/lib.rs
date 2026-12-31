@@ -6,9 +6,15 @@
     deny(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro)
 )]
 
+pub mod addons;
+pub mod auto_icons;
 pub mod converter;
 pub mod frame;
 pub mod icons;
 pub mod library_icons;
 pub mod motion;
+pub mod own_icons;
 pub mod svg;
+#[cfg(test)]
+mod testing;
+pub mod video;

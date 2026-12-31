@@ -1,7 +1,14 @@
 //! A stand-in yt-dlp for what goes wrong, and, where the test is told of them, the real tools
 //! against a local server.
 
-use whirl_core::links::{Container, Sound, menu};
+use std::ffi::OsString;
+use std::fs;
+use std::sync::atomic::Ordering;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use whirl_app::video::{SILENT, STOPPED};
+use whirl_core::links::{self, Container, FAILED, Output, Sound, menu};
 
 use super::*;
 use crate::converter::tests::Temp;
@@ -14,7 +21,7 @@ fn fake(dir: &Temp, script: &str) -> Tools {
         qjs: program.clone(),
         media: program,
         silent: Duration::from_secs(3),
-        _held: None,
+        held: None,
     }
 }
 
@@ -122,22 +129,6 @@ fn an_answer_that_is_not_a_listing_is_refused() {
     assert!(ask(&tools, "https://example.com/x", &cancelled).is_err());
 }
 
-#[test]
-fn variables_that_steer_python_or_the_tool_are_taken_away() {
-    for name in [
-        "PYTHONPATH",
-        "pythonhome",
-        "SSLKEYLOGFILE",
-        "YTDLP_X",
-        "_MEIPASS2",
-    ] {
-        assert!(changes_the_tool(name), "{name}");
-    }
-    for name in ["PATH", "HTTPS_PROXY", "SystemRoot"] {
-        assert!(!changes_the_tool(name), "{name}");
-    }
-}
-
 /// The real tools in `WHIRL_TEST_TOOLS` against the local server at `WHIRL_TEST_SITE`. A local
 /// address is passed straight to `ask` and `fetch`: the check that refuses one is where a drag
 /// is read, so no build has a way around it.
@@ -152,7 +143,7 @@ fn the_real_tools_against_a_local_server() {
         qjs: folder.join("qjs.exe"),
         media: folder.join("whirl-media.exe"),
         silent: SILENT,
-        _held: None,
+        held: None,
     };
     let dir = Temp::new("video-real");
     let dest = downloads(&dir);
