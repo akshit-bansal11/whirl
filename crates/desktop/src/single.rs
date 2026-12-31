@@ -43,9 +43,10 @@ pub fn listen(path: &Path, asked: impl Fn() + Send + 'static) -> io::Result<()> 
 fn heard(stream: UnixStream) -> bool {
     let mut said = Vec::new();
     let limit = WORD.len() as u64 + 1;
-    stream.set_read_timeout(Some(WAIT)).is_ok()
-        && stream.take(limit).read_to_end(&mut said).is_ok()
-        && said == WORD
+    // macOS refuses the limit on a socket whose other end has closed already; what that one
+    // sent is all there, so the read cannot wait.
+    let _ = stream.set_read_timeout(Some(WAIT));
+    stream.take(limit).read_to_end(&mut said).is_ok() && said == WORD
 }
 
 /// Tells the running copy to show its settings.
