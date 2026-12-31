@@ -266,7 +266,11 @@ fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
         return Vec::new();
     };
     if inputs.iter().all(|k| k.is_any(archive::ARCHIVES)) {
-        if !archive::has_tar() && inputs.iter().any(|k| k.is_any(&["7z", "rar", "iso", "cab"])) {
+        if !archive::has_tar()
+            && inputs
+                .iter()
+                .any(|k| k.is_any(&["7z", "rar", "iso", "cab"]))
+        {
             return Vec::new();
         }
         return archive_offers(inputs);

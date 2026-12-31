@@ -372,8 +372,7 @@ mod tests {
         for ext in KNOWN.split_whitespace() {
             for count in [1, 2] {
                 for (_, offer) in offers(&vec![Kind::new(ext); count], count) {
-                    if !offer.tool && !["compress", "extract", "audio"].contains(&offer.id)
-                    {
+                    if !offer.tool && !["compress", "extract", "audio"].contains(&offer.id) {
                         assert!(known(offer.id).is_some(), "{ext}: {}", offer.id);
                     }
                 }

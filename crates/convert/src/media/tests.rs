@@ -92,6 +92,7 @@ mod video {
     use super::*;
 
     const MPEG4: &[&str] = &["-c:v", "mpeg4", "-c:a", "aac"];
+    #[cfg(windows)]
     const MPEG2: &[&str] = &["-c:v", "mpeg2video", "-c:a", "ac3"];
 
     fn every_target(name: &str, options: &[&str]) {

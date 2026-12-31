@@ -413,7 +413,9 @@ fn tar_path() -> Option<PathBuf> {
 
 #[cfg(windows)]
 fn tar_path() -> Option<PathBuf> {
-    system32().map(|d| d.join("tar.exe")).filter(|p| p.is_file())
+    system32()
+        .map(|d| d.join("tar.exe"))
+        .filter(|p| p.is_file())
 }
 
 /// Whether 7z can be written, and 7z, rar, iso and cab read.
@@ -422,8 +424,8 @@ pub(crate) fn has_tar() -> bool {
 }
 
 fn tar_exe() -> Result<Command, Error> {
-    let exe = tar_path()
-        .ok_or_else(|| Error::new("This version of Windows cannot do that format"))?;
+    let exe =
+        tar_path().ok_or_else(|| Error::new("This version of Windows cannot do that format"))?;
     let mut command = Command::new(exe);
     command.stdin(Stdio::null()).stderr(Stdio::null());
     Ok(command)
@@ -1098,11 +1100,15 @@ mod tests {
             writer.finish().unwrap();
             out
         };
-        for (to, carries) in [("zip", true), ("pdf", true), ("join", false)] {
+        for (to, option, carries) in [
+            ("zip", None, true),
+            ("pdf", Some("one"), true),
+            ("join", None, false),
+        ] {
             for note in [Some(NOTE), None] {
                 let bench = Bench::new(&[("a.png", &png), ("b.png", &png)]);
                 mark(&bench.inputs[1], note).unwrap();
-                let out = bench.run(to, None).unwrap();
+                let out = bench.run(to, option).unwrap();
                 let expected = note.filter(|_| carries);
                 assert_eq!(read_mark(&out[0]).unwrap().as_deref(), expected, "{to}");
             }

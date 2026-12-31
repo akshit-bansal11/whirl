@@ -260,7 +260,9 @@ pub fn encode(img: &Img, options: &Options) -> Result<Vec<u8>, Error> {
         return write_png(img, options.icc);
     }
     // FFmpeg's scale runs the other way, from 2 at its best.
-    let scale = ((100 - u32::from(options.quality.min(100))) / 7).max(2).to_string();
+    let scale = ((100 - u32::from(options.quality.min(100))) / 7)
+        .max(2)
+        .to_string();
     let compression = match options.tiff {
         1 => "raw",
         6 => "deflate",
@@ -268,7 +270,14 @@ pub fn encode(img: &Img, options: &Options) -> Result<Vec<u8>, Error> {
     };
     let after: &[&str] = match options.format {
         Format::Jpg => &[
-            "-c:v", "mjpeg", "-pix_fmt", "yuvj420p", "-q:v", &scale, "-flags:v", "+bitexact",
+            "-c:v",
+            "mjpeg",
+            "-pix_fmt",
+            "yuvj420p",
+            "-q:v",
+            &scale,
+            "-flags:v",
+            "+bitexact",
         ],
         Format::Bmp => &["-c:v", "bmp"],
         _ => &["-c:v", "tiff", "-compression_algo", compression],
