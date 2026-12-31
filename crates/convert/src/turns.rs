@@ -6,7 +6,7 @@ use crate::Offer;
 pub(crate) fn rotate() -> Offer {
     Offer::tool("rotate", "Rotate", "lib:rotate-screen").options(&[
         ("l90", "Left 90°", "lib:rotate-ccw"),
-        ("r90", "Right 90°", "lib:refresh"),
+        ("r90", "Right 90°", "lib:rotate-cw"),
         ("l180", "Left 180°", "lib:iteration-ccw"),
         ("r180", "Right 180°", "lib:iteration-cw"),
     ])

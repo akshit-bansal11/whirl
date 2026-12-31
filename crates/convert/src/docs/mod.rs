@@ -115,7 +115,7 @@ fn offer(id: &'static str) -> Offer {
         "tsv" => Offer::format(id, "TSV", "lib:rows"),
         "json" => Offer::format(id, "JSON", "lib:braces").options(&[
             ("format", "Formatted", "lib:indent"),
-            ("minify", "Minified", "lib:collapse"),
+            ("minify", "Minified", "lib:compress"),
         ]),
         "jsonl" => Offer::format(id, "JSONL", "lib:brackets"),
         "yaml" => Offer::format(id, "YAML", "lib:list-tree"),
@@ -286,7 +286,7 @@ fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
     // Only JSON can be laid out again without changing what it says.
     if inputs.iter().all(|k| k.ext() == "json") {
         offers.push(Offer::tool("format", "Format", "lib:indent"));
-        offers.push(Offer::tool("minify", "Minify", "lib:collapse"));
+        offers.push(Offer::tool("minify", "Minify", "lib:compress"));
     }
     offers.extend(together(count));
     offers

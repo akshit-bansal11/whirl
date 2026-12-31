@@ -7,7 +7,7 @@ set -euo pipefail
 export LC_ALL=C
 
 # The library's commit the tables are written from.
-pin=5f97488
+pin=5f9ac30
 library=${1:?usage: scripts/library-icons.sh <library folder>}
 at=$(git -C "$library" rev-parse --short=7 HEAD)
 [[ $at == "$pin" ]] || { echo "the library is at $at, not $pin" >&2; exit 1; }

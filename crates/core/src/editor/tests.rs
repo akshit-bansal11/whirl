@@ -534,7 +534,7 @@ fn an_icon_that_arrives_later_is_part_of_the_step_that_added_the_item() {
 #[test]
 fn every_choice_is_valid_and_readable() {
     let choices = icon_choices();
-    assert_eq!(choices.len(), 322);
+    assert_eq!(choices.len(), 329);
     assert_eq!(choices[0].name, "lib:activity");
     let named = |name: &str| choices.iter().find(|c| c.name == name);
     let battery = named("lib:battery-charging").expect("battery");

@@ -44,6 +44,14 @@ fn all(renderer: &mut Renderer, model: &WheelModel, name: &str) {
             open = step(open, Event::Dwell(slot)).0;
             if open.ring.is_some() {
                 save(renderer, &open, &format!("{name}-{page}-ring{slot}"));
+                // The turns, which only their icons tell apart.
+                let kids = set.slots[slot].as_ref().and_then(|s| s.children.as_ref());
+                for (kid, child) in kids.into_iter().flatten().enumerate() {
+                    if child.label == "Rotate" {
+                        let turns = step(open.clone(), Event::DwellChild(kid)).0;
+                        save(renderer, &turns, &format!("{name}-{page}-rotate"));
+                    }
+                }
             }
         }
     }

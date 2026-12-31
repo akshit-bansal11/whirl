@@ -207,7 +207,7 @@ fn system_ring(system: System) -> Vec<Child> {
         ("Wi-Fi", "lib:wifi", S::Wifi),
         ("Lock", "lib:lock", S::Lock),
         ("Sleep", "lib:moon", S::Sleep),
-        ("Restart", "lib:refresh", S::Restart),
+        ("Restart", "lib:restart", S::Restart),
         ("Shut down", "lib:power", S::ShutDown),
     ];
     all.into_iter()

@@ -347,7 +347,7 @@ mod tests {
 
     #[test]
     fn every_library_icon_is_read_and_stays_on_the_grid() {
-        assert_eq!(DRAWINGS.len(), 322);
+        assert_eq!(DRAWINGS.len(), 329);
         let names = whirl_core::library_names::LIBRARY;
         for ((strokes, fills), name) in DRAWINGS
             .iter()

@@ -66,7 +66,7 @@ pub(crate) const OLD: &[(&str, &str)] = &[
     ("BookOpen", "lib:book"),
     ("Archive", "lib:archive"),
     ("RotateCcw", "lib:rotate-ccw"),
-    ("RotateCw", "lib:refresh"),
+    ("RotateCw", "lib:rotate-cw"),
     ("IterationCcw", "lib:iteration-ccw"),
     ("IterationCw", "lib:iteration-cw"),
     ("FlipHorizontal2", "lib:flip-horizontal"),
