@@ -271,7 +271,10 @@ pub fn place_with(
     } else if drawn.gap > 2.0 {
         stacked(ring_label(drawn.a.0, drawn.a.1, &item.label, width), ICON)
     } else {
-        stacked(slot_label(drawn.a.0, drawn.a.1, &item.label, width), SLOT_ICON)
+        stacked(
+            slot_label(drawn.a.0, drawn.a.1, &item.label, width),
+            SLOT_ICON,
+        )
     }
 }
 

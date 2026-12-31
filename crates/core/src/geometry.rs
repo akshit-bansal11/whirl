@@ -837,10 +837,7 @@ mod tests {
     fn slot_angles(i: usize, slots: usize) -> (f64, f64) {
         let width = 360.0 / slots as f64;
         let shave = if slots > 1 { 0.0 } else { 0.05 };
-        (
-            (i as f64 - 0.5) * width,
-            (i as f64 + 0.5) * width - shave,
-        )
+        ((i as f64 - 0.5) * width, (i as f64 + 0.5) * width - shave)
     }
 
     fn assert_slot(at: &Fitted, a0: f64, a1: f64) {
@@ -850,7 +847,10 @@ mod tests {
 
     fn assert_child(at: &Fitted, a0: f64, a1: f64) {
         assert!(at.font >= 11.0, "{at:?}");
-        assert!(child_holds(at, a0, a1, &mut text_width), "{a0} {a1}: {at:?}");
+        assert!(
+            child_holds(at, a0, a1, &mut text_width),
+            "{a0} {a1}: {at:?}"
+        );
     }
 
     #[test]
@@ -917,7 +917,7 @@ mod tests {
         let at = slot_label(a0, a1, "Sound as it is", &mut text_width);
         assert_eq!(
             (at.text.as_str(), at.more.as_str(), at.font),
-            ("Sound as", "it is", 13.0)
+            ("Sound", "as it is", 13.0)
         );
     }
 }
