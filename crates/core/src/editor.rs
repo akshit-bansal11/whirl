@@ -10,6 +10,7 @@ use crate::config::{
 };
 use crate::icon_name::{self, IconName};
 use crate::library_names::LIBRARY;
+use crate::validate::is_program;
 
 mod arrange;
 pub use arrange::{Refused, Spot, duplicate, fresh, insert, label_at, move_item, remove, ring};
@@ -236,7 +237,7 @@ pub fn remove_set(c: &mut Config, id: &str) {
 pub fn new_app_exe(c: &Config, typed: &str) -> Option<String> {
     let exe = typed.trim().to_lowercase();
     let free = c.apps.len() < MAX_APPS && !c.apps.iter().any(|a| a.exe.to_lowercase() == exe);
-    (exe.len() > ".exe".len() && exe.ends_with(".exe") && free).then_some(exe)
+    (is_program(&exe) && free).then_some(exe)
 }
 
 /// The new wheel's id.
@@ -567,7 +568,9 @@ pub const ICON_NAMES: [&str; 58] = [
 pub fn shortcut_label(stored: &str) -> String {
     let cap = |part: &str| -> String {
         let named = match part {
-            "Super" => "Win",
+            "Super" if cfg!(windows) => "Win",
+            "Super" if cfg!(target_os = "macos") => "Cmd",
+            "Alt" if cfg!(target_os = "macos") => "Option",
             "Backquote" => "`",
             "Minus" => "-",
             "Equal" => "=",

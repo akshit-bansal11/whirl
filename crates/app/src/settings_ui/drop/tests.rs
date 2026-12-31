@@ -190,3 +190,14 @@ fn dragged_text_is_taken_only_if_it_starts_like_an_address() {
     assert!(is_link_text("HTTPS://example.org"));
     assert!(!is_link_text("some words"));
 }
+
+#[cfg(not(windows))]
+#[test]
+fn a_program_of_this_system_makes_an_app_item() {
+    let name = if cfg!(target_os = "macos") {
+        "Safari.app"
+    } else {
+        "firefox.desktop"
+    };
+    assert_eq!(made(&at(name)).map(|found| found.0), Some(Tile::App));
+}
