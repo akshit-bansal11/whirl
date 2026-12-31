@@ -7,7 +7,7 @@ use std::sync::atomic::Ordering;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use whirl_app::video::{SILENT, STOPPED};
+use whirl_app::video::{CANCELLED, SILENT, STOPPED};
 use whirl_core::links::{self, Container, FAILED, Output, Sound, menu};
 
 use super::*;

@@ -325,5 +325,4 @@ mod tests {
         assert_eq!(store::load(dir.path()).config, current);
         assert_eq!(picture_icon::used(&current), ["0123456789abcdef"]);
     }
-
 }

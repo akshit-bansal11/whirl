@@ -348,7 +348,9 @@ mod tests {
     #[test]
     fn every_library_icon_is_read_and_stays_on_the_grid() {
         assert_eq!(DRAWINGS.len(), 143);
-        for ((strokes, fills), (name, _)) in DRAWINGS.iter().zip(whirl_core::library_names::LIBRARY) {
+        for ((strokes, fills), (name, _)) in
+            DRAWINGS.iter().zip(whirl_core::library_names::LIBRARY)
+        {
             let mut segments = 0;
             for d in std::iter::once(strokes).chain(*fills) {
                 for segment in svg::parse(d) {

@@ -110,7 +110,7 @@ fn run(
     temp: &Path,
     cancelled: &AtomicBool,
     whole: Option<Duration>,
-    pub silent: Duration,
+    silent: Duration,
     cap: u64,
     watch: Option<&Path>,
     on: &mut dyn FnMut(&str),

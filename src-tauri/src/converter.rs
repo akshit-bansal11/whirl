@@ -13,9 +13,7 @@ use std::time::Duration;
 
 use serde_json::{Map, Value};
 use whirl_app::converter::{self as app, Files, Processes, Tree};
-pub(crate) use whirl_app::converter::{
-    MISSING, Outcome, find, fits,
-};
+pub(crate) use whirl_app::converter::{MISSING, Outcome, find, fits};
 #[cfg(test)]
 pub(crate) use whirl_app::converter::{command, memory_limit};
 use whirl_core::convert::{ConvertOp, Menu};

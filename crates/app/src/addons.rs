@@ -4,13 +4,13 @@
 use std::collections::{BTreeMap, HashSet};
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Stdio};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError, mpsc};
 use std::thread;
 use std::time::Duration;
 
-use whirl_core::addons::{ADDONS, AddOn, Line, find, present, stray, sweep};
+use whirl_core::addons::{AddOn, Line, find, present, stray, sweep};
 
 use crate::converter::{self, Processes};
 
@@ -137,7 +137,13 @@ pub fn hold(
 /// Where the add-on `id` is, if it is installed and complete, or why it cannot be used. The
 /// first time after a start this reads all of its files and compares their checksums, so it is
 /// not for the main thread or a window's. To run a tool, use [`hold`].
-pub fn installed(system: &impl Processes, exe: &Path, dir: &Path, list: &[AddOn], id: &str) -> Result<PathBuf, String> {
+pub fn installed(
+    system: &impl Processes,
+    exe: &Path,
+    dir: &Path,
+    list: &[AddOn],
+    id: &str,
+) -> Result<PathBuf, String> {
     let addon = find(list, id).ok_or(NOT_THERE)?;
     present(dir, list, id).ok_or(NOT_THERE)?;
     let result = verify(system, exe, dir, list, addon);
@@ -149,7 +155,13 @@ pub fn installed(system: &impl Processes, exe: &Path, dir: &Path, list: &[AddOn]
     result.map(|()| dir.to_owned())
 }
 
-fn verify(system: &impl Processes, exe: &Path, dir: &Path, list: &[AddOn], addon: &AddOn) -> Result<(), String> {
+fn verify(
+    system: &impl Processes,
+    exe: &Path,
+    dir: &Path,
+    list: &[AddOn],
+    addon: &AddOn,
+) -> Result<(), String> {
     // Each time: a file can arrive after the checksums were compared.
     if let Some(why) = stray(dir, list) {
         return Err(why);
@@ -247,6 +259,8 @@ fn run(
 #[cfg(test)]
 mod tests {
     use std::fs;
+
+    use whirl_core::addons::ADDONS;
 
     use super::*;
     use crate::testing::{Fake, Temp, fake};

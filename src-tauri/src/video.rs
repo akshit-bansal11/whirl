@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 use whirl_app::video as app;
-pub use whirl_app::video::{CANCELLED, Tools, Unready, sweep_asks};
+pub use whirl_app::video::{Tools, Unready, sweep_asks};
 use whirl_core::addons::{ADDONS, VIDEO, present};
 use whirl_core::links::{Listing, Plan};
 
