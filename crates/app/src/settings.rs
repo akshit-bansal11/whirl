@@ -124,6 +124,30 @@ pub fn changed(app: &dyn App, seen: &Seen) -> bool {
         .is_some_and(|places| store::snapshot(&places.config).ok() != *seen)
 }
 
+/// Lets a hand-edited shortcut take over, only when it can be registered. What to tell the
+/// person, if anything.
+pub fn take_over(
+    wanted: &str,
+    registered: impl Fn() -> Option<String>,
+    claim: impl Fn(&str) -> Result<bool, &'static str>,
+    release: impl Fn(&str) -> Result<(), &'static str>,
+) -> Option<String> {
+    let old = registered();
+    let mut problem = None;
+    if old.as_deref() != Some(wanted)
+        && claim(wanted) == Ok(true)
+        && let Some(old) = &old
+        && let Err(e) = release(old)
+    {
+        problem = Some(e.to_owned());
+    }
+    if registered().is_none() {
+        let text = format!("The shortcut {wanted} could not be registered. Pick another.");
+        problem = Some(problem.map_or(text.clone(), |first| format!("{first} {text}")));
+    }
+    problem
+}
+
 /// Reads the file again, so a hand edit shows up.
 pub fn load(app: &dyn App, seen: &mut Seen) -> Result<ConfigView, String> {
     let dir = app.places().ok_or("No settings folder")?.config;
@@ -134,19 +158,14 @@ pub fn load(app: &dyn App, seen: &mut Seen) -> Result<ConfigView, String> {
     };
     *seen = Some(bytes);
     let wanted = &loaded.config.hotkey;
-    let old = app.registered();
-    // A hand-edited shortcut takes over only when it can be registered.
     let mut problem = loaded.problem;
-    if old.as_ref() != Some(wanted)
-        && app.claim(wanted) == Ok(true)
-        && let Some(old) = &old
-        && let Err(e) = app.release(old)
-    {
-        problem = problem.or_else(|| Some(e.to_owned()));
-    }
-    if app.registered().is_none() {
-        let text = format!("The shortcut {wanted} could not be registered. Pick another.");
-        problem = Some(problem.map_or(text.clone(), |first| format!("{first} {text}")));
+    if let Some(e) = take_over(
+        wanted,
+        || app.registered(),
+        |hotkey| app.claim(hotkey),
+        |hotkey| app.release(hotkey),
+    ) {
+        problem = Some(problem.map_or(e.clone(), |first| format!("{first} {e}")));
     }
     *app.config() = loaded.config.clone();
     Ok(ConfigView {

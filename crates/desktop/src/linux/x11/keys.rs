@@ -213,8 +213,6 @@ fn drop_where(which: impl Fn(&Grab) -> bool) -> bool {
     done
 }
 
-// What a settings window calls, as on the other systems.
-#[allow(dead_code)]
 pub fn release(hotkey: &str) -> Result<(), &'static str> {
     if drop_where(|g| g.text == hotkey) {
         Ok(())
