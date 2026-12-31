@@ -75,7 +75,10 @@ pub fn offers(inputs: &[Kind]) -> Option<Offer> {
             ("a4", "Clean A4", "RectangleVertical"),
             ("letter", "Clean Letter", "ScrollText"),
         ]);
-        Offer { off: off(), ..offer }
+        Offer {
+            off: off(),
+            ..offer
+        }
     })
 }
 

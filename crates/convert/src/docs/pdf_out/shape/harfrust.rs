@@ -33,7 +33,12 @@ pub type Failure = Error;
 const NO_FONTS: &str = "No fonts are installed. Install one, for example the DejaVu fonts";
 /// Tried after the desktop's sans-serif.
 const MAIN: &[&str] = &["DejaVu Sans", "Noto Sans", "Liberation Sans"];
-const EMOJI: &[&str] = &["Noto Color Emoji", "JoyPixels", "Twemoji", "Twitter Color Emoji"];
+const EMOJI: &[&str] = &[
+    "Noto Color Emoji",
+    "JoyPixels",
+    "Twemoji",
+    "Twitter Color Emoji",
+];
 /// The height of a line as a part of the size, at least: as much as on Windows.
 const LEADING: f32 = 1.33;
 /// Pixels of a run drawn as a picture, for each point.
@@ -424,8 +429,7 @@ impl System {
             .flat_map(|face| {
                 text.char_indices()
                     .filter(|&(at, c)| {
-                        u32::from(c) >= 0x1F000
-                            || text[at + c.len_utf8()..].starts_with('\u{FE0F}')
+                        u32::from(c) >= 0x1F000 || text[at + c.len_utf8()..].starts_with('\u{FE0F}')
                     })
                     .map(move |(at, _)| (at, face))
             })
@@ -535,8 +539,7 @@ impl System {
                     width,
                     size,
                 };
-                let (line, raws) =
-                    self.line(&set, &bidi, paragraph, from..to, frame, links)?;
+                let (line, raws) = self.line(&set, &bidi, paragraph, from..to, frame, links)?;
                 runs.extend(raws.into_iter().map(|raw| (lines.len(), raw)));
                 lines.push(line);
             }
@@ -642,9 +645,7 @@ impl System {
             links: areas
                 .into_iter()
                 .zip(links)
-                .filter_map(|(area, link)| {
-                    area.map(|(a, b)| (a + shift, b - a, link.2.clone()))
-                })
+                .filter_map(|(area, link)| area.map(|(a, b)| (a + shift, b - a, link.2.clone())))
                 .collect(),
         };
         Ok((line, raws))

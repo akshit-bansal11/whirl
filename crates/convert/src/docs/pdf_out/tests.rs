@@ -165,7 +165,16 @@ fn draw(bytes: &[u8], index: u32) -> Vec<u8> {
     std::fs::write(folder.path().join("a.pdf"), bytes).expect("written");
     let page = (index + 1).to_string();
     let drawn = std::process::Command::new("pdftoppm")
-        .args(["-png", "-r", "108", "-singlefile", "-f", &page, "a.pdf", "page"])
+        .args([
+            "-png",
+            "-r",
+            "108",
+            "-singlefile",
+            "-f",
+            &page,
+            "a.pdf",
+            "page",
+        ])
         .current_dir(folder.path())
         .status()
         .expect("pdftoppm, of poppler-utils");
