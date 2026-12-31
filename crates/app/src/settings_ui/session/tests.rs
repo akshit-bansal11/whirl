@@ -561,3 +561,46 @@ fn a_download_shows_how_far_it_is_and_ends() {
     assert_eq!(w.session.work(done), [Effect::Refresh]);
     assert!(w.session.model().expect("model").addons.queue.is_empty());
 }
+
+#[test]
+fn a_second_escape_keeps_a_refused_edit_beside_half_typed_text() {
+    let mut w = website("both");
+    w.name("");
+    w.address("https:/");
+    w.session.close_request();
+    let kept = [Effect::FocusWheel, SAVE, Effect::Kept, Effect::Refresh];
+    assert_eq!(w.session.escape(), kept);
+}
+
+#[test]
+fn a_shutdown_after_reload_writes_nothing_from_before_it() {
+    let mut w = open("reloaded");
+    w.name("Mine");
+    let theirs = w.outside();
+    w.session.load(None);
+    w.name("");
+    w.session.shutdown();
+    assert_eq!(w.file(), theirs);
+}
+
+#[test]
+fn a_reload_forgets_the_question_and_half_typed_text() {
+    let mut w = website("forgets");
+    w.address("https:/");
+    w.session.close_request();
+    w.session.load(None);
+    assert!(!w.session.view().asking);
+    assert!(!w.session.model().expect("model").has_typed());
+}
+
+#[test]
+fn a_file_that_cannot_be_read_stops_the_download() {
+    let mut w = open("unread-download");
+    w.session.press(Cmd::Addon(2));
+    w.next(|w| matches!(w, Work::Progress(..)));
+    let file = w.app.dir.join("config.json");
+    fs::remove_file(&file).expect("remove");
+    fs::create_dir(&file).expect("a folder in its place");
+    w.session.load(None);
+    assert!(w.app.cancelled.load(Ordering::SeqCst));
+}
