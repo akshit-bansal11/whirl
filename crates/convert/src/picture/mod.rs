@@ -181,16 +181,22 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
         .filter(|(id, _)| !inputs.iter().all(|k| k.ext() == *id))
         .map(|&(id, label)| {
             if id == "pdf" && count > 1 {
-                let mut offer = Offer::format(id, label, "FileText");
+                let mut offer = Offer::format(id, label, icon(id));
                 offer.join = true;
-                let mut offer = offer.options(&[("one", "One PDF"), ("separate", "Separate")]);
+                let mut offer = offer.options(&[
+                    ("one", "One PDF", "Files"),
+                    ("separate", "Separate", "Copy"),
+                ]);
                 offer.options[1].join = false;
                 offer.choose = true;
                 offer
             } else {
-                let offer = Offer::format(id, label, "Image");
+                let offer = Offer::format(id, label, icon(id));
                 if id == "webp" && has_media() {
-                    offer.options(&[("lossy", "Lossy"), ("lossless", "Lossless")])
+                    offer.options(&[
+                        ("lossy", "Lossy", "Feather"),
+                        ("lossless", "Lossless", "Gem"),
+                    ])
                 } else {
                     offer
                 }
@@ -198,36 +204,40 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
         })
         .collect();
     if has_media() {
-        all.push(Offer::format("jp2", "JP2", "Image"));
-        all.push(Offer::format("tga", "TGA", "Image"));
-        all.push(Offer::format("qoi", "QOI", "Image"));
+        for (id, label) in [("jp2", "JP2"), ("tga", "TGA"), ("qoi", "QOI")] {
+            all.push(Offer::format(id, label, icon(id)));
+        }
     }
-    all.push(Offer::tool("resize", "Resize", "Scan").options(&[
-        ("half", "Half"),
-        ("double", "Double"),
-        ("p25", "25%"),
-        ("p75", "75%"),
-        ("long1920", "1920 px"),
-        ("long1280", "1280 px"),
+    // The most used edits first.
+    all.push(Offer::tool("resize", "Resize", "Scaling").options(&[
+        ("half", "Half", "Shrink"),
+        ("double", "Double", "Expand"),
+        ("p25", "25%", "Minimize"),
+        ("p75", "75%", "Maximize"),
+        ("long1920", "1920 px", "Tv"),
+        ("long1280", "1280 px", "Monitor"),
     ]));
-    all.push(Offer::tool("rotate", "Rotate", "RefreshCw").options(&[
-        ("right", "Right"),
-        ("left", "Left"),
-        ("turn", "Half turn"),
-        ("fliph", "Mirror"),
-        ("flipv", "Upside down"),
-    ]));
-    all.push(Offer::tool("grey", "Greyscale", "Moon"));
     all.push(Offer::tool("compress", "Compress", "Minimize2").options(&[
-        ("high", "High"),
-        ("medium", "Medium"),
-        ("low", "Low"),
-        ("mb1", "Under 1 MB"),
-        ("kb200", "Under 200 KB"),
+        ("high", "High", "SignalHigh"),
+        ("medium", "Medium", "SignalMedium"),
+        ("low", "Low", "SignalLow"),
+        ("mb1", "Under 1 MB", "HardDrive"),
+        ("kb200", "Under 200 KB", "Feather"),
     ]));
-    all.push(Offer::tool("clean", "Remove info", "Trash2"));
-    all.push(Offer::tool("trim", "Trim edges", "Minus"));
+    all.extend([crate::turns::rotate(), crate::turns::flip()]);
+    if count > 1 {
+        let mut join = Offer::tool("join", "Join", "LayoutGrid");
+        join.join = true;
+        all.push(join.options(&[
+            ("down", "Below", "ArrowDown"),
+            ("right", "Side by side", "ArrowRight"),
+            ("long", "Long picture", "GalleryVertical"),
+        ]));
+    }
     all.push(upscale::offer());
+    all.push(Offer::tool("clean", "Remove info", "Trash2"));
+    all.push(Offer::tool("trim", "Trim edges", "Crop"));
+    all.push(Offer::tool("grey", "Greyscale", "Moon"));
     // What holds one picture says which one it takes from an animation.
     if inputs.iter().any(|k| k.is_any(&["gif", "jxl"])) {
         for offer in &mut all {
@@ -243,20 +253,29 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
             let one = STILL.contains(&offer.id) || offer.id == "pdf";
             if one && offer.options.is_empty() {
                 let still = std::mem::replace(offer, Offer::format("", "", "Image"));
-                *offer = still.options(&[("first", "First frame")]);
+                *offer = still.options(&[("first", "First frame", "Camera")]);
             }
         }
     }
-    if count > 1 {
-        let mut join = Offer::tool("join", "Join", "LayoutGrid");
-        join.join = true;
-        all.push(join.options(&[
-            ("down", "Below"),
-            ("right", "Side by side"),
-            ("long", "Long picture"),
-        ]));
-    }
     all
+}
+
+/// The icon of one format.
+fn icon(id: &str) -> &'static str {
+    match id {
+        "jpg" => "FileImage",
+        "webp" => "Globe",
+        "pdf" => "FileText",
+        "gif" => "ImagePlay",
+        "bmp" => "Grid2x2",
+        "tiff" => "Layers",
+        "ico" => "AppWindow",
+        "icns" => "Apple",
+        "jp2" => "Aperture",
+        "tga" => "Gamepad2",
+        "qoi" => "Zap",
+        _ => "Image",
+    }
 }
 
 /// A decoded input. Still pictures have one frame.
@@ -895,11 +914,16 @@ pub fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
         }
         "rotate" => {
             picture.map(|i| match option {
-                "left" => i.rotate(3),
-                "turn" => i.rotate(2),
-                "fliph" => i.flip_horizontal(),
-                "flipv" => i.flip_vertical(),
-                _ => i.rotate(1),
+                "l90" => i.rotate(3),
+                "r90" => i.rotate(1),
+                _ => i.rotate(2),
+            });
+            same_format(&kind)
+        }
+        "flip" => {
+            picture.map(|i| match option {
+                "v" => i.flip_vertical(),
+                _ => i.flip_horizontal(),
             });
             same_format(&kind)
         }

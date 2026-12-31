@@ -291,11 +291,11 @@ try {
     $webm = Join-Path $turn 'plain.webm'
     New-Corner $webm '-c:v', 'libvpx-vp9', '-c:a', 'libopus'
     foreach ($video in $plain, $mkv, $webm) {
-      Test-Rotate $video 'right' '240x320' 'right top'
-      Test-Rotate $video 'left' '240x320' 'left bottom'
+      Test-Rotate $video 'r90' '240x320' 'right top'
+      Test-Rotate $video 'l90' '240x320' 'left bottom'
     }
-    Test-Rotate $phone 'right' '320x240' 'left top'
-    Test-Rotate $phone 'left' '320x240' 'right bottom'
+    Test-Rotate $phone 'r90' '320x240' 'left top'
+    Test-Rotate $phone 'l90' '320x240' 'right bottom'
 
     $whirl = Start-Whirl
     Test-Conversion 'mp4-gif' $mp4 @(Join-Path $mp4 'clip.mp4') 'GIF' 'clip.gif' { param($m) Test-Start $m[0] 'GIF89a' } -pages
@@ -304,7 +304,7 @@ try {
     # Dropped straight on a format, the wheel has the keyboard: Escape closes it.
     Write-Host '--- escape during progress'
     $from = Start-Drag 'escape' @(Join-Path $mid 'mid.mp4')
-    $at = Find-Label 'MP4 smaller'
+    $at = Find-Label 'GIF'
     Move-Mouse $at[0] $at[1]
     Start-Sleep -Milliseconds 400
     Set-Button $false
@@ -340,7 +340,7 @@ try {
     Write-Host '--- escape on a note that opened by itself'
     Start-Sleep -Seconds 2
     $from = Start-Drag 'escape-own' @(Join-Path $mid 'mid.mp4')
-    $at = Find-Label 'MP4 smaller'
+    $at = Find-Label 'GIF'
     Move-Mouse $at[0] $at[1]
     Start-Sleep -Milliseconds 400
     Set-Button $false
@@ -357,7 +357,7 @@ try {
     Write-Host '--- cancel'
     $before = Get-Tree $long
     $from = Start-Drag 'cancel' @(Join-Path $long 'long.mp4')
-    $at = Find-Label 'MP4 smaller'
+    $at = Find-Label 'GIF'
     Move-Mouse $at[0] $at[1]
     Start-Sleep -Milliseconds 400
     Set-Button $false

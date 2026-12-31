@@ -105,21 +105,23 @@ fn targets(kind: &str) -> &'static [&'static str] {
 fn offer(id: &'static str) -> Offer {
     match id {
         "xlsx" => Offer::format(id, "XLSX", "FileSpreadsheet"),
-        "ods" => Offer::format(id, "ODS", "FileSpreadsheet"),
-        "csv" => Offer::format(id, "CSV", "FileSpreadsheet").options(&[
-            ("comma", "Comma"),
-            ("semicolon", "Semicolon"),
-            ("tab", "Tab"),
-            ("pipe", "Pipe"),
+        "ods" => Offer::format(id, "ODS", "Sheet"),
+        "csv" => Offer::format(id, "CSV", "Table").options(&[
+            ("comma", "Comma", "Dot"),
+            ("semicolon", "Semicolon", "Tally2"),
+            ("tab", "Tab", "ArrowRightToLine"),
+            ("pipe", "Pipe", "SeparatorVertical"),
         ]),
-        "tsv" => Offer::format(id, "TSV", "FileSpreadsheet"),
-        "json" => Offer::format(id, "JSON", "FileText")
-            .options(&[("format", "Formatted"), ("minify", "Minified")]),
-        "jsonl" => Offer::format(id, "JSONL", "FileText"),
-        "yaml" => Offer::format(id, "YAML", "FileText"),
-        "toml" => Offer::format(id, "TOML", "FileText"),
-        "xml" => Offer::format(id, "XML", "FileText"),
-        _ => Offer::format("html", "HTML", "FileText"),
+        "tsv" => Offer::format(id, "TSV", "Rows3"),
+        "json" => Offer::format(id, "JSON", "Braces").options(&[
+            ("format", "Formatted", "IndentIncrease"),
+            ("minify", "Minified", "Minimize2"),
+        ]),
+        "jsonl" => Offer::format(id, "JSONL", "Brackets"),
+        "yaml" => Offer::format(id, "YAML", "ListTree"),
+        "toml" => Offer::format(id, "TOML", "Settings"),
+        "xml" => Offer::format(id, "XML", "Code"),
+        _ => Offer::format("html", "HTML", "FileCode"),
     }
 }
 
@@ -134,13 +136,21 @@ fn packed(id: &'static str) -> Offer {
         "tar.xz" => "TAR.XZ",
         _ => "TAR.ZST",
     };
-    Offer::format(id, label, "Archive")
+    let icon = match id {
+        "zip" => "Archive",
+        "7z" => "FileArchive",
+        "tar" => "Package",
+        "tar.gz" => "Box",
+        "tar.xz" => "Boxes",
+        _ => "Container",
+    };
+    Offer::format(id, label, icon)
 }
 
 fn archive_offers(inputs: &[Kind]) -> Vec<Offer> {
     // A comic book is a ZIP of pictures, so unpacking it gives them.
     let mut offers = vec![if inputs.iter().all(|k| k.ext() == "cbz") {
-        Offer::format("extract", "Pictures out", "Image")
+        Offer::format("extract", "Pictures out", "Images")
     } else {
         Offer::format("extract", "Extract", "FolderOpen")
     }];
@@ -161,7 +171,6 @@ fn together(count: usize) -> Vec<Offer> {
     ["zip", "7z"]
         .into_iter()
         .map(|id| Offer {
-            tool: true,
             join: true,
             ..packed(id)
         })
@@ -263,7 +272,7 @@ fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
     }
     // Only JSON can be laid out again without changing what it says.
     if inputs.iter().all(|k| k.ext() == "json") {
-        offers.push(Offer::tool("format", "Format", "FileText"));
+        offers.push(Offer::tool("format", "Format", "IndentIncrease"));
         offers.push(Offer::tool("minify", "Minify", "Minimize2"));
     }
     offers.extend(together(count));

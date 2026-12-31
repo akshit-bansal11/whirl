@@ -33,7 +33,7 @@ jobs:
 
       - name: Build
         if: steps.cache.outputs.cache-hit != 'true'
-        run: bash media-build/build.sh "$RUNNER_TEMP/media" media-out
+        run: bash media-build/build.sh windows-x64 "$RUNNER_TEMP/media" media-out
 
       - name: Sizes
         run: cat media-out/sizes.txt media-out/dlls.txt

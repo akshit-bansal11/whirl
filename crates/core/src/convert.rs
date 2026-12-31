@@ -48,6 +48,9 @@ pub struct MenuItem {
 pub struct MenuChoice {
     pub id: String,
     pub label: String,
+    /// Without one the item shows the icon of what it belongs to.
+    #[serde(default)]
+    pub icon: Option<String>,
     #[serde(default)]
     pub join: bool,
     /// The third level. A choice that has some is not run itself.

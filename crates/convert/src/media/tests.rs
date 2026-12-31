@@ -109,7 +109,9 @@ mod video {
             ("m4a", "", "aac"),
             ("wav", "", "pcm_s16le"),
         ] {
-            let info = look(&one(&bench, to, None));
+            // An MP4 is made an MP4 again only with a codec named.
+            let option = (to == "mp4" && name.ends_with(".mp4")).then_some("h264");
+            let info = look(&one(&bench, to, option));
             let (got_video, got_sound) = codecs(&info);
             close(&info, 2.0);
             if !video.is_empty() {
@@ -219,6 +221,143 @@ mod video {
             let limit = if target == "discord" { 1 } else { 18 };
             assert!(std::fs::metadata(&out).expect("size").len() <= limit * 1_000_000);
             close(&look(&out), 4.0);
+        }
+    }
+
+    /// Rotate and Flip make new pixels: every player shows the same picture, whatever it does
+    /// with a stored turn or with pixels that are not square.
+    #[test]
+    fn rotate_and_flip_make_upright_square_pixels() {
+        // The corners, in the order top left, top right, bottom left, bottom right.
+        const COLOURS: [[bool; 3]; 4] = [
+            [true, false, false],
+            [false, true, false],
+            [false, false, true],
+            [true, true, false],
+        ];
+        // For each place of the result, the corner of the picture it shows.
+        const LEFT: [usize; 4] = [1, 3, 0, 2];
+        const CHOICES: [(&str, &str, [usize; 4], bool); 6] = [
+            ("rotate", "l90", LEFT, true),
+            ("rotate", "r90", [2, 0, 3, 1], true),
+            ("rotate", "l180", [3, 2, 1, 0], false),
+            ("rotate", "r180", [3, 2, 1, 0], false),
+            ("flip", "h", [1, 0, 3, 2], false),
+            ("flip", "v", [2, 3, 0, 1], false),
+        ];
+        let dir = folder();
+        let text = |p: &Path| p.to_str().expect("path").to_owned();
+        for (name, width, height, sar, stored) in [
+            ("land.mp4", 320, 240, (1, 1), false),
+            ("port.mp4", 240, 320, (1, 1), false),
+            ("wide.mp4", 320, 240, (4, 3), false),
+            ("turned.mp4", 320, 240, (1, 1), true),
+            ("both.mp4", 320, 240, (4, 3), true),
+        ] {
+            let (w, h) = (width / 2, height / 2);
+            let graph = format!(
+                "color=red:s={w}x{h}:r=25:d=1[a];color=lime:s={w}x{h}:r=25:d=1[b];\
+                 color=blue:s={w}x{h}:r=25:d=1[c];color=yellow:s={w}x{h}:r=25:d=1[d];\
+                 [a][b]hstack[top];[c][d]hstack[low];[top][low]vstack,setsar={}/{}[v]",
+                sar.0, sar.1
+            );
+            let plain = dir.path().join(format!("plain-{name}"));
+            let (ok, log) = ffmpeg(&[
+                "-filter_complex",
+                &graph,
+                "-map",
+                "[v]",
+                "-c:v",
+                "mpeg4",
+                "-q:v",
+                "2",
+                &text(&plain),
+            ]);
+            assert!(ok, "{name}: {log}");
+            let source = if stored {
+                let path = dir.path().join(name);
+                let (ok, log) = ffmpeg(&[
+                    "-display_rotation",
+                    "90",
+                    "-i",
+                    &text(&plain),
+                    "-c",
+                    "copy",
+                    &text(&path),
+                ]);
+                assert!(ok, "{name}: {log}");
+                assert_eq!(look(&path).rotation, 90, "{name}");
+                path
+            } else {
+                plain
+            };
+            let bench = Bench::new(&[(name, &std::fs::read(source).expect("sample"))]);
+            for (tool, option, shows, quarter) in CHOICES {
+                let what = format!("{name} {tool} {option}");
+                let out = one(&bench, tool, Some(option));
+                let info = look(&out);
+                assert_eq!(info.rotation, 0, "{what}");
+                let (_, log) = ffmpeg(&[
+                    "-i",
+                    &text(&out),
+                    "-c",
+                    "copy",
+                    "-t",
+                    "0",
+                    "-f",
+                    "null",
+                    "-",
+                ]);
+                assert!(
+                    !log.contains("SAR ") || log.contains("SAR 1:1 "),
+                    "{what}: {log}"
+                );
+
+                // What the source shows: its stored turn, then the chosen one.
+                let (mut w, mut h) = (width, height);
+                let (mut num, mut den) = sar;
+                for turned in [stored, quarter] {
+                    if turned {
+                        (w, h, num, den) = (h, w, den, num);
+                    }
+                }
+                let even = |side: u32, up: u32, down: u32| (side * up).div_ceil(down * 2) * 2;
+                let size = if num >= den {
+                    (even(w, num, den), h)
+                } else {
+                    (w, even(h, den, num))
+                };
+                let v = info.video().expect("picture");
+                assert_eq!((v.width, v.height), size, "{what}");
+
+                let raw = dir.path().join(format!("{name}-{tool}-{option}.raw"));
+                let (ok, log) = ffmpeg(&[
+                    "-i",
+                    &text(&out),
+                    "-frames:v",
+                    "1",
+                    "-f",
+                    "rawvideo",
+                    "-pix_fmt",
+                    "rgb24",
+                    &text(&raw),
+                ]);
+                assert!(ok, "{what}: {log}");
+                let pixels = std::fs::read(raw).expect("frame");
+                let (w, h) = (size.0 as usize, size.1 as usize);
+                let at = |x: usize, y: usize| {
+                    let p = (y * w + x) * 3;
+                    [pixels[p] > 128, pixels[p + 1] > 128, pixels[p + 2] > 128]
+                };
+                let got = [
+                    at(w / 8, h / 8),
+                    at(w * 7 / 8, h / 8),
+                    at(w / 8, h * 7 / 8),
+                    at(w * 7 / 8, h * 7 / 8),
+                ];
+                let base = if stored { LEFT } else { [0, 1, 2, 3] };
+                assert_eq!(got, shows.map(|i| COLOURS[base[i]]), "{what}");
+            }
         }
     }
 

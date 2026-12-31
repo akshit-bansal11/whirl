@@ -67,7 +67,7 @@ fn page_tools() {
         ("pages", "odd", 2),
         ("pages", "reverse", 3),
         ("pages", "first", 1),
-        ("rotate", "right", 3),
+        ("rotate", "r90", 3),
         ("sheet", "two", 2),
         ("sheet", "four", 1),
         ("compress", "low", 3),

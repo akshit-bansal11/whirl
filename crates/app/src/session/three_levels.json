@@ -1,4 +1,4 @@
-{"pages":[{"title":"Formats","items":[
+{"pages":[{"title":"Convert","items":[
             {"id":"up","label":"Upscale","icon":"Image","choose":true,"options":[
                 {"id":"2x","label":"2x","options":[{"id":"2x:a","label":"Photo"}]},
                 {"id":"4x","label":"4x","note":"8000 x 6000 px","options":[

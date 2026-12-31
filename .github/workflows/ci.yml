@@ -126,6 +126,12 @@ jobs:
     if: needs.changes.outputs.convert == 'true' || needs.changes.outputs.smoke == 'true' || needs.changes.outputs.build == 'true'
     uses: ./.github/workflows/media.yml
 
+  # The same program for Linux and macOS, in its own workflow so the Windows jobs do not wait for it.
+  media-unix:
+    needs: changes
+    if: needs.changes.outputs.convert == 'true'
+    uses: ./.github/workflows/media-unix.yml
+
   # One job for each family of the converter, so a slow or red one holds no other back. Those that
   # need no whirl-media.exe do not wait for its build.
   convert:
@@ -529,7 +535,7 @@ jobs:
 
   ci-ok:
     if: always()
-    needs: [changes, secrets, core, app-macos, ffmpeg, convert, convert-media, audit, shell, link-media, links, shell-lite, site, smoke, installer, release-scripts, readme-translations, pr-title, upscale]
+    needs: [changes, secrets, core, app-macos, ffmpeg, media-unix, convert, convert-media, audit, shell, link-media, links, shell-lite, site, smoke, installer, release-scripts, readme-translations, pr-title, upscale]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
