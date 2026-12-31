@@ -66,4 +66,3 @@ fn a_late_picture_follows_its_item_out_of_a_submenu() {
     let icon = model.face_at(at).map(|f| f.icon.to_owned());
     assert_eq!(icon.as_deref(), Some("pic:0123456789abcdef"));
 }
-
