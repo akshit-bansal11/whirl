@@ -106,12 +106,7 @@ fn as_slot(child: Child) -> Slot {
 }
 
 /// Puts an item into the submenu of `slot`, at `at` or at its end.
-fn into_ring(
-    slots: &mut [Slot],
-    slot: usize,
-    at: usize,
-    mut item: Child,
-) -> Result<Spot, Refused> {
+fn into_ring(slots: &mut [Slot], slot: usize, at: usize, mut item: Child) -> Result<Spot, Refused> {
     let ring = ring_of(slots, slot)?;
     if ring.len() >= MAX_CHILDREN {
         return Err(Refused::RingFull);
@@ -212,7 +207,11 @@ pub fn move_item(c: &mut Config, set: &str, from: Spot, to: Spot) -> Result<Spot
             }
             let count = slots.len();
             let child = take_child(slots, i, a)?;
-            let j = if slots.len() < count && j > i { j - 1 } else { j };
+            let j = if slots.len() < count && j > i {
+                j - 1
+            } else {
+                j
+            };
             into_ring(slots, j, b, child)
         }
         (Spot::Child(i, a), Spot::Slot(j)) => {

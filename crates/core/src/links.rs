@@ -672,7 +672,13 @@ fn video_ring(listing: &Listing, plans: &mut Plans) -> Vec<MenuChoice> {
                 .then(|| format!("No {} without re-encoding", container.label()));
             // The highest come first.
             let lesser = options.split_off(options.len().min(MAX_OPTIONS));
-            groups(container.extension(), container.label(), options, lesser, off)
+            groups(
+                container.extension(),
+                container.label(),
+                options,
+                lesser,
+                off,
+            )
         })
         .collect()
 }

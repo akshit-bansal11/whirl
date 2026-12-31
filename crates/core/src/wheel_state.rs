@@ -1,8 +1,8 @@
 //! Pure wheel behaviour: `step(state, event)` returns the next state and what to do.
 //! It matches `src/wheel/wheel-state.ts` and the pure parts of `src/wheel/wheel.tsx`.
 
-use crate::geometry::{self, ChildArc, Hit, LABEL_MAX, child_arc};
 use crate::config::SLOTS;
+use crate::geometry::{self, ChildArc, Hit, LABEL_MAX, child_arc};
 use crate::view::{ItemRef, Mode, Note, ViewItem, WheelModel, is_converter};
 
 const MATCHES: usize = SLOTS;

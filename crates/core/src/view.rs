@@ -283,57 +283,57 @@ pub fn is_converter(set: &str) -> bool {
 /// The pages of the converter wheel, as `whirl-convert menu` listed them.
 pub fn convert_session(menu: &Menu, title: String, session: u32, mode: Mode) -> Session {
     let mut actions = HashMap::new();
-    let sets =
-        menu.pages
-            .iter()
-            .take(4)
-            .map(|page| {
-                let set = page_id(&page.title);
-                let slots = (0u8..)
-                    .zip(page.items.iter().take(SLOTS))
-                    .map(|(slot, item)| {
-                        let at = ItemRef {
-                            set: set.to_owned(),
-                            slot,
-                            child: None,
-                            sub: None,
+    let sets = menu
+        .pages
+        .iter()
+        .take(4)
+        .map(|page| {
+            let set = page_id(&page.title);
+            let slots = (0u8..)
+                .zip(page.items.iter().take(SLOTS))
+                .map(|(slot, item)| {
+                    let at = ItemRef {
+                        set: set.to_owned(),
+                        slot,
+                        child: None,
+                        sub: None,
+                    };
+                    let mut view = plain(&item.label, &item.icon);
+                    view.off.clone_from(&item.off);
+                    // Nothing under an entry that cannot be used can be reached.
+                    if view.off.is_some() {
+                        return Some(view);
+                    }
+                    if !item.choose {
+                        let op = ConvertOp {
+                            to: item.id.clone(),
+                            option: None,
+                            join: item.join,
                         };
-                        let mut view = plain(&item.label, &item.icon);
-                        view.off.clone_from(&item.off);
-                        // Nothing under an entry that cannot be used can be reached.
-                        if view.off.is_some() {
-                            return Some(view);
-                        }
-                        if !item.choose {
-                            let op = ConvertOp {
-                                to: item.id.clone(),
-                                option: None,
-                                join: item.join,
-                            };
-                            actions.insert(at.clone(), SessionAction::Convert(op));
-                        }
-                        if !item.options.is_empty() {
-                            view.direct = !item.choose;
-                            let children = (0u8..).zip(item.options.iter().take(MAX_CHILDREN)).map(
-                                |(child, option)| {
-                                    let at = ItemRef {
-                                        child: Some(child),
-                                        ..at.clone()
-                                    };
-                                    view_choice(&item.id, &item.icon, option, at, &mut actions)
-                                },
-                            );
-                            view.children = Some(children.collect());
-                        }
-                        Some(view)
-                    });
-                ViewSet {
-                    id: set.to_owned(),
-                    name: page.title.clone(),
-                    slots: slots.collect(),
-                }
-            })
-            .collect();
+                        actions.insert(at.clone(), SessionAction::Convert(op));
+                    }
+                    if !item.options.is_empty() {
+                        view.direct = !item.choose;
+                        let children = (0u8..).zip(item.options.iter().take(MAX_CHILDREN)).map(
+                            |(child, option)| {
+                                let at = ItemRef {
+                                    child: Some(child),
+                                    ..at.clone()
+                                };
+                                view_choice(&item.id, &item.icon, option, at, &mut actions)
+                            },
+                        );
+                        view.children = Some(children.collect());
+                    }
+                    Some(view)
+                });
+            ViewSet {
+                id: set.to_owned(),
+                name: page.title.clone(),
+                slots: slots.collect(),
+            }
+        })
+        .collect();
     Session {
         model: WheelModel {
             session,

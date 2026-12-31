@@ -405,9 +405,7 @@ impl Model {
     fn locate(&self, key: &ItemKey) -> Option<Spot> {
         let slots = &editor::find_wheel(self.config(), &key.wheel)?.slots;
         let outer = key.ring.as_ref().unwrap_or(&key.id);
-        let slot = slots
-            .iter()
-            .position(|s| s.id == *outer)?;
+        let slot = slots.iter().position(|s| s.id == *outer)?;
         if key.ring.is_none() {
             return Some(Spot::Slot(slot));
         }

@@ -154,9 +154,9 @@ fn move_in_or_out(model: &mut Model, out: bool) {
                 Some((i + count - 1) % count),
                 Some((i + 1) % count),
             ]
-                .into_iter()
-                .flatten()
-                .find(|&j| j != i && ring(model, j));
+            .into_iter()
+            .flatten()
+            .find(|&j| j != i && ring(model, j));
             if beside.is_none() {
                 model.message = Some("There is no submenu beside it.".to_owned());
             }

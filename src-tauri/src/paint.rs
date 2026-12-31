@@ -12,12 +12,12 @@ use std::rc::Rc;
 pub use whirl_app::look::places;
 use whirl_app::look::{
     self, Drawn, Matrix, NOTE_BASELINE, NOTE_FONT, NOTE_LINE, NOTE_SIDE, PICTURE_GROW,
-    PICTURE_SIDE, Rgba, STILL, about_centre, chain, lit, place_with, plain, ring_sectors,
-    sectors, slot_angle, slot_sectors,
+    PICTURE_SIDE, Rgba, STILL, about_centre, chain, lit, place_with, plain, ring_sectors, sectors,
+    slot_angle, slot_sectors,
 };
-use whirl_core::geometry::{C, HUB, R, SIZE, hub_low_text, hub_name, pt, sector, text_width};
 #[cfg(test)]
 use whirl_core::config::{MAX_CHILDREN, SLOTS};
+use whirl_core::geometry::{C, HUB, R, SIZE, hub_low_text, hub_name, pt, sector, text_width};
 use whirl_core::geometry::{OPTION_OUTER, OUTER};
 use whirl_core::picture_icon;
 #[cfg(test)]
@@ -1885,15 +1885,13 @@ mod tests {
             } else {
                 crate::auto_icons::tests::app_icon(&exe, dir.path(), target)
             };
-            let slot = |icon: String| {
-                Slot {
-                    id: label.to_ascii_lowercase(),
-                    label: label.to_owned(),
-                    icon,
-                    body: Body::Action(Action::Open {
-                        target: target.to_owned(),
-                    }),
-                }
+            let slot = |icon: String| Slot {
+                id: label.to_ascii_lowercase(),
+                label: label.to_owned(),
+                icon,
+                body: Body::Action(Action::Open {
+                    target: target.to_owned(),
+                }),
             };
             built_in.sets[0].slots[i] = slot("AppWindow".to_owned());
             pictures.sets[0].slots[i] = slot(icon);

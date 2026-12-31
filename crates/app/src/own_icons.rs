@@ -402,12 +402,7 @@ mod tests {
         let name = "own:0123456789abcdef";
         let plain = whirl_core::defaults::defaults();
         let mut editing = plain.clone();
-        let slot = editing
-            .text
-            .slots
-            .iter_mut()
-            .next()
-            .expect("slot");
+        let slot = editing.text.slots.iter_mut().next().expect("slot");
         slot.icon = name.to_owned();
         // No file: refused, and none is written.
         assert!(unused(dir.path(), &plain, name).is_err());

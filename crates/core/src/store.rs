@@ -216,7 +216,11 @@ mod tests {
         assert_eq!(written, expected);
         assert_eq!(config.sets[0].slots.len(), 7);
         assert!(!config.text.slots.is_empty() && !config.apps.is_empty());
-        assert!(!String::from_utf8(encode(&config).unwrap()).unwrap().contains("null"));
+        assert!(
+            !String::from_utf8(encode(&config).unwrap())
+                .unwrap()
+                .contains("null")
+        );
     }
 
     fn backups(dir: &Path) -> Vec<Vec<u8>> {

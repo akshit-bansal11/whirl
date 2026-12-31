@@ -78,11 +78,14 @@ fn sets(config: &Config) -> Vec<&SetDef> {
 fn items(config: &Config) -> Vec<(&str, &Action)> {
     let mut items = Vec::new();
     for set in sets(config) {
-        for slot in set.slots.iter().flatten() {
+        for slot in &set.slots {
             match &slot.body {
                 Body::Action(action) => items.push((slot.icon.as_str(), action)),
                 Body::Ring(children) => {
-                    for child in children.iter().flat_map(|c| [c].into_iter().chain(&c.items)) {
+                    for child in children
+                        .iter()
+                        .flat_map(|c| [c].into_iter().chain(&c.items))
+                    {
                         if let Some(action) = &child.action {
                             items.push((child.icon.as_str(), action));
                         }
@@ -103,7 +106,7 @@ pub fn used(config: &Config) -> Vec<&str> {
     }
     // A ring is not an item that runs, and has an icon too.
     for set in sets(config) {
-        for slot in set.slots.iter().flatten() {
+        for slot in &set.slots {
             if matches!(slot.body, Body::Ring(_)) {
                 used.extend(id(&slot.icon));
             }

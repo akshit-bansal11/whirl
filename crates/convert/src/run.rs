@@ -9,10 +9,10 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 use crate::docs::archive::{mark, mark_of};
-use whirl_core::config::SLOTS;
 use crate::{
     Choice, Ctx, Error, FAMILIES, Family, Input, Job, Kind, LIMITS, Offer, Setting, Settings,
 };
+use whirl_core::config::SLOTS;
 
 /// The most bytes of settings that are read.
 const SETTINGS_LIMIT: u64 = 1 << 20;

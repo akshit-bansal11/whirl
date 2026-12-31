@@ -340,7 +340,13 @@ const OPTION_MARGIN: f64 = 1.5;
 
 /// The same for an option of the third level.
 pub fn option_holds(at: &Fitted, a0: f64, a1: f64, width: Measure<'_>) -> bool {
-    let room = Room::new(G + OPTION_MARGIN, OPTION_OUTER - OPTION_MARGIN, SIDE, a0, a1);
+    let room = Room::new(
+        G + OPTION_MARGIN,
+        OPTION_OUTER - OPTION_MARGIN,
+        SIDE,
+        a0,
+        a1,
+    );
     holds(&room, at, ICON, width)
 }
 
@@ -936,7 +942,12 @@ mod tests {
         }
         cut.sort();
         cut.dedup();
-        assert!(cut.is_empty(), "{} cut: {:?}", cut.len(), &cut[..cut.len().min(20)]);
+        assert!(
+            cut.is_empty(),
+            "{} cut: {:?}",
+            cut.len(),
+            &cut[..cut.len().min(20)]
+        );
     }
 
     #[test]
@@ -950,7 +961,10 @@ mod tests {
             }
         }
         let on_disc = |hue| contrast(linear(hue), linear(DISC));
-        let weakest = HUE[..8].iter().map(|&h| on_disc(h)).fold(f64::MAX, f64::min);
+        let weakest = HUE[..8]
+            .iter()
+            .map(|&h| on_disc(h))
+            .fold(f64::MAX, f64::min);
         for &hue in &HUE[8..] {
             assert!(on_disc(hue) >= weakest, "{hue:06x}");
         }
@@ -1027,7 +1041,7 @@ mod tests {
             ("Sound", "as it is", 18.0)
         );
         let defaults = crate::defaults::defaults();
-        for slot in defaults.sets.iter().flat_map(|s| s.slots.iter().flatten()) {
+        for slot in defaults.sets.iter().flat_map(|s| s.slots.iter()) {
             assert_hub(&slot.label);
         }
         for name in [

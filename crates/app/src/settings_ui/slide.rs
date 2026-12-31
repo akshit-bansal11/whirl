@@ -25,7 +25,11 @@ fn items(wheel: &Wheel) -> Vec<Placed<'_>> {
             continue;
         };
         let name = (item.label.as_str(), item.icon.as_str());
-        out.push((i, name, at((HUB + R) / 2.0, i as f64 * 360.0 / set.slots.len() as f64)));
+        out.push((
+            i,
+            name,
+            at((HUB + R) / 2.0, i as f64 * 360.0 / set.slots.len() as f64),
+        ));
     }
     let ring = wheel.ring.and_then(|i| {
         let children = set.slots.get(i)?.as_ref()?.children.as_ref()?;
