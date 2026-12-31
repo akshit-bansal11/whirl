@@ -36,6 +36,7 @@ pub(super) fn refresh(win: &Win) {
     }
     layout(win, state, wheels, view.asking);
     draw_wheel_again(win, state);
+    draw_preview(win, state);
     // A control that went away or was switched off must not keep the keyboard.
     // SAFETY: plain queries and focus changes on our own windows.
     unsafe {

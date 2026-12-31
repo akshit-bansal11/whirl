@@ -1,3 +1,7 @@
+    let read = || -> Result<()> {
+        // SAFETY: plain COM calls with valid out pointers; each name's buffer has room for its
+        // NUL.
+        unsafe {
 //! Draws the wheel with Direct2D's software renderer on a memory bitmap. No Direct3D device is
 //! made: that alone would cost tens of megabytes. Sizes and colours are those of the wheel units,
 //! a 520 x 520 square.
@@ -12,11 +16,13 @@ use std::rc::Rc;
 pub use whirl_app::look::places;
 use whirl_app::look::{
     self, Drawn, Matrix, NOTE_BASELINE, NOTE_FONT, NOTE_LINE, NOTE_SIDE, PICTURE_GROW,
-    PICTURE_SIDE, Rgba, STILL, about_centre, chain, lit, place_with, plain, ring_sectors, sectors,
-    slot_angle, slot_sectors,
+    PICTURE_SIDE, Place, Rgba, STILL, about_centre, chain, lit, place_sized, plain, ring_sectors,
+    sectors, slot_angle, slot_sectors,
 };
-use whirl_core::config::{MAX_CHILDREN, SLOTS};
-use whirl_core::geometry::{Arc, C, HUB, R, SIZE, hub_low_text, hub_name, pt, sector, text_width};
+use whirl_core::config::{Look, MAX_CHILDREN, SLOTS};
+use whirl_core::geometry::{
+    Arc, C, HUB, R, SIZE, hub_low_text, hub_name_sized, pt, sector, text_width,
+};
 #[cfg(test)]
 use whirl_core::geometry::{OPTION_OUTER, OUTER};
 use whirl_core::picture_icon;
@@ -231,6 +237,11 @@ pub struct Painter {
     wheel_font: PCWSTR,
     ui_font: PCWSTR,
     formats: HashMap<(bool, u32, bool), IDWriteTextFormat>,
+    /// The look that is drawn, and its font family when it is one that is installed.
+    pub look: Look,
+    chosen: Option<HSTRING>,
+    /// Where each sector's icon and label go: the search for it runs once per look.
+    places: HashMap<(String, [u64; 3]), Rc<Place>>,
     /// Icon outlines by their path data, and measured labels: a frame of a movement would
     /// otherwise make them all again. Kept while the wheel is open.
     paths: HashMap<&'static str, ID2D1PathGeometry>,
@@ -260,6 +271,39 @@ fn family(write: &IDWriteFactory, wanted: PCWSTR, fallback: PCWSTR) -> PCWSTR {
         }
     }
     fallback
+}
+
+/// The names of the installed font families, in order.
+pub fn fonts() -> Vec<String> {
+    let mut names = Vec::new();
+    // SAFETY: plain COM calls with valid out pointers; each name's buffer has room for its NUL.
+    let read = || -> Result<()> {
+        unsafe {
+            let write: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
+            let mut all: Option<IDWriteFontCollection> = None;
+            write.GetSystemFontCollection(&mut all, false)?;
+            let Some(all) = all else {
+                return Ok(());
+            };
+            for i in 0..all.GetFontFamilyCount() {
+                let strings = all.GetFontFamily(i)?.GetFamilyNames()?;
+                let (mut at, mut exists) = (0, BOOL::default());
+                strings.FindLocaleName(w!("en-us"), &mut at, &mut exists)?;
+                let at = if exists.as_bool() { at } else { 0 };
+                let mut name = vec![0; strings.GetStringLength(at)? as usize + 1];
+                strings.GetString(at, &mut name)?;
+                name.pop();
+                names.push(String::from_utf16_lossy(&name));
+            }
+            Ok(())
+        }
+    };
+    if let Err(e) = read() {
+        tracing::warn!("no list of fonts: {e}");
+    }
+    names.sort_by_key(|name| name.to_lowercase());
+    names.dedup();
+    names
 }
 
 /// A PNG of the one size as pixels of `side`, ready for Direct2D. `png` is read while the result
@@ -677,11 +721,22 @@ impl Canvas<'_> {
         }
         // A picture keeps its own colours, so it is faded instead.
         let faded = if off { opacity * 0.5 } else { opacity };
-        let place = place_with(drawn, item, &mut |text, font| {
-            // A text that cannot be laid out is taken to be as wide as the wheel font makes it.
-            self.label(text, font as f32, false)
-                .map_or_else(|_| text_width(text, font), |(_, width, _)| width.into())
-        });
+        let turned = [drawn.a.0, drawn.a.1, drawn.r.1].map(f64::to_bits);
+        let key = (item.label.clone(), turned);
+        let place = match self.painter.places.get(&key) {
+            Some(place) => place.clone(),
+            None => {
+                let sizes = self.painter.look.sizes();
+                let place = Rc::new(place_sized(drawn, item, sizes, &mut |text, font| {
+                    // A text that cannot be laid out is taken to be as wide as the wheel font
+                    // makes it.
+                    self.label(text, font as f32, false)
+                        .map_or_else(|_| text_width(text, font), |(_, width, _)| width.into())
+                }));
+                self.painter.places.insert(key, place.clone());
+                place
+            }
+        };
         self.transform(upright);
         self.icon(
             &item.icon,
@@ -944,6 +999,9 @@ impl Painter {
                 wheel_font: family(&write, w!("Cascadia Mono"), w!("Consolas")),
                 ui_font: family(&write, w!("Segoe UI Variable Text"), w!("Segoe UI")),
                 formats: HashMap::new(),
+                look: Look::default(),
+                chosen: None,
+                places: HashMap::new(),
                 paths: HashMap::new(),
                 labels: HashMap::new(),
                 pictures_dir: crate::auto_icons::dir(),
@@ -954,6 +1012,22 @@ impl Painter {
                 round,
             })
         }
+    }
+
+    /// Draws in `look` from now on. A font that is not installed draws as Whirl's own. The icon
+    /// weight and motion are kept in `self.look` for what draws the icons.
+    pub fn set_look(&mut self, look: &Look) {
+        if *look == self.look {
+            return;
+        }
+        let name = HSTRING::from(look.font.as_str());
+        let found = !look.font.is_empty()
+            && !family(&self.write, PCWSTR(name.as_ptr()), PCWSTR::null()).is_null();
+        self.chosen = found.then_some(name);
+        self.look = look.clone();
+        self.formats.clear();
+        self.labels.clear();
+        self.places.clear();
     }
 
     /// A new picture of one set of `model`, `size` pixels square. Also for a preview elsewhere:
@@ -1081,10 +1155,11 @@ impl Painter {
     pub fn trim(&mut self) {
         self.paths = HashMap::new();
         self.labels = HashMap::new();
+        self.places = HashMap::new();
     }
 
     fn format(&mut self, ui: bool, font: f32, medium: bool) -> Result<IDWriteTextFormat> {
-        let key = (ui, font as u32, medium);
+        let key = (ui, font.to_bits(), medium);
         if let Some(format) = self.formats.get(&key) {
             return Ok(format.clone());
         }
@@ -1093,10 +1168,14 @@ impl Painter {
         } else {
             DWRITE_FONT_WEIGHT_REGULAR
         };
-        // SAFETY: the names are constant, null-terminated strings.
+        let wheel_font = self
+            .chosen
+            .as_ref()
+            .map_or(self.wheel_font, |name| PCWSTR(name.as_ptr()));
+        // SAFETY: the names are null-terminated strings that outlive the call.
         let format = unsafe {
             self.write.CreateTextFormat(
-                if ui { self.ui_font } else { self.wheel_font },
+                if ui { self.ui_font } else { wheel_font },
                 None::<&IDWriteFontCollection>,
                 weight,
                 DWRITE_FONT_STYLE_NORMAL,
@@ -1240,13 +1319,14 @@ fn paint(canvas: &mut Canvas<'_>, state: &State, frame: Frame, colours: &Colours
     }
     let [top, _, low] = hub_text(state);
     let middle = hub_middle(state);
+    let text_size = canvas.painter.look.sizes().text;
     let mut width = |text: &str, font: f64, medium: bool| {
         // A text that cannot be laid out is taken to be as wide as the wheel font makes it.
         canvas
             .label(text, font as f32, medium)
             .map_or_else(|_| text_width(text, font), |(_, width, _)| width.into())
     };
-    let name = hub_name(&middle, &mut |text, font| width(text, font, true));
+    let name = hub_name_sized(&middle, text_size, &mut |text, font| width(text, font, true));
     let low = hub_low_text(&low, name.low_y, &mut |text, font| width(text, font, false));
     let c = C as f32;
     canvas.text(&top, (c, c - 16.0), 13.0, false, colours.sub, 1.0)?;
@@ -1866,6 +1946,139 @@ mod tests {
             median.as_secs_f64() * 1000.0
         });
         assert!(median < 6.0, "{median:.2} ms");
+    }
+
+    /// Ten items on each level, in the given look.
+    fn full_wheel(events: &[Event]) -> State {
+        let names = [
+            "Screenshot",
+            "Terminal",
+            "Sound as it is",
+            "Go",
+            "Calculator",
+            "Downloads folder",
+            "Pneumonoultramicroscopic",
+            "Music",
+            "Clipboard",
+            "Lock",
+        ];
+        let entry = |id: String, name: &str, options: Vec<serde_json::Value>| {
+            serde_json::json!({
+                "id": id, "label": name, "icon": "Sparkles",
+                "choose": !options.is_empty(), "options": options
+            })
+        };
+        let entries: Vec<_> = names
+            .iter()
+            .enumerate()
+            .map(|(i, name)| {
+                let kids = names
+                    .iter()
+                    .enumerate()
+                    .map(|(j, name)| {
+                        let third = names[..5]
+                            .iter()
+                            .enumerate()
+                            .map(|(k, name)| entry(format!("{i}-{j}-{k}"), name, Vec::new()))
+                            .collect();
+                        entry(format!("{i}-{j}"), name, third)
+                    })
+                    .collect();
+                entry(format!("{i}"), name, kids)
+            })
+            .collect();
+        let menu = serde_json::json!({"pages": [{"title": "Tools", "items": entries}]});
+        let menu: whirl_core::convert::Menu = serde_json::from_value(menu).expect("menu");
+        let model = whirl_core::view::convert_session(&menu, "photo.jpg".into(), 1, Mode::Hotkey);
+        let mut state = step(State::default(), Event::Model(model.model)).0;
+        for event in events {
+            state = step(state, event.clone()).0;
+        }
+        state
+    }
+
+    fn three_items() -> State {
+        let mut cfg = defaults();
+        cfg.sets[0].slots.truncate(3);
+        let model = config_session(&cfg, Context::Everyday, 1, Mode::Hotkey).model;
+        step(State::default(), Event::Model(model)).0
+    }
+
+    /// The smallest, the usual and the largest look, and two other fonts, one of them wide: each
+    /// with 3 and 10 items and with the third level open, for a person to look at.
+    #[test]
+    fn the_looks_are_drawn() {
+        let look = |font: &str, font_size, icon_size| Look {
+            font: font.to_owned(),
+            font_size,
+            icon_size,
+            ..Look::default()
+        };
+        let second = [Event::Hover(Hit::Slot(0)), Event::Dwell(0)];
+        let third = [&second[..], &[Event::DwellChild(1)]].concat();
+        let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/pictures");
+        std::fs::create_dir_all(&out).expect("folder");
+        let mut painter = Painter::new().expect("painter");
+        let installed = fonts();
+        assert!(installed.iter().any(|f| f == "Arial"), "{installed:?}");
+        for (name, look, size) in [
+            ("smallest", look("", 80, 75), 416u32),
+            ("default", Look::default(), 520),
+            ("largest", look("", 140, 150), 780),
+            ("arial", look("Arial", 100, 100), 520),
+            ("wide", look("Verdana", 140, 100), 520),
+        ] {
+            painter.set_look(&look);
+            for (kind, state) in [
+                ("3", three_items()),
+                ("10", full_wheel(&[])),
+                ("third", full_wheel(&third)),
+            ] {
+                let surface = render(&mut painter, &state, size);
+                let path = out.join(format!("look-{name}-{kind}.png"));
+                write_png(&path, size, size, surface.pixels());
+            }
+        }
+    }
+
+    #[test]
+    fn a_font_that_is_gone_draws_as_whirls_own() {
+        let mut painter = Painter::new().expect("painter");
+        let state = wheel(&[]);
+        let own = render(&mut painter, &state, 520);
+        painter.set_look(&Look {
+            font: "No Such Family 1234".to_owned(),
+            ..Look::default()
+        });
+        let gone = render(&mut painter, &state, 520);
+        assert_eq!(own.pixels(), gone.pixels());
+    }
+
+    #[test]
+    fn a_page_of_the_largest_look_takes_under_6_ms_a_frame() {
+        let mut painter = Painter::new().expect("painter");
+        painter.set_look(&Look {
+            font: "Verdana".to_owned(),
+            font_size: 140,
+            icon_size: 150,
+            ..Look::default()
+        });
+        let state = full_wheel(&[Event::Hover(Hit::Slot(0)), Event::Dwell(0)]);
+        let surface = painter.surface(780).expect("surface");
+        let mut draw = |painter: &mut Painter| {
+            let start = std::time::Instant::now();
+            painter
+                .draw(&surface, &state, Frame::default(), &Colours::slate())
+                .expect("draw");
+            start.elapsed().as_secs_f64() * 1000.0
+        };
+        println!("first frame of the largest look: {:.2} ms", draw(&mut painter));
+        let took = timed("a frame of the largest look", 6.0, || {
+            let mut took: Vec<f64> = (0..21).map(|_| draw(&mut painter)).collect();
+            took.sort_by(f64::total_cmp);
+            took[took.len() / 2]
+        });
+        assert!(took < 6.0, "{took}");
     }
 
     /// Real app icons on a wheel at 100 and 150 %, and what eight pictures add to opening it.

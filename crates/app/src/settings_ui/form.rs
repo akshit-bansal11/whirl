@@ -13,7 +13,7 @@ use super::{builtin_icons, search, words};
 use crate::settings::Icon;
 mod model;
 
-pub use model::{ItemKey, Model, NewWheel};
+pub use model::{ItemKey, LookPage, Model, NewWheel};
 
 use super::pages;
 use crate::settings::AppChoice;
@@ -29,6 +29,12 @@ pub enum Field {
     HowToPick,
     Autostart,
     WebIcons,
+    Font,
+    FontSize,
+    WheelSize,
+    IconSize,
+    IconWeight,
+    IconMotion,
     WheelName,
     Name,
     /// The one line of text an action has, of the item or of a step.
@@ -119,6 +125,7 @@ pub enum Cmd {
     ResetNo,
     Retry,
     AllOptions,
+    ResetLook,
 }
 
 /// How a button looks and where it goes.
@@ -194,6 +201,8 @@ pub enum Item {
         permille: u16,
         shown: bool,
     },
+    /// A picture of the wheel in the look that is set.
+    Preview,
 }
 
 impl Item {
@@ -213,6 +222,7 @@ impl Item {
             Self::Status { .. } => (10, None, None),
             Self::Progress { .. } => (11, None, None),
             Self::Title { .. } => (12, None, None),
+            Self::Preview => (13, None, None),
         }
     }
 }

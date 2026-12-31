@@ -78,6 +78,8 @@ pub struct Model {
     pub own: Vec<Icon>,
     pub autostart: bool,
     pub autostart_error: Option<String>,
+    /// What the "Look" group needs. `None` leaves the group out.
+    pub look: Option<LookPage>,
     /// What the Converter page shows. `None` until the converter has answered.
     pub options: Option<Result<Vec<Setting>, String>>,
     pub all_options: bool,
@@ -122,6 +124,7 @@ impl Model {
             own: Vec::new(),
             autostart: false,
             autostart_error: None,
+            look: None,
             options: None,
             all_options: false,
             downloads: None,

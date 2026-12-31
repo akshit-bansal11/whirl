@@ -5,6 +5,8 @@ use super::form::{Cmd, Item, Style};
 
 /// The side of a cell of an icon grid, in logical units.
 pub const CELL: i32 = 42;
+/// The most the side of the wheel's preview is.
+pub const PREVIEW: i32 = 300;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Rect {
@@ -231,6 +233,11 @@ pub fn column(kind: Kind, items: &[Item], width: i32, visible: i32, m: &dyn Meas
                 y += h + px(10);
             }
             Item::Button { .. } => {}
+            Item::Preview => {
+                let side = inner.min(px(PREVIEW));
+                places.push(placed(at, rect(pad, y, side, side)));
+                y += side + px(10);
+            }
             Item::Title { name, size } => {
                 y += px(6);
                 line = y;

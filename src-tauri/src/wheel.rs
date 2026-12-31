@@ -7,6 +7,7 @@ use whirl_app::addons::Held;
 use whirl_app::run::Launch;
 use whirl_app::session::{DragStep, Shell};
 use whirl_app::video::{Downloader, Tools, Unready};
+use whirl_core::config::Look;
 use whirl_core::layout::Bounds;
 use whirl_core::store::Loaded;
 use whirl_core::view::{Session, WheelModel};
@@ -59,6 +60,10 @@ pub fn new(loaded: Loaded, host: Box<dyn Host>) -> AppState {
 impl Shell for Windows {
     fn wake(&self) {
         window::wake();
+    }
+
+    fn set_look(&self, look: &Look) {
+        ui::set_look(look);
     }
 
     fn show(&self) -> bool {

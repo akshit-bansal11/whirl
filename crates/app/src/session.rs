@@ -10,7 +10,7 @@ use std::time::Instant;
 use crate::addons::Held;
 use crate::run::{self, Launch};
 use crate::video::{Downloader, Tools, Unready};
-use whirl_core::config::{Action, Config, PickMode};
+use whirl_core::config::{Action, Config, Look, PickMode};
 use whirl_core::keys::accelerator;
 use whirl_core::layout::Bounds;
 use whirl_core::links::Plan;
@@ -56,6 +56,9 @@ pub enum DragStep {
 pub trait Shell: Send + Sync {
     /// Has [`AppState::run_queued`] called on the wheel's thread. From any thread.
     fn wake(&self);
+    /// The look of the wheel that is about to be shown. A system that draws only Whirl's own
+    /// ignores it.
+    fn set_look(&self, _look: &Look) {}
     /// Puts an empty wheel at the pointer without giving it focus. False when it cannot.
     fn show(&self) -> bool;
     /// Takes the wheel off the screen.
@@ -337,6 +340,8 @@ impl AppState {
 
     /// Puts an empty wheel at the pointer without giving it focus: its window.
     pub fn show(&self) -> Option<isize> {
+        let look = self.config().look();
+        self.shell.set_look(&look);
         if self.shell.show() {
             self.shell.wheel()
         } else {

@@ -52,6 +52,15 @@ pub trait App: Send + Sync {
         let name = std::path::Path::new(path).file_name()?;
         name.to_str().map(str::to_lowercase)
     }
+    /// The font families of the computer, for the "Look" group. `None` where the wheel cannot
+    /// yet be drawn in another look, which leaves the group out.
+    fn fonts(&self) -> Option<Vec<String>> {
+        None
+    }
+    /// The system asks for less motion.
+    fn reduced_motion(&self) -> bool {
+        false
+    }
     /// The icons the user added.
     fn own_icons(&self) -> Vec<Icon>;
     /// Makes an own icon of SVG or of a picture. Returns at once; `done` gets the icon's name or

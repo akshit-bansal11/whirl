@@ -139,6 +139,52 @@ pub fn hit_fan(x: f32, y: f32, slot_count: usize, fan: Option<(ChildArc, usize)>
     if r > G { Hit::Outside } else { Hit::None }
 }
 
+/// How large the user has the text and the icons, as a part of the usual size.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sizes {
+    pub text: f64,
+    pub icon: f64,
+}
+
+impl Default for Sizes {
+    fn default() -> Self {
+        Self {
+            text: 1.0,
+            icon: 1.0,
+        }
+    }
+}
+
+impl Sizes {
+    fn usual(self) -> bool {
+        self == Self::default()
+    }
+
+    /// The fonts to try: the user's size of the usual three.
+    fn fonts(self) -> [f64; 3] {
+        FONTS.map(|font| font * self.text)
+    }
+
+    /// Smaller fonts, for when enlarged text does not fit: never under the usual smallest.
+    fn spare_fonts(self) -> impl Iterator<Item = f64> {
+        let least = self.fonts()[FONTS.len() - 1];
+        FONTS.into_iter().filter(move |&font| font < least)
+    }
+
+    /// The icon sizes to try, as a part of the usual one, largest first. Only a look that is not
+    /// the usual one gives up icon size before it cuts a label.
+    fn icons(self) -> Vec<f64> {
+        let mut out = vec![self.icon];
+        if self.icon > 1.0 {
+            out.extend([(self.icon + 1.0) / 2.0, 1.0]);
+        }
+        if !self.usual() && self.icon > 0.75 {
+            out.push(0.75);
+        }
+        out
+    }
+}
+
 /// Where an outer slot puts its icon and its label. `x` is the middle of both.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Label {
@@ -288,6 +334,8 @@ pub struct Fitted {
     pub text: String,
     /// The second line, empty when there is none.
     pub more: String,
+    /// The side of the icon.
+    pub icon: f64,
 }
 
 /// How wide a text is at a font size, when nothing better than the wheel font is known.
@@ -298,13 +346,18 @@ pub fn text_width(text: &str, font: f64) -> f64 {
 type Measure<'a> = &'a mut dyn FnMut(&str, f64) -> f64;
 
 /// The boxes of the lines, or `false` when one of them or the icon leaves the room.
-fn holds(room: &Room, at: &Fitted, icon: f64, width: Measure<'_>) -> bool {
+fn holds(room: &Room, at: &Fitted, width: Measure<'_>) -> bool {
+    let icon = at.icon;
     let square = Rect {
         left: at.x - icon / 2.0,
         top: at.icon_y - icon / 2.0,
         right: at.x + icon / 2.0,
         bottom: at.icon_y + icon / 2.0,
     };
+    // The icon first: it costs no measuring.
+    if !room.holds(square) {
+        return false;
+    }
     [(&at.text, at.text_y), (&at.more, at.text_y + at.line)]
         .into_iter()
         .filter(|(text, _)| !text.is_empty())
@@ -317,20 +370,19 @@ fn holds(room: &Room, at: &Fitted, icon: f64, width: Measure<'_>) -> bool {
                 bottom: baseline + at.font * 0.2,
             })
         })
-        && room.holds(square)
 }
 
 /// Whether all of an inner slot's icon and label is inside the slot between `a0` and `a1`.
 pub fn slot_holds(at: &Fitted, a0: f64, a1: f64, width: Measure<'_>) -> bool {
     // Half of the drawn gap of 1.5, plus the margin.
     let room = Room::new(HUB + 4.0 + MARGIN, R - MARGIN, 0.75 + MARGIN, a0, a1);
-    holds(&room, at, SLOT_ICON, width)
+    holds(&room, at, width)
 }
 
 /// The same for a child of the second level.
 pub fn child_holds(at: &Fitted, a0: f64, a1: f64, width: Measure<'_>) -> bool {
     let room = Room::new(G + MARGIN, OUTER - MARGIN, SIDE, a0, a1);
-    holds(&room, at, ICON, width)
+    holds(&room, at, width)
 }
 
 /// The outer edge of the third level: three quarters of the ring's height.
@@ -347,18 +399,19 @@ pub fn option_holds(at: &Fitted, a0: f64, a1: f64, width: Measure<'_>) -> bool {
         a0,
         a1,
     );
-    holds(&room, at, ICON, width)
+    holds(&room, at, width)
 }
 
 /// An icon over one or two lines, the block centred on `(x, y)`.
-fn stack((x, y): (f64, f64), text: &str, more: &str, font: f64) -> Fitted {
+fn stack((x, y): (f64, f64), text: &str, more: &str, font: f64, icon: f64) -> Fitted {
     let line = font + LEADING;
     let below = if more.is_empty() { 0.0 } else { line };
-    let top = -(ICON + ICON_GAP + font + below) / 2.0;
+    let top = -(icon + ICON_GAP + font + below) / 2.0;
     Fitted {
+        icon,
         x,
-        icon_y: y + top + ICON / 2.0,
-        text_y: y + top + ICON + ICON_GAP + font * 0.8,
+        icon_y: y + top + icon / 2.0,
+        text_y: y + top + icon + ICON_GAP + font * 0.8,
         line,
         font,
         text: text.to_owned(),
@@ -369,16 +422,32 @@ fn stack((x, y): (f64, f64), text: &str, more: &str, font: f64) -> Fitted {
 /// An option of the third level between `a0` and `a1`: icon over label, as on the second. It is
 /// only moved in or out from the middle, which keeps the search short.
 pub fn option_label(a0: f64, a1: f64, label: &str, width: Measure<'_>) -> Fitted {
+    option_label_sized(a0, a1, label, Sizes::default(), width)
+}
+
+/// [`option_label`] in the user's sizes.
+pub fn option_label_sized(
+    a0: f64,
+    a1: f64,
+    label: &str,
+    sizes: Sizes,
+    width: Measure<'_>,
+) -> Fitted {
     let mid = (a0 + a1) / 2.0;
     let r = (G + OPTION_OUTER) / 2.0;
-    let fitted = shrink(label, width, |text, more, font, width| {
+    let fitted = shrink(label, sizes, width, |text, more, font, icon, width| {
         (0..=16).find_map(|step| {
             let out = f64::from((step + 1) / 2) * if step % 2 == 0 { -1.0 } else { 1.0 };
-            let at = stack(pt(r + out, mid), text, more, font);
+            let at = stack(pt(r + out, mid), text, more, font, ICON * icon);
             option_holds(&at, a0, a1, &mut *width).then_some(at)
         })
     });
-    fitted.unwrap_or_else(|| stack(pt(r, mid), &clip(label, 1), "", FONTS[FONTS.len() - 1]))
+    fitted.unwrap_or_else(|| {
+        let icon = ICON * sizes.icon.min(0.75);
+        let icon = if sizes.usual() { ICON } else { icon };
+        let font = FONTS[FONTS.len() - 1];
+        stack(pt(r, mid), &clip(label, 1), "", font, icon)
+    })
 }
 
 /// The two parts of `label`, broken at the space that makes the longer one shortest.
@@ -392,62 +461,112 @@ fn halves(label: &str, font: f64, width: Measure<'_>) -> Option<(String, String)
         .map(|(_, a, b)| (a.to_owned(), b.to_owned()))
 }
 
-/// Tries the label on one line and on two at each font, then cut ever shorter at the smallest.
-/// `place` answers where a pair of lines goes, if it goes anywhere.
+/// Tries the label on one line and on two at each font, then at each smaller icon, then cut
+/// ever shorter at the smallest of both. `place` answers where a pair of lines goes, if anywhere.
 fn shrink(
     label: &str,
+    sizes: Sizes,
     width: Measure<'_>,
-    mut place: impl FnMut(&str, &str, f64, Measure<'_>) -> Option<Fitted>,
+    mut place: impl FnMut(&str, &str, f64, f64, Measure<'_>) -> Option<Fitted>,
 ) -> Option<Fitted> {
-    for font in FONTS {
-        if let Some(at) = place(label, "", font, &mut *width) {
+    let fonts = sizes.fonts();
+    let icons = sizes.icons();
+    let smallest_icon = icons.last().copied().unwrap_or(sizes.icon);
+    let tries = icons
+        .iter()
+        .flat_map(|&icon| fonts.iter().map(move |&font| (icon, font)))
+        .chain(sizes.spare_fonts().map(|font| (smallest_icon, font)));
+    let mut font = fonts[fonts.len() - 1];
+    for (icon, size) in tries {
+        font = size;
+        if let Some(at) = place(label, "", size, icon, &mut *width) {
             return Some(at);
         }
-        if let Some((a, b)) = halves(label, font, &mut *width)
-            && let Some(at) = place(&a, &b, font, &mut *width)
+        if let Some((a, b)) = halves(label, size, &mut *width)
+            && let Some(at) = place(&a, &b, size, icon, &mut *width)
         {
             return Some(at);
         }
     }
-    let font = FONTS[FONTS.len() - 1];
+    let icon = smallest_icon;
     let pair = halves(label, font, &mut *width);
     (1..label_width(label)).rev().find_map(|max| {
         let two = pair
             .as_ref()
-            .and_then(|(a, b)| place(&clip(a, max), &clip(b, max), font, &mut *width));
-        two.or_else(|| place(&clip(label, max), "", font, &mut *width))
+            .and_then(|(a, b)| place(&clip(a, max), &clip(b, max), font, icon, &mut *width));
+        two.or_else(|| place(&clip(label, max), "", font, icon, &mut *width))
     })
 }
 
 /// An inner slot between `a0` and `a1`: the icon and the label where they always are, and only a
 /// label too wide for that is broken, made smaller or cut.
 pub fn slot_label(a0: f64, a1: f64, label: &str, width: Measure<'_>) -> Fitted {
+    slot_label_sized(a0, a1, label, Sizes::default(), width)
+}
+
+/// [`slot_label`] in the user's sizes. Other sizes may also move the block in or out.
+pub fn slot_label_sized(
+    a0: f64,
+    a1: f64,
+    label: &str,
+    sizes: Sizes,
+    width: Measure<'_>,
+) -> Fitted {
     let (r0, r1) = (HUB + 4.0, R);
-    let (x, y) = pt((r0 + r1) / 2.0 + r1 * 0.03, (a0 + a1) / 2.0);
-    let at = |text: &str, more: &str, font: f64| {
+    let r = (r0 + r1) / 2.0 + r1 * 0.03;
+    let mid = (a0 + a1) / 2.0;
+    // How much taller the text is than the one the places below were made for.
+    let taller = FONTS[0] * (sizes.text - 1.0);
+    let at = |out: f64, text: &str, more: &str, font: f64, icon: f64| {
+        let (x, y) = pt(r + out, mid);
         let line = font + LEADING;
         let up = if more.is_empty() { 0.0 } else { line / 2.0 };
+        let grow = icon - SLOT_ICON;
         Fitted {
             x,
-            icon_y: y - 10.0 - up,
-            text_y: y + 18.0 - up,
+            icon_y: y - 10.0 - up - taller / 2.0,
+            text_y: y + 18.0 - up + grow / 2.0 + taller * 0.3,
             line,
             font,
             text: text.to_owned(),
             more: more.to_owned(),
+            icon,
         }
     };
-    let fitted = shrink(label, width, |text, more, font, width| {
-        // The first font is today's, where a short label needs no other look.
-        let place = at(text, more, font);
-        slot_holds(&place, a0, a1, width).then_some(place)
+    let steps: i32 = if sizes.usual() { 0 } else { 40 };
+    let fitted = shrink(label, sizes, width, |text, more, font, icon, width| {
+        // The first place is today's, where a short label needs no other look.
+        (0..=steps).find_map(|step| {
+            let out = f64::from((step + 1) / 2) * if step % 2 == 0 { -1.0 } else { 1.0 };
+            let place = at(out, text, more, font, SLOT_ICON * icon);
+            slot_holds(&place, a0, a1, &mut *width).then_some(place)
+        })
     });
-    fitted.unwrap_or_else(|| at(&clip(label, 1), "", FONTS[0]))
+    fitted.unwrap_or_else(|| {
+        let (font, icon) = if sizes.usual() {
+            (FONTS[0], SLOT_ICON)
+        } else {
+            let icon = SLOT_ICON * sizes.icon.min(0.75);
+            (FONTS[FONTS.len() - 1], icon)
+        };
+        at(0.0, &clip(label, 1), "", font, icon)
+    })
 }
 
 /// A child of the second level between `a0` and `a1`. A short label stays where [`outer_label`]
 /// puts it; a longer one gets two lines, a smaller font or, at last, is cut.
 pub fn ring_label(a0: f64, a1: f64, label: &str, width: Measure<'_>) -> Fitted {
+    ring_label_sized(a0, a1, label, Sizes::default(), width)
+}
+
+/// [`ring_label`] in the user's sizes.
+pub fn ring_label_sized(
+    a0: f64,
+    a1: f64,
+    label: &str,
+    sizes: Sizes,
+    width: Measure<'_>,
+) -> Fitted {
     let old = |text: &str| {
         let at = outer_label(a0, a1, label_width(text));
         Fitted {
@@ -458,26 +577,38 @@ pub fn ring_label(a0: f64, a1: f64, label: &str, width: Measure<'_>) -> Fitted {
             font: at.font,
             text: text.to_owned(),
             more: String::new(),
+            icon: ICON,
         }
     };
-    if label_width(label) <= LABEL_MAX {
+    if sizes.usual() && label_width(label) <= LABEL_MAX {
         let at = old(label);
         if child_holds(&at, a0, a1, &mut *width) {
             return at;
         }
     }
     let (px, py) = pt((G + OUTER) / 2.0, (a0 + a1) / 2.0);
-    let fitted = shrink(label, width, |text, more, font, width| {
-        let mut at = stack((px, py), text, more, font);
+    // Another size has many more things to try, so it looks at fewer places.
+    let apart = if sizes.usual() { 1 } else { 4 };
+    let fitted = shrink(label, sizes, width, |text, more, font, icon, width| {
+        let mut at = stack((px, py), text, more, font, ICON * icon);
         let (icon_y, text_y) = (at.icon_y, at.text_y);
-        OFFSETS.iter().find_map(|&(dx, dy)| {
-            at.x = px + f64::from(dx);
-            at.icon_y = icon_y + f64::from(dy);
-            at.text_y = text_y + f64::from(dy);
-            child_holds(&at, a0, a1, &mut *width).then(|| at.clone())
-        })
+        OFFSETS
+            .iter()
+            .filter(|(dx, dy)| dx % apart == 0 && dy % apart == 0)
+            .find_map(|&(dx, dy)| {
+                at.x = px + f64::from(dx);
+                at.icon_y = icon_y + f64::from(dy);
+                at.text_y = text_y + f64::from(dy);
+                child_holds(&at, a0, a1, &mut *width).then(|| at.clone())
+            })
     });
-    fitted.unwrap_or_else(|| old(&clip(label, LABEL_MAX)))
+    fitted.unwrap_or_else(|| {
+        if sizes.usual() {
+            return old(&clip(label, LABEL_MAX));
+        }
+        let icon = ICON * sizes.icon.min(0.75);
+        stack((px, py), &clip(label, 1), "", FONTS[FONTS.len() - 1], icon)
+    })
 }
 
 /// The name in the middle of the hub: its size, one or two lines, and where they and the line
@@ -512,6 +643,13 @@ fn hub_room(baseline: f64, font: f64) -> f64 {
 /// A name that fits is where it always was; a longer one is broken in two, made smaller or, at
 /// last, cut.
 pub fn hub_name(name: &str, width: Measure<'_>) -> HubName {
+    hub_name_sized(name, 1.0, width)
+}
+
+/// [`hub_name`] in the user's text size. The hub is small, so the name grows and shrinks less
+/// than the labels do.
+pub fn hub_name_sized(name: &str, text_size: f64, width: Measure<'_>) -> HubName {
+    let fonts = HUB_FONTS.map(|font| font * text_size.clamp(0.8, 1.15));
     let at = |text: &str, more: &str, font: f64| {
         let first = if more.is_empty() {
             C + HUB_NAME
@@ -535,7 +673,7 @@ pub fn hub_name(name: &str, width: Measure<'_>) -> HubName {
             .into_iter()
             .all(|(text, y)| text.is_empty() || width(text, name.font) <= hub_room(y, name.font))
     };
-    for font in HUB_FONTS {
+    for font in fonts {
         let one = at(name, "", font);
         if fits(&one, &mut *width) {
             return one;
@@ -547,7 +685,7 @@ pub fn hub_name(name: &str, width: Measure<'_>) -> HubName {
             }
         }
     }
-    let font = HUB_FONTS[HUB_FONTS.len() - 1];
+    let font = fonts[fonts.len() - 1];
     let pair = halves(name, font, &mut *width);
     let cut = (1..label_width(name)).rev().find_map(|max| {
         let two = pair
@@ -896,6 +1034,54 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The corners of what the settings offer, with a font half as wide again as Whirl's own:
+    /// nothing leaves its slice on any level.
+    #[test]
+    fn every_size_keeps_every_label_and_icon_inside_its_slice() {
+        let mut wide = |text: &str, font: f64| 1.5 * text_width(text, font);
+        let labels = ["Go", "Screenshot", "Sound as it is", "Pneumonoultramicroscopic"];
+        for (text, icon) in [(0.8, 0.75), (0.8, 1.5), (1.4, 0.75), (1.4, 1.5)] {
+            let sizes = Sizes { text, icon };
+            for n in 1..=SLOTS {
+                // The wheel is the same all round: a few places of it say enough.
+                for i in [0, n / 4, n / 2] {
+                    let (a0, a1) = slot_angles(i, n);
+                    for label in labels {
+                        let at = slot_label_sized(a0, a1, label, sizes, &mut wide);
+                        assert!(slot_holds(&at, a0, a1, &mut wide), "{sizes:?} {n}: {at:?}");
+                        for count in [1, 5, MAX_CHILDREN] {
+                            let arc = child_arc(i, n, count);
+                            let half = arc.width / 2.0;
+                            let (a0, a1) = (arc.start - half, arc.start + half);
+                            let at = ring_label_sized(a0, a1, label, sizes, &mut wide);
+                            assert!(
+                                child_holds(&at, a0, a1, &mut wide),
+                                "{sizes:?} {n} {count}: {at:?}"
+                            );
+                            let at = option_label_sized(a0, a1, label, sizes, &mut wide);
+                            assert!(
+                                option_holds(&at, a0, a1, &mut wide),
+                                "{sizes:?} {n} {count}: {at:?}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_larger_size_is_larger_where_there_is_room() {
+        let (a0, a1) = slot_angles(0, 4);
+        let sizes = Sizes {
+            text: 1.4,
+            icon: 1.5,
+        };
+        let at = slot_label_sized(a0, a1, "Snip", sizes, &mut text_width);
+        assert!((at.font - 13.0 * 1.4).abs() < 1e-9, "{at:?}");
+        assert!((at.icon - SLOT_ICON * 1.5).abs() < 1e-9, "{at:?}");
     }
 
     #[test]

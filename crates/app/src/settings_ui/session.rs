@@ -24,7 +24,7 @@ use whirl_core::validate::validate;
 use super::addons_page::Addons;
 use super::drag::{Carried, Drag};
 use super::drop::{self, is_svg, read_icon};
-use super::form::{self, Cmd, Field, Item, ItemKey, Model, Page, Value};
+use super::form::{self, Cmd, Field, Item, ItemKey, LookPage, Model, Page, Value};
 use super::wheel::Target;
 use super::{pages, wheel};
 use crate::addons::{claim_change, forget};
@@ -234,6 +234,10 @@ impl Session {
                     )
                 });
                 model.addons.scan();
+                model.look = self.app.fonts().map(|fonts| LookPage {
+                    fonts,
+                    reduced_motion: self.app.reduced_motion(),
+                });
                 match self.app.autostart() {
                     Ok(on) => model.autostart = on,
                     // Said beside the box: it is not simply off.
@@ -660,6 +664,9 @@ impl Session {
                 });
             }),
             Cmd::AllOptions => self.edit(|m| m.all_options = !m.all_options),
+            Cmd::ResetLook => self.edit(|m| {
+                m.editor.apply(None, |c| c.set_look(Default::default()));
+            }),
             Cmd::Addon(i) => {
                 let out = self.edit(|m| m.addons.press(i));
                 // What was removed is checked again if it comes back.

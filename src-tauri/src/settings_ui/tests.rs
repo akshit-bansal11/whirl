@@ -146,6 +146,10 @@ impl App for Fake {
         vec!["notepad.exe".to_owned()]
     }
 
+    fn fonts(&self) -> Option<Vec<String>> {
+        Some(crate::paint::fonts())
+    }
+
     fn own_icons(&self) -> Vec<super::icon_source::Icon> {
         if self.own.load(Ordering::SeqCst) == 0 {
             return Vec::new();
@@ -1694,6 +1698,18 @@ fn pictures(app: &Arc<Fake>) {
             shot("new-wheel-app");
             general(window);
             shot("general");
+            if let Some(panel) = button(window, "Reset look")
+                // SAFETY: a plain query.
+                .and_then(|reset| {
+                    unsafe { windows::Win32::UI::WindowsAndMessaging::GetParent(reset) }.ok()
+                })
+            {
+                // Page down: WM_VSCROLL, SB_PAGEDOWN.
+                send(panel, 0x115, 3, 0);
+                shot("general-look");
+                send(panel, 0x115, 3, 0);
+                shot("general-look-end");
+            }
             converter(window);
             until("the options", || button(window, "All options").is_some());
             shot("converter");

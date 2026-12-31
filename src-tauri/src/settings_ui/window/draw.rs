@@ -1,6 +1,8 @@
 //! What the window draws itself: the wheel, the icons, the check boxes and the colours.
 
 use super::*;
+use whirl_core::config::WHEEL_SIZE;
+use whirl_core::view::{Context, Mode, config_session};
 
 /// Redraws the wheel if what it shows has changed.
 pub(super) fn draw_wheel_again(win: &Win, state: &State) {
@@ -61,6 +63,75 @@ pub(super) fn draw_wheel_again(win: &Win, state: &State) {
         None => {}
     }
     render(win, art);
+}
+
+/// Draws the preview of the General page, if it is on screen. Its side stands for the largest
+/// wheel, so the wheel size is seen too.
+pub(super) fn draw_preview(win: &Win, state: &State) {
+    let Ok(mut art) = win.art.try_borrow_mut() else {
+        return;
+    };
+    let at = state
+        .panel
+        .items
+        .iter()
+        .position(|item| matches!(item, Item::Preview));
+    let control = at.and_then(|at| state.panel.controls.get(at));
+    let Some((control, model)) = control.zip(state.session.model()) else {
+        art.preview = None;
+        return;
+    };
+    let config = model.config();
+    let look = config.look();
+    let side = client(control.window).right * i32::from(look.wheel_size);
+    let Ok(side) = u32::try_from(side / i32::from(WHEEL_SIZE.1)) else {
+        return;
+    };
+    if side == 0 {
+        return;
+    }
+    let kept = art.preview.take().map(|(painter, _)| painter);
+    let Some(mut painter) = kept.or_else(|| {
+        Painter::new()
+            .map_err(|e| tracing::warn!("no painter: {e}"))
+            .ok()
+    }) else {
+        return;
+    };
+    painter.set_look(&look);
+    let colours = if win.look.contrast {
+        Colours::system()
+    } else {
+        Colours::slate()
+    };
+    let wheel = config_session(config, Context::Everyday, 0, Mode::Hotkey).model;
+    match painter.preview(wheel, 0, None, side, &colours) {
+        Ok(surface) => art.preview = Some((painter, surface)),
+        Err(e) => tracing::warn!("no preview of the wheel: {e}"),
+    }
+    // SAFETY: our own control.
+    let _ = unsafe { InvalidateRect(Some(control.window), None, false) };
+}
+
+pub fn paint_preview(window: HWND, preview: HWND) {
+    let Some(win) = win(window) else {
+        return;
+    };
+    let mut paint = PAINTSTRUCT::default();
+    let area = client(preview);
+    // SAFETY: between BeginPaint and EndPaint of our own control.
+    unsafe {
+        let dc = BeginPaint(preview, &mut paint);
+        FillRect(dc, &area, win.look.card_brush);
+        if let Ok(art) = win.art.try_borrow()
+            && let Some((_, picture)) = &art.preview
+        {
+            let side = picture.size as i32;
+            let middle = |across: i32| (across - side) / 2;
+            canvas::blend(dc, picture, middle(area.right), middle(area.bottom), side, 255);
+        }
+        let _ = EndPaint(preview, &paint);
+    }
 }
 
 /// How far the slide is, eased. 1 when nothing moves.

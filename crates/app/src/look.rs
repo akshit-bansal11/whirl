@@ -3,8 +3,8 @@
 //! 520 x 520 square. Nothing is drawn here.
 
 use whirl_core::geometry::{
-    self, C, Fitted, HUB, HUE, ICON, OPTION_OUTER, OUTER, R, SLOT_ICON, encode, from_oklab,
-    option_label, ring_label, shade, slot_label, text_width, to_oklab,
+    self, C, Fitted, HUB, HUE, OPTION_OUTER, OUTER, R, Sizes, encode, from_oklab,
+    option_label_sized, ring_label_sized, shade, slot_label_sized, text_width, to_oklab,
 };
 use whirl_core::view::ViewItem;
 use whirl_core::wheel_state::{State, fan_of, shown};
@@ -216,14 +216,14 @@ pub struct Place {
     pub line: f32,
 }
 
-fn stacked(at: Fitted, icon: f64) -> Place {
+fn stacked(at: Fitted) -> Place {
     Place {
         x: at.x as f32,
         icon_y: at.icon_y as f32,
         text_x: at.x as f32,
         text_y: at.text_y as f32,
         font: at.font as f32,
-        icon: icon as f32,
+        icon: at.icon as f32,
         label: at.text,
         more: at.more,
         line: at.line as f32,
@@ -240,16 +240,24 @@ pub fn place_with(
     item: &ViewItem,
     width: &mut dyn FnMut(&str, f64) -> f64,
 ) -> Place {
-    if drawn.r.1 == OPTION_OUTER {
-        stacked(option_label(drawn.a.0, drawn.a.1, &item.label, width), ICON)
+    place_sized(drawn, item, Sizes::default(), width)
+}
+
+/// [`place_with`] in the user's sizes.
+pub fn place_sized(
+    drawn: &Drawn<'_>,
+    item: &ViewItem,
+    sizes: Sizes,
+    width: &mut dyn FnMut(&str, f64) -> f64,
+) -> Place {
+    let (a0, a1) = drawn.a;
+    stacked(if drawn.r.1 == OPTION_OUTER {
+        option_label_sized(a0, a1, &item.label, sizes, width)
     } else if drawn.gap > 2.0 {
-        stacked(ring_label(drawn.a.0, drawn.a.1, &item.label, width), ICON)
+        ring_label_sized(a0, a1, &item.label, sizes, width)
     } else {
-        stacked(
-            slot_label(drawn.a.0, drawn.a.1, &item.label, width),
-            SLOT_ICON,
-        )
-    }
+        slot_label_sized(a0, a1, &item.label, sizes, width)
+    })
 }
 
 /// The colours and line widths of one sector that holds an item.

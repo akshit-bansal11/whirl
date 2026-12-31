@@ -4,7 +4,7 @@ name: Fast
 # The whole of CI still runs on the combined branch and on next.
 on:
   push:
-    branches: [wheel-ten, library-icons, icon-motion, wheel-editor]
+    branches: [wheel-ten, library-icons, icon-motion, wheel-editor, look-settings]
   workflow_dispatch:
 
 permissions:
