@@ -16,6 +16,7 @@ pub mod logfile;
 pub mod motion;
 pub mod own_icons;
 pub mod places;
+pub mod run;
 pub mod settings;
 pub mod svg;
 #[cfg(test)]
