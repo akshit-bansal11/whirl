@@ -2,6 +2,7 @@
 //! of each system draws it.
 
 pub mod addons_page;
+pub mod drag;
 pub mod drop;
 pub mod form;
 pub mod layout;

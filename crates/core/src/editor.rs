@@ -250,7 +250,9 @@ pub fn new_app_exe(c: &Config, typed: &str) -> Option<String> {
 /// The new wheel's id.
 pub fn add_app_wheel(c: &mut Config, exe: &str) -> Option<String> {
     let exe = new_app_exe(c, exe)?;
-    let set = empty_set(exe.clone());
+    // A wheel's name is shorter than a program's may be. The program is matched by the full one.
+    let name: String = exe.chars().take(24).collect();
+    let set = empty_set(name.trim_end().to_owned());
     let id = set.id.clone();
     c.apps.push(AppWheel { exe, set });
     Some(id)

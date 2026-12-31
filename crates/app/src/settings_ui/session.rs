@@ -5,6 +5,9 @@
 //! [`Effect`]s: what only the window can do. The window does them once it has let go of the
 //! session, because a dialog or a focus change runs messages that come back in. Nothing here
 //! calls the window, and time and results are handed in.
+//!
+//! While a dialog blocks its window, the window makes no control again and calls neither
+//! `shown_again` nor `close_request`: it closes the dialog first, and then asks.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -19,8 +22,10 @@ use whirl_core::store::CHANGED;
 use whirl_core::validate::validate;
 
 use super::addons_page::Addons;
+use super::drag::{Carried, Drag};
 use super::drop::{self, is_svg, read_icon};
 use super::form::{self, Cmd, Field, Item, ItemKey, Model, Page, Value};
+use super::wheel::Target;
 use super::{pages, wheel};
 use crate::addons::{claim_change, forget};
 use crate::settings::{self, App, AppChoice, Seen};
@@ -56,6 +61,15 @@ pub enum Timer {
 pub struct Asked {
     generation: u64,
     item: ItemKey,
+}
+
+/// Where the keyboard is after a field lost it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Keyboard {
+    /// Not on a control of the window: another program has it, and it comes back.
+    Elsewhere,
+    /// On a control of the window, which edits this field if it is a text box.
+    Ours(Option<Field>),
 }
 
 /// What a file or folder dialog was opened for.
@@ -220,7 +234,11 @@ impl Session {
                     )
                 });
                 model.addons.scan();
-                model.autostart = self.app.autostart().unwrap_or(false);
+                match self.app.autostart() {
+                    Ok(on) => model.autostart = on,
+                    // Said beside the box: it is not simply off.
+                    Err(why) => model.autostart_error = Some(why),
+                }
                 model.own = self.app.own_icons();
                 model.downloads = downloads;
                 model.want_websites();
@@ -695,11 +713,7 @@ impl Session {
             }
             Pick::Folder => self.edit(|m| pages::set_folder(m, path)),
             Pick::Program => {
-                let name = Path::new(&path)
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .map(str::to_lowercase);
-                let Some(name) = name else {
+                let Some(name) = self.app.program_name(&path) else {
                     return Vec::new();
                 };
                 self.edit(|m| {
@@ -720,10 +734,11 @@ impl Session {
         }
     }
 
-    /// A file dropped on the icon button: its picture becomes the selected item's icon.
-    pub fn drop_on_icon(&mut self, path: String) {
-        if let Some(asked) = self.asked() {
-            self.import_file(asked.item, path);
+    /// Things dropped on the icon button: the picture of the first becomes the selected item's
+    /// icon.
+    pub fn drop_on_icon(&mut self, dropped: &[String]) {
+        if let (Some(asked), Some(path)) = (self.asked(), dropped.first()) {
+            self.import_file(asked.item, path.clone());
         }
     }
 
@@ -833,19 +848,61 @@ impl Session {
         self.edit(Model::field_left)
     }
 
-    /// A field lost the keyboard. Not while "Close without saving?" has it: that is no answer yet.
-    pub fn field_left(&mut self) -> Vec<Effect> {
-        if self.asking {
-            return Vec::new();
+    /// A field lost the keyboard. That is no sign it was left when another program took the
+    /// keyboard, when it is in the same field made again, or while "Close without saving?" has
+    /// it, which is no answer yet.
+    pub fn field_left(&mut self, keyboard: Keyboard) -> Vec<Effect> {
+        match keyboard {
+            Keyboard::Elsewhere | Keyboard::Ours(Some(Field::Value(_))) => Vec::new(),
+            Keyboard::Ours(_) if self.asking => Vec::new(),
+            Keyboard::Ours(_) => self.enter_field(),
         }
-        self.enter_field()
+    }
+
+    /// The button went down on the wheel, over `target`, at `at` in the window. An item may be
+    /// dragged from there; the middle is selected at once.
+    pub fn press_wheel(
+        &mut self,
+        target: Option<Target>,
+        at: (i32, i32),
+    ) -> (Option<Drag>, Vec<Effect>) {
+        match target {
+            Some(Target::Spot(spot)) => (Some(Drag::new(Carried::Item(spot), at)), Vec::new()),
+            Some(Target::Hub) => {
+                let out = self.edit(|m| {
+                    m.select(m.sel, false);
+                    m.hub = true;
+                });
+                (None, out)
+            }
+            _ => (None, Vec::new()),
+        }
     }
 
     /// A drag rested on the submenu of a slot, which opens.
-    pub fn open_ring(&mut self, slot: usize) {
-        if let Some(model) = &mut self.model {
+    pub fn rest(&mut self, drag: &Drag) -> Vec<Effect> {
+        if let (true, Some(Target::Spot(Spot::Slot(slot))), Some(model)) =
+            (drag.moving, drag.over, &mut self.model)
+        {
             model.ring = Some(slot);
         }
+        vec![Effect::Refresh]
+    }
+
+    /// The button came up, over `over`: a click, or the end of a drag.
+    pub fn released(&mut self, drag: Drag, over: Option<Target>) -> Vec<Effect> {
+        if !drag.moving {
+            return match drag.what {
+                Carried::Item(spot) => self.edit(|m| m.select(spot, true)),
+                Carried::New(tile) => self.press(Cmd::Add(tile)),
+            };
+        }
+        self.edit(|model| match (drag.what, over) {
+            (Carried::New(tile), Some(Target::Spot(to))) => model.add(tile, to),
+            (Carried::Item(from), Some(Target::Spot(to))) => model.move_item(from, to),
+            (Carried::Item(from), Some(Target::Bin)) => model.delete(from),
+            _ => {}
+        })
     }
 
     /// The lines of the Add-ons page, when it is showing: a download moved.
