@@ -3,7 +3,25 @@
 mod edit;
 mod office;
 mod pages;
+#[cfg(windows)]
 mod render;
+#[cfg(not(windows))]
+mod render {
+    use crate::Error;
+    use crate::contract::not_here;
+
+    pub enum Pages {}
+
+    impl Pages {
+        pub fn open(_: &[u8]) -> Result<Self, Error> {
+            Err(not_here())
+        }
+
+        pub fn png(&self, _: u32, _: u32, _: u64) -> Result<Vec<u8>, Error> {
+            match *self {}
+        }
+    }
+}
 #[cfg(test)]
 mod tests;
 mod write;
@@ -12,7 +30,7 @@ use std::path::{Path, PathBuf};
 
 use lopdf::Document;
 
-use crate::picture::{self, img::Img, meta, wic};
+use crate::picture::{self, img::Img, meta, system};
 use crate::{Ctx, Error, Family, Input, Job, Kind, Offer, Setting};
 
 const SETTINGS: &[Setting] = &[
@@ -118,6 +136,10 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
         Offer::tool("sheet", "Pages a sheet", "LayoutGrid")
             .options(&[("two", "2", "Columns2"), ("four", "4", "Grid2x2")]),
     );
+    // Nothing here draws a page yet.
+    if cfg!(not(windows)) {
+        all.retain(|o| !matches!(o.id, "jpg" | "png" | "tiff"));
+    }
     all
 }
 
@@ -235,14 +257,14 @@ fn to_pictures(job: &Job, ctx: &Ctx, file: &[u8]) -> Result<Vec<PathBuf>, Error>
         check_cancel(ctx)?;
         let mut bytes = drawn.png(number - 1, dpi, ctx.limits.pixels)?;
         if job.to != "png" {
-            let (img, _) = wic::decode(&bytes, false, ctx.limits.pixels)?;
-            bytes = wic::encode(
+            let (img, _) = system::decode(&bytes, false, ctx.limits.pixels)?;
+            bytes = system::encode(
                 &img,
-                &wic::Options {
+                &system::Options {
                     format: if job.to == "jpg" {
-                        wic::Format::Jpg
+                        system::Format::Jpg
                     } else {
-                        wic::Format::Tiff
+                        system::Format::Tiff
                     },
                     quality: 90,
                     tiff: 4,
@@ -320,7 +342,7 @@ fn shrink(
     quality: u8,
     max_pixels: u64,
 ) -> Option<(u32, u32, Vec<u8>)> {
-    let (img, icc) = wic::decode(jpeg, false, max_pixels).ok()?;
+    let (img, icc) = system::decode(jpeg, false, max_pixels).ok()?;
     // Stored as it lies in the file, so EXIF turning must not be applied.
     if meta::jpeg(jpeg)?.orientation != 1 {
         return None;
@@ -332,10 +354,10 @@ fn shrink(
     } else {
         img
     };
-    let file = wic::encode(
+    let file = system::encode(
         &img,
-        &wic::Options {
-            format: wic::Format::Jpg,
+        &system::Options {
+            format: system::Format::Jpg,
             quality,
             tiff: 0,
             dpi: 0.0,

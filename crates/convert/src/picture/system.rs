@@ -1,0 +1,301 @@
+//! Pictures on macOS and Linux; `wic.rs` is this module on Windows. PNG, GIF and WEBP are read
+//! here, the rest through `whirl-media`. A written JPG, BMP or TIFF holds no other metadata
+//! than a JPG's colour profile.
+
+use std::borrow::Cow;
+use std::io::{Cursor, Read, Write};
+use std::process::{Command, Stdio};
+
+use super::img::Img;
+use super::meta;
+use crate::Error;
+use crate::contract::{die_with_us, media_program, not_here};
+
+/// Read through `whirl-media`.
+const BY_MEDIA: &[&str] = &["jpg", "bmp", "dib", "tiff", "dds", "ico", "cur"];
+/// Nothing here reads these.
+const UNREAD: &[&str] = &[
+    "heic", "heif", "avif", "jxr", "wdp", "cr2", "cr3", "nef", "arw", "dng", "orf", "rw2", "raf",
+    "pef", "srw",
+];
+const FAILED: &str = "This picture could not be converted";
+
+pub fn reads(ext: &str) -> bool {
+    !UNREAD.contains(&ext) && (media_program().is_some() || !BY_MEDIA.contains(&ext))
+}
+
+pub fn writes(format: &str) -> bool {
+    media_program().is_some() || !matches!(format, "jpg" | "bmp" | "tiff")
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Format {
+    Png,
+    Jpg,
+    Bmp,
+    Tiff,
+}
+
+#[derive(Clone, Copy)]
+pub struct Options<'a> {
+    pub format: Format,
+    /// JPG quality, 1 to 100.
+    pub quality: u8,
+    /// TIFF compression: 1 none, 6 ZIP, else LZW.
+    pub tiff: u8,
+    /// Not written on this system.
+    #[allow(dead_code)]
+    pub dpi: f64,
+    pub icc: &'a [u8],
+    /// Not copied on this system.
+    #[allow(dead_code)]
+    pub metadata: Option<&'a [u8]>,
+}
+
+fn too_large() -> Error {
+    Error::new("The picture is too large")
+}
+
+/// One run of `whirl-media`, the input on stdin and the result from stdout.
+fn media(before: &[&str], after: &[&str], input: &[u8], most: u64) -> Result<Vec<u8>, Error> {
+    let failed = || Error::new(FAILED);
+    let mut command = Command::new(media_program().ok_or_else(not_here)?);
+    command
+        .args([
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-protocol_whitelist",
+            "pipe",
+        ])
+        .args(before)
+        .args(["-i", "pipe:0"])
+        .args(after)
+        .args(["-f", "image2pipe", "pipe:1"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    die_with_us(&mut command);
+    let mut child = command.spawn()?;
+    let mut to = child.stdin.take().ok_or_else(failed)?;
+    let from = child.stdout.take().ok_or_else(failed)?;
+    let mut out = Vec::new();
+    let read = std::thread::scope(|scope| {
+        // A program that stops reading shows in its status.
+        scope.spawn(move || {
+            let _ = to.write_all(input);
+        });
+        let read = from.take(most).read_to_end(&mut out);
+        if out.len() as u64 >= most {
+            let _ = child.kill();
+        }
+        read
+    });
+    let status = child.wait()?;
+    read?;
+    if status.success() && !out.is_empty() {
+        Ok(out)
+    } else {
+        Err(failed())
+    }
+}
+
+fn png(file: &[u8], max_pixels: u64) -> Result<(Img, Vec<u8>), Error> {
+    let broken = |_| Error::new("This picture is damaged");
+    let mut decoder = png::Decoder::new(Cursor::new(file));
+    decoder.set_transformations(
+        png::Transformations::normalize_to_color8() | png::Transformations::ALPHA,
+    );
+    let mut reader = decoder.read_info().map_err(broken)?;
+    let (w, h) = (reader.info().width, reader.info().height);
+    if u64::from(w) * u64::from(h) > max_pixels {
+        return Err(too_large());
+    }
+    let icc = reader.info().icc_profile.as_deref().map(<[u8]>::to_vec);
+    let mut data = vec![0; reader.output_buffer_size().ok_or_else(too_large)?];
+    let frame = reader.next_frame(&mut data).map_err(broken)?;
+    data.truncate(frame.buffer_size());
+    let grey = frame.color_type == png::ColorType::GrayscaleAlpha;
+    let px = if grey {
+        data.as_chunks::<2>()
+            .0
+            .iter()
+            .flat_map(|p| [p[0], p[0], p[0], p[1]])
+            .collect()
+    } else {
+        data
+    };
+    // A grey profile does not describe the RGB pixels made here.
+    let icc = icc
+        .filter(|p| p.get(16..20) == Some(b"RGB ".as_slice()))
+        .unwrap_or_default();
+    Ok((Img { w, h, px }, icc))
+}
+
+/// The first picture of a file, turned upright, with its RGB colour profile (empty for none).
+/// `whirl-media` takes the largest picture of an icon by itself, so `_largest` is not needed.
+pub fn decode(file: &[u8], _largest: bool, max_pixels: u64) -> Result<(Img, Vec<u8>), Error> {
+    if file.starts_with(b"\x89PNG") {
+        return png(file, max_pixels);
+    }
+    if file.starts_with(b"GIF8") {
+        let frame = super::anim::read_gif(file, max_pixels)?.into_iter().next();
+        let frame = frame.ok_or_else(|| Error::new("This picture is damaged"))?;
+        return Ok((frame.img, Vec::new()));
+    }
+    if file.starts_with(b"RIFF") && file.get(8..12) == Some(b"WEBP".as_slice()) {
+        let picture = super::read_webp(file, max_pixels);
+        let picture = picture.ok_or_else(|| Error::new("This picture is damaged"))?;
+        let frame = picture.frames.into_iter().next();
+        let frame = frame.ok_or_else(|| Error::new("This picture is damaged"))?;
+        return Ok((frame.img, picture.icc));
+    }
+    let demuxer = match file {
+        [0xff, 0xd8, 0xff, ..] => "jpeg_pipe",
+        [b'B', b'M', ..] => "bmp_pipe",
+        [b'I', b'I', 42, 0, ..] | [b'M', b'M', 0, 42, ..] => "tiff_pipe",
+        [b'D', b'D', b'S', b' ', ..] => "dds_pipe",
+        [0, 0, 1, 0, ..] => "ico",
+        _ => return Err(Error::new("This picture is damaged or not in this format")),
+    };
+    let pixels = max_pixels.to_string();
+    let whole = file.len().to_string();
+    let mut before = vec!["-max_pixels", &pixels, "-noautorotate", "-f", demuxer];
+    // Nothing splits these into packets, so the file has to be one.
+    if matches!(demuxer, "tiff_pipe" | "dds_pipe") {
+        before.extend(["-frame_size", &whole]);
+    }
+    let after = ["-frames:v", "1", "-c:v", "png"];
+    let made = media(&before, &after, file, max_pixels.saturating_mul(8))?;
+    let (mut img, _) = png(&made, max_pixels)?;
+    let mut icc = Vec::new();
+    if let Some(info) = meta::jpeg(file) {
+        img = match info.orientation {
+            2 => img.flip_horizontal(),
+            3 => img.rotate(2),
+            4 => img.flip_vertical(),
+            5 => img.rotate(1).flip_horizontal(),
+            6 => img.rotate(1),
+            7 => img.rotate(3).flip_horizontal(),
+            8 => img.rotate(3),
+            _ => img,
+        };
+        if info.icc.get(16..20) == Some(b"RGB ".as_slice()) {
+            icc = info.icc;
+        }
+    }
+    Ok((img, icc))
+}
+
+/// How many pages a TIFF file lists, at most 2.
+fn tiff_pages(file: &[u8]) -> usize {
+    let little = file.starts_with(b"II");
+    let number = |at: usize, len: usize| {
+        let bytes = file.get(at..at.checked_add(len)?)?;
+        let add = |n: usize, &b: &u8| n << 8 | usize::from(b);
+        Some(if little {
+            bytes.iter().rev().fold(0, add)
+        } else {
+            bytes.iter().fold(0, add)
+        })
+    };
+    let next = || {
+        let first = number(4, 4)?;
+        let entries = number(first, 2)?;
+        number(first.checked_add(2 + 12 * entries)?, 4)
+    };
+    if next().is_some_and(|at| at != 0) {
+        2
+    } else {
+        1
+    }
+}
+
+/// Every page of a file. Only the first of a TIFF can be read here, so more are refused.
+pub fn pages(file: &[u8], max_pixels: u64) -> Result<Vec<(Img, Vec<u8>)>, Error> {
+    if (file.starts_with(b"II") || file.starts_with(b"MM")) && tiff_pages(file) > 1 {
+        return Err(Error::new(
+            "A TIFF with several pages cannot be read on this system",
+        ));
+    }
+    Ok(vec![decode(file, false, max_pixels)?])
+}
+
+fn write_png(img: &Img, icc: &[u8]) -> Result<Vec<u8>, Error> {
+    let failed = |_| Error::new(FAILED);
+    let opaque = img.opaque();
+    let mut info = png::Info::with_size(img.w, img.h);
+    info.color_type = if opaque {
+        png::ColorType::Rgb
+    } else {
+        png::ColorType::Rgba
+    };
+    info.bit_depth = png::BitDepth::Eight;
+    if !icc.is_empty() {
+        info.icc_profile = Some(Cow::Borrowed(icc));
+    }
+    let mut out = Vec::new();
+    let mut writer = png::Encoder::with_info(&mut out, info)
+        .map_err(failed)?
+        .write_header()
+        .map_err(failed)?;
+    if opaque {
+        let rgb: Vec<u8> = img
+            .px
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .flat_map(|p| [p[0], p[1], p[2]])
+            .collect();
+        writer.write_image_data(&rgb).map_err(failed)?;
+    } else {
+        writer.write_image_data(&img.px).map_err(failed)?;
+    }
+    writer.finish().map_err(failed)?;
+    Ok(out)
+}
+
+pub fn encode(img: &Img, options: &Options) -> Result<Vec<u8>, Error> {
+    if options.format == Format::Png {
+        return write_png(img, options.icc);
+    }
+    // FFmpeg's scale runs the other way, from 2 at its best.
+    let scale = ((100 - u32::from(options.quality.min(100))) / 7)
+        .max(2)
+        .to_string();
+    let compression = match options.tiff {
+        1 => "raw",
+        6 => "deflate",
+        _ => "lzw",
+    };
+    let after: &[&str] = match options.format {
+        Format::Jpg => &[
+            "-c:v",
+            "mjpeg",
+            "-pix_fmt",
+            "yuvj420p",
+            "-q:v",
+            &scale,
+            "-flags:v",
+            "+bitexact",
+        ],
+        Format::Bmp => &["-c:v", "bmp"],
+        _ => &["-c:v", "tiff", "-compression_algo", compression],
+    };
+    let png = write_png(img, &[])?;
+    let most = u64::from(img.w) * u64::from(img.h) * 8 + (1 << 20);
+    let mut out = media(&["-f", "png_pipe"], after, &png, most)?;
+    // One APP2 segment holds a profile of up to 65519 bytes; a larger one is left out.
+    if options.format == Format::Jpg
+        && (1..=65_519).contains(&options.icc.len())
+        && out.starts_with(&[0xff, 0xd8])
+    {
+        let length = (options.icc.len() + 16) as u16;
+        let mut segment = vec![0xff, 0xe2];
+        segment.extend(length.to_be_bytes());
+        segment.extend(*b"ICC_PROFILE\0\x01\x01");
+        segment.extend_from_slice(options.icc);
+        out.splice(2..2, segment);
+    }
+    Ok(out)
+}

@@ -8,6 +8,7 @@ use std::sync::atomic::AtomicBool;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
+use crate::docs::archive::{mark, mark_of};
 use crate::{
     Choice, Ctx, Error, FAMILIES, Family, Input, Job, Kind, LIMITS, Offer, Setting, Settings,
 };
@@ -133,6 +134,18 @@ pub fn settings_list() -> String {
     Value::Array(list).to_string()
 }
 
+/// A request for something that is not offered. macOS and Linux leave out what they cannot make,
+/// so the sentence names the system.
+fn refused(text: &str) -> Error {
+    Error::new(if cfg!(windows) {
+        text.to_owned()
+    } else if cfg!(target_os = "macos") {
+        format!("{text} on macOS")
+    } else {
+        format!("{text} on Linux")
+    })
+}
+
 /// The choice with this id that can be run: one without choices of its own, at either level.
 fn choice<'a>(options: &'a [Choice], id: &str) -> Option<&'a Choice> {
     options.iter().find_map(|c| {
@@ -142,6 +155,37 @@ fn choice<'a>(options: &'a [Choice], id: &str) -> Option<&'a Choice> {
             choice(&c.options, id)
         }
     })
+}
+
+/// Whether a result of this format can carry something active, and so gets the mark of its inputs.
+/// The question is whether the program that usually opens it can run something from the content:
+/// in archives (CBZ is a ZIP, and so are 3MF and KMZ), web pages and SVG, XML and what is written
+/// in it, Office formats, sheets as text (Excel runs their formulas), Markdown, PDF, e-books,
+/// fonts (their instructions are copied), SAMI and ASS subtitles, contacts, calendars, maps,
+/// drawings and Windows Media. Where in doubt, it can. Raster pictures, sound, video, other
+/// subtitles, plain text, plain data and meshes cannot: Whirl has written every byte of those anew,
+/// and a mark would only bring needless warnings. A new format has to be put here; until then it
+/// counts as active.
+fn known(format: &str) -> Option<bool> {
+    Some(match format {
+        "zip" | "7z" | "rar" | "tar" | "tar.gz" | "tgz" | "tar.bz2" | "tar.xz" | "tar.zst"
+        | "gz" | "bz2" | "xz" | "zst" | "iso" | "cab" | "cbz" | "3mf" | "kmz" | "html" | "svg"
+        | "svgz" | "xml" | "epub" | "mobi" | "docx" | "xlsx" | "pptx" | "odt" | "ods" | "odp"
+        | "rtf" | "csv" | "tsv" | "md" | "pdf" | "ttf" | "otf" | "woff" | "woff2" | "smi"
+        | "ass" | "ssa" | "ttml" | "vcf" | "ics" | "kml" | "gpx" | "dxf" | "wma" => true,
+        "jpg" | "png" | "apng" | "webp" | "gif" | "bmp" | "tiff" | "ico" | "icns" | "jp2"
+        | "tga" | "qoi" | "jxl" | "heic" | "avif" => false,
+        "mp4" | "m4v" | "mov" | "mkv" | "webm" | "avi" | "mp3" | "m4a" | "m4r" | "wav" | "flac"
+        | "ogg" | "opus" | "aac" | "ac3" | "aiff" => false,
+        "srt" | "vtt" | "lrc" | "txt" | "json" | "jsonl" | "yaml" | "toml" | "geojson" | "stl"
+        | "obj" | "ply" | "glb" | "gltf" => false,
+        _ => return None,
+    })
+}
+
+/// Whether this result gets the mark of the inputs. A folder holds extracted files.
+fn carries_mark(output: &Path) -> bool {
+    output.is_dir() || known(Kind::of(output).ext()).unwrap_or(true)
 }
 
 /// Runs the offer `to` on the files. Every line given to `emit` is one JSON event:
@@ -159,11 +203,11 @@ pub fn run(
     let (family, offer) = offers(&kinds, files.len())
         .into_iter()
         .find(|(_, o)| o.id == to)
-        .ok_or_else(|| Error::new("These files cannot be converted like that"))?;
+        .ok_or_else(|| refused("These files cannot be converted like that"))?;
     let join = match option {
         Some(id) => {
             choice(&offer.options, id)
-                .ok_or_else(|| Error::new("That option is not known"))?
+                .ok_or_else(|| refused("That option is not known"))?
                 .join
         }
         None if offer.choose => return Err(Error::new("Choose one of the options")),
@@ -208,14 +252,25 @@ pub fn run(
                 list: family.settings,
             },
         };
-        let result = (family.run)(&job, &ctx).and_then(|outputs| {
+        let made = mark_of(inputs).and_then(|note| Ok((note, (family.run)(&job, &ctx)?)));
+        let result = made.and_then(|(note, outputs)| {
             // Only what is really there and inside the output folder is called done.
             let good = !outputs.is_empty()
                 && outputs
                     .iter()
                     .all(|o| o.parent() == Some(out) && o.symlink_metadata().is_ok());
-            good.then_some(outputs)
-                .ok_or_else(|| Error::new("Nothing could be saved"))
+            let outputs = good
+                .then_some(outputs)
+                .ok_or_else(|| Error::new("Nothing could be saved"))?;
+            for output in outputs.iter().filter(|o| carries_mark(o)) {
+                mark(output, note.as_deref()).inspect_err(|_| {
+                    for output in &outputs {
+                        let _ = std::fs::remove_file(output);
+                        let _ = std::fs::remove_dir_all(output);
+                    }
+                })?;
+            }
+            Ok(outputs)
         });
         match result {
             Ok(outputs) => {
@@ -324,6 +379,30 @@ mod tests {
     #[test]
     fn nothing_for_an_unknown_kind() {
         assert_eq!(menu(&["nothing"], 1), r#"{"pages":[]}"#);
+    }
+
+    #[test]
+    fn every_format_offered_is_in_the_table_of_marks() {
+        // Entries named for what they do, not for a format.
+        let other = [
+            "compress",
+            "extract",
+            "audio",
+            "frames",
+            "subtitles",
+            "pictures",
+        ];
+        for ext in KNOWN.split_whitespace() {
+            for count in [1, 2] {
+                for (_, offer) in offers(&vec![Kind::new(ext); count], count) {
+                    if !offer.tool && !other.contains(&offer.id) {
+                        assert!(known(offer.id).is_some(), "{ext}: {}", offer.id);
+                    }
+                }
+            }
+        }
+        assert!(carries_mark(Path::new("a.unheard-of")));
+        assert!(!carries_mark(Path::new("a.png")));
     }
 
     #[test]
@@ -457,21 +536,32 @@ mod tests {
     #[test]
     fn the_most_useful_come_first() {
         assert_eq!(page(&["jpg"], 1, "Convert")[..3], ["PNG", "WEBP", "PDF"]);
-        assert_eq!(page(&["mp4"], 1, "Convert")[..3], ["MP4", "GIF", "MP3"]);
-        assert_eq!(page(&["mov"], 1, "Convert")[..3], ["MP4", "GIF", "MP3"]);
-        assert_eq!(page(&["pdf"], 1, "Convert")[..2], ["JPG", "DOCX"]);
-        assert_eq!(
-            page(&["mp4"], 1, "Edit"),
-            [
-                "Compress",
-                "For sharing",
-                "Resize",
-                "Rotate",
-                "Flip",
-                "Mute",
-                "Speed"
-            ]
-        );
+        // Linux has no H.264 encoder, so no MP4 and nothing to share.
+        let linux = cfg!(target_os = "linux");
+        for ext in ["mp4", "mov"] {
+            let convert = page(&[ext], 1, "Convert");
+            if linux {
+                assert_eq!(convert[..2], ["GIF", "MP3"]);
+            } else {
+                assert_eq!(convert[..3], ["MP4", "GIF", "MP3"]);
+            }
+        }
+        if cfg!(windows) {
+            assert_eq!(page(&["pdf"], 1, "Convert")[..2], ["JPG", "DOCX"]);
+        }
+        let mut edits = vec![
+            "Compress",
+            "For sharing",
+            "Resize",
+            "Rotate",
+            "Flip",
+            "Mute",
+            "Speed",
+        ];
+        if linux {
+            edits.retain(|e| *e != "For sharing");
+        }
+        assert_eq!(page(&["mp4"], 1, "Edit"), edits);
         assert_eq!(
             page(&["pdf", "pdf"], 2, "Edit")[..2],
             ["Merge", "Split pages"]

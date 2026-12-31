@@ -16,7 +16,7 @@ use crate::{Ctx, Job, LIMITS, Settings};
 fn ffmpeg(args: &[&str]) -> (bool, String) {
     let exe = std::env::current_exe()
         .expect("test program")
-        .with_file_name("whirl-media.exe");
+        .with_file_name(format!("whirl-media{}", std::env::consts::EXE_SUFFIX));
     let out = Command::new(&exe)
         .args(["-hide_banner", "-nostdin", "-y"])
         .args(args)
@@ -92,6 +92,7 @@ mod video {
     use super::*;
 
     const MPEG4: &[&str] = &["-c:v", "mpeg4", "-c:a", "aac"];
+    #[cfg(windows)]
     const MPEG2: &[&str] = &["-c:v", "mpeg2video", "-c:a", "ac3"];
 
     fn every_target(name: &str, options: &[&str]) {
@@ -109,6 +110,10 @@ mod video {
             ("m4a", "", "aac"),
             ("wav", "", "pcm_s16le"),
         ] {
+            // Linux offers no MP4 or MOV: there is no H.264 encoder.
+            if cfg!(target_os = "linux") && matches!(to, "mp4" | "mov") {
+                continue;
+            }
             // An MP4 is made an MP4 again only with a codec named.
             let option = (to == "mp4" && name.ends_with(".mp4")).then_some("h264");
             let info = look(&one(&bench, to, option));
@@ -137,8 +142,9 @@ mod video {
     }
 
     macro_rules! reads {
-        ($($test:ident: $name:literal, $options:expr;)*) => {
+        ($($(#[$only:meta])* $test:ident: $name:literal, $options:expr;)*) => {
             $(#[test]
+            $(#[$only])*
             fn $test() {
                 every_target($name, $options);
             })*
@@ -150,19 +156,83 @@ mod video {
         from_m4v: "a.m4v", &["-c:v", "mpeg4", "-c:a", "aac", "-f", "mp4"];
         from_mov: "a.mov", MPEG4;
         from_mkv: "a.mkv", MPEG4;
+        #[cfg(windows)]
         from_webm: "a.webm", &["-c:v", "libvpx-vp9", "-c:a", "libopus"];
         from_avi: "a.avi", &["-c:v", "mpeg4", "-c:a", "libmp3lame"];
         from_wmv: "a.wmv", &["-c:v", "mpeg4", "-c:a", "libmp3lame", "-f", "asf"];
+        #[cfg(windows)]
         from_flv: "a.flv", &["-c:v", "h264_mf", "-c:a", "aac"];
+        #[cfg(windows)]
         from_mpeg: "a.mpeg", &["-c:v", "mpeg2video", "-c:a", "ac3", "-f", "vob"];
+        #[cfg(windows)]
         from_mpg: "a.mpg", &["-c:v", "mpeg2video", "-c:a", "ac3", "-f", "vob"];
+        #[cfg(windows)]
         from_ts: "a.ts", MPEG2;
+        #[cfg(windows)]
         from_m2ts: "a.m2ts", &["-c:v", "mpeg2video", "-c:a", "ac3", "-f", "mpegts"];
         from_3gp: "a.3gp", &["-c:v", "mpeg4", "-c:a", "aac", "-f", "3gp"];
+        #[cfg(windows)]
         from_vob: "a.vob", MPEG2;
+        #[cfg(windows)]
         from_mxf: "a.mxf", &["-c:v", "mpeg2video", "-c:a", "pcm_s16le"];
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn h264_by_videotoolbox() {
+        let dir = folder();
+        let sample = make(dir.path(), "a.avi", 2.0, "320x240", MPEG4);
+        let bench = Bench::new(&[("a.avi", &sample)]);
+        assert_eq!(codecs(&look(&one(&bench, "mp4", Some("h264")))).0, "h264");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn what_linux_cannot_make_is_refused_by_name() {
+        let dir = folder();
+        let sample = make(dir.path(), "a.avi", 1.0, "160x120", MPEG4);
+        let bench = Bench::new(&[("a.avi", &sample)]);
+        for to in ["mp4", "mov", "share"] {
+            let error = bench.run(to, None).expect_err(to);
+            assert!(error.0.contains("Linux"), "{}", error.0);
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn edits_of_an_mp4_are_made_as_mkv_with_vp9() {
+        let dir = folder();
+        let sample = make(dir.path(), "a.mp4", 4.0, "1280x720", MPEG4);
+        let bench = Bench::new(&[("a.mp4", &sample)]);
+        for (to, option, seconds) in [
+            ("compress", "strong", 4.0),
+            ("resize", "480", 4.0),
+            ("speed", "2", 2.0),
+        ] {
+            let out = one(&bench, to, Some(option));
+            assert_eq!(
+                out.extension().and_then(|e| e.to_str()),
+                Some("mkv"),
+                "{to}"
+            );
+            let info = look(&out);
+            assert_eq!(codecs(&info).0, "vp9", "{to}");
+            close(&info, seconds);
+        }
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn pictures_are_taken_into_their_folder() {
+        let dir = folder();
+        let sample = make(dir.path(), "a.mkv", 3.0, "160x120", MPEG4);
+        let bench = Bench::new(&[("a.mkv", &sample)]);
+        let frames = one(&bench, "frames", Some("second"));
+        assert!(std::fs::read_dir(frames).expect("frames").count() >= 3);
+    }
+
+    // Needs the H.264 encoder of Media Foundation.
+    #[cfg(windows)]
     #[test]
     fn h264_by_windows_and_copied_after() {
         let dir = folder();
@@ -189,6 +259,8 @@ mod video {
         assert_eq!(codecs(&look(&one(&again, "mkv", None))).0, "h264");
     }
 
+    // Needs the H.264 encoder of Media Foundation.
+    #[cfg(windows)]
     #[test]
     fn tools() {
         let dir = folder();
@@ -361,6 +433,8 @@ mod video {
         }
     }
 
+    // Needs the H.264 encoder of Media Foundation.
+    #[cfg(windows)]
     #[test]
     fn joins_in_the_order_asked() {
         let dir = folder();
@@ -416,19 +490,27 @@ mod video {
         ]);
         assert!(ok, "{log}");
         let bench = Bench::new(&[("a.mkv", &std::fs::read(path).expect("sample"))]);
-        let info = look(&one(&bench, "mp4", None));
+        // FFmpeg wrote the sample's subtitles as ASS, and MKV to MKV copies them.
+        let (to, subtitles) = if cfg!(target_os = "linux") {
+            ("mkv", "ass")
+        } else {
+            ("mp4", "mov_text")
+        };
+        let info = look(&one(&bench, to, None));
         assert_eq!(info.audio().count(), 2);
         assert_eq!(
             info.subtitles()
                 .map(|s| s.codec.as_str())
                 .collect::<Vec<_>>(),
-            ["mov_text"]
+            [subtitles]
         );
         let text = std::fs::read_to_string(one(&bench, "subtitles", None)).expect("srt");
         assert!(text.contains("Hello"));
         assert_eq!(look(&one(&bench, "audio", None)).audio().count(), 2);
     }
 
+    // Needs the H.264 encoder of Media Foundation.
+    #[cfg(windows)]
     #[test]
     fn odd_names_are_only_names() {
         let dir = folder();
@@ -591,6 +673,8 @@ mod video {
         lines.iter().any(|l| l.contains("looks incomplete"))
     }
 
+    // Needs the H.264 encoder of Media Foundation.
+    #[cfg(windows)]
     #[test]
     fn a_half_downloaded_source_is_said_to_be_one() {
         let dir = folder();
@@ -648,7 +732,7 @@ mod video {
         super::super::video::palette_pass(&mut all, "[0:v]null", palette.as_os_str());
         let exe = std::env::current_exe()
             .expect("test program")
-            .with_file_name("whirl-media.exe");
+            .with_file_name(format!("whirl-media{}", std::env::consts::EXE_SUFFIX));
         // Read no faster than it plays, so that the run takes long enough to report often.
         let mut run = Command::new(exe)
             .args(["-hide_banner", "-nostdin", "-loglevel", "error"])
@@ -678,6 +762,8 @@ mod video {
         assert!(palette.metadata().is_ok_and(|m| m.len() > 0));
     }
 
+    // Needs the H.264 encoder of Media Foundation.
+    #[cfg(windows)]
     #[test]
     fn every_frame_of_a_long_video_is_refused() {
         let dir = folder();
@@ -704,6 +790,8 @@ mod video {
         }
     }
 
+    // Needs the H.264 encoder of Media Foundation.
+    #[cfg(windows)]
     /// whirl.exe gives the converter and its encoders 2 GB at the least.
     #[test]
     fn four_k_stays_under_the_memory_limit() {
@@ -711,7 +799,7 @@ mod video {
         make(dir.path(), "a.mp4", 3.0, "3840x2160", MPEG4);
         let source = format!("file:{}", dir.path().join("a.mp4").display());
         for codec in ["vp9", "h264"] {
-            let encoder = super::super::video::encoder(codec, 20_000_000, false);
+            let encoder = super::super::video::encoder(codec, 20_000_000, false).expect("encoder");
             let mut args = vec!["-benchmark", "-i", &source, "-vf", "format=yuv420p"];
             args.extend(encoder.iter().map(|a| a.to_str().expect("text")));
             args.extend(["-c:a", "aac", "-f", "null", "-"]);
@@ -728,6 +816,8 @@ mod video {
         }
     }
 
+    // Needs the H.264 encoder of Media Foundation.
+    #[cfg(windows)]
     #[test]
     fn ten_seconds_of_1080p() {
         let dir = folder();
@@ -853,6 +943,10 @@ mod audio {
                 for to in [
                     "m4a", "aac", "m4r", "mp3", "ogg", "opus", "flac", "mp4", "ac3",
                 ] {
+                    // Linux makes no MP4.
+                    if cfg!(target_os = "linux") && to == "mp4" {
+                        continue;
+                    }
                     let name = format!("{place}, {channels} channels, to {to}");
                     let (dir, wav, mkv) = (dir.clone(), wav.clone(), mkv.clone());
                     bad.extend(within_a_minute(name.clone(), move || {

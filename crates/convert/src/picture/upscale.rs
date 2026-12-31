@@ -16,7 +16,7 @@ use whirl_core::upscale::{
 };
 
 use super::img::Img;
-use super::{decode, wic};
+use super::{decode, system};
 use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
 use windows::core::HSTRING;
 
@@ -130,7 +130,7 @@ fn probe(path: &Path) -> Probe {
         return Probe::Several;
     }
     let icon = kind.is_any(&["ico", "cur"]);
-    match wic::dimensions(path) {
+    match system::dimensions(path) {
         Ok((w, h, frames)) if frames == 1 || icon => Probe::Size(w, h),
         Ok(_) => Probe::Several,
         Err(_) => Probe::Unknown,
@@ -325,7 +325,7 @@ fn upscale(
             }
             Step::Half => {
                 let file = std::fs::read(&made)?;
-                let (big, _) = wic::decode(&file, false, MAX_PIXELS)?;
+                let (big, _) = system::decode(&file, false, MAX_PIXELS)?;
                 drop(file);
                 let small = big.resize(big.w / 2, big.h / 2);
                 drop(big);
