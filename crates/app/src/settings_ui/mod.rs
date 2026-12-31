@@ -6,6 +6,7 @@ pub mod form;
 pub mod layout;
 pub mod pages;
 pub mod slide;
+pub mod words;
 
 use whirl_core::editor;
 
