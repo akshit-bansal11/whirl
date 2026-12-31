@@ -163,7 +163,11 @@ fn stream(rest: &str) -> Option<Stream> {
             {
                 (stream.width, stream.height) = (w, h);
             }
-            if let Some(kb) = part.split(" (").next().and_then(|p| p.strip_suffix(" kb/s")) {
+            if let Some(kb) = part
+                .split(" (")
+                .next()
+                .and_then(|p| p.strip_suffix(" kb/s"))
+            {
                 stream.rate = kb.parse::<u64>().map_or(0, |kb| kb * 1000);
             }
             if let Some(fps) = part.strip_suffix(" fps") {

@@ -144,7 +144,11 @@ pub(super) fn offers(inputs: &[Kind]) -> Vec<Offer> {
             ("binary", "Binary, no textures", "Binary"),
             ("text", "Text, no textures", "Type"),
         ]),
-        Offer::format("gltf", "GLTF", "Cuboid").options(&[("model", "No textures, no motion", "Box")]),
+        Offer::format("gltf", "GLTF", "Cuboid").options(&[(
+            "model",
+            "No textures, no motion",
+            "Box",
+        )]),
         Offer::format("png", "PNG preview", "Image"),
     ];
     all.into_iter()

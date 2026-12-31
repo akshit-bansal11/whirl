@@ -11,9 +11,9 @@ pub mod more;
 pub mod pdf;
 pub mod picture;
 mod run;
-mod turns;
 #[cfg(test)]
 mod testing;
+mod turns;
 
 pub use contract::{
     Choice, Ctx, Error, Input, Job, Kind, LIMITS, Limits, Offer, Setting, Settings,

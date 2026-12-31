@@ -229,7 +229,11 @@ fn command(
         // New pixels for a turn: never fewer bits than the picture had.
         if !target.turn.is_empty() {
             let whole = info.size as f64 * 8.0 / info.duration.max(0.1);
-            rate = rate.max(if video.rate > 0 { video.rate } else { whole as u64 });
+            rate = rate.max(if video.rate > 0 {
+                video.rate
+            } else {
+                whole as u64
+            });
         }
         push(&mut all, ["-filter:v:0", &filters(target)]);
         all.extend(encoder(target.codec, rate, hardware));

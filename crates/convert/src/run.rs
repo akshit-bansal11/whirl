@@ -395,7 +395,11 @@ mod tests {
         let kinds: Vec<Kind> = extensions.iter().map(|e| Kind::new(e)).collect();
         let pages = pages(extensions, count);
         let shown: usize = pages.iter().map(|p| p.1.len()).sum();
-        assert_eq!(shown, offers(&kinds, count).len(), "{extensions:?}: {pages:?}");
+        assert_eq!(
+            shown,
+            offers(&kinds, count).len(),
+            "{extensions:?}: {pages:?}"
+        );
         let order: Vec<&str> = pages.iter().map(|p| p.0.as_str()).collect();
         let expected: Vec<&str> = ["Convert", "Convert 2", "Edit", "Edit 2"]
             .into_iter()
@@ -458,7 +462,15 @@ mod tests {
         assert_eq!(page(&["pdf"], 1, "Convert")[..2], ["JPG", "DOCX"]);
         assert_eq!(
             page(&["mp4"], 1, "Edit"),
-            ["Compress", "For sharing", "Resize", "Rotate", "Flip", "Mute", "Speed"]
+            [
+                "Compress",
+                "For sharing",
+                "Resize",
+                "Rotate",
+                "Flip",
+                "Mute",
+                "Speed"
+            ]
         );
         assert_eq!(
             page(&["pdf", "pdf"], 2, "Edit")[..2],

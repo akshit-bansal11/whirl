@@ -193,7 +193,10 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
             } else {
                 let offer = Offer::format(id, label, icon(id));
                 if id == "webp" && has_media() {
-                    offer.options(&[("lossy", "Lossy", "Feather"), ("lossless", "Lossless", "Gem")])
+                    offer.options(&[
+                        ("lossy", "Lossy", "Feather"),
+                        ("lossless", "Lossless", "Gem"),
+                    ])
                 } else {
                     offer
                 }

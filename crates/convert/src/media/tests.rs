@@ -109,7 +109,9 @@ mod video {
             ("m4a", "", "aac"),
             ("wav", "", "pcm_s16le"),
         ] {
-            let info = look(&one(&bench, to, None));
+            // An MP4 is made an MP4 again only with a codec named.
+            let option = (to == "mp4" && name.ends_with(".mp4")).then_some("h264");
+            let info = look(&one(&bench, to, option));
             let (got_video, got_sound) = codecs(&info);
             close(&info, 2.0);
             if !video.is_empty() {
@@ -295,8 +297,21 @@ mod video {
                 let out = one(&bench, tool, Some(option));
                 let info = look(&out);
                 assert_eq!(info.rotation, 0, "{what}");
-                let (_, log) = ffmpeg(&["-i", &text(&out), "-c", "copy", "-t", "0", "-f", "null", "-"]);
-                assert!(!log.contains("SAR ") || log.contains("SAR 1:1 "), "{what}: {log}");
+                let (_, log) = ffmpeg(&[
+                    "-i",
+                    &text(&out),
+                    "-c",
+                    "copy",
+                    "-t",
+                    "0",
+                    "-f",
+                    "null",
+                    "-",
+                ]);
+                assert!(
+                    !log.contains("SAR ") || log.contains("SAR 1:1 "),
+                    "{what}: {log}"
+                );
 
                 // What the source shows: its stored turn, then the chosen one.
                 let (mut w, mut h) = (width, height);

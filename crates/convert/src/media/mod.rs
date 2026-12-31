@@ -200,10 +200,8 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
         return Vec::new();
     }
     let mp3 = format("mp3", "MP3", "FileMusic");
-    let m4a = format("m4a", "M4A", "FileAudio").options(&[
-        ("aac", "AAC", "AudioLines"),
-        ("alac", "Lossless", "Gem"),
-    ]);
+    let m4a = format("m4a", "M4A", "FileAudio")
+        .options(&[("aac", "AAC", "AudioLines"), ("alac", "Lossless", "Gem")]);
     let wav = format("wav", "WAV", "AudioWaveform");
     let mut offers = Vec::new();
     if video {
@@ -239,13 +237,13 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
                 ("discord", "Discord", "MessageCircle"),
             ]),
         ));
-        offers.push(needs_choice(
-            tool("resize", "Resize", "Scaling").options(&[
+        offers.push(needs_choice(tool("resize", "Resize", "Scaling").options(
+            &[
                 ("1080", "1080p", "Tv"),
                 ("720", "720p", "Monitor"),
                 ("480", "480p", "Smartphone"),
-            ]),
-        ));
+            ],
+        )));
         offers.extend([crate::turns::rotate(), crate::turns::flip()]);
         offers.push(tool("mute", "Mute", "VolumeX"));
         if count > 1 {

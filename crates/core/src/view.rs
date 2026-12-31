@@ -546,7 +546,11 @@ mod tests {
             let slot = sets[0].slots[slot].as_ref().expect("slot");
             slot.children.as_ref().expect("ring")[0].icon.clone()
         };
-        assert_eq!([child(1), child(2)], ["Film", "FileText"], "its own, else the parent's");
+        assert_eq!(
+            [child(1), child(2)],
+            ["Film", "FileText"],
+            "its own, else the parent's"
+        );
         assert!(session.files.is_empty());
     }
 
