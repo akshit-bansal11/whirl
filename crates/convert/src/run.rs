@@ -384,7 +384,14 @@ mod tests {
     #[test]
     fn every_format_offered_is_in_the_table_of_marks() {
         // Entries named for what they do, not for a format.
-        let other = ["compress", "extract", "audio", "frames", "subtitles"];
+        let other = [
+            "compress",
+            "extract",
+            "audio",
+            "frames",
+            "subtitles",
+            "pictures",
+        ];
         for ext in KNOWN.split_whitespace() {
             for count in [1, 2] {
                 for (_, offer) in offers(&vec![Kind::new(ext); count], count) {
