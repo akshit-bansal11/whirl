@@ -1,6 +1,7 @@
 //! The media family: video and audio through `whirl-media.exe`, subtitles through our own code.
 
 mod audio;
+mod encoders;
 mod ffmpeg;
 mod subs;
 #[cfg(test)]
@@ -8,6 +9,8 @@ mod tests;
 mod video;
 
 use std::path::PathBuf;
+
+use encoders::{Encoders, name_of};
 
 use crate::{Ctx, Error, Family, Input, Job, Kind, Offer, Setting};
 
@@ -171,6 +174,11 @@ fn needs_choice(mut offer: Offer) -> Offer {
 }
 
 pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
+    offers_with(inputs, count, encoders::here())
+}
+
+/// The offers of a system that has these video encoders. What needs a missing one is left out.
+fn offers_with(inputs: &[Kind], count: usize, encoders: Encoders) -> Vec<Offer> {
     let format = Offer::format;
     let tool = Offer::tool;
     if all(inputs, SUBTITLES) {
@@ -196,21 +204,30 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
     }
     let mut offers = Vec::new();
     if video {
-        let h264 = [("h264", "H.264"), ("hevc", "HEVC"), ("av1", "AV1")];
+        let has_h264 = name_of(encoders, "h264").is_some();
+        let codecs: Vec<(&str, &str)> = [("h264", "H.264"), ("hevc", "HEVC"), ("av1", "AV1")]
+            .into_iter()
+            .filter(|(id, _)| name_of(encoders, id).is_some())
+            .collect();
         // An MP4 is not made an MP4 again: the first slot makes it smaller, the codecs are a tool.
-        offers.push(if all(inputs, &["mp4"]) {
-            let smaller = Offer::format("compress", "MP4 smaller", "Minimize2");
-            smaller.options(LEVELS)
-        } else {
-            format("mp4", "MP4", "Video").options(&h264)
-        });
+        if has_h264 {
+            offers.push(if all(inputs, &["mp4"]) {
+                let smaller = Offer::format("compress", "MP4 smaller", "Minimize2");
+                smaller.options(LEVELS)
+            } else {
+                format("mp4", "MP4", "Video").options(&codecs)
+            });
+        }
         offers.push(format("gif", "GIF", "Image"));
         offers.push(format("mp3", "MP3", "Music"));
         offers.extend([
             format("mkv", "MKV", "Video"),
             format("webm", "WEBM", "Video"),
-            format("mov", "MOV", "Video"),
         ]);
+        // A MOV is made with H.264. An MKV can also be made with VP9.
+        if has_h264 {
+            offers.push(format("mov", "MOV", "Video"));
+        }
     } else {
         offers.push(format("mp3", "MP3", "Music"));
     }
@@ -222,38 +239,41 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
             format("webp", "WEBP", "Image"),
             format("audio", "Sound as it is", "Music"),
         ]);
-        if all(inputs, &["mp4"]) {
-            offers.push(tool("mp4", "Codec", "Video").options(&[
-                ("h264", "H.264"),
-                ("hevc", "HEVC"),
-                ("av1", "AV1"),
-            ]));
-        } else {
-            offers.push(tool("compress", "Compress", "Minimize2").options(LEVELS));
+        if has_h264 {
+            if all(inputs, &["mp4"]) {
+                offers.push(tool("mp4", "Codec", "Video").options(&codecs));
+            } else {
+                offers.push(tool("compress", "Compress", "Minimize2").options(LEVELS));
+            }
+            offers.push(needs_choice(
+                tool("share", "For sharing", "Mail")
+                    .options(&[("email", "E-mail"), ("discord", "Discord")]),
+            ));
+            offers.push(needs_choice(
+                tool("resize", "Resize", "Monitor").options(&[
+                    ("1080", "1080p"),
+                    ("720", "720p"),
+                    ("480", "480p"),
+                ]),
+            ));
         }
-        offers.push(needs_choice(
-            tool("share", "For sharing", "Mail")
-                .options(&[("email", "E-mail"), ("discord", "Discord")]),
-        ));
-        offers.push(needs_choice(
-            tool("resize", "Resize", "Monitor").options(&[
-                ("1080", "1080p"),
-                ("720", "720p"),
-                ("480", "480p"),
-            ]),
-        ));
-        offers.push(tool("rotate", "Rotate", "RefreshCw").options(&[
-            ("right", "Right"),
-            ("left", "Left"),
-            ("turn", "Upside down"),
-        ]));
+        // These store a turn without encoding, or are made with VP9 or MPEG-4.
+        if has_h264 || all(inputs, &["mp4", "m4v", "mov", "mkv", "webm", "avi"]) {
+            offers.push(tool("rotate", "Rotate", "RefreshCw").options(&[
+                ("right", "Right"),
+                ("left", "Left"),
+                ("turn", "Upside down"),
+            ]));
+        }
         offers.push(tool("mute", "Mute", "VolumeX"));
-        if count > 1 {
+        if count > 1 && has_h264 {
             offers.push(joining(tool("join", "Join", "Files")));
         }
-        offers.push(needs_choice(
-            tool("speed", "Speed", "Clock").options(SPEEDS),
-        ));
+        if has_h264 {
+            offers.push(needs_choice(
+                tool("speed", "Speed", "Clock").options(SPEEDS),
+            ));
+        }
         offers.push(tool("frames", "Pictures", "Image").options(&[
             ("second", "One a second"),
             ("ten", "One in 10 s"),
@@ -302,4 +322,66 @@ pub fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
     }?;
     ctx.progress(1.0);
     Ok(result)
+}
+
+#[cfg(test)]
+mod offer_tests {
+    use super::*;
+
+    /// Every offer as `id(options)`, tools marked with `*`.
+    fn list(encoders: Encoders, extensions: &[&str]) -> String {
+        let kinds: Vec<Kind> = extensions.iter().map(|e| Kind::new(e)).collect();
+        offers_with(&kinds, kinds.len(), encoders)
+            .iter()
+            .map(|o| {
+                let options: Vec<_> = o.options.iter().map(|c| c.id.to_string()).collect();
+                let tool = if o.tool { "*" } else { "" };
+                format!("{tool}{}({})", o.id, options.join(","))
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    #[test]
+    fn windows_offers_everything() {
+        assert_eq!(
+            list(encoders::WINDOWS, &["mp4"]),
+            "compress(light,medium,strong) gif() mp3() mkv() webm() mov() m4a(aac,alac) wav() \
+             avi() webp() audio() *mp4(h264,hevc,av1) *share(email,discord) \
+             *resize(1080,720,480) *rotate(right,left,turn) *mute() \
+             *speed(0.5,0.75,1.25,1.5,2,4) *frames(second,ten,all) *subtitles()"
+        );
+        assert_eq!(
+            list(encoders::WINDOWS, &["wmv", "mov"]),
+            "mp4(h264,hevc,av1) gif() mp3() mkv() webm() mov() m4a(aac,alac) wav() avi() webp() \
+             audio() *compress(light,medium,strong) *share(email,discord) \
+             *resize(1080,720,480) *rotate(right,left,turn) *mute() *join(selected,name,date) \
+             *speed(0.5,0.75,1.25,1.5,2,4) *frames(second,ten,all) *subtitles()"
+        );
+    }
+
+    #[test]
+    fn macos_offers_no_av1() {
+        for kinds in [&["mp4"][..], &["wmv", "mov"]] {
+            assert_eq!(
+                list(encoders::MAC, kinds),
+                list(encoders::WINDOWS, kinds).replace(",av1", "")
+            );
+        }
+    }
+
+    #[test]
+    fn linux_offers_only_what_needs_no_h264() {
+        assert_eq!(
+            list(encoders::LINUX, &["mp4"]),
+            "gif() mp3() mkv() webm() m4a(aac,alac) wav() avi() webp() audio() \
+             *rotate(right,left,turn) *mute() *frames(second,ten,all) *subtitles()"
+        );
+        // A turned WMV would have to be an H.264 MP4.
+        assert_eq!(
+            list(encoders::LINUX, &["wmv", "mov"]),
+            "gif() mp3() mkv() webm() m4a(aac,alac) wav() avi() webp() audio() *mute() \
+             *frames(second,ten,all) *subtitles()"
+        );
+    }
 }

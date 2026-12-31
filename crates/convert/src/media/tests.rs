@@ -110,6 +110,10 @@ mod video {
             ("m4a", "", "aac"),
             ("wav", "", "pcm_s16le"),
         ] {
+            // Linux offers no MP4 or MOV: there is no H.264 encoder.
+            if cfg!(target_os = "linux") && matches!(to, "mp4" | "mov") {
+                continue;
+            }
             let info = look(&one(&bench, to, None));
             let (got_video, got_sound) = codecs(&info);
             close(&info, 2.0);
@@ -169,6 +173,37 @@ mod video {
         from_vob: "a.vob", MPEG2;
         #[cfg(windows)]
         from_mxf: "a.mxf", &["-c:v", "mpeg2video", "-c:a", "pcm_s16le"];
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn h264_by_videotoolbox() {
+        let dir = folder();
+        let sample = make(dir.path(), "a.avi", 2.0, "320x240", MPEG4);
+        let bench = Bench::new(&[("a.avi", &sample)]);
+        assert_eq!(codecs(&look(&one(&bench, "mp4", Some("h264")))).0, "h264");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn what_linux_cannot_make_is_refused_by_name() {
+        let dir = folder();
+        let sample = make(dir.path(), "a.avi", 1.0, "160x120", MPEG4);
+        let bench = Bench::new(&[("a.avi", &sample)]);
+        for to in ["mp4", "mov", "speed"] {
+            let error = bench.run(to, None).expect_err(to);
+            assert!(error.0.contains("Linux"), "{}", error.0);
+        }
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn pictures_are_taken_into_their_folder() {
+        let dir = folder();
+        let sample = make(dir.path(), "a.mkv", 3.0, "160x120", MPEG4);
+        let bench = Bench::new(&[("a.mkv", &sample)]);
+        let frames = one(&bench, "frames", Some("second"));
+        assert!(std::fs::read_dir(frames).expect("frames").count() >= 3);
     }
 
     // Needs the H.264 encoder of Media Foundation.
@@ -293,13 +328,18 @@ mod video {
         ]);
         assert!(ok, "{log}");
         let bench = Bench::new(&[("a.mkv", &std::fs::read(path).expect("sample"))]);
-        let info = look(&one(&bench, "mp4", None));
+        let (to, subtitles) = if cfg!(target_os = "linux") {
+            ("mkv", "subrip")
+        } else {
+            ("mp4", "mov_text")
+        };
+        let info = look(&one(&bench, to, None));
         assert_eq!(info.audio().count(), 2);
         assert_eq!(
             info.subtitles()
                 .map(|s| s.codec.as_str())
                 .collect::<Vec<_>>(),
-            ["mov_text"]
+            [subtitles]
         );
         let text = std::fs::read_to_string(one(&bench, "subtitles", None)).expect("srt");
         assert!(text.contains("Hello"));
@@ -596,7 +636,8 @@ mod video {
         make(dir.path(), "a.mp4", 3.0, "3840x2160", MPEG4);
         let source = format!("file:{}", dir.path().join("a.mp4").display());
         for codec in ["vp9", "h264"] {
-            let encoder = super::super::video::encoder(codec, 20_000_000, false);
+            let encoder =
+                super::super::video::encoder(codec, 20_000_000, false).expect("encoder");
             let mut args = vec!["-benchmark", "-i", &source, "-vf", "format=yuv420p"];
             args.extend(encoder.iter().map(|a| a.to_str().expect("text")));
             args.extend(["-c:a", "aac", "-f", "null", "-"]);

@@ -136,6 +136,18 @@ pub fn settings_list() -> String {
     Value::Array(list).to_string()
 }
 
+/// A request for something that is not offered. macOS and Linux leave out what they cannot make,
+/// so the sentence names the system.
+fn refused(text: &str) -> Error {
+    Error::new(if cfg!(windows) {
+        text.to_owned()
+    } else if cfg!(target_os = "macos") {
+        format!("{text} on macOS")
+    } else {
+        format!("{text} on Linux")
+    })
+}
+
 /// The choice with this id that can be run: one without choices of its own, at either level.
 fn choice<'a>(options: &'a [Choice], id: &str) -> Option<&'a Choice> {
     options.iter().find_map(|c| {
@@ -193,11 +205,11 @@ pub fn run(
     let (family, offer) = offers(&kinds, files.len())
         .into_iter()
         .find(|(_, o)| o.id == to)
-        .ok_or_else(|| Error::new("These files cannot be converted like that"))?;
+        .ok_or_else(|| refused("These files cannot be converted like that"))?;
     let join = match option {
         Some(id) => {
             choice(&offer.options, id)
-                .ok_or_else(|| Error::new("That option is not known"))?
+                .ok_or_else(|| refused("That option is not known"))?
                 .join
         }
         None if offer.choose => return Err(Error::new("Choose one of the options")),
@@ -466,11 +478,17 @@ mod tests {
     #[test]
     fn the_most_useful_come_first() {
         assert_eq!(page(&["jpg"], 1, "Formats")[..3], ["PNG", "WEBP", "PDF"]);
-        assert_eq!(
-            page(&["mp4"], 1, "Formats")[..3],
-            ["MP4 smaller", "GIF", "MP3"]
-        );
-        assert_eq!(page(&["mov"], 1, "Formats")[..3], ["MP4", "GIF", "MP3"]);
+        // Linux has no H.264 encoder, so no MP4.
+        if cfg!(target_os = "linux") {
+            assert_eq!(page(&["mp4"], 1, "Formats")[..2], ["GIF", "MP3"]);
+            assert_eq!(page(&["mov"], 1, "Formats")[..2], ["GIF", "MP3"]);
+        } else {
+            assert_eq!(
+                page(&["mp4"], 1, "Formats")[..3],
+                ["MP4 smaller", "GIF", "MP3"]
+            );
+            assert_eq!(page(&["mov"], 1, "Formats")[..3], ["MP4", "GIF", "MP3"]);
+        }
         if cfg!(windows) {
             assert_eq!(page(&["pdf"], 1, "Formats")[..2], ["JPG", "DOCX"]);
         }

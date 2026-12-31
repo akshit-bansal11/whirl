@@ -4,6 +4,7 @@ use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use super::encoders::{self, Encoders, name_of};
 use super::ffmpeg::{Info, args, compare, file, input, probe, push, write, write_checked};
 use crate::{Ctx, Error, Job};
 
@@ -44,9 +45,11 @@ fn extension(ext: &str) -> &'static str {
     }
 }
 
-fn own_codec(ext: &str) -> &'static str {
+fn own_codec(ext: &str, encoders: Encoders) -> &'static str {
     match ext {
         "webm" => "vp9",
+        // Without H.264 an MKV is made with VP9.
+        "mkv" if name_of(encoders, "h264").is_none() => "vp9",
         "avi" => "mpeg4",
         _ => "h264",
     }
@@ -142,19 +145,23 @@ pub(super) fn encoder(codec: &str, rate: u64, hardware: bool) -> Vec<OsString> {
         ]),
         "mpeg4" => args(["-c:v", "mpeg4", "-b:v", &rate]),
         _ => {
-            let name = format!("{codec}_mf");
-            let mut all = args(["-c:v", &name, "-b:v", &rate]);
-            if hardware {
+            let mut all = args(["-c:v", name, "-b:v", &rate]);
+            if name.ends_with("_videotoolbox") {
+                // Also where there is no encoder in hardware.
+                push(&mut all, ["-allow_sw", "1"]);
+            } else if hardware && name.ends_with("_mf") {
                 push(&mut all, ["-hw_encoding", "1"]);
             }
             all
         }
-    }
+    })
 }
 
-/// Whether this Windows can encode with this Media Foundation codec at all.
+/// Whether this computer can encode with this codec at all.
 pub(super) fn can_encode(ctx: &Ctx, codec: &str) -> bool {
-    let name = format!("{codec}_mf");
+    let Some(name) = name_of(encoders::here(), codec) else {
+        return false;
+    };
     [true, false].into_iter().any(|hardware| {
         let mut all = args([
             "-filter_complex",
@@ -162,9 +169,11 @@ pub(super) fn can_encode(ctx: &Ctx, codec: &str) -> bool {
             "-map",
             "[v]",
             "-c:v",
-            &name,
+            name,
         ]);
-        if hardware {
+        if name.ends_with("_videotoolbox") {
+            push(&mut all, ["-allow_sw", "1"]);
+        } else if hardware {
             push(&mut all, ["-hw_encoding", "1"]);
         }
         push(&mut all, ["-f", "null", "-"]);
@@ -173,6 +182,19 @@ pub(super) fn can_encode(ctx: &Ctx, codec: &str) -> bool {
 }
 
 fn missing_encoder(codec: &str) -> Error {
+    if cfg!(not(windows)) {
+        let system = if cfg!(target_os = "macos") {
+            "This Mac"
+        } else {
+            "Linux"
+        };
+        return Error::new(match codec {
+            "h264" => format!("{system} cannot make H.264 video here. Choose WEBM."),
+            "hevc" => format!("{system} cannot make HEVC video here. Choose WEBM."),
+            "av1" => format!("{system} cannot make AV1 video here. Choose WEBM."),
+            _ => "The file could not be converted".into(),
+        });
+    }
     Error::new(match codec {
         "h264" => {
             "This Windows cannot make H.264 video. Add the Media Feature Pack in Windows' optional features, or choose WEBM."
@@ -225,7 +247,7 @@ fn command(
             .rates
             .map_or_else(|| bit_rate(info, target), |(v, _)| v);
         push(&mut all, ["-filter:v:0", &filters(target)]);
-        all.extend(encoder(target.codec, rate, hardware));
+        all.extend(encoder(target.codec, rate, hardware)?);
         push(
             &mut all,
             ["-fps_mode", if ext == "avi" { "cfr" } else { "vfr" }],
@@ -589,7 +611,8 @@ fn frames(ctx: &Ctx, source: &Path, info: &Info, option: &str) -> Result<PathBuf
     let mut pattern = OsString::from("file:");
     let absolute = std::path::absolute(&folder)?;
     pattern.push(absolute.to_string_lossy().replace('%', "%%"));
-    pattern.push("\\frame-%05d.png");
+    pattern.push(std::path::MAIN_SEPARATOR_STR);
+    pattern.push("frame-%05d.png");
     all.push(pattern);
     let result = ctx.media(&all, &mut |_| {});
     let made = fs::read_dir(&folder)?.count();
@@ -723,7 +746,7 @@ fn join(job: &Job, ctx: &Ctx) -> Result<PathBuf, Error> {
     let mut last = None;
     for hardware in [true, false] {
         let mut one = all.clone();
-        one.extend(encoder("h264", rate, hardware));
+        one.extend(encoder("h264", rate, hardware)?);
         push(&mut one, ["-movflags", "+faststart"]);
         match write_checked(ctx, one, &out, duration, claim) {
             Ok(path) => return Ok(path),
@@ -751,7 +774,7 @@ pub(super) fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
     let same = extension(crate::Kind::of(source).ext());
     let mut target = Target {
         ext: same,
-        codec: own_codec(same),
+        codec: own_codec(same, encoders::here()),
         height: settings.text("media.max_height").parse().unwrap_or(0),
         fps: settings.number("media.fps"),
         quality: match settings.text("media.video_quality") {
@@ -789,7 +812,7 @@ pub(super) fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
             // Nothing else changes, so MKV takes over if the container cannot hold the picture.
             let codec = info.video().map_or("", |v| v.codec.as_str());
             if !keeps(target.ext, "Video", codec) {
-                (target.ext, target.codec) = ("mkv", "h264");
+                (target.ext, target.codec) = ("mkv", own_codec("mkv", encoders::here()));
             }
             let out = ctx.output(source, target.ext);
             return encode(ctx, source, &info, &target, &out).map(|p| vec![p]);
@@ -824,7 +847,7 @@ pub(super) fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
             target.codec = match option {
                 "hevc" => "hevc",
                 "av1" => "av1",
-                _ => own_codec(target.ext),
+                _ => own_codec(target.ext, encoders::here()),
             };
             target.recompress = !option.is_empty() || chosen_quality || target.fps > 0;
         }
