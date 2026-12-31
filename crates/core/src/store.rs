@@ -388,20 +388,21 @@ mod tests {
                 id: format!("c{i}"),
                 label: "Paste".to_string(),
                 icon: "Copy".to_string(),
-                action: Action::Paste {
+                action: Some(Action::Paste {
                     text: "a".repeat(10_000),
-                },
+                }),
+                items: Vec::new(),
             })
             .collect();
         let mut config = defaults();
         for set in &mut config.sets {
             for (i, slot) in set.slots.iter_mut().enumerate() {
-                *slot = Some(Slot {
+                *slot = Slot {
                     id: format!("s{i}"),
                     label: "Paste".to_string(),
                     icon: "Copy".to_string(),
                     body: Body::Ring(ring.clone()),
-                });
+                };
             }
         }
         assert_eq!(

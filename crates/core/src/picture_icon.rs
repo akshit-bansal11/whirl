@@ -271,7 +271,7 @@ mod tests {
         assert_eq!(shipped_apps(&config).len(), 3);
         // The plain circle is no choice: such an app is upgraded too, a folder is not.
         for (at, target) in [(1, "C:\\x\\a.exe"), (2, "shell:Downloads")] {
-            let slot = config.sets[1].slots[at];
+            let slot = &mut config.sets[1].slots[at];
             slot.icon = "Circle".into();
             slot.body = Body::Action(Action::Open {
                 target: target.into(),

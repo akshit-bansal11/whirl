@@ -1,7 +1,7 @@
 //! The wheel as the editor: the picture the real wheel is made of, and what the mouse and the
 //! keys do on it.
 
-use whirl_core::config::Body;
+use whirl_core::config::{Body, SLOTS};
 use whirl_core::editor::{self, Spot};
 use whirl_core::geometry::{self, Hit, Ring, SIZE};
 use whirl_core::view::{Mode, ViewItem, ViewSet, WheelModel};

@@ -103,7 +103,7 @@ pub fn drop_items(model: &mut Model, dropped: &[String], at: Spot) {
         at = model.sel;
         // The next one goes after it.
         if let Spot::Slot(i) = at {
-            at = Spot::Slot((i + 1) % 8);
+            at = Spot::Slot(i + 1);
         }
     }
     if refused {
