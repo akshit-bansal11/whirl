@@ -1,15 +1,13 @@
 //! The settings window: plain Win32 controls on a thread of its own. The thread, the window and
 //! everything it holds exist only while the window is open.
 
-mod addons_page;
 mod canvas;
 mod controls;
-mod form;
+#[cfg(test)]
+mod form_tests;
 mod grid;
 pub mod icon_source;
 mod look;
-mod pages;
-mod slide;
 pub mod system;
 #[cfg(test)]
 mod tests;
@@ -31,6 +29,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::settings::App;
+use whirl_app::settings_ui::{addons_page, form, pages, slide};
 
 /// What a settings thread and the rest of the program share.
 #[derive(Default)]

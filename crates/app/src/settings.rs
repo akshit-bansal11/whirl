@@ -39,6 +39,10 @@ pub trait App: Send + Sync {
     fn set_autostart(&self, on: bool) -> Result<(), String>;
     /// Slow: not for the window's thread.
     fn converter_options(&self) -> Result<Vec<Setting>, String>;
+    /// The installed apps, by name. Slow: not for the window's thread.
+    fn apps(&self) -> Result<Vec<AppChoice>, String>;
+    /// The Downloads folder, when the system names one.
+    fn downloads(&self) -> Option<String>;
 
     /// The programs with a window now, for a new wheel.
     fn programs(&self) -> Vec<String>;
