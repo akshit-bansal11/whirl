@@ -16,13 +16,10 @@ pub const PICTURE_GROW: f32 = 1.15;
 /// The side of a stored picture.
 pub const PICTURE_SIDE: u32 = 96;
 pub const NOTE_SIDE: f32 = 224.0;
-pub const NOTE_GAP: f32 = 12.0;
 pub const NOTE_FONT: f32 = 15.0;
 pub const NOTE_LINE: f32 = NOTE_FONT * 1.45;
 /// The baseline of a line of the note, below its top.
 pub const NOTE_BASELINE: f32 = NOTE_LINE * 0.76;
-/// The Undo button is this much wider and higher than its word.
-pub const UNDO_PAD: (f32, f32) = (38.0, 14.0);
 
 /// A colour in sRGB, not premultiplied. All numbers are 0..1.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

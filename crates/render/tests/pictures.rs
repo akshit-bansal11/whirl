@@ -311,7 +311,6 @@ fn many_languages_are_drawn() {
     let mut blank = wheel(&[]);
     let note = |text: &str| whirl_core::view::Note {
         text: text.to_owned(),
-        undo: false,
     };
     blank.model.as_mut().expect("model").note = Some(note(" "));
     let empty = drawn(&mut renderer, &blank, 520);

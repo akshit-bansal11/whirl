@@ -129,8 +129,8 @@ pub fn pictured() -> Vec<(&'static str, State, &'static [u32])> {
     let mut note = wheel(&[]);
     if let Some(model) = note.model.as_mut() {
         model.note = Some(Note {
-            text: "Moved 3 files to the Recycle Bin. You can bring them back with Undo.".to_owned(),
-            undo: true,
+            text: "Moved 3 files to the Recycle Bin. You can bring them back from there."
+                .to_owned(),
         });
     }
     let upscale = upscale_menu();

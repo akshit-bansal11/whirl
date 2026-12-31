@@ -251,7 +251,7 @@ try {
   Assert-Line 'I' $whirlLog $from 'drag drop files=1'
   Send-Keys 'alt+q' 'up'
   Assert-Line 'I' $whirlLog $from 'convert done converted=1 failed=0' 30000
-  Assert-Line 'I' $whirlLog $from 'note=Some'
+  Assert-Line 'I' $whirlLog $from 'close reason=done'
   if ((Read-Log $whirlLog).Substring($from) -match 'close reason=release') { $failures.Add('I letting go after the drop closed the wheel') }
   Stop-Process -Id $source.Id
 

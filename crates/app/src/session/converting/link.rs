@@ -21,7 +21,7 @@ pub fn enter(app: &AppState, id: u32, link: Link) -> bool {
     let Link::Web(url) = link else {
         // The note closes on its own timer, not with the drag.
         app.shell.drag(app, DragStep::End);
-        show_in(app, id, LOCAL.to_owned(), false);
+        show_in(app, id, LOCAL.to_owned());
         return false;
     };
     // The same drag came back: the wheel is already drawn for it.
@@ -136,7 +136,7 @@ pub(super) fn start(app: &AppState, id: u32, op: &ConvertOp) -> Option<Result<()
     let mut job = app.job();
     if job.is_some() {
         drop(job);
-        show_in(app, id, "Still converting".to_owned(), false);
+        show_in(app, id, "Still converting".to_owned());
         return Some(Ok(()));
     }
     // No second start from this wheel.

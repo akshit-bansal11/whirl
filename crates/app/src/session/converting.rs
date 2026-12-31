@@ -64,13 +64,13 @@ fn replace(state: &AppState, id: u32, mut next: Session) -> bool {
 }
 
 /// Turns the open session `id` into a note.
-fn show_in(state: &AppState, id: u32, text: String, undo: bool) {
+fn show_in(state: &AppState, id: u32, text: String) {
     let mode = state
         .session()
         .as_ref()
         .map_or(Mode::Hotkey, |s| s.model.mode);
     let mut model = bare(id, mode, "Whirl".to_owned(), false);
-    model.note = Some(Note { text, undo });
+    model.note = Some(Note { text });
     let next = Session {
         model,
         actions: Default::default(),
@@ -106,13 +106,13 @@ fn build(app: &AppState, state: &AppState, id: u32, mode: Mode) -> bool {
         Err(text) => {
             // The note closes on its own timer, not with the drag.
             state.shell.drag(state, DragStep::End);
-            show_in(state, id, text.to_owned(), false);
+            show_in(state, id, text.to_owned());
             return false;
         }
     };
     let Some(exe) = converter::find() else {
         state.shell.drag(state, DragStep::End);
-        show_in(state, id, converter::MISSING.to_owned(), false);
+        show_in(state, id, converter::MISSING.to_owned());
         return false;
     };
     let waiting = Session {
@@ -150,7 +150,7 @@ fn offer(app: &AppState, id: u32, menu: Result<Menu, String>) {
         other => {
             state.shell.drag(state, DragStep::End);
             let text = other.err().unwrap_or_else(|| NO_FORMAT.to_owned());
-            show_in(state, id, text, false);
+            show_in(state, id, text);
         }
     }
 }
@@ -237,7 +237,7 @@ pub fn load_failed(state: &AppState, id: u32, text: String) -> bool {
     }
     // The note closes on its own timer, not with the drag.
     state.shell.drag(state, DragStep::End);
-    show_in(state, id, text, false);
+    show_in(state, id, text);
     true
 }
 
@@ -323,7 +323,7 @@ pub fn start(app: &AppState, id: u32, op: ConvertOp) -> Result<(), String> {
     let mut job = state.job();
     if job.is_some() {
         drop(job);
-        show_in(state, id, "Still converting".to_owned(), false);
+        show_in(state, id, "Still converting".to_owned());
         return Ok(());
     }
     let files = {
@@ -342,7 +342,7 @@ pub fn start(app: &AppState, id: u32, op: ConvertOp) -> Result<(), String> {
     if !converter::fits(&op, &files) {
         drop(job);
         let text = "Too many files to join".to_owned();
-        show_in(state, id, text, false);
+        show_in(state, id, text);
         return Ok(());
     }
     let cancel = Arc::new(AtomicBool::new(false));
@@ -442,11 +442,12 @@ fn done(app: &AppState, outcome: Option<converter::Outcome>, sources: Vec<PathBu
         return;
     };
     app.host().set_converting(false);
-    let failed = outcome
+    let failed_run = outcome
         .as_ref()
         .is_none_or(|o| !job.cancel.load(Ordering::SeqCst) && (o.failed > 0 || o.error.is_some()));
-    let (text, undo) = match outcome {
-        None => (converter::MISSING.to_owned(), false),
+    // None: it worked, and the new file is the answer.
+    let text = match outcome {
+        None => Some(converter::MISSING.to_owned()),
         Some(outcome) => {
             let failed = outcome.failed;
             let made = outcome.created.len();
@@ -464,27 +465,28 @@ fn done(app: &AppState, outcome: Option<converter::Outcome>, sources: Vec<PathBu
             if let Some(note) = outcome.note {
                 text = format!("{text}. {note}");
             }
+            let worked = !failed_run && !cancelled && made > 0 && outcome.leftover.is_none();
             if let Some(leftover) = outcome.leftover {
                 text = format!("{text}. {leftover}");
             }
-            let undo = !outcome.created.is_empty();
             let mut last = state.last();
             remember(&mut last, outcome.created, sources);
             app.host().set_undo(last.is_some());
-            (text, undo)
+            (!worked).then_some(text)
         }
     };
-    match current(state) {
-        Some(open) if open == job.session => show_in(state, open, text, undo),
+    match (current(state), text) {
+        (Some(open), Some(text)) if open == job.session => show_in(state, open, text),
+        (Some(open), None) if open == job.session => super::close(state, "done"),
         // Another wheel is open: the tray still offers undo.
-        Some(_) => {}
-        None if job.hushed && !failed => {}
-        None => reshow(state, job.bounds, text, undo),
+        (Some(_), _) | (None, None) => {}
+        (None, Some(_)) if job.hushed && !failed_run => {}
+        (None, Some(text)) => reshow(state, job.bounds, text),
     }
 }
 
 /// The wheel was closed while converting: back where it was, without taking focus.
-fn reshow(state: &AppState, bounds: Option<Bounds>, text: String, undo: bool) {
+fn reshow(state: &AppState, bounds: Option<Bounds>, text: String) {
     let Some(bounds) = bounds else {
         return;
     };
@@ -494,7 +496,7 @@ fn reshow(state: &AppState, bounds: Option<Bounds>, text: String, undo: bool) {
     }
     let id = state.next_session();
     let mut model = bare(id, Mode::Hotkey, "Whirl".to_owned(), false);
-    model.note = Some(Note { text, undo });
+    model.note = Some(Note { text });
     *state.session() = Some(Session {
         model: model.clone(),
         actions: Default::default(),
@@ -524,7 +526,7 @@ pub(super) fn wind_down(app: &AppState) {
     cancel(app);
     let text = "Finishing up".to_owned();
     match current(app) {
-        Some(id) => show_in(app, id, text, false),
+        Some(id) => show_in(app, id, text),
         None => notify(app, text),
     }
     let app = app.clone();
@@ -561,17 +563,25 @@ pub fn undo(app: &impl Handle) {
     let app = state.clone();
     thread::spawn(move || {
         let (gone, kept) = plan(&last.created, &last.sources);
-        let result = app.shell.recycle_all(&gone).map(|long| kept.len() + long);
+        // Nothing of it is there any more: Explorer's own undo, or the user, was first.
+        let result = if gone.is_empty() && kept.is_empty() {
+            Ok(None)
+        } else {
+            app.shell
+                .recycle_all(&gone)
+                .map(|long| Some(kept.len() + long))
+        };
         app.post(move |app| undone(app, result, last));
     });
 }
 
-fn undone(app: &AppState, result: Result<usize, String>, last: Last) {
+fn undone(app: &AppState, result: Result<Option<usize>, String>, last: Last) {
     let state = app;
     let (text, again) = match result {
-        Ok(0) => ("Undone".to_owned(), false),
-        Ok(1) => ("Kept 1 changed file".to_owned(), false),
-        Ok(n) => (format!("Kept {n} changed files"), false),
+        Ok(None) => ("Already undone".to_owned(), false),
+        Ok(Some(0)) => ("Undone".to_owned(), false),
+        Ok(Some(1)) => ("Kept 1 changed file".to_owned(), false),
+        Ok(Some(n)) => (format!("Kept {n} changed files"), false),
         Err(text) => (text, true),
     };
     tracing::info!(target: "whirl_lib::wheel::converting", "undo done failed={}", u8::from(again));
@@ -588,7 +598,9 @@ fn undone(app: &AppState, result: Result<usize, String>, last: Last) {
         .as_ref()
         .map(|s| (s.model.session, s.model.note.is_some()));
     match note {
-        Some((id, true)) => show_in(state, id, text, false),
+        Some((id, true)) => show_in(state, id, text),
+        // Ctrl+Z in a wheel of items: it says so there. A running one keeps its progress.
+        Some((id, false)) if state.job().is_none() => show_in(state, id, text),
         Some(_) => {}
         None => notify(app, text),
     }
@@ -722,6 +734,34 @@ mod tests {
             done(&app, Some(outcome(failures)), Vec::new());
             // Only a failure brings the wheel back.
             assert_eq!(app.session().is_some(), comes_back);
+        }
+    }
+
+    #[test]
+    fn a_run_that_worked_closes_its_wheel_and_shows_no_note() {
+        for open in [true, false] {
+            let app = fake_app().0;
+            arm_job(&app);
+            if let Some(job) = app.job().as_mut() {
+                job.session = 1;
+                job.bounds = Some(Bounds {
+                    x: 0,
+                    y: 0,
+                    size: 520,
+                });
+            }
+            if !open {
+                crate::session::close(&app, "test");
+            }
+            let file = std::env::temp_dir().join(format!("whirl-done-{}", std::process::id()));
+            fs::write(&file, b"x").expect("write");
+            let mut worked = outcome(0);
+            worked.created.push(Created {
+                print: whirl_core::undo::fingerprint(&file).expect("fingerprint"),
+                path: file,
+            });
+            done(&app, Some(worked), Vec::new());
+            assert!(!is_open(&app));
         }
     }
 
