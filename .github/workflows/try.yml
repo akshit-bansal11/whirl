@@ -14,50 +14,31 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: trial-linux
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-      - run: cargo build --locked -p whirl-desktop --features e2e --bins --example vpointer
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends sway wtype foot jq fontconfig fonts-dejavu-core
+      - run: cargo build --bin wl
+        working-directory: trials/linux
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends sway wtype foot fontconfig fonts-dejavu-core
       - run: |
           cat > try.sh <<'SH'
-          bin=$PWD/target/debug
+          wl=$(find $PWD -type f -name wl -path '*debug*' | head -1)
           export XDG_RUNTIME_DIR=$(mktemp -d)
           export WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman
-          printf 'output HEADLESS-1 resolution 1280x800\ndefault_border none\nxwayland disable\n' > $XDG_RUNTIME_DIR/conf
+          printf 'output HEADLESS-1 resolution 1280x800 position 0 0\ndefault_border none\nfocus_follows_mouse no\n' > $XDG_RUNTIME_DIR/conf
           sway -c $XDG_RUNTIME_DIR/conf > sway.log 2>&1 &
-          sleep 1; export SWAYSOCK=$(ls $XDG_RUNTIME_DIR/sway-ipc.*)
           sleep 3
           export WAYLAND_DISPLAY=wayland-1
           mkfifo fifo
-          $bin/examples/vpointer < fifo &
+          $wl vpointer < fifo &
           exec 9> fifo
           wtype -M shift -m shift -s 900000 &
-          foot > /dev/null 2>&1 &
-          sleep 3
-          for t in late late,zone late,full; do
-            export HOME=$(mktemp -d)
-            WAYLAND_DEBUG=1 WHIRL_TRY=$t $bin/whirl 2> proto-$t &
-            pid=$!
-            sleep 2
-            echo "move 400 300" >&9
-            sleep 1
-            $bin/whirl --open
-            sleep 1
-            echo "TRY $t: $(grep -ho 'shown pointer=[0-9,]*' $HOME/.local/share/whirl/logs/whirl.log)"
-            grep -E "wl_pointer|wl_seat@[0-9]+.cap|get_layer|keyboard@[0-9]+.enter" proto-$t | head -20
-            echo "move 401 301" >&9
-            sleep 1
-            echo "-- after a move"
-            grep -E "wl_pointer@[0-9]+\.(enter|motion)" proto-$t | head -5
-            wtype -k Escape; sleep 1
-            echo "move 400 300" >&9
-            sleep 1
-            $bin/whirl --open; sleep 1
-            echo "TRY $t second: $(grep -ho "shown pointer=[0-9,]*" $HOME/.local/share/whirl/logs/whirl.log | tail -1)"
-            echo "tree: $(swaymsg -t get_tree | jq -c "[..|select(.app_id?)|[.app_id,.rect,.focused]]")"
-            wtype -k Escape
-            sleep 1
-            kill $pid
-            wait $pid
-          done
+          sleep 2
+          echo "== nothing behind"; echo "move 500 350" >&9; sleep 1
+          WAYLAND_DEBUG=1 $wl overlay layer 3 2>&1 | grep -E "overlay|wl_pointer|get_layer" | head -20
+          echo "== foot behind"; foot > /dev/null 2>&1 & sleep 3; echo "move 400 300" >&9; sleep 1
+          WAYLAND_DEBUG=1 $wl overlay layer 3 2>&1 | grep -E "overlay|wl_pointer|get_layer" | head -20
+          pkill foot; sleep 1
+          echo "== victim behind"; $wl victim 14 & sleep 2; echo "move 500 350" >&9; sleep 1
+          WAYLAND_DEBUG=1 $wl overlay layer 3 2>&1 | grep -E "overlay|wl_pointer|get_layer" | head -20
           SH
           dbus-run-session -- bash try.sh
