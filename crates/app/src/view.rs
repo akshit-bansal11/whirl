@@ -23,7 +23,6 @@ pub const DWELL_MS: u32 = 70;
 const CHILD_DWELL_MS: u32 = 250;
 const HOLD_MS: u32 = 1600;
 const NOTE_MS: u32 = 5000;
-const UNDO_NOTE_MS: u32 = 10_000;
 /// A dropped file waits this long for a choice, counted from the last hover or key press.
 const IDLE_MS: u32 = 20_000;
 
@@ -51,17 +50,15 @@ pub enum Input {
     },
     /// The pointer left the window.
     Left,
-    /// The main button went down. `on_undo`: on the Undo button, whose place only the painter
-    /// knows.
+    /// The main button went down.
     Press {
         x: f32,
         y: f32,
-        on_undo: bool,
     },
-    /// The main button came up, or the pointer was taken away (`on_undo` false).
-    Release {
-        on_undo: bool,
-    },
+    /// The main button came up, or the pointer was taken away.
+    Release,
+    /// Ctrl+Z with the keyboard in the wheel.
+    Undo,
     /// The other button.
     Secondary,
     /// Below zero is the set before.
@@ -188,10 +185,8 @@ pub struct View {
     pub hold: Option<(u32, ItemRef)>,
     lazy: Option<(u32, usize)>,
     dropped: Option<u32>,
-    note: Option<(u32, bool, bool)>,
+    note: Option<(u32, bool)>,
     held_since: Option<Instant>,
-    pub undo_focused: bool,
-    undo_pressed: bool,
     /// Where the mouse was last, on the screen.
     pub mouse: Option<(i32, i32)>,
     pub focused: bool,
@@ -248,24 +243,15 @@ impl View {
                 effects.extend(self.step(Event::Hover(Hit::None), now));
                 effects
             }
-            Input::Press { x, y, on_undo } => {
-                self.undo_pressed = on_undo;
-                if on_undo {
-                    return Vec::new();
-                }
+            Input::Press { x, y } => {
                 let mut effects = self.stop_dwell();
                 let under = hit_at(&self.state, x, y);
                 effects.extend(self.step(Event::Press(under), now));
                 effects
             }
-            Input::Release { on_undo } => {
-                // A release elsewhere leaves the flag: the next press sets it anew.
-                if on_undo && std::mem::take(&mut self.undo_pressed) {
-                    vec![Effect::Undo]
-                } else {
-                    self.step(Event::Release, now)
-                }
-            }
+            Input::Release => self.step(Event::Release, now),
+            Input::Undo if self.state.model.is_some() => vec![Effect::Undo],
+            Input::Undo => Vec::new(),
             Input::Secondary => self.step(Event::Back, now),
             Input::Scroll(delta) => self.step(Event::Spin(delta), now),
             Input::Key { key, repeat } => self.key(key, repeat, now),
@@ -372,14 +358,6 @@ impl View {
     fn key(&mut self, key: Key, repeat: bool, now: Instant) -> Vec<Effect> {
         if self.state.model.is_none() {
             return Vec::new();
-        }
-        // The Undo button takes its own keys.
-        if self.undo_focused && matches!(key, Key::Enter | Key::Char(' ')) {
-            return if repeat {
-                Vec::new()
-            } else {
-                vec![Effect::Undo]
-            };
         }
         let mut effects = Vec::new();
         if key == Key::Escape {
@@ -535,17 +513,13 @@ impl View {
             effects.extend(self.restart_idle());
         }
 
-        let undoable = note_of(&self.state).is_some_and(|note| note.undo);
-        let note = session.map(|id| (id, expires(&self.state), undoable));
+        let note = session.map(|id| (id, expires(&self.state)));
         if note != self.note {
             self.note = note;
             effects.push(Effect::StopTimer(TimerId::Note));
-            if let Some((_, true, undo)) = note {
-                let ms = if undo { UNDO_NOTE_MS } else { NOTE_MS };
-                effects.push(Effect::StartTimer(TimerId::Note, ms));
+            if let Some((_, true)) = note {
+                effects.push(Effect::StartTimer(TimerId::Note, NOTE_MS));
             }
-            // Enter or Space then undoes, without a mouse.
-            self.undo_focused = undoable;
         }
 
         effects.push(Effect::Draw);
@@ -597,7 +571,6 @@ impl View {
             enter: if enter < 1.0 { ease_out(enter) } else { 1.0 },
             pose,
             hold,
-            undo_focused: self.undo_focused,
             focused: self.focused,
         };
         let moves = enter < 1.0 || shifting || (self.held_since.is_some() && hold < 1.0);

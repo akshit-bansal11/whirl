@@ -135,6 +135,14 @@ sleep 1
 shot converted
 ls -l "$drop"
 check "wrote a file beside it" bash -c "[ \$(ls '$drop' | wc -l) -ge 2 ]"
+# The wheel closed by itself; Command+Z in the next one takes the conversion back.
+"$poke" sleep:4000 move:400:300
+hold
+sleep 1
+"$poke" tap:6:$((opt + 1048576)) sleep:2000
+check "Command+Z undoes" bash -c "[ \$(ls '$drop' | wc -l) -eq 1 ]"
+"$poke" tap:53:$opt sleep:300
+letgo
 kill "$source_pid" 2>/dev/null
 "$poke" tap:53:0 sleep:6000
 

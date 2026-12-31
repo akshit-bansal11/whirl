@@ -243,7 +243,6 @@ fn only_a_wheel_with_a_note_survives_a_blur() {
     assert!(!is_notice(&model));
     model.note = Some(Note {
         text: String::new(),
-        undo: false,
     });
     assert!(is_notice(&model));
 }
