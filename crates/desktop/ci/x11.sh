@@ -76,7 +76,7 @@ check "starts again" seen "ready" 2
 check "registers in the tray" seen "tray registered"
 sleep 3
 item=$(cat "$work/tray" 2> /dev/null)
-gdbus call --session --dest "$item" --object-path /MenuBar --method com.canonical.dbusmenu.GetLayout 0 -1 "[]" > "$out/menu.txt"
+gdbus call --session --dest "$item" --object-path /MenuBar --method com.canonical.dbusmenu.GetLayout 0 "int32 -1" "@as []" > "$out/menu.txt"
 cat "$out/menu.txt"
 check "the menu lists its entries" grep -q "Open Whirl.*Settings.*Quit" "$out/menu.txt"
 
@@ -145,6 +145,9 @@ for x in 140 200 300 450 600; do
 done
 hold
 check "opens during a drag" seen "open mode=drag"
+sleep 0.5
+if grep -qF "drag enter files=1" "$log"; then echo "NOTE taken with the pointer at rest"; else echo "NOTE not taken with the pointer at rest"; fi
+xdotool mousemove 605 355 mousemove 610 350 mousemove 600 350
 check "takes the file" seen "drag enter files=1"
 check "offers formats" seen "menu pages="
 sleep 1
@@ -165,6 +168,8 @@ check "wrote a file beside it" bash -c "[ \$(ls '$drop' | wc -l) -ge 2 ]"
 kill "$source_pid" 2> /dev/null
 xdotool key Escape
 sleep 6
+
+cat "$out/source.log"
 
 echo "== without a compositor"
 kill "$compositor"

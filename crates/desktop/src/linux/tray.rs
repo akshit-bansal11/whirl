@@ -54,7 +54,12 @@ fn entries(shown: &Shown) -> [(i32, &'static str, Option<Command>, bool); 6] {
     [
         (1, "Open Whirl", Some(Command::Open), true),
         (2, "Undo last conversion", Some(Command::Undo), shown.undo),
-        (3, "Cancel conversion", Some(Command::Cancel), shown.converting),
+        (
+            3,
+            "Cancel conversion",
+            Some(Command::Cancel),
+            shown.converting,
+        ),
         (4, "Settings", None, true),
         (5, NO_SETTINGS, None, true),
         (6, "Quit", Some(Command::Quit), true),

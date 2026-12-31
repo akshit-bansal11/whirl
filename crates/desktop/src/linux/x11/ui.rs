@@ -86,7 +86,11 @@ pub fn init(app: &AppState) {
 /// When the loop has to call [`fire`] next.
 pub fn deadline() -> Option<Instant> {
     let d = DUE.get();
-    d.timers.into_iter().chain([d.frame, d.warm]).flatten().min()
+    d.timers
+        .into_iter()
+        .chain([d.frame, d.warm])
+        .flatten()
+        .min()
 }
 
 /// Carries out what is due.
@@ -373,10 +377,7 @@ fn pointer(at: (i16, i16)) {
 pub fn local((x, y): (i16, i16)) -> (i16, i16) {
     let corner = with(|ui| ui.bounds.map(|b| (b.x, b.y))).flatten();
     let (left, top) = corner.unwrap_or_default();
-    (
-        (i32::from(x) - left) as i16,
-        (i32::from(y) - top) as i16,
-    )
+    ((i32::from(x) - left) as i16, (i32::from(y) - top) as i16)
 }
 
 /// The mouse moved. A choice made by keys stays while it rests.

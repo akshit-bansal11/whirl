@@ -28,7 +28,11 @@ pub fn create() -> R<()> {
         .allowed_depths
         .iter()
         .find(|d| d.depth == 32)
-        .and_then(|d| d.visuals.iter().find(|v| v.class == VisualClass::TRUE_COLOR));
+        .and_then(|d| {
+            d.visuals
+                .iter()
+                .find(|v| v.class == VisualClass::TRUE_COLOR)
+        });
     let (depth, visual) = deep.map_or((screen.root_depth, screen.root_visual), |v| {
         (32, v.visual_id)
     });
@@ -75,8 +79,13 @@ pub fn create() -> R<()> {
         AtomEnum::STRING,
         b"whirl\0Whirl\0",
     )?;
-    x.conn
-        .change_property8(PropMode::REPLACE, window, a._NET_WM_NAME, a.UTF8_STRING, b"Whirl")?;
+    x.conn.change_property8(
+        PropMode::REPLACE,
+        window,
+        a._NET_WM_NAME,
+        a.UTF8_STRING,
+        b"Whirl",
+    )?;
     x.conn.change_property32(
         PropMode::REPLACE,
         window,
@@ -200,9 +209,7 @@ pub fn shape(size: u32, ring_open: bool) {
     } else {
         (shape::SK::BOUNDING, shape::SK::INPUT)
     };
-    let _ = x
-        .conn
-        .shape_mask(shape::SO::SET, other, window, 0, 0, NONE);
+    let _ = x.conn.shape_mask(shape::SO::SET, other, window, 0, 0, NONE);
     let _ = x.conn.shape_rectangles(
         shape::SO::SET,
         cut,

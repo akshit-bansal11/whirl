@@ -179,7 +179,11 @@ impl X {
     }
 
     pub fn input_focus(&self) -> Window {
-        let reply = self.conn.get_input_focus().ok().and_then(|c| c.reply().ok());
+        let reply = self
+            .conn
+            .get_input_focus()
+            .ok()
+            .and_then(|c| c.reply().ok());
         reply.map_or(NONE, |r| r.focus)
     }
 
@@ -191,7 +195,11 @@ impl X {
 
     /// The pointer on the screen, and the buttons and modifiers that are down.
     pub fn pointer(&self) -> ((i16, i16), u16) {
-        let reply = self.conn.query_pointer(self.root).ok().and_then(|c| c.reply().ok());
+        let reply = self
+            .conn
+            .query_pointer(self.root)
+            .ok()
+            .and_then(|c| c.reply().ok());
         reply.map_or(((0, 0), 0), |r| ((r.root_x, r.root_y), u16::from(r.mask)))
     }
 
@@ -207,17 +215,33 @@ impl X {
     /// Answers a program that asks for what is on Whirl's clipboard.
     pub fn give_clipboard(&self, e: &SelectionRequestEvent) {
         let a = &self.atoms;
-        let property = if e.property == NONE { e.target } else { e.property };
+        let property = if e.property == NONE {
+            e.target
+        } else {
+            e.property
+        };
         let texts = [a.UTF8_STRING, a.TEXT_PLAIN, AtomEnum::STRING.into()];
         let given = if e.target == a.TARGETS {
             let all = [a.TARGETS, a.UTF8_STRING, a.TEXT_PLAIN];
             self.conn
-                .change_property32(PropMode::REPLACE, e.requestor, property, AtomEnum::ATOM, &all)
+                .change_property32(
+                    PropMode::REPLACE,
+                    e.requestor,
+                    property,
+                    AtomEnum::ATOM,
+                    &all,
+                )
                 .is_ok()
         } else if texts.contains(&e.target) {
             let text = lock(&self.clipboard).clone();
             self.conn
-                .change_property8(PropMode::REPLACE, e.requestor, property, e.target, text.as_bytes())
+                .change_property8(
+                    PropMode::REPLACE,
+                    e.requestor,
+                    property,
+                    e.target,
+                    text.as_bytes(),
+                )
                 .is_ok()
         } else {
             false
@@ -255,7 +279,9 @@ impl X {
         if owner == NONE || owner == self.wheel() {
             return None;
         }
-        read(selection, target, self.atoms.WHIRL_DATA).ok().flatten()
+        read(selection, target, self.atoms.WHIRL_DATA)
+            .ok()
+            .flatten()
     }
 }
 

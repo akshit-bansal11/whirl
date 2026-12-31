@@ -79,7 +79,9 @@ fn nudge() {
     let x = x::get();
     for step in [1, -1] {
         // 6 is a motion, and 1 says it is relative.
-        let _ = x.conn.xtest_fake_input(6, 1, CURRENT_TIME, NONE, step, 0, 0);
+        let _ = x
+            .conn
+            .xtest_fake_input(6, 1, CURRENT_TIME, NONE, step, 0, 0);
     }
     let _ = x.conn.flush();
 }
@@ -176,6 +178,7 @@ pub fn message(app: &AppState, e: &ClientMessageEvent) {
     let data = e.data.as_data32();
     let source = data[0];
     if e.type_ == a.XdndEnter {
+        tracing::info!("drag over the window");
         OVER.set(Over {
             source,
             ..Over::default()
@@ -260,8 +263,8 @@ fn dropped(app: &AppState) {
     let x = x::get();
     let (source, carried, at) =
         OVER.with_borrow(|over| (over.source, over.carried.clone(), over.at));
-    let taken = feed(DragEvent::Drop).is_some()
-        && !matches!(carried, None | Some(Dragged::Nothing));
+    let taken =
+        feed(DragEvent::Drop).is_some() && !matches!(carried, None | Some(Dragged::Nothing));
     let reply = [
         x.wheel(),
         u32::from(taken),

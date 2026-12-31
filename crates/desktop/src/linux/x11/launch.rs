@@ -147,7 +147,11 @@ fn start(mut command: Command) -> Result<Launched, String> {
 /// Presses the modifiers, taps the key and lets go.
 fn tap(mods: &[u16], key: u16) -> Result<(), String> {
     let x = x::get();
-    let codes: Option<Vec<u8>> = mods.iter().chain([&key]).map(|&k| keys::code_of(k)).collect();
+    let codes: Option<Vec<u8>> = mods
+        .iter()
+        .chain([&key])
+        .map(|&k| keys::code_of(k))
+        .collect();
     let codes = codes.ok_or_else(|| NO_KEYS.to_owned())?;
     let downs = codes.iter().map(|&c| (KEY_PRESS_EVENT, c));
     let ups = codes.iter().rev().map(|&c| (KEY_RELEASE_EVENT, c));
