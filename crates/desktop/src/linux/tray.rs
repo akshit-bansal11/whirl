@@ -45,6 +45,9 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 type Chosen = Arc<dyn Fn(Command) + Send + Sync>;
 type Properties = HashMap<String, Value<'static>>;
 type Layout = (i32, Properties, Vec<Value<'static>>);
+type Pixels = Vec<(i32, i32, Vec<u8>)>;
+/// Icon name, pictures, title, text.
+type ToolTip = (String, Pixels, String, String);
 
 /// The entries: number, words, what it does, shown.
 fn entries(shown: &Shown) -> [(i32, &'static str, Option<Command>, bool); 6] {
@@ -99,7 +102,7 @@ impl Item {
         self.pixels.clone()
     }
     #[zbus(property, name = "ToolTip")]
-    fn tool_tip(&self) -> (String, Vec<(i32, i32, Vec<u8>)>, String, String) {
+    fn tool_tip(&self) -> ToolTip {
         let text = lock(&self.shown).tooltip.clone();
         (String::new(), Vec::new(), text, String::new())
     }
