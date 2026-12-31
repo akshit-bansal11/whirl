@@ -201,10 +201,7 @@ pub fn column(kind: Kind, items: &[Item], width: i32, visible: i32, m: &dyn Meas
                 // Only as wide as the box and its focus frame: the text is beside it.
                 places.push(placed(at, rect(pad, y, px(18), px(22))));
                 let h = m.text(Font::Body, text, inner - px(26)).1.max(px(22));
-                places.push(beside(
-                    at,
-                    rect(pad + px(26), y + px(1), inner - px(26), h),
-                ));
+                places.push(beside(at, rect(pad + px(26), y + px(1), inner - px(26), h)));
                 y += h + if hint_next { px(2) } else { px(10) };
             }
             Item::Steps { names, .. } => {
@@ -351,12 +348,7 @@ pub fn frame(
     let mut out = Frame {
         title: rect(px(20), px(12), px(420), px(26)),
         undo: rect(width - margin - px(72), px(8), px(72), px(30)),
-        status: rect(
-            width - margin - px(72 + 12 + 160),
-            px(14),
-            px(160),
-            px(22),
-        ),
+        status: rect(width - margin - px(72 + 12 + 160), px(14), px(160), px(22)),
         ..Frame::default()
     };
 

@@ -128,10 +128,7 @@ fn steps_grid_and_bar() {
     }]);
     assert_eq!(rects(&grid), [rect(10, 10, 266, 46)]);
     for (shown, height) in [(true, 30), (false, 20)] {
-        let bar = panel(&[Item::Progress {
-            permille: 0,
-            shown,
-        }]);
+        let bar = panel(&[Item::Progress { permille: 0, shown }]);
         assert_eq!((bar.height, bar.places[0].shown), (height, shown));
     }
 }
