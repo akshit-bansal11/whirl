@@ -517,7 +517,8 @@ jobs:
           find target/debug -type f -name 'whirl_convert-*' -perm -u+x | while read -r exe; do
             ln -sf "$MEDIA" "$(dirname "$exe")/whirl-media"
           done
-          cargo test --locked -p whirl-convert -- --nocapture
+          # HEIC and AVIF need our own whirl-media: on Linux they run below.
+          cargo test --locked -p whirl-convert -- --nocapture --skip heif_tests
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -527,7 +528,7 @@ jobs:
 
       # The system's libcurl is another one on the oldest Linux the program is for: its website
       # icons and downloads are tested against that one too, with the runner's own toolchain.
-      - name: Icons and downloads on glibc 2.28
+      - name: Icons, downloads, HEIC and AVIF on glibc 2.28
         if: runner.os == 'Linux'
         env:
           IMAGE: almalinux:8@sha256:768bedc30fe0a536adb0a65d2eddb7caad364e514fbddd0ae9e026975f590342
@@ -542,7 +543,7 @@ jobs:
               find /tmp/target/debug/deps -type f -name "whirl_convert-*" -perm -u+x | while read -r exe; do
                 ln -sf /src/media-out/whirl-media "$(dirname "$exe")/whirl-media"
               done
-              cargo test --locked -p whirl-convert --lib -- addon:: item_icon:: curl:: net::'
+              cargo test --locked -p whirl-convert --lib -- addon:: item_icon:: curl:: net:: heif_tests::'
 
       # How large the program is, to hold against the branch it goes into.
       - name: Size of the converter

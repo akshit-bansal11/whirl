@@ -4,9 +4,13 @@
 //! profile.
 
 use std::borrow::Cow;
+#[cfg(not(target_os = "macos"))]
+use std::fs::File;
 use std::io::Cursor;
 #[cfg(not(target_os = "macos"))]
 use std::io::{Read, Write};
+#[cfg(not(target_os = "macos"))]
+use std::os::fd::FromRawFd;
 #[cfg(not(target_os = "macos"))]
 use std::process::{Command, Stdio};
 
@@ -26,12 +30,13 @@ use imageio::{decode as other, encode as other_encode};
 
 /// Read through `whirl-media`.
 #[cfg(not(target_os = "macos"))]
-const BY_MEDIA: &[&str] = &["jpg", "bmp", "dib", "tiff", "dds", "ico", "cur"];
+const BY_MEDIA: &[&str] = &[
+    "jpg", "bmp", "dib", "tiff", "dds", "ico", "cur", "heic", "heif", "avif",
+];
 /// Nothing here reads these.
 #[cfg(not(target_os = "macos"))]
 const UNREAD: &[&str] = &[
-    "heic", "heif", "avif", "jxr", "wdp", "cr2", "cr3", "nef", "arw", "dng", "orf", "rw2", "raf",
-    "pef", "srw",
+    "jxr", "wdp", "cr2", "cr3", "nef", "arw", "dng", "orf", "rw2", "raf", "pef", "srw",
 ];
 const FAILED: &str = "This picture could not be converted";
 
@@ -77,8 +82,20 @@ fn too_large() -> Error {
 }
 
 #[cfg(not(target_os = "macos"))]
-/// One run of `whirl-media`, the input on stdin and the result from stdout.
-fn media(before: &[&str], after: &[&str], input: &[u8], most: u64) -> Result<Vec<u8>, Error> {
+/// One run of `whirl-media`, the input on stdin and the result from stdout. With `seek` the input
+/// is a file in memory, for a demuxer that goes back and forth.
+fn media(
+    before: &[&str],
+    after: &[&str],
+    input: &[u8],
+    seek: bool,
+    most: u64,
+) -> Result<Vec<u8>, Error> {
+    let (protocol, name, stdin) = if seek {
+        ("file", "/dev/stdin", Stdio::from(in_memory(input)?))
+    } else {
+        ("pipe", "pipe:0", Stdio::piped())
+    };
     let failed = || Error::new(FAILED);
     let mut command = Command::new(media_program().ok_or_else(not_here)?);
     command
@@ -87,25 +104,27 @@ fn media(before: &[&str], after: &[&str], input: &[u8], most: u64) -> Result<Vec
             "-loglevel",
             "error",
             "-protocol_whitelist",
-            "pipe",
+            protocol,
         ])
         .args(before)
-        .args(["-i", "pipe:0"])
+        .args(["-i", name])
         .args(after)
         .args(["-f", "image2pipe", "pipe:1"])
-        .stdin(Stdio::piped())
+        .stdin(stdin)
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
     die_with_us(&mut command);
     let mut child = command.spawn()?;
-    let mut to = child.stdin.take().ok_or_else(failed)?;
+    let to = child.stdin.take();
     let from = child.stdout.take().ok_or_else(failed)?;
     let mut out = Vec::new();
     let read = std::thread::scope(|scope| {
         // A program that stops reading shows in its status.
-        scope.spawn(move || {
-            let _ = to.write_all(input);
-        });
+        if let Some(mut to) = to {
+            scope.spawn(move || {
+                let _ = to.write_all(input);
+            });
+        }
         let read = from.take(most).read_to_end(&mut out);
         if out.len() as u64 >= most {
             let _ = child.kill();
@@ -119,6 +138,46 @@ fn media(before: &[&str], after: &[&str], input: &[u8], most: u64) -> Result<Vec
     } else {
         Err(failed())
     }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn in_memory(bytes: &[u8]) -> Result<File, Error> {
+    // SAFETY: a fixed name; the descriptor that comes back is owned by nobody else.
+    let made = unsafe { libc::memfd_create(c"whirl".as_ptr(), libc::MFD_CLOEXEC) };
+    if made < 0 {
+        return Err(std::io::Error::last_os_error().into());
+    }
+    // SAFETY: as above.
+    let mut file = unsafe { File::from_raw_fd(made) };
+    file.write_all(bytes)?;
+    Ok(file)
+}
+
+/// HEIC or AVIF, by the brand of the first box.
+#[cfg(not(target_os = "macos"))]
+fn is_heif(file: &[u8]) -> bool {
+    const BRANDS: [&[u8]; 10] = [
+        b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"mif1", b"msf1", b"avif", b"avis",
+    ];
+    file.get(4..8) == Some(b"ftyp".as_slice())
+        && file.get(8..12).is_some_and(|brand| BRANDS.contains(&brand))
+}
+
+/// Whether a size the file states (`ispe`: of a picture, a tile or a whole grid) is over the
+/// limit. The decoder's own limit does not cover the picture a grid is put together into.
+#[cfg(not(target_os = "macos"))]
+fn states_more_than(file: &[u8], max_pixels: u64) -> bool {
+    let number = |at: usize| {
+        let bytes = file.get(at..at + 4)?.try_into().ok()?;
+        Some(u64::from(u32::from_be_bytes(bytes)))
+    };
+    file.windows(4)
+        .enumerate()
+        .filter(|(_, name)| *name == b"ispe")
+        .any(|(at, _)| {
+            let size = number(at + 8).zip(number(at + 12));
+            size.is_some_and(|(w, h)| w.saturating_mul(h) > max_pixels)
+        })
 }
 
 fn png(file: &[u8], max_pixels: u64) -> Result<(Img, Vec<u8>), Error> {
@@ -176,6 +235,9 @@ pub fn decode(file: &[u8], _largest: bool, max_pixels: u64) -> Result<(Img, Vec<
 
 #[cfg(not(target_os = "macos"))]
 fn other(file: &[u8], _: bool, max_pixels: u64) -> Result<(Img, Vec<u8>), Error> {
+    if is_heif(file) {
+        return heif(file, max_pixels);
+    }
     let demuxer = match file {
         [0xff, 0xd8, 0xff, ..] => "jpeg_pipe",
         [b'B', b'M', ..] => "bmp_pipe",
@@ -192,7 +254,7 @@ fn other(file: &[u8], _: bool, max_pixels: u64) -> Result<(Img, Vec<u8>), Error>
         before.extend(["-frame_size", &whole]);
     }
     let after = ["-frames:v", "1", "-c:v", "png"];
-    let made = media(&before, &after, file, max_pixels.saturating_mul(8))?;
+    let made = media(&before, &after, file, false, max_pixels.saturating_mul(8))?;
     let (mut img, _) = png(&made, max_pixels)?;
     let mut icc = Vec::new();
     if let Some(info) = meta::jpeg(file) {
@@ -202,6 +264,20 @@ fn other(file: &[u8], _: bool, max_pixels: u64) -> Result<(Img, Vec<u8>), Error>
         }
     }
     Ok((img, icc))
+}
+
+#[cfg(not(target_os = "macos"))]
+/// HEIC and AVIF. `whirl-media` puts the tiles of a grid together, turns and mirrors as the file
+/// says, adds the transparency and keeps the colour profile.
+fn heif(file: &[u8], max_pixels: u64) -> Result<(Img, Vec<u8>), Error> {
+    if states_more_than(file, max_pixels) {
+        return Err(too_large());
+    }
+    let pixels = max_pixels.to_string();
+    let before = ["-max_pixels", &pixels, "-f", "mov"];
+    let after = ["-frames:v", "1", "-c:v", "png"];
+    let made = media(&before, &after, file, true, max_pixels.saturating_mul(8))?;
+    png(&made, max_pixels)
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -308,7 +384,7 @@ fn other_encode(img: &Img, options: &Options) -> Result<Vec<u8>, Error> {
     };
     let png = write_png(img, &[])?;
     let most = u64::from(img.w) * u64::from(img.h) * 8 + (1 << 20);
-    let mut out = media(&["-f", "png_pipe"], after, &png, most)?;
+    let mut out = media(&["-f", "png_pipe"], after, &png, false, most)?;
     // One APP2 segment holds a profile of up to 65519 bytes; a larger one is left out.
     if options.format == Format::Jpg
         && (1..=65_519).contains(&options.icc.len())
@@ -323,3 +399,7 @@ fn other_encode(img: &Img, options: &Options) -> Result<Vec<u8>, Error> {
     }
     Ok(out)
 }
+
+#[cfg(all(test, not(target_os = "macos")))]
+#[path = "system/heif_tests.rs"]
+mod heif_tests;
