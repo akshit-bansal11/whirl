@@ -1104,7 +1104,6 @@ impl Painter {
         let top = C as f32 - metrics.height.min(NOTE_SIDE) / 2.0;
         Ok(NoteBox { text: layout, top })
     }
-    }
 
     /// Draws the wheel of `state` over the whole of `surface`.
     pub fn draw(

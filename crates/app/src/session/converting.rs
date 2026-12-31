@@ -767,7 +767,6 @@ mod tests {
 
     #[test]
     fn a_run_that_made_nothing_keeps_the_earlier_undo() {
-
         let file = std::env::temp_dir().join(format!("whirl-undo-{}", std::process::id()));
         fs::write(&file, b"x").expect("write");
         let made = Created {

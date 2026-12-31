@@ -18,8 +18,8 @@ use std::path::PathBuf;
 
 use tiny_skia::{Path, PathBuilder, Transform};
 use whirl_app::look::{
-    self, Drawn, Matrix, NOTE_BASELINE, NOTE_FONT, NOTE_LINE, NOTE_SIDE, PICTURE_GROW,
-    Rgba, STILL, about, about_centre, chain,
+    self, Drawn, Matrix, NOTE_BASELINE, NOTE_FONT, NOTE_LINE, NOTE_SIDE, PICTURE_GROW, Rgba, STILL,
+    about, about_centre, chain,
 };
 use whirl_app::motion::{Lit, Pose};
 use whirl_core::geometry::{C, CHAR, HUB, R, SIZE, pt, sector};

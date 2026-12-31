@@ -438,7 +438,6 @@ fn steps(
         .ok_or_else(|| "Could not move the downloaded file".to_owned())
 }
 
-
 /// Downloads what `plan` says into `dest`, never over a file that is there. Whatever happens, no
 /// half file stays.
 #[allow(clippy::too_many_arguments)]

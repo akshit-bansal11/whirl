@@ -471,9 +471,7 @@ fn toggle(state: &AppState, chord: Option<(u32, u16)>) {
         if !app.claim_keyboard(hwnd) {
             return;
         }
-        session.model.note = lock(&state.problem)
-            .take()
-            .map(|text| Note { text });
+        session.model.note = lock(&state.problem).take().map(|text| Note { text });
     }
     let model = session.model.clone();
     *lock(&state.session) = Some(session);
