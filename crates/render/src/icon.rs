@@ -28,7 +28,7 @@ pub(crate) struct Glyph {
 
 #[derive(Default)]
 pub(crate) struct Icons {
-    drawn: HashMap<(String, u32, u32, u32, bool, u8), Option<Glyph>>,
+    drawn: HashMap<(String, u32, u32, u32, bool), Option<Glyph>>,
     pictures: HashMap<(String, u32), Option<Arc<Pixmap>>>,
 }
 
@@ -136,12 +136,11 @@ impl Icons {
         weight: IconWeight,
     ) -> Option<Glyph> {
         let key = (
-            name.to_owned(),
+            format!("{}{name}", weight as u8),
             side.to_bits(),
             fx.to_bits(),
             fy.to_bits(),
             system,
-            weight as u8,
         );
         if let Some(glyph) = self.drawn.get(&key) {
             return glyph.clone();
