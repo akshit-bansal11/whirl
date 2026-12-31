@@ -441,6 +441,98 @@ pub fn ring_label(a0: f64, a1: f64, label: &str, width: Measure<'_>) -> Fitted {
     fitted.unwrap_or_else(|| old(&clip(label, LABEL_MAX)))
 }
 
+/// The name in the middle of the hub: its size, one or two lines, and where they and the line
+/// under them go.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HubName {
+    pub font: f64,
+    pub text: String,
+    /// The second line, empty when there is none.
+    pub more: String,
+    /// The baselines of the two lines.
+    pub text_y: f64,
+    pub more_y: f64,
+    /// The baseline of the small line under the name.
+    pub low_y: f64,
+}
+
+const HUB_FONTS: [f64; 5] = [18.0, 16.0, 14.0, 12.0, 11.0];
+// Under the middle of the hub: the name, the top of two lines and the small line under them.
+const HUB_NAME: f64 = 6.0;
+const HUB_BLOCK: f64 = -12.4;
+const HUB_LOW: f64 = 27.0;
+const HUB_LOW_FONT: f64 = 13.0;
+
+/// How wide a line with this baseline may be and stay inside the hub.
+fn hub_room(baseline: f64, font: f64) -> f64 {
+    let dy = baseline - C;
+    let far = (dy - font * 0.8).abs().max((dy + font * 0.2).abs());
+    2.0 * ((HUB - MARGIN).powi(2) - far * far).max(0.0).sqrt()
+}
+
+/// A name that fits is where it always was; a longer one is broken in two, made smaller or, at
+/// last, cut.
+pub fn hub_name(name: &str, width: Measure<'_>) -> HubName {
+    let at = |text: &str, more: &str, font: f64| {
+        let first = if more.is_empty() {
+            C + HUB_NAME
+        } else {
+            C + HUB_BLOCK + font * 0.8
+        };
+        let second = first + font + LEADING;
+        let bottom = if more.is_empty() { first } else { second } + font * 0.2;
+        HubName {
+            font,
+            text: text.to_owned(),
+            more: more.to_owned(),
+            text_y: first,
+            more_y: second,
+            // Pushed down only when the name reaches it.
+            low_y: (bottom + HUB_LOW_FONT * 0.8 + 0.4).max(C + HUB_LOW),
+        }
+    };
+    let fits = |name: &HubName, width: Measure<'_>| {
+        [(&name.text, name.text_y), (&name.more, name.more_y)]
+            .into_iter()
+            .all(|(text, y)| text.is_empty() || width(text, name.font) <= hub_room(y, name.font))
+    };
+    for font in HUB_FONTS {
+        let one = at(name, "", font);
+        if fits(&one, &mut *width) {
+            return one;
+        }
+        if let Some((a, b)) = halves(name, font, &mut *width) {
+            let two = at(&a, &b, font);
+            if fits(&two, &mut *width) {
+                return two;
+            }
+        }
+    }
+    let font = HUB_FONTS[HUB_FONTS.len() - 1];
+    let pair = halves(name, font, &mut *width);
+    let cut = (1..label_width(name)).rev().find_map(|max| {
+        let two = pair
+            .as_ref()
+            .map(|(a, b)| at(&clip(a, max), &clip(b, max), font));
+        two.filter(|two| fits(two, &mut *width))
+            .or_else(|| Some(at(&clip(name, max), "", font)).filter(|one| fits(one, &mut *width)))
+    });
+    cut.unwrap_or_else(|| at(&clip(name, 1), "", font))
+}
+
+/// The small line under a name: whole at its usual place, cut to the hub where it was pushed down.
+pub fn hub_low_text(low: &str, low_y: f64, width: Measure<'_>) -> String {
+    if low_y <= C + HUB_LOW {
+        return low.to_owned();
+    }
+    let room = hub_room(low_y, HUB_LOW_FONT);
+    (1..=label_width(low))
+        .rev()
+        .map(|max| clip(low, max))
+        .find(|text| width(text, HUB_LOW_FONT) <= room)
+        .unwrap_or_default()
+}
+
 /// sRGB `0xRRGGBB` as linear light.
 pub fn linear(rgb: u32) -> [f64; 3] {
     let channel = |shift: u32| {
@@ -919,5 +1011,58 @@ mod tests {
             (at.text.as_str(), at.more.as_str(), at.font),
             ("Sound", "as it is", 13.0)
         );
+    }
+
+    fn assert_hub(name: &str) -> HubName {
+        let at = hub_name(name, &mut text_width);
+        for (text, y) in [(&at.text, at.text_y), (&at.more, at.more_y)] {
+            if !text.is_empty() {
+                let (half, dy) = (text_width(text, at.font) / 2.0, y - C);
+                for edge in [dy - at.font * 0.8, dy + at.font * 0.2] {
+                    assert!(half.hypot(edge) <= HUB - MARGIN + 1e-9, "{name}: {at:?}");
+                }
+            }
+        }
+        // The file name above ends at -13.4; the small line below stays inside the hub.
+        assert!(at.text_y - at.font * 0.8 - C >= -13.4, "{at:?}");
+        assert!(at.low_y + 0.2 * HUB_LOW_FONT - C < HUB - MARGIN, "{at:?}");
+        assert!(at.font >= 11.0, "{at:?}");
+        at
+    }
+
+    #[test]
+    fn a_name_in_the_hub_stays_inside_it() {
+        for name in ["Files", "Subtitles", "Scroll mode"] {
+            let at = assert_hub(name);
+            assert_eq!(
+                (
+                    at.text.as_str(),
+                    at.more.as_str(),
+                    at.font,
+                    at.text_y,
+                    at.low_y
+                ),
+                (name, "", 18.0, C + 6.0, C + 27.0)
+            );
+        }
+        let at = assert_hub("Sound as it is");
+        assert_eq!(
+            (at.text.as_str(), at.more.as_str(), at.font),
+            ("Sound", "as it is", 18.0)
+        );
+        let defaults = crate::defaults::defaults();
+        for slot in defaults.sets.iter().flat_map(|s| s.slots.iter().flatten()) {
+            assert_hub(&slot.label);
+        }
+        for name in [
+            "Pneumonoultramicroscopicsilicovolcanoconi",
+            "Looks and prints grey; colour data stays",
+            "Звук как есть, без изменений",
+            "音声をそのまま保存します",
+            "الصوت كما هو",
+            "ध्वनि जैसी है वैसी",
+        ] {
+            assert_hub(name);
+        }
     }
 }
