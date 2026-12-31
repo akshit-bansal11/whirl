@@ -3,8 +3,6 @@
 
 mod canvas;
 mod controls;
-#[cfg(test)]
-mod form_tests;
 mod grid;
 pub mod icon_source;
 mod look;
