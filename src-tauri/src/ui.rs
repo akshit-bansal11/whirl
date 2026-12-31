@@ -19,7 +19,7 @@ use windows::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyState, ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
     VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_DOWN, VK_ESCAPE, VK_F4, VK_LEFT, VK_LWIN, VK_MENU,
-    VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_RWIN, VK_UP,
+    VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_RWIN, VK_SHIFT, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetCursorPos, KillTimer, SC_KEYMENU, SPI_GETCLIENTAREAANIMATION, SPI_GETHIGHCONTRAST,
@@ -202,17 +202,6 @@ impl Ui {
         ((x * SIZE / side) as f32, (y * SIZE / side) as f32)
     }
 
-    fn on_undo(&mut self, (x, y): (f32, f32)) -> bool {
-        let Some(painter) = self.painter.as_mut() else {
-            return false;
-        };
-        painter
-            .undo_button(&self.view.state)
-            .is_some_and(|[left, top, right, bottom]| {
-                (left..=right).contains(&x) && (top..=bottom).contains(&y)
-            })
-    }
-
     /// Ends an opening fade that is over by the clock. `WM_TIMER` comes after everything else in
     /// the queue, so whatever does arrive finishes the fade too.
     fn settle(&mut self) {
@@ -350,14 +339,6 @@ impl Ui {
             let (x, y) = screen(place.x, place.icon_y);
             at.push_str(&format!("{}@{x},{y};", place.label));
         }
-        if let Some([left, top, right, bottom]) = self
-            .painter
-            .as_mut()
-            .and_then(|p| p.undo_button(&self.view.state))
-        {
-            let (x, y) = screen((left + right) / 2.0, (top + bottom) / 2.0);
-            at.push_str(&format!("Undo@{x},{y};"));
-        }
         let set = model
             .sets
             .get(self.view.state.set)
@@ -453,7 +434,7 @@ fn in_session(app: &AppState, effect: Effect) {
                 let _ = wheel::activate(app, session, &item);
             } else {
                 // Its release never arrived.
-                run(Input::Release { on_undo: false });
+                run(Input::Release);
             }
         }
         Effect::CancelHold => wheel::cancel_hold(app),
@@ -686,6 +667,14 @@ fn key_down(code: u16, repeat: bool) {
             return;
         }
     }
+    // Ctrl+Z takes the last conversion back. A held key does it once.
+    if code == u16::from(b'Z') && down(VK_CONTROL) && !down(VK_MENU) && !down(VK_SHIFT) {
+        let _ = with(|ui| ui.swallow = true);
+        if !repeat {
+            run(Input::Undo);
+        }
+        return;
+    }
     if let Some(name) = named(code)
         // Escape closes even while Ctrl or Shift is down.
         && (name == Key::Escape || !modified())
@@ -802,31 +791,20 @@ pub fn message(hwnd: isize, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
             let (x, y) = point(lparam);
             // SAFETY: our own window, on its thread.
             unsafe { SetCapture(window) };
-            let pressed = with(|ui| {
-                let at = ui.units(x, y);
-                (at, ui.on_undo(at))
-            });
-            if let Some(((x, y), on_undo)) = pressed {
+            if let Some((x, y)) = with(|ui| ui.units(x, y)) {
                 #[cfg(feature = "e2e")]
-                if !on_undo {
-                    let _ = with(Ui::asked);
-                }
-                run(Input::Press { x, y, on_undo });
+                let _ = with(Ui::asked);
+                run(Input::Press { x, y });
             }
         }
         WM_RBUTTONDOWN => run(Input::Secondary),
         WM_LBUTTONUP => {
-            let (x, y) = point(lparam);
-            let on_undo = with(|ui| {
-                let at = ui.units(x, y);
-                ui.on_undo(at)
-            }) == Some(true);
             // SAFETY: releases the capture taken on the press, if it is still ours.
             let _ = unsafe { ReleaseCapture() };
-            run(Input::Release { on_undo });
+            run(Input::Release);
         }
         // A lost capture cancels a hold.
-        WM_CAPTURECHANGED => run(Input::Release { on_undo: false }),
+        WM_CAPTURECHANGED => run(Input::Release),
         WM_MOUSEWHEEL => {
             let delta = (wparam.0 >> 16) as u16 as i16;
             // Down is the next set.
@@ -1173,15 +1151,6 @@ mod tests {
         assert_eq!(highlighted(), None);
         send(WM_MOUSEMOVE, 0, 260 | (90 << 16));
         assert_eq!(highlighted(), Some(0));
-    }
-
-    #[test]
-    fn a_repeated_enter_does_not_undo() {
-        let app = open();
-        wheel::converting::arm_undo(&app);
-        let _ = with(|ui| ui.view.undo_focused = true);
-        send(WM_KEYDOWN, usize::from(VK_RETURN.0), 1 << 30);
-        assert!(wheel::converting::undo_armed(&app));
     }
 
     #[test]

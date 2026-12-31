@@ -11,11 +11,11 @@ use std::rc::Rc;
 #[cfg(any(test, feature = "e2e"))]
 pub use whirl_app::look::places;
 use whirl_app::look::{
-    self, Drawn, Matrix, NOTE_BASELINE, NOTE_FONT, NOTE_GAP, NOTE_LINE, NOTE_SIDE, PICTURE_GROW,
-    PICTURE_SIDE, Rgba, STILL, UNDO_PAD, about, about_centre, chain, lit, place_of, plain,
-    ring_sectors, sectors, slot_angle, slot_sectors,
+    self, Drawn, Matrix, NOTE_BASELINE, NOTE_FONT, NOTE_LINE, NOTE_SIDE, PICTURE_GROW,
+    PICTURE_SIDE, Rgba, STILL, about, about_centre, chain, lit, place_with, plain, ring_sectors,
+    sectors, slot_angle, slot_sectors,
 };
-use whirl_core::geometry::{C, HUB, R, SIZE, pt, sector};
+use whirl_core::geometry::{C, HUB, R, SIZE, pt, sector, text_width};
 #[cfg(test)]
 use whirl_core::geometry::{OUTER, THIN};
 use whirl_core::picture_icon;
@@ -216,11 +216,10 @@ impl Drop for Surface {
     }
 }
 
-/// The note's text and its Undo button, in wheel units.
+/// The note's text, in wheel units.
 struct NoteBox {
     text: IDWriteTextLayout,
     top: f32,
-    button: Option<D2D_RECT_F>,
 }
 
 /// The factories and the text formats. They are kept once made.
@@ -478,6 +477,26 @@ impl Canvas<'_> {
     }
 
     /// `text` with its baseline at `y`, centred on `x`, as SVG's `text-anchor: middle`.
+    /// The layout of a line of the wheel font, its width and its baseline. Kept once made.
+    fn label(
+        &mut self,
+        text: &str,
+        font: f32,
+        medium: bool,
+    ) -> Result<(IDWriteTextLayout, f32, f32)> {
+        let key = (text.to_owned(), font.to_bits(), medium);
+        if let Some(label) = self.painter.labels.get(&key) {
+            return Ok(label.clone());
+        }
+        let layout = self
+            .painter
+            .layout(&plain(text), false, font, medium, 1000.0)?;
+        let (width, baseline) = measure(&layout)?;
+        let label = (layout, width, baseline);
+        self.painter.labels.insert(key, label.clone());
+        Ok(label)
+    }
+
     fn text(
         &mut self,
         text: &str,
@@ -490,19 +509,7 @@ impl Canvas<'_> {
         if text.is_empty() {
             return Ok(());
         }
-        let key = (text.to_owned(), font.to_bits(), medium);
-        let (layout, width, baseline) = match self.painter.labels.get(&key) {
-            Some(label) => label.clone(),
-            None => {
-                let layout = self
-                    .painter
-                    .layout(&plain(text), false, font, medium, 1000.0)?;
-                let (width, baseline) = measure(&layout)?;
-                let label = (layout, width, baseline);
-                self.painter.labels.insert(key, label.clone());
-                label
-            }
-        };
+        let (layout, width, baseline) = self.label(text, font, medium)?;
         // SAFETY: drawing on our own target.
         unsafe {
             self.target.DrawTextLayout(
@@ -667,7 +674,11 @@ impl Canvas<'_> {
         }
         // A picture keeps its own colours, so it is faded instead.
         let faded = if off { opacity * 0.5 } else { opacity };
-        let place = place_of(drawn, item);
+        let place = place_with(drawn, item, &mut |text, font| {
+            // A text that cannot be laid out is taken to be as wide as the wheel font makes it.
+            self.label(text, font as f32, false)
+                .map_or_else(|_| text_width(text, font), |(_, width, _)| width.into())
+        });
         // The line of the thin ring turns along the arc.
         let upright = chain(about((place.x, place.icon_y), 1.0, place.turn), upright);
         self.transform(upright);
@@ -686,6 +697,14 @@ impl Canvas<'_> {
         self.text(
             &place.label,
             (place.text_x, place.text_y),
+            place.font,
+            false,
+            ink,
+            opacity,
+        )?;
+        self.text(
+            &place.more,
+            (place.text_x, place.text_y + place.line),
             place.font,
             false,
             ink,
@@ -1092,7 +1111,7 @@ impl Painter {
         unsafe { self.write.CreateTextLayout(&text, &format, width, 1000.0) }
     }
 
-    fn note_box(&mut self, text: &str, undo: bool) -> Result<NoteBox> {
+    fn note_box(&mut self, text: &str) -> Result<NoteBox> {
         let layout = self.layout(&plain(text), true, NOTE_FONT, false, NOTE_SIDE)?;
         let mut metrics = DWRITE_TEXT_METRICS::default();
         // SAFETY: plain COM calls on our own layout.
@@ -1102,36 +1121,8 @@ impl Painter {
             layout.SetLineSpacing(DWRITE_LINE_SPACING_METHOD_UNIFORM, NOTE_LINE, NOTE_BASELINE)?;
             layout.GetMetrics(&mut metrics)?;
         }
-        let button = if undo {
-            let label = self.layout("Undo", true, NOTE_FONT, false, 1000.0)?;
-            // Padding 6 x 18 and a border of 1.
-            Some((measure(&label)?.0 + UNDO_PAD.0, NOTE_LINE + UNDO_PAD.1))
-        } else {
-            None
-        };
-        let total = metrics.height + button.map_or(0.0, |(_, h)| h + NOTE_GAP);
-        let c = C as f32;
-        let top = c - total.min(NOTE_SIDE) / 2.0;
-        Ok(NoteBox {
-            text: layout,
-            top,
-            button: button.map(|(w, h)| {
-                let button_top = top + metrics.height + NOTE_GAP;
-                D2D_RECT_F {
-                    left: c - w / 2.0,
-                    top: button_top,
-                    right: c + w / 2.0,
-                    bottom: button_top + h,
-                }
-            }),
-        })
-    }
-
-    /// The Undo button of the note on screen as `[left, top, right, bottom]` in wheel units.
-    pub fn undo_button(&mut self, state: &State) -> Option<[f32; 4]> {
-        let note = note_of(state).filter(|note| note.undo)?;
-        let rect = self.note_box(&note.text, true).ok()?.button?;
-        Some([rect.left, rect.top, rect.right, rect.bottom])
+        let top = C as f32 - metrics.height.min(NOTE_SIDE) / 2.0;
+        Ok(NoteBox { text: layout, top })
     }
 
     /// Draws the wheel of `state` over the whole of `surface`.
@@ -1214,7 +1205,7 @@ fn paint(canvas: &mut Canvas<'_>, state: &State, frame: Frame, colours: &Colours
         _ => canvas.ring(R, 1.0, colours.rim, 1.0),
     }
     if let Some(note) = note {
-        let boxed = canvas.painter.note_box(&note.text, note.undo)?;
+        let boxed = canvas.painter.note_box(&note.text)?;
         let brush = canvas.colour(colours.text, 1.0);
         // SAFETY: drawing on our own target.
         unsafe {
@@ -1224,50 +1215,6 @@ fn paint(canvas: &mut Canvas<'_>, state: &State, frame: Frame, colours: &Colours
                 brush,
                 D2D1_DRAW_TEXT_OPTIONS_NONE,
             );
-        }
-        if let Some(rect) = boxed.button {
-            let radius = (rect.bottom - rect.top) / 2.0;
-            let pill = |grow: f32| D2D1_ROUNDED_RECT {
-                rect: D2D_RECT_F {
-                    left: rect.left - grow,
-                    top: rect.top - grow,
-                    right: rect.right + grow,
-                    bottom: rect.bottom + grow,
-                },
-                radiusX: radius + grow,
-                radiusY: radius + grow,
-            };
-            // SAFETY: drawing on our own target.
-            unsafe {
-                canvas.target.DrawRoundedRectangle(
-                    &pill(-0.5),
-                    canvas.colour(colours.text, 1.0),
-                    1.0,
-                    None,
-                );
-                if frame.undo_focused {
-                    canvas.target.DrawRoundedRectangle(
-                        &pill(2.0),
-                        canvas.colour(colours.text, 1.0),
-                        2.0,
-                        None,
-                    );
-                }
-            }
-            let baseline = rect.top + UNDO_PAD.1 / 2.0 + NOTE_BASELINE;
-            let label = canvas
-                .painter
-                .layout("Undo", true, NOTE_FONT, false, 1000.0)?;
-            let (width, ascent) = measure(&label)?;
-            // SAFETY: drawing on our own target.
-            unsafe {
-                canvas.target.DrawTextLayout(
-                    point!(C as f32 - width / 2.0, baseline - ascent),
-                    &label,
-                    canvas.colour(colours.text, 1.0),
-                    D2D1_DRAW_TEXT_OPTIONS_NONE,
-                );
-            }
         }
         return Ok(());
     }

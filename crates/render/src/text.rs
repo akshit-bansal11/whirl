@@ -20,7 +20,7 @@ use unicode_script::{Script, UnicodeScript};
 pub(crate) enum Role {
     /// Labels and the hub.
     Wheel,
-    /// Notes and the Undo button.
+    /// Notes.
     Ui,
 }
 

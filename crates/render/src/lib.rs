@@ -18,11 +18,11 @@ use std::path::PathBuf;
 
 use tiny_skia::{Path, PathBuilder, Transform};
 use whirl_app::look::{
-    self, Drawn, Matrix, NOTE_BASELINE, NOTE_FONT, NOTE_GAP, NOTE_LINE, NOTE_SIDE, PICTURE_GROW,
-    Rgba, STILL, UNDO_PAD, about, about_centre, chain,
+    self, Drawn, Matrix, NOTE_BASELINE, NOTE_FONT, NOTE_LINE, NOTE_SIDE, PICTURE_GROW, Rgba, STILL,
+    about, about_centre, chain,
 };
 use whirl_app::motion::{Lit, Pose};
-use whirl_core::geometry::{C, CHAR, HUB, R, SIZE, pt, sector};
+use whirl_core::geometry::{C, CHAR, HUB, R, SIZE, pt, sector, text_width};
 use whirl_core::picture_icon;
 use whirl_core::view::WheelModel;
 use whirl_core::wheel_state::{Event, State, hub_text, label_width, note_of, shown, step};
@@ -81,25 +81,6 @@ fn move_to(out: &mut PathBuilder, r: f64, deg: f64) {
 
 fn circle(r: f64) -> Option<Path> {
     PathBuilder::from_circle(C as f32, C as f32, r as f32)
-}
-
-/// A rectangle with half circles as its ends, `grow` outside `[left, top, right, bottom]`.
-fn pill([left, top, right, bottom]: [f32; 4], grow: f32) -> Option<Path> {
-    let (left, top, right, bottom) = (left - grow, top - grow, right + grow, bottom + grow);
-    let r = (bottom - top) / 2.0;
-    // How far the handles of a quarter circle reach.
-    let h = r * 0.552_284_8;
-    let y = top + r;
-    let mut out = PathBuilder::new();
-    out.move_to(left + r, top);
-    out.line_to(right - r, top);
-    out.cubic_to(right - r + h, top, right, y - h, right, y);
-    out.cubic_to(right, y + h, right - r + h, bottom, right - r, bottom);
-    out.line_to(left + r, bottom);
-    out.cubic_to(left + r - h, bottom, left, y + h, left, y);
-    out.cubic_to(left, y - h, left + r - h, top, left + r, top);
-    out.close();
-    out.finish()
 }
 
 fn transform([a, b, c, d, e, f]: Matrix) -> Transform {
@@ -371,13 +352,20 @@ impl Scene<'_> {
         } else {
             opacity
         };
-        let place = look::place_of(drawn, item);
+        let fonts = &mut self.renderer.fonts;
+        let place = look::place_with(drawn, item, &mut |text, font| {
+            let line = fonts.line(&look::plain(text), Role::Wheel, font as f32, false);
+            // `text` makes a wider one smaller, to the wheel font's width.
+            f64::from(line.width).min(text_width(text, font))
+        });
         // The line of the thin ring turns along the arc.
         let turn = about((place.x, place.icon_y), 1.0, place.turn);
         let with = ink(style.ink, opacity, chain(turn, upright));
         self.icon(&item.icon, (place.x, place.icon_y), place.icon, faded, with);
         let at = (place.text_x, place.text_y);
         self.text(&place.label, at, place.font, false, with);
+        let below = (place.text_x, place.text_y + place.line);
+        self.text(&place.more, below, place.font, false, with);
     }
 
     /// The pages and rings, from the oldest to the newest.
@@ -499,21 +487,10 @@ impl Scene<'_> {
             _ => self.ring(R, 1.0, colours.rim, 1.0, STILL),
         }
         if let Some(note) = note {
-            let boxed = self.renderer.note_box(&note.text, note.undo);
+            let boxed = self.renderer.note_box(&note.text);
             for (line, baseline) in &boxed.lines {
                 let at = [1.0, 0.0, 0.0, 1.0, C as f32 - line.width / 2.0, *baseline];
                 let path = line.path.clone().and_then(|p| p.transform(transform(at)));
-                self.words(path, colours.text, 1.0, STILL);
-            }
-            if let Some(rect) = boxed.button {
-                self.stroke(pill(rect, -0.5), 1.0, colours.text, 1.0, STILL);
-                if frame.undo_focused {
-                    self.stroke(pill(rect, 2.0), 2.0, colours.text, 1.0, STILL);
-                }
-                let label = self.renderer.fonts.line("Undo", Role::Ui, NOTE_FONT, false);
-                let baseline = rect[1] + UNDO_PAD.1 / 2.0 + NOTE_BASELINE;
-                let at = [1.0, 0.0, 0.0, 1.0, C as f32 - label.width / 2.0, baseline];
-                let path = label.path.clone().and_then(|p| p.transform(transform(at)));
                 self.words(path, colours.text, 1.0, STILL);
             }
             return;
@@ -567,10 +544,9 @@ fn fade(colour: Rgba, opacity: f32) -> Rgba {
     }
 }
 
-/// The note's lines with their baselines, and its Undo button, in wheel units.
+/// The note's lines with their baselines, in wheel units.
 struct NoteBox {
     lines: Vec<(std::sync::Arc<text::Line>, f32)>,
-    button: Option<[f32; 4]>,
 }
 
 impl Renderer {
@@ -674,35 +650,19 @@ impl Renderer {
         Some(surface)
     }
 
-    fn note_box(&mut self, text: &str, undo: bool) -> NoteBox {
+    fn note_box(&mut self, text: &str) -> NoteBox {
         let lines = self
             .fonts
             .wrap(&look::plain(text), Role::Ui, NOTE_FONT, NOTE_SIDE);
         let height = lines.len() as f32 * NOTE_LINE;
-        let button = undo.then(|| {
-            let label = self.fonts.line("Undo", Role::Ui, NOTE_FONT, false);
-            (label.width + UNDO_PAD.0, NOTE_LINE + UNDO_PAD.1)
-        });
-        let total = height + button.map_or(0.0, |(_, h)| h + NOTE_GAP);
-        let c = C as f32;
-        let top = c - total.min(NOTE_SIDE) / 2.0;
+        let top = C as f32 - height.min(NOTE_SIDE) / 2.0;
         NoteBox {
             lines: lines
                 .into_iter()
                 .zip(0u16..)
                 .map(|(line, i)| (line, top + f32::from(i) * NOTE_LINE + NOTE_BASELINE))
                 .collect(),
-            button: button.map(|(w, h)| {
-                let top = top + height + NOTE_GAP;
-                [c - w / 2.0, top, c + w / 2.0, top + h]
-            }),
         }
-    }
-
-    /// The Undo button of the note on screen as `[left, top, right, bottom]` in wheel units.
-    pub fn undo_button(&mut self, state: &State) -> Option<[f32; 4]> {
-        let note = note_of(state).filter(|note| note.undo)?;
-        self.note_box(&note.text, true).button
     }
 
     /// Frees what only an open wheel needs. The pixels of a surface are freed by dropping it or

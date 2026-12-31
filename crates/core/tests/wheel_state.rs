@@ -158,8 +158,8 @@ fn one_escape_closes_the_wheel_from_every_state() {
         working,
         waiting,
         held,
-        note(false, model().sets),
-        note(true, Vec::new()),
+        note(model().sets),
+        note(Vec::new()),
     ] {
         let (after, intent) = run(state, [key(Key::Escape)]);
         assert_eq!(intent, Intent::Close);
@@ -289,7 +289,7 @@ fn dwell_switches_the_ring() {
 
 #[test]
 fn a_note_or_a_waiting_wheel_has_no_items() {
-    let note = note(false, model().sets);
+    let note = note(model().sets);
     assert!(shown(&note).is_empty());
     assert!(current(&note).is_none());
     let waiting = State {
@@ -408,10 +408,9 @@ fn closes_on_a_child_hit_that_is_not_a_ring_item_and_while_the_files_are_unknown
 
 // Corrections.
 
-fn note(undo: bool, sets: Vec<ViewSet>) -> State {
+fn note(sets: Vec<ViewSet>) -> State {
     let note = Some(Note {
         text: "No".to_owned(),
-        undo,
     });
     start(WheelModel {
         sets,
@@ -447,26 +446,24 @@ fn a_new_model_or_a_close_never_carries_a_hold_over() {
 
 #[test]
 fn a_note_over_sets_is_dismissed_by_the_hub() {
-    let (after, intent) = run(note(false, model().sets), [Event::Press(Hit::Hub)]);
+    let (after, intent) = run(note(model().sets), [Event::Press(Hit::Hub)]);
     assert_eq!(intent, Intent::None);
     assert_eq!(shown(&after).len(), 8);
 }
 
 #[test]
 fn a_note_with_no_sets_is_closed_by_escape_or_the_hub() {
-    let escaped = run(note(false, Vec::new()), [key(Key::Escape)]);
+    let escaped = run(note(Vec::new()), [key(Key::Escape)]);
     assert_eq!(escaped.1, Intent::Close);
-    let pressed = run(note(true, Vec::new()), [Event::Press(Hit::Hub)]);
+    let pressed = run(note(Vec::new()), [Event::Press(Hit::Hub)]);
     assert_eq!(pressed.1, Intent::Close);
 }
 
 #[test]
 fn only_a_note_with_no_sets_expires() {
-    for undo in [false, true] {
-        let expired = run(note(undo, Vec::new()), [Event::Expire]);
-        assert_eq!(expired.1, Intent::Close);
-    }
-    let kept = run(note(false, model().sets), [Event::Expire]);
+    let expired = run(note(Vec::new()), [Event::Expire]);
+    assert_eq!(expired.1, Intent::Close);
+    let kept = run(note(model().sets), [Event::Expire]);
     assert_eq!(kept.1, Intent::None);
 }
 
@@ -571,7 +568,6 @@ fn random_event(random: &mut Random, state: &State) -> Event {
             let noted = WheelModel {
                 note: Some(Note {
                     text: "No".to_owned(),
-                    undo: false,
                 }),
                 ..model()
             };
@@ -840,7 +836,7 @@ fn letting_go_leaves_a_drag_wheel_before_and_after_the_drop() {
 #[test]
 fn letting_go_leaves_a_run_and_a_note() {
     assert_eq!(let_go(open(), [Event::Progress(0.5)]), Intent::None);
-    assert_eq!(let_go(note(false, model().sets), []), Intent::None);
+    assert_eq!(let_go(note(model().sets), []), Intent::None);
 }
 
 #[test]

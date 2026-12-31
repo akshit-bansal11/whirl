@@ -3,8 +3,8 @@
 //! 520 x 520 square. Nothing is drawn here.
 
 use whirl_core::geometry::{
-    self, C, HUB, HUE, ICON, OUTER, R, THIN, THIN_FONT, THIN_ICON, encode, from_oklab, outer_label,
-    pt, shade, thin_line, to_oklab,
+    self, C, Fitted, HUB, HUE, ICON, OUTER, R, SLOT_ICON, THIN, THIN_FONT, THIN_ICON, encode,
+    from_oklab, ring_label, shade, slot_label, text_width, thin_line, to_oklab,
 };
 use whirl_core::view::ViewItem;
 use whirl_core::wheel_state::{State, clip, fan_of, label_width, outer_text, shown};
@@ -16,13 +16,10 @@ pub const PICTURE_GROW: f32 = 1.15;
 /// The side of a stored picture.
 pub const PICTURE_SIDE: u32 = 96;
 pub const NOTE_SIDE: f32 = 224.0;
-pub const NOTE_GAP: f32 = 12.0;
 pub const NOTE_FONT: f32 = 15.0;
 pub const NOTE_LINE: f32 = NOTE_FONT * 1.45;
 /// The baseline of a line of the note, below its top.
 pub const NOTE_BASELINE: f32 = NOTE_LINE * 0.76;
-/// The Undo button is this much wider and higher than its word.
-pub const UNDO_PAD: (f32, f32) = (38.0, 14.0);
 
 /// A colour in sRGB, not premultiplied. All numbers are 0..1.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -216,9 +213,36 @@ pub struct Place {
     pub font: f32,
     pub icon: f32,
     pub label: String,
+    /// The second line of a label broken in two, else empty, and how far below the first.
+    pub more: String,
+    pub line: f32,
+}
+
+fn stacked(at: Fitted, icon: f64) -> Place {
+    Place {
+        x: at.x as f32,
+        icon_y: at.icon_y as f32,
+        text_x: at.x as f32,
+        text_y: at.text_y as f32,
+        turn: 0.0,
+        font: at.font as f32,
+        icon: icon as f32,
+        label: at.text,
+        more: at.more,
+        line: at.line as f32,
+    }
 }
 
 pub fn place_of(drawn: &Drawn<'_>, item: &ViewItem) -> Place {
+    place_with(drawn, item, &mut text_width)
+}
+
+/// [`place_of`] for a painter that knows how wide its font draws a text at a size.
+pub fn place_with(
+    drawn: &Drawn<'_>,
+    item: &ViewItem,
+    width: &mut dyn FnMut(&str, f64) -> f64,
+) -> Place {
     if drawn.r.1 == THIN {
         let mut label = outer_text(item);
         let mut line = thin_line(drawn.a.0, drawn.a.1, label_width(&label));
@@ -238,33 +262,16 @@ pub fn place_of(drawn: &Drawn<'_>, item: &ViewItem) -> Place {
             font: THIN_FONT as f32,
             icon: THIN_ICON as f32,
             label,
+            more: String::new(),
+            line: 0.0,
         }
     } else if drawn.gap > 2.0 {
-        let label = outer_text(item);
-        let at = outer_label(drawn.a.0, drawn.a.1, label_width(&label));
-        Place {
-            x: at.x as f32,
-            icon_y: at.icon_y as f32,
-            text_x: at.x as f32,
-            text_y: at.text_y as f32,
-            turn: 0.0,
-            font: at.font as f32,
-            icon: ICON as f32,
-            label,
-        }
+        stacked(ring_label(drawn.a.0, drawn.a.1, &item.label, width), ICON)
     } else {
-        let (r0, r1) = drawn.r;
-        let (x, y) = pt((r0 + r1) / 2.0 + r1 * 0.03, (drawn.a.0 + drawn.a.1) / 2.0);
-        Place {
-            x: x as f32,
-            icon_y: y as f32 - 10.0,
-            text_x: x as f32,
-            text_y: y as f32 + 18.0,
-            turn: 0.0,
-            font: 13.0,
-            icon: 24.0,
-            label: item.label.clone(),
-        }
+        stacked(
+            slot_label(drawn.a.0, drawn.a.1, &item.label, width),
+            SLOT_ICON,
+        )
     }
 }
 
