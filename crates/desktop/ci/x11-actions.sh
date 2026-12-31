@@ -93,7 +93,7 @@ chmod +x "$t/launch.sh" "$t/intrude.sh"
 echo "== paste, and the clipboard afterwards"
 slices "[s(\"Paste\"; {kind: \"paste\", text: \"hello from whirl\"}),
   s(\"Keys\"; {kind: \"keys\", keys: \"Ctrl+K\"}),
-  s(\"Switch\"; {kind: \"switch\", exe: \"elsewhere\"}),
+  s(\"Switch\"; {kind: \"switch\", exe: \"elsewhere.exe\"}),
   s(\"Start\"; {kind: \"combo\", steps: [{kind: \"open\", target: \"$t/launch.sh\"}, {kind: \"paste\", text: \"to the new one\"}]}),
   s(\"Other\"; {kind: \"combo\", steps: [{kind: \"open\", target: \"$t/intrude.sh\"}, {kind: \"paste\", text: \"not for you\"}]}),
   s(\"Typed\"; {kind: \"combo\", steps: [{kind: \"run\", command: \"python3 $ci/target.py typed $t/typed\"}, {kind: \"paste\", text: \"to what was run\"}]})]"
@@ -223,7 +223,7 @@ echo "== files by the chooser, and undo"
 convert_picked() {
   local before
   before=$(count "convert done converted=1 failed=0")
-  pick files
+  pick Files
   sleep 2
   local x y
   read -r x y <<< "$(where JSON)"
