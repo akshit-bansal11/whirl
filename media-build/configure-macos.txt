@@ -1,0 +1,5 @@
+@arch --arch=ARCH
+@arch --target-os=darwin
+@threads --enable-pthreads
+@own --enable-videotoolbox
+@video h264_videotoolbox,hevc_videotoolbox,tiff

@@ -1,0 +1,6 @@
+@arch --arch=ARCH
+@arch --target-os=mingw32
+@threads --enable-w32threads
+@threads --disable-pthreads
+@own --enable-mediafoundation
+@video h264_mf,hevc_mf,av1_mf

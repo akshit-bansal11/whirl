@@ -20,6 +20,6 @@ for line in open(sys.argv[1], encoding="utf-8", errors="replace"):
 
 exe = open(sys.argv[2], "rb").read()
 packed = len(lzma.compress(exe, preset=9 | lzma.PRESET_EXTREME))
-print(f"whirl-media.exe: {len(exe)} bytes, {packed} bytes with LZMA")
+print(f"{sys.argv[2].rsplit('/', 1)[-1]}:{len(exe)} bytes, {packed} bytes with LZMA")
 for lib, size in sizes.most_common():
     print(f"{size:>10}  {lib}")

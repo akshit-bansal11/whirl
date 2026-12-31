@@ -1,0 +1,5 @@
+@arch --arch=ARCH
+@arch --target-os=linux
+@threads --enable-pthreads
+@own --enable-libopenh264
+@video libopenh264,tiff
