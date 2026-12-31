@@ -390,7 +390,9 @@ pub(crate) fn recycle(folder: &Path) -> windows::core::Result<()> {
     // and `name` is NUL-terminated and outlives the calls.
     unsafe {
         let operation: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
-        let flags = FOF_ALLOWUNDO | FOF_NO_UI | FOF_NO_CONNECTED_ELEMENTS | FOFX_RECYCLEONDELETE;
+        // No `FOF_ALLOWUNDO`: the Recycle Bin is asked for by name, and Explorer's undo list is
+        // left to what the person expects there.
+        let flags = FOF_NO_UI | FOF_NO_CONNECTED_ELEMENTS | FOFX_RECYCLEONDELETE;
         operation.SetOperationFlags(flags)?;
         let item: IShellItem = SHCreateItemFromParsingName(PCWSTR(name.as_ptr()), None)?;
         let sink: IFileOperationProgressSink = RecycleOnly.into();

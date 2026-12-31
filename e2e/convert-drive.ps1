@@ -151,8 +151,9 @@ try {
   Assert-Equal 'desktop new file' $true (Test-Path -LiteralPath (Join-Path $desktop 'whirl-undo (2).json'))
   (New-Object -ComObject Shell.Application).MinimizeAll()
   Start-Sleep -Seconds 2
-  # An empty place of the desktop: its icons are on the left.
-  Move-Mouse 700 500
+  # An empty place of the desktop: its icons are on the left, and a runner can have a system
+  # message in the middle.
+  Move-Mouse 900 150
   Set-Button $true
   Set-Button $false
   Start-Sleep -Seconds 1
