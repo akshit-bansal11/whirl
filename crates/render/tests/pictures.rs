@@ -318,10 +318,8 @@ fn many_languages_are_drawn() {
     for word in &words[..7] {
         let mut state = blank.clone();
         state.model.as_mut().expect("model").note = Some(note(word));
-        assert!(
-            !near(&empty, &drawn(&mut renderer, &state, 520), 40),
-            "{word}"
-        );
+        let with = drawn(&mut renderer, &state, 520);
+        assert!(differing(&empty, &with, 40) > 20, "{word}");
     }
     let long = "A very long note with a-word-far-wider-than-the-note-itself-goes-here-and-on and 中文中文中文中文中文中文中文中文中文中文中文";
     let mut state = blank.clone();
