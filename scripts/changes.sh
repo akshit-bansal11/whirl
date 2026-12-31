@@ -36,3 +36,5 @@ has smoke '^(src-tauri/|crates/(app|convert|core|render|shell-test)/|installer/|
 has build '^(installer/|about\.toml|about\.hbs|scripts/notices\.ps1|scripts/licences/|\.github/workflows/(build|release)\.yml)'
 # The macOS package.
 has macpack '^(crates/(app|convert|core|desktop|render)/|Cargo\.|rust-toolchain|about\.|media-build/|scripts/(mac/|notices\.ps1|licences/|changes)|\.github/workflows/(ci|build-macos|media-unix|release)\.yml)'
+# The Linux packages.
+has linpack '^(crates/(app|convert|core|desktop|render)/|Cargo\.|rust-toolchain|about\.|media-build/|scripts/(linux/|notices\.ps1|licences/|changes)|LICENSE|\.github/workflows/(ci|build-linux|media-unix|release)\.yml)'

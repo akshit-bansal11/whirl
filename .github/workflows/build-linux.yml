@@ -1,0 +1,148 @@
+name: Build (Linux)
+
+# Builds, packages and checks the Linux app. Called by ci.yml and release.yml, after media-unix.yml
+# in the same run. It reads no secret and publishes nothing; the packages are not signed. The
+# artifact "installer-linux-<processor>" holds the .deb, the .rpm, the .tar.gz, SHA256SUMS and, on
+# x64, the sources of whirl-media.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    name: installer (linux-${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, os: ubuntu-24.04 }
+          - { arch: arm64, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      # glibc 2.28, the oldest the program is for: what it is built on.
+      BUILD_IMAGE: almalinux:8@sha256:768bedc30fe0a536adb0a65d2eddb7caad364e514fbddd0ae9e026975f590342
+      # The oldest system the packages are tried on, and a new one.
+      OLD_IMAGE: debian:10@sha256:58ce6f1271ae1c8a2006ff7d3e54e9874d839f573d8009c20154ad0f2fb0a225
+      NEW_IMAGE: fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+      - name: Install cargo-about
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-about@0.9.3
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: whirl-media-linux-${{ matrix.arch }}
+          path: stage
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: whirl-media-sources-linux-${{ matrix.arch }}
+          path: stage
+
+      - name: Generate the third-party notices
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force .tmp | Out-Null
+          $about = (Get-Content about.toml) -replace '^targets = .*', 'targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]'
+          Set-Content .tmp/about.toml $about
+          cargo about generate --fail --locked --workspace -m Cargo.toml -c .tmp/about.toml -o .tmp/rust-notices.txt about.hbs
+          if ($LASTEXITCODE -ne 0) { throw 'cargo about failed' }
+          ./scripts/notices.ps1 -Rust .tmp/rust-notices.txt -Linux
+          if (-not (Select-String -LiteralPath THIRD-PARTY-NOTICES.txt -Pattern 'Julian R Seward' -Quiet)) { throw 'the bzip2 licence text is missing' }
+          Copy-Item THIRD-PARTY-NOTICES.txt stage
+
+      # The shipped app, and the same app logging where things are on screen, to drive it.
+      - name: Build on glibc 2.28
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src -v "$(rustc --print sysroot):/rust:ro" \
+            -v "$HOME/.cargo:/cargo" -e CARGO_HOME=/cargo -e CARGO_TARGET_DIR=/tmp/target \
+            "$BUILD_IMAGE" bash -euc '
+              dnf install -y -q gcc >/dev/null
+              export PATH="/rust/bin:$PATH"
+              cargo build --locked --release -p whirl-desktop -p whirl-convert --features whirl-desktop/app
+              cp /tmp/target/release/{whirl,whirl-convert} stage/
+              cp -r stage driven
+              cargo build --locked --release -p whirl-desktop -p whirl-convert --features whirl-desktop/e2e
+              cp /tmp/target/release/{whirl,whirl-convert} driven/
+            '
+
+      - name: Tools for packaging and driving
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends rpm appstream desktop-file-utils libgtk-3-bin xvfb openbox picom xdotool x11-xserver-utils hsetroot imagemagick libglib2.0-bin python3-gi gir1.2-gtk-3.0 fontconfig fonts-dejavu-core python3-xlib xclip xdg-utils jq at-spi2-core
+
+      - name: Package
+        run: |
+          bash scripts/linux/package.sh stage dist
+          bash scripts/linux/package.sh driven dist-driven
+
+      - name: What the tools say about the packages
+        run: |
+          id=io.github.akshit-bansal11.whirl
+          dpkg-deb --info dist/*.deb
+          dpkg-deb --contents dist/*.deb
+          rpm -qp --requires --recommends --scripts -l dist/*.rpm
+          dpkg-deb -x dist/*.deb .tmp/unpacked
+          desktop-file-validate ".tmp/unpacked/usr/share/applications/$id.desktop"
+          appstreamcli validate --no-net ".tmp/unpacked/usr/share/metainfo/$id.metainfo.xml"
+          mkdir -p .tmp/debian
+          printf 'Source: whirl\n\nPackage: whirl\nArchitecture: any\n' > .tmp/debian/control
+          (cd .tmp && dpkg-shlibdeps -O --ignore-missing-info unpacked/usr/lib/whirl/{whirl,whirl-convert,whirl-media})
+
+      # The whole drive of the linux app job, on the installed package.
+      - name: Drive the installed app
+        timeout-minutes: 15
+        run: |
+          sudo apt-get install -y ./dist-driven/*.deb
+          dbus-run-session -- bash crates/desktop/ci/x11.sh /usr/lib/whirl driven-out
+          sudo apt-get remove -y whirl
+
+      - name: The .deb on this system
+        timeout-minutes: 8
+        run: dbus-run-session -- bash scripts/linux/check.sh dist/*.deb
+
+      - name: The .deb and the .tar.gz on glibc 2.28 (Debian 10)
+        timeout-minutes: 15
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -w /src "$OLD_IMAGE" bash -euc '
+            # Debian 10 has left the main servers.
+            sed -i -e "s/deb\.debian\.org/archive.debian.org/g" -e "s/security\.debian\.org/archive.debian.org/g" -e "/buster-updates/d" /etc/apt/sources.list
+            apt-get -q update >/dev/null
+            apt-get -q install -y --no-install-recommends xvfb xauth openbox xdotool libgtk-3-bin dbus python3 procps >/dev/null
+            dbus-run-session -- bash scripts/linux/check.sh dist/*.deb
+            useradd -m someone
+            tar -xzf dist/*.tar.gz -C /tmp
+            if sh /tmp/Whirl-*/install.sh; then echo "FAIL install.sh ran as root"; exit 1; fi
+            echo "PASS install.sh refuses root"
+            su someone -c "dbus-run-session -- bash scripts/linux/check.sh $(echo /src/dist/*.tar.gz)"
+          '
+
+      - name: The .rpm on Fedora
+        timeout-minutes: 12
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -w /src "$NEW_IMAGE" bash -euc '
+            dnf install -y -q xorg-x11-server-Xvfb openbox xdotool gtk3 dbus-daemon python3 procps-ng findutils >/dev/null
+            dbus-run-session -- bash scripts/linux/check.sh dist/*.rpm
+          '
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: linux-package-drive-${{ matrix.arch }}
+          path: driven-out/
+          if-no-files-found: warn
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer-linux-${{ matrix.arch }}
+          path: |
+            dist/Whirl-*
+            dist/SHA256SUMS

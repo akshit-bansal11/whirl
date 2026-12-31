@@ -52,6 +52,11 @@ echo text > crates/desktop/a.rs
 commit desktop
 expect "the desktop app does not run the Windows programs" smoke=false CI HEAD~1
 expect "the desktop app does run its own jobs" core=true CI HEAD~1
+mkdir -p scripts/linux
+echo text > scripts/linux/a.sh
+commit linux
+expect "a Linux package file builds the Linux packages" linpack=true CI HEAD~1
+expect "and not the macOS one" macpack=false CI HEAD~1
 echo text > something-new
 commit unknown
 expect "a file nothing knows turns everything on" site=true CI HEAD~1
