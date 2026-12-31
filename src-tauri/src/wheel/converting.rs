@@ -65,7 +65,8 @@ fn replace(state: &AppState, id: u32, mut next: Session) -> bool {
 
 /// Turns the open session `id` into a note.
 fn show_in(state: &AppState, id: u32, text: String, undo: bool) {
-    let mode = state.session()
+    let mode = state
+        .session()
         .as_ref()
         .map_or(Mode::Hotkey, |s| s.model.mode);
     let mut model = bare(id, mode, "Whirl".to_owned(), false);
@@ -81,7 +82,8 @@ fn show_in(state: &AppState, id: u32, text: String, undo: bool) {
 
 /// Checks the files of session `id` and draws the wheel for them. False when they are refused.
 fn build(app: &AppState, state: &AppState, id: u32, mode: Mode) -> bool {
-    let Some(files) = state.session()
+    let Some(files) = state
+        .session()
         .as_ref()
         .filter(|s| s.model.session == id)
         .map(|s| s.files.clone())
@@ -131,7 +133,8 @@ fn build(app: &AppState, state: &AppState, id: u32, mode: Mode) -> bool {
 /// The menu arrived. Dropped when another wheel is open by now.
 fn offer(app: &AppState, id: u32, menu: Result<Menu, String>) {
     let state = app;
-    let Some((mode, files)) = state.session()
+    let Some((mode, files)) = state
+        .session()
         .as_ref()
         .filter(|s| s.model.session == id)
         .map(|s| (s.model.mode, s.files.clone()))
@@ -171,7 +174,8 @@ pub fn drag_enter(app: &AppState, id: u32, paths: Vec<PathBuf>) -> bool {
 
 /// The files were released on the wheel. True when it stays to take the pick.
 pub fn mark_dropped(state: &AppState, paths: &[PathBuf]) -> bool {
-    let ready = state.session()
+    let ready = state
+        .session()
         .as_ref()
         .filter(|s| {
             // The formats may still be on their way.
@@ -189,7 +193,8 @@ pub fn mark_dropped(state: &AppState, paths: &[PathBuf]) -> bool {
 /// flag goes up if the wheel closes first. `None` when that wheel is gone. The wheel's thread
 /// only, as `loaded` and `load_failed` are.
 pub fn loading(state: &AppState, id: u32, text: &str) -> Option<Arc<AtomicBool>> {
-    let (mode, title) = state.session()
+    let (mode, title) = state
+        .session()
         .as_ref()
         .filter(|s| s.model.session == id)
         .map(|s| (s.model.mode, s.model.title.clone()))?;
@@ -213,7 +218,8 @@ pub fn loading(state: &AppState, id: u32, text: &str) -> Option<Arc<AtomicBool>>
 /// was closed meanwhile.
 pub fn loaded(state: &AppState, id: u32, menu: &Menu) -> bool {
     // The mode is the session's: a drop in the meantime has changed it.
-    let Some((mode, title)) = state.session()
+    let Some((mode, title)) = state
+        .session()
         .as_ref()
         .filter(|s| s.model.session == id)
         .map(|s| (s.model.mode, s.model.title.clone()))
@@ -597,7 +603,8 @@ fn undone(app: &AppState, result: Result<usize, String>, last: Last) {
             app.host().set_undo(true);
         }
     }
-    let note = state.session()
+    let note = state
+        .session()
         .as_ref()
         .map(|s| (s.model.session, s.model.note.is_some()));
     match note {
@@ -648,10 +655,7 @@ mod tests {
         let model = shown(&app).expect("open");
         assert_eq!((model.session, model.loading), (1, None));
         assert_eq!(model.sets.len(), 1);
-        assert_eq!(
-            app.session().as_ref().map(|s| s.files.clone()),
-            Some(files)
-        );
+        assert_eq!(app.session().as_ref().map(|s| s.files.clone()), Some(files));
         // Filled once. Closing it now cancels nothing.
         assert!(!loaded(&app, 1, &crate::wheel::fake::three_levels()));
         crate::wheel::close(&app, "test");
@@ -734,7 +738,8 @@ mod tests {
             }
             hush(&app);
             crate::wheel::close(&app, "esc");
-            let running = app.job()
+            let running = app
+                .job()
                 .as_ref()
                 .is_some_and(|job| job.hushed && !job.cancel.load(Ordering::SeqCst));
             assert!(running, "the conversion was stopped");

@@ -41,7 +41,8 @@ pub fn enter(app: &AppState, id: u32, link: Link) -> bool {
         return false;
     };
     // The same drag came back: the wheel is already drawn for it.
-    if app.link()
+    if app
+        .link()
         .as_ref()
         .is_some_and(|open| open.session == id && open.url == url)
     {
@@ -75,7 +76,8 @@ pub fn dropped(app: &AppState, link: &Link) -> bool {
     let Link::Web(url) = link else {
         return false;
     };
-    let id = app.link()
+    let id = app
+        .link()
         .as_ref()
         .filter(|open| open.url == *url)
         .map(|open| open.session);
@@ -154,10 +156,7 @@ pub(super) fn start(app: &AppState, id: u32, op: &ConvertOp) -> Option<Result<()
         return Some(Ok(()));
     }
     // No second start from this wheel.
-    if let Some(open) = app.session()
-        .as_mut()
-        .filter(|s| s.model.session == id)
-    {
+    if let Some(open) = app.session().as_mut().filter(|s| s.model.session == id) {
         open.actions.clear();
     }
     let cancel = Arc::new(AtomicBool::new(false));

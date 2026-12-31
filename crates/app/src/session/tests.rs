@@ -143,7 +143,7 @@ fn is_open(app: &AppState) -> bool {
     app.session().is_some()
 }
 
-fn item(slot: usize, child: Option<usize>) -> ItemRef {
+fn item(slot: u8, child: Option<u8>) -> ItemRef {
     ItemRef {
         set: "everyday".to_owned(),
         slot,
