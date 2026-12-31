@@ -10,6 +10,7 @@ use whirl_core::editor::Spot;
 use whirl_core::text::web_address;
 
 use super::form::{BAD_ADDRESS, Model, Tile};
+use super::words;
 
 /// A name that fits a label.
 fn short(name: &str) -> String {
@@ -79,7 +80,7 @@ pub fn item_for(dropped: &str) -> Option<Slot> {
     if lower.ends_with(".url") {
         return made(Tile::Website, stem, &address_in(path)?);
     }
-    if lower.ends_with(".lnk") || lower.ends_with(".exe") {
+    if words::is_app(&lower) {
         return made(Tile::App, stem, dropped);
     }
     made(Tile::Folder, name, dropped)

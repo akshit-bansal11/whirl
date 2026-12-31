@@ -14,7 +14,7 @@ use whirl_app::places::Places;
 use whirl_app::video::Downloader;
 use whirl_core::convert::candidate;
 
-use super::sys;
+use super::{desktop, sys};
 
 /// The most copies of one name that are tried.
 const MAX_NAMES: u32 = 999;
@@ -28,6 +28,14 @@ pub fn set_places(places: Places) {
 /// Where the person's own icons and the pictures of items are.
 pub fn icons() -> Option<PathBuf> {
     PLACES.get().map(|places| places.data.join("icons"))
+}
+
+#[cfg(feature = "e2e")]
+pub fn places() -> Option<Places> {
+    PLACES.get().map(|places| Places {
+        config: places.config.clone(),
+        data: places.data.clone(),
+    })
 }
 
 /// What `whirl_app` asks of Linux.
@@ -210,18 +218,7 @@ pub fn trash(path: &Path) -> bool {
 
 /// The user's Downloads folder, as `user-dirs.dirs` names it.
 pub fn downloads() -> Result<PathBuf, String> {
-    let home = home().ok_or_else(|| "No Downloads folder".to_owned())?;
-    let dirs = fs::read_to_string(home.join(".config/user-dirs.dirs")).unwrap_or_default();
-    let named = dirs
-        .lines()
-        .find_map(|line| line.trim().strip_prefix("XDG_DOWNLOAD_DIR="))
-        .map(|value| value.trim_matches('"'))
-        .map(|value| match value.strip_prefix("$HOME/") {
-            Some(rest) => home.join(rest),
-            None => PathBuf::from(value),
-        })
-        .filter(|path| path.has_root());
-    Ok(named.unwrap_or_else(|| home.join("Downloads")))
+    desktop::user_dir("DOWNLOAD", "Downloads").ok_or_else(|| "No Downloads folder".to_owned())
 }
 
 #[cfg(test)]

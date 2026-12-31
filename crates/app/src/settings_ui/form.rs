@@ -8,7 +8,7 @@ use whirl_core::convert::Setting;
 use whirl_core::editor::{self, ActionAt, Editor, Refused, Spot};
 use whirl_core::validate::is_editing_shortcut;
 
-use super::{builtin_icons, search};
+use super::{builtin_icons, search, words};
 use crate::settings::Icon;
 mod model;
 
@@ -254,7 +254,7 @@ pub const TILES: [(Tile, &str); 14] = [
     (Tile::Command, "Command"),
     (Tile::Shortcut, "Shortcut"),
     (Tile::Text, "Text"),
-    (Tile::Windows, "Windows"),
+    (Tile::Windows, words::SYSTEM_TILE),
     (Tile::Convert, "Convert"),
     (Tile::Snip, "Snip"),
     (Tile::OpenWindows, "Open windows"),
@@ -300,14 +300,15 @@ impl Tile {
         let open = |target: &str| Action::Open {
             target: target.to_owned(),
         };
+        let (app, folder) = (words::app(), words::folder());
         let (label, action) = match self {
-            Self::App => ("Notepad", open("notepad.exe")),
-            Self::Folder => ("Downloads", open("shell:Downloads")),
+            Self::App => (app.0.as_str(), open(&app.1)),
+            Self::Folder => (folder.0.as_str(), open(&folder.1)),
             Self::Website => ("Website", open(PLACEHOLDER_SITE)),
             Self::Command => (
                 "Command",
                 Action::Run {
-                    command: "cmd".to_owned(),
+                    command: words::COMMAND.to_owned(),
                 },
             ),
             Self::Shortcut => (
@@ -339,13 +340,13 @@ impl Tile {
             Self::Switch => (
                 "Switch",
                 Action::Switch {
-                    exe: "explorer.exe".to_owned(),
+                    exe: words::SWITCH_TO.to_owned(),
                 },
             ),
             Self::Steps => (
                 "Steps",
                 Action::Combo {
-                    steps: vec![open("notepad.exe"), open("shell:Downloads")],
+                    steps: vec![open(&app.1), open(&folder.1)],
                 },
             ),
             Self::OpenWindows | Self::Submenu => ("Windows", Action::Snip),
@@ -360,7 +361,7 @@ impl Tile {
                     id: first.id,
                     label: first.label,
                     icon: first.icon,
-                    action: open("notepad.exe"),
+                    action: open(&app.1),
                 }]);
             }
             _ => {}
@@ -375,10 +376,7 @@ impl Tile {
                 let lower = target.to_lowercase();
                 if lower.starts_with("http://") || lower.starts_with("https://") {
                     Self::Website
-                } else if lower.starts_with("shell:appsfolder")
-                    || lower.ends_with(".exe")
-                    || lower.ends_with(".lnk")
-                {
+                } else if words::is_app(&lower) {
                     Self::App
                 } else {
                     Self::Folder
@@ -494,7 +492,9 @@ const COMMON: [Tile; 7] = [
 pub fn tray(more: bool) -> Vec<Item> {
     let tile =
         |tile: Tile, shown: bool| styled(Cmd::Add(tile), tile.name(), Style::Tile(shown), false);
-    let others = TILES.iter().filter(|(t, _)| !COMMON.contains(t));
+    let others = TILES
+        .iter()
+        .filter(|(t, _)| !COMMON.contains(t) && words::offered(*t));
     COMMON
         .iter()
         .map(|&t| tile(t, true))
@@ -566,7 +566,7 @@ fn action_items(out: &mut Vec<Item>, model: &Model, action: &Action, step: Optio
             out.push(Item::Label("Which file?".into()));
             out.push(choice(Field::Pick(step), &editor::CONVERT_SOURCES, source));
         }
-        Action::Snip => out.push(Item::Hint("Opens the Snipping Tool.".to_owned())),
+        Action::Snip => out.push(Item::Hint(words::SNIP_HINT.to_owned())),
         Action::Combo { .. } => {}
     }
     if typed.is_some() {

@@ -16,6 +16,17 @@ box = Gtk.EventBox()
 box.add(Gtk.Label(label="drag me"))
 box.drag_source_set(Gdk.ModifierType.BUTTON1_MASK, [], Gdk.DragAction.COPY)
 box.drag_source_add_uri_targets()
+
+
+def say(word):
+    print(word, flush=True)
+    return False
+
+
+# The run waits for these before it moves on.
+box.add_events(Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.BUTTON_PRESS_MASK)
+box.connect("motion-notify-event", lambda *_: say("pointer over"))
+box.connect("button-press-event", lambda *_: say("pressed"))
 box.connect("drag-begin", lambda *_: print("drag began", flush=True))
 box.connect("drag-failed", lambda w, c, why: print(f"drag failed {why}", flush=True))
 box.connect("drag-data-get", lambda widget, context, data, *_: data.set_uris([URI]))

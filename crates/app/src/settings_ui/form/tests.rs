@@ -108,7 +108,14 @@ fn records_the_keys_an_item_presses() {
         Some(Action::Keys { keys }) => keys.clone(),
         _ => String::new(),
     };
-    assert_eq!(keys, "Ctrl+Shift+Win+P");
+    let super_key = if cfg!(windows) {
+        "Win"
+    } else if cfg!(target_os = "macos") {
+        "Cmd"
+    } else {
+        "Super"
+    };
+    assert_eq!(keys, format!("Ctrl+Shift+{super_key}+P"));
     assert!(whirl_core::validate::validate(model.config()).is_ok());
 }
 
@@ -138,7 +145,7 @@ fn puts_an_error_under_its_field() {
 fn an_app_asks_for_its_icon_and_keeps_one_that_was_picked() {
     let mut model = model();
     model.add(Tile::App, Spot::Slot(1));
-    let app = What::App("notepad.exe".to_owned());
+    let app = What::App(crate::settings_ui::words::app().1);
     let plain = Tile::App.icon().to_owned();
     assert_eq!(model.wanted, [(app.clone(), plain.clone())]);
     model.arrived(&app, &plain, Ok("Smile".to_owned()));

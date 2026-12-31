@@ -42,6 +42,10 @@ fn modifier(name: &str) -> Option<u16> {
         "ctrl" => 0x11,
         "shift" => 0x10,
         "alt" => 0x12,
+        // What the other systems print on the same keys, and so what is stored there.
+        "option" if cfg!(target_os = "macos") => 0x12,
+        "cmd" if cfg!(target_os = "macos") => 0x5B,
+        "super" if cfg!(target_os = "linux") => 0x5B,
         "win" => 0x5B,
         _ => return None,
     })
