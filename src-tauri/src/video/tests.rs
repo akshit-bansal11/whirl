@@ -1,7 +1,6 @@
 //! A stand-in yt-dlp for what goes wrong, and, where the test is told of them, the real tools
 //! against a local server.
 
-use std::ffi::OsString;
 use std::fs;
 use std::sync::atomic::Ordering;
 use std::thread;

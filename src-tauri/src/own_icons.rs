@@ -1,7 +1,9 @@
 //! The Windows side of a person's own icons, kept in `%APPDATA%\Whirl\icons`, and whether
 //! Windows is in a contrast theme. The rest is `whirl_app::own_icons`.
 
-use std::path::{Path, PathBuf};
+#[cfg(test)]
+use std::path::Path;
+use std::path::PathBuf;
 
 use whirl_app::own_icons as app;
 pub use whirl_app::own_icons::{Icon, Part, load, used};
