@@ -6,6 +6,7 @@ pub mod drop;
 pub mod form;
 pub mod layout;
 pub mod pages;
+pub mod session;
 pub mod slide;
 pub mod wheel;
 pub mod words;

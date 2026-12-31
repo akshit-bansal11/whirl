@@ -27,7 +27,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::settings::App;
-use whirl_app::settings_ui::{addons_page, form, pages, slide};
+use whirl_app::settings_ui::{form, slide};
 
 /// What a settings thread and the rest of the program share.
 #[derive(Default)]
