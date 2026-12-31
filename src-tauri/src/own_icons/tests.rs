@@ -16,6 +16,7 @@ use whirl_app::own_icons::{MAX_IN, TOO_LARGE, file};
 use super::*;
 use crate::converter::tests::Temp;
 use crate::paint::{Painter, rgb};
+use crate::svg::{self, Segment};
 
 /// The converter that CI builds beside the tests.
 fn helper() -> PathBuf {
