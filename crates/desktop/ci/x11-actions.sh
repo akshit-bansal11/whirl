@@ -133,6 +133,41 @@ check "a terminal that cannot says so" said "This terminal cannot take a paste"
 check "and its clipboard is untouched" test "$(clipboard)" = "stays"
 clear_up
 
+echo "== paste keeps every form on the list, and only within the limit"
+form() { timeout 5 xclip -o -selection clipboard -t "$1" 2> /dev/null; }
+hold_file() { xclip -i -selection clipboard -t "$1" < "$2" > /dev/null 2>&1; }
+# Pastes into an empty field and waits for the clipboard to have been dealt with.
+paste_once() {
+  target editor "$t/editor"
+  pick Paste
+  check "$1" holds "$t/editor.text" "hello from whirl"
+  sleep 1
+}
+bg python3 "$ci/others.py" offer "UTF8_STRING=rich" "text/html=<b>rich</b>" \
+  "x-special/gnome-copied-files=copy file:///a"
+sleep 1
+paste_once "pastes over several forms"
+check "the text is back" test "$(clipboard)" = "rich"
+check "and the HTML" test "$(form text/html)" = "<b>rich</b>"
+check "and the copied files" test "$(form x-special/gnome-copied-files)" = "copy file:///a"
+clear_up
+# Larger than one piece: handed over in several.
+head -c 3000000 /dev/urandom > "$t/picture"
+hold_file image/png "$t/picture"
+paste_once "pastes over a picture"
+check "the picture is back, byte for byte" bash -c "timeout 5 xclip -o -selection clipboard -t image/png | cmp - '$t/picture'"
+clear_up
+head -c 9000000 /dev/urandom > "$t/huge"
+hold_file image/png "$t/huge"
+paste_once "pastes over what is too large to keep"
+check "and leaves the pasted text" test "$(clipboard)" = "hello from whirl"
+clear_up
+bg python3 "$ci/others.py" offer "application/x-unlisted=z"
+sleep 1
+paste_once "pastes over a form that is not on the list"
+check "and leaves the pasted text there too" test "$(clipboard)" = "hello from whirl"
+clear_up
+
 echo "== keys, switch"
 target editor "$t/editor"
 pick Keys

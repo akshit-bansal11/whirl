@@ -3,6 +3,7 @@
 
   others.py grab <log> <keysym> [alt]   holds a global key, and writes down each press
   others.py secret <text>               owns the clipboard as a password manager does
+  others.py offer <form>=<value>...     owns the clipboard with each of these forms
   others.py player <log>                a media player on the session bus
   others.py login <log>                 logind, on the bus DBUS_SYSTEM_BUS_ADDRESS names
   others.py portal <log> <file>         the desktop portal; its file chooser gives <file>
@@ -33,6 +34,10 @@ def grab(log, keysym, *mods):
 
 
 def secret(text):
+    offer(f"UTF8_STRING={text}", "x-kde-passwordManagerHint=secret")
+
+
+def offer(*forms):
     from Xlib import X, display
     from Xlib.protocol import event
 
@@ -40,7 +45,7 @@ def secret(text):
     window = server.screen().root.create_window(0, 0, 1, 1, 0, X.CopyFromParent)
     atom = server.intern_atom
     clipboard, targets = atom("CLIPBOARD"), atom("TARGETS")
-    utf8, hint = atom("UTF8_STRING"), atom("x-kde-passwordManagerHint")
+    held = {atom(name): value.encode() for name, value in (f.split("=", 1) for f in forms)}
     window.set_selection_owner(clipboard, X.CurrentTime)
     server.sync()
     while True:
@@ -51,11 +56,9 @@ def secret(text):
             continue
         place = got.property
         if got.target == targets:
-            got.requestor.change_property(place, atom("ATOM"), 32, [targets, utf8, hint])
-        elif got.target == utf8:
-            got.requestor.change_property(place, utf8, 8, text.encode())
-        elif got.target == hint:
-            got.requestor.change_property(place, utf8, 8, b"secret")
+            got.requestor.change_property(place, atom("ATOM"), 32, [targets, *held])
+        elif got.target in held:
+            got.requestor.change_property(place, got.target, 8, held[got.target])
         else:
             place = X.NONE
         got.requestor.send_event(

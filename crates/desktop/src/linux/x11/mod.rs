@@ -206,6 +206,7 @@ fn handle(app: &AppState, event: Event, down: &mut HashSet<u8>) {
         Event::ClientMessage(e) => drag::message(app, &e),
         Event::SelectionNotify(e) => drag::data(app, &e),
         Event::SelectionRequest(e) => x.give_clipboard(&e),
+        Event::SelectionClear(e) => x.clipboard_lost(e.selection),
         Event::MappingNotify(_) => x.read_keymap(),
         _ => {}
     }

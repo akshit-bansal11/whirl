@@ -376,7 +376,6 @@ impl Launch for Apps {
         Ok(())
     }
 
-    // ponytail: only text is put back.
     fn paste(&self, text: &str, expected: isize) -> Result<(), String> {
         let ready = || {
             (front() as isize == expected)
@@ -392,16 +391,14 @@ impl Launch for Apps {
             return Err(PASSWORD.to_owned());
         }
         let owner = x.owner(x.atoms.CLIPBOARD);
+        // What to put back: nothing empties the clipboard again, `None` leaves the pasted text.
         let before = if owner == NONE || x.clipboard_is_secret() {
             // A secret is not copied, and the clipboard is left empty afterwards.
-            None
+            Some(Vec::new())
         } else if owner == x.wheel() {
             Some(x.own_clipboard())
         } else {
-            let bytes = x.selection(x.atoms.CLIPBOARD, x.atoms.UTF8_STRING);
-            // What is not text could not be put back.
-            let text = bytes.and_then(|b| String::from_utf8(b).ok());
-            Some(text.ok_or("The clipboard holds something that is not text")?)
+            x.keep_clipboard()
         };
         self.set_clipboard(text)?;
         let pressed = ready().and_then(|()| tap(mods, 0x56));
@@ -409,13 +406,11 @@ impl Launch for Apps {
             thread::sleep(PASTE_WAIT);
         }
         // What someone else copied meanwhile stays.
-        if x.owner(x.atoms.CLIPBOARD) == x.wheel() {
-            match before {
-                Some(before) => self.set_clipboard(&before)?,
-                None => x
-                    .empty_clipboard()
-                    .map_err(|_| "Could not empty the clipboard".to_owned())?,
-            }
+        if x.owner(x.atoms.CLIPBOARD) == x.wheel()
+            && let Some(before) = before
+        {
+            x.restore_clipboard(before)
+                .map_err(|_| "Could not put the clipboard back".to_owned())?;
         }
         pressed
     }
