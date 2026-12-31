@@ -3,12 +3,14 @@ use std::process::ExitCode;
 use std::thread;
 use std::time::Duration;
 
+use whirl_app::logfile;
+use whirl_app::settings::needed;
 use windows::Win32::System::Threading::{
     GR_GDIOBJECTS, GR_USEROBJECTS, GetCurrentProcess, GetGuiResources, GetProcessHandleCount,
 };
 
 use crate::shell_tray::Command;
-use crate::{logfile, shell_autostart, shell_hotkey, shell_instance, shell_tray, shell_window};
+use crate::{shell_autostart, shell_hotkey, shell_instance, shell_tray, shell_window};
 
 const HOTKEY: &str = "Alt+KeyQ";
 const SPARE: &str = "Ctrl+Alt+F24";
@@ -80,7 +82,7 @@ fn run(args: &[&str]) -> ExitCode {
             let _ = shell_hotkey::release(SPARE);
             shell_hotkey::register(HOTKEY);
             let held = shell_hotkey::registered();
-            let next = shell_hotkey::needed(held.as_deref(), HOTKEY, SPARE);
+            let next = needed(held.as_deref(), HOTKEY, SPARE);
             tracing::info!(
                 "ready held={held:?} spare={spare:?} next={next:?} notices={}",
                 shell_tray::notices().is_some()
