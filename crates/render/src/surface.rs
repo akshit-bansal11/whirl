@@ -104,7 +104,7 @@ fn tinted(pixels: &Pixmap, tint: Rgba) -> Pixmap {
     let mut out = pixels.clone();
     let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u32;
     let (r, g, b, a) = (byte(tint.r), byte(tint.g), byte(tint.b), byte(tint.a));
-    for pixel in out.data_mut().chunks_exact_mut(4) {
+    for pixel in out.data_mut().as_chunks_mut::<4>().0.iter_mut() {
         let alpha = (u32::from(pixel[3]) * a + 127) / 255;
         for (value, channel) in pixel.iter_mut().zip([r, g, b]) {
             *value = ((channel * alpha + 127) / 255) as u8;
@@ -265,7 +265,7 @@ impl Surface {
             let to = &mut out[line * row + x * 4..][..width * 4];
             to.copy_from_slice(from);
             if order == Order::Bgra {
-                for pixel in to.chunks_exact_mut(4) {
+                for pixel in to.as_chunks_mut::<4>().0.iter_mut() {
                     pixel.swap(0, 2);
                 }
             }

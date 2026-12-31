@@ -200,7 +200,7 @@ fn scaled(from: &Pixmap, side: u32) -> Option<Pixmap> {
     let step = from.width() as f32 / side as f32;
     let width = from.width() as usize;
     let source = from.data();
-    for (at, pixel) in out.data_mut().chunks_exact_mut(4).enumerate() {
+    for (at, pixel) in out.data_mut().as_chunks_mut::<4>().0.iter_mut().enumerate() {
         let (x, y) = (at % side as usize, at / side as usize);
         let (left, top) = (x as f32 * step, y as f32 * step);
         let (right, bottom) = (left + step, top + step);

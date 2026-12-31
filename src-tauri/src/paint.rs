@@ -11,7 +11,7 @@ use std::rc::Rc;
 #[cfg(any(test, feature = "e2e"))]
 pub use whirl_app::look::places;
 use whirl_app::look::{
-    self, Drawn, NOTE_BASELINE, NOTE_FONT, NOTE_GAP, NOTE_LINE, NOTE_SIDE, PICTURE_GROW,
+    self, Drawn, Matrix, NOTE_BASELINE, NOTE_FONT, NOTE_GAP, NOTE_LINE, NOTE_SIDE, PICTURE_GROW,
     PICTURE_SIDE, Rgba, STILL, UNDO_PAD, about_centre, chain, lit, place_of, plain, ring_sectors,
     sectors, slot_angle, slot_sectors,
 };

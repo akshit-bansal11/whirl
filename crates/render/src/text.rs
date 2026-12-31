@@ -89,6 +89,15 @@ pub(crate) struct Line {
     pub width: f32,
 }
 
+/// How one run of a line is shaped.
+#[derive(Clone, Copy)]
+struct Run {
+    face: ID,
+    rtl: bool,
+    size: f32,
+    medium: bool,
+}
+
 pub(crate) struct Fonts {
     db: Database,
     primary: HashMap<(Role, bool), Option<ID>>,
@@ -309,7 +318,13 @@ impl Fonts {
                     parts.reverse();
                 }
                 for (from, to, face, _) in parts {
-                    x += self.run(&text[from..to], rtl, face, size, medium, x, &mut out);
+                    let how = Run {
+                        face,
+                        rtl,
+                        size,
+                        medium,
+                    };
+                    x += self.run(&text[from..to], how, x, &mut out);
                 }
             }
         }
@@ -320,17 +335,13 @@ impl Fonts {
     }
 
     /// One run of one face and direction, added to `out` from `x`. Returns its width.
-    #[allow(clippy::too_many_arguments)]
-    fn run(
-        &self,
-        text: &str,
-        rtl: bool,
-        face: ID,
-        size: f32,
-        medium: bool,
-        x: f32,
-        out: &mut PathBuilder,
-    ) -> f32 {
+    fn run(&self, text: &str, how: Run, x: f32, out: &mut PathBuilder) -> f32 {
+        let Run {
+            face,
+            rtl,
+            size,
+            medium,
+        } = how;
         let weight = if medium { 500.0 } else { 400.0 };
         let shaped = self.db.with_face_data(face, |data, index| {
             let font = harfrust::FontRef::from_index(data, index).ok()?;

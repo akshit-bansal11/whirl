@@ -166,7 +166,7 @@ fn pictures_of_items_are_drawn_and_a_missing_one_has_a_stand_in() {
         .pixmap()
         .expect("pixels")
         .data()
-        .chunks_exact(4)
+        .as_chunks::<4>().0.iter()
         .filter(|p| p[0] > 200 && p[1] < 60 && p[2] < 60)
         .count();
     assert!(red > 400, "{red}");

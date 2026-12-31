@@ -2,15 +2,14 @@
 //! kept in `%APPDATA%\Whirl\icons`. A slot names one as `own:<16 hex digits>`.
 
 use std::fs;
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
-pub(crate) use whirl_app::own_icon::{Icon, load};
+pub(crate) use whirl_app::own_icon::load;
 use whirl_app::own_icon::{file, parse};
 use whirl_core::config::{Body, Config};
-use whirl_core::icon_name::{self, IconName};
 use whirl_core::store;
 use windows::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
 use windows::Win32::UI::WindowsAndMessaging::{

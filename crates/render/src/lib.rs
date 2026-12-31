@@ -122,6 +122,22 @@ struct Scene<'a> {
     part: u8,
 }
 
+/// What an icon or a line of words is drawn with.
+#[derive(Clone, Copy)]
+struct Ink {
+    colour: Rgba,
+    opacity: f32,
+    local: Matrix,
+}
+
+fn ink(colour: Rgba, opacity: f32, local: Matrix) -> Ink {
+    Ink {
+        colour,
+        opacity,
+        local,
+    }
+}
+
 const ALL: u8 = 0;
 const BODY: u8 = 1;
 const CONTENT: u8 = 2;
@@ -192,17 +208,7 @@ impl Scene<'_> {
     }
 
     /// A line of the wheel font with its baseline at `y`, centred on `x`.
-    #[allow(clippy::too_many_arguments)]
-    fn text(
-        &mut self,
-        text: &str,
-        (x, y): (f32, f32),
-        font: f32,
-        medium: bool,
-        colour: Rgba,
-        opacity: f32,
-        local: Matrix,
-    ) {
+    fn text(&mut self, text: &str, (x, y): (f32, f32), font: f32, medium: bool, ink: Ink) {
         if text.is_empty() {
             return;
         }
@@ -217,20 +223,16 @@ impl Scene<'_> {
         };
         let at = [k, 0.0, 0.0, k, x - line.width * k / 2.0, y];
         let path = line.path.clone().and_then(|p| p.transform(transform(at)));
-        self.words(path, colour, opacity, local);
+        self.words(path, ink.colour, ink.opacity, ink.local);
     }
 
     /// The icon `name`, `side` wide, centred on `(x, y)`.
-    fn icon(
-        &mut self,
-        name: &str,
-        (x, y): (f32, f32),
-        side: f32,
-        colour: Rgba,
-        opacity: f32,
-        faded: f32,
-        local: Matrix,
-    ) {
+    fn icon(&mut self, name: &str, (x, y): (f32, f32), side: f32, faded: f32, ink: Ink) {
+        let Ink {
+            colour,
+            opacity,
+            local,
+        } = ink;
         // A picture comes with the icon that stands in for it: "auto:0123456789abcdef|Globe".
         let (name, stand_in) = name.split_once('|').unwrap_or((name, "AppWindow"));
         let name = match picture_icon::id(name) {
@@ -361,7 +363,7 @@ impl Scene<'_> {
         if item.icon == "+" {
             let (x, y) = pt((drawn.r.0 + drawn.r.1) / 2.0, (drawn.a.0 + drawn.a.1) / 2.0);
             let at = (x as f32, y as f32);
-            self.text("+", at, 22.0, false, style.ink, opacity, local);
+            self.text("+", at, 22.0, false, ink(style.ink, opacity, local));
             return;
         }
         let faded = if item.off.is_some() {
@@ -370,25 +372,10 @@ impl Scene<'_> {
             opacity
         };
         let place = look::place_of(drawn, item);
-        self.icon(
-            &item.icon,
-            (place.x, place.icon_y),
-            place.icon,
-            style.ink,
-            opacity,
-            faded,
-            upright,
-        );
+        let with = ink(style.ink, opacity, upright);
+        self.icon(&item.icon, (place.x, place.icon_y), place.icon, faded, with);
         let at = (place.x, place.text_y);
-        self.text(
-            &place.label,
-            at,
-            place.font,
-            false,
-            style.ink,
-            opacity,
-            upright,
-        );
+        self.text(&place.label, at, place.font, false, with);
     }
 
     /// The pages and rings, from the oldest to the newest.
@@ -539,11 +526,11 @@ impl Scene<'_> {
         }
         let [top, middle, low] = hub_text(state);
         let c = C as f32;
-        self.text(&top, (c, c - 16.0), 13.0, false, colours.sub, 1.0, STILL);
-        self.text(&middle, (c, c + 6.0), 18.0, true, colours.text, 1.0, STILL);
+        self.text(&top, (c, c - 16.0), 13.0, false, ink(colours.sub, 1.0, STILL));
+        self.text(&middle, (c, c + 6.0), 18.0, true, ink(colours.text, 1.0, STILL));
         let (low, more) = look::hub_low(&low);
-        self.text(low, (c, c + 27.0), 13.0, false, colours.sub, 1.0, STILL);
-        self.text(more, (c, c + 42.0), 13.0, false, colours.sub, 1.0, STILL);
+        self.text(low, (c, c + 27.0), 13.0, false, ink(colours.sub, 1.0, STILL));
+        self.text(more, (c, c + 42.0), 13.0, false, ink(colours.sub, 1.0, STILL));
     }
 }
 
@@ -655,7 +642,8 @@ impl Renderer {
             part: ALL,
         };
         let middle = size as f32 / 2.0;
-        scene.icon(name, (middle, middle), size as f32, colour, 1.0, 1.0, STILL);
+        let with = ink(colour, 1.0, STILL);
+        scene.icon(name, (middle, middle), size as f32, 1.0, with);
         surface.show(scene.items);
         Some(surface)
     }

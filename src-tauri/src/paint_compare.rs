@@ -14,7 +14,7 @@ mod states;
 /// The pixels of Direct2D, BGRA, as a picture of the same kind as the other painter's.
 fn picture(bgra: &[u8], size: u32) -> Pixmap {
     let mut rgba = bgra.to_vec();
-    for pixel in rgba.chunks_exact_mut(4) {
+    for pixel in rgba.as_chunks_mut::<4>().0.iter_mut() {
         pixel.swap(0, 2);
     }
     let size = IntSize::from_wh(size, size).expect("size");
@@ -67,8 +67,8 @@ fn the_two_painters_draw_the_same_wheel() {
             let (mut sum, mut far, mut counted) = (0u64, 0u32, 0u32);
             let pairs = ours
                 .data()
-                .chunks_exact(4)
-                .zip(theirs.data().chunks_exact(4));
+                .as_chunks::<4>().0.iter()
+                .zip(theirs.data().as_chunks::<4>().0.iter());
             for (i, (a, b)) in pairs.enumerate() {
                 if in_text(i % side, i / side) {
                     continue;
