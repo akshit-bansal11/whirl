@@ -340,7 +340,7 @@ mod tests {
     fn a_slot_in_any_wheel_counts_as_use() {
         let mut config = whirl_core::defaults::defaults();
         assert!(!used(&config, "own:0123456789abcdef"));
-        let slot = config.text.slots.iter_mut().next().expect("slot");
+        let slot = config.text.slots.first_mut().expect("slot");
         slot.icon = "own:0123456789abcdef".to_owned();
         assert!(used(&config, "own:0123456789abcdef"));
     }
@@ -402,7 +402,7 @@ mod tests {
         let name = "own:0123456789abcdef";
         let plain = whirl_core::defaults::defaults();
         let mut editing = plain.clone();
-        let slot = editing.text.slots.iter_mut().next().expect("slot");
+        let slot = editing.text.slots.first_mut().expect("slot");
         slot.icon = name.to_owned();
         // No file: refused, and none is written.
         assert!(unused(dir.path(), &plain, name).is_err());

@@ -712,7 +712,7 @@ mod icon_sheet {
             base: STILL,
             scale: 1.0,
             system: false,
-            shift: [(0.0, 0.0); 16],
+            shift: [(0.0, 0.0); SHIFTS],
             part: ALL,
         };
         let with = ink(colours.text, 1.0, STILL);
