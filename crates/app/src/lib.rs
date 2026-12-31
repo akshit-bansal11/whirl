@@ -10,5 +10,7 @@ pub mod converter;
 pub mod frame;
 pub mod icons;
 pub mod library_icons;
+pub mod look;
 pub mod motion;
+pub mod own_icon;
 pub mod svg;
