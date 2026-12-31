@@ -210,7 +210,11 @@ mod video {
             ("speed", "2", 2.0),
         ] {
             let out = one(&bench, to, Some(option));
-            assert_eq!(out.extension().and_then(|e| e.to_str()), Some("mkv"), "{to}");
+            assert_eq!(
+                out.extension().and_then(|e| e.to_str()),
+                Some("mkv"),
+                "{to}"
+            );
             let info = look(&out);
             assert_eq!(codecs(&info).0, "vp9", "{to}");
             close(&info, seconds);

@@ -915,7 +915,8 @@ mod tests {
         );
         let target = Target {
             ext: "mov",
-            codec: "h264",
+            // Linux has no H.264 encoder.
+            codec: name_of(encoders::here(), "h264").map_or("vp9", |_| "h264"),
             recompress: true,
             quality: 1.0,
             turn: turn("rotate", "r90"),

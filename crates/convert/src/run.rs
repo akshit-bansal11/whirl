@@ -383,10 +383,12 @@ mod tests {
 
     #[test]
     fn every_format_offered_is_in_the_table_of_marks() {
+        // Entries named for what they do, not for a format.
+        let other = ["compress", "extract", "audio", "frames", "subtitles"];
         for ext in KNOWN.split_whitespace() {
             for count in [1, 2] {
                 for (_, offer) in offers(&vec![Kind::new(ext); count], count) {
-                    if !offer.tool && !["compress", "extract", "audio"].contains(&offer.id) {
+                    if !offer.tool && !other.contains(&offer.id) {
                         assert!(known(offer.id).is_some(), "{ext}: {}", offer.id);
                     }
                 }
