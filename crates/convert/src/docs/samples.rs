@@ -98,22 +98,32 @@ fn disc_images_and_cabinets_are_extracted() {
     let dir = tempfile::tempdir().expect("folder");
     let content = "inside ".repeat(500);
     fs::write(dir.path().join("a.txt"), &content).expect("sample");
-    let made = |program: &str, args: &[&str], name: &str| {
-        let status = Command::new(system32(program))
+    let made = |program: PathBuf, args: &[&str], name: &str| {
+        let status = Command::new(&program)
             .args(args)
             .current_dir(dir.path())
             .status()
-            .expect(program);
-        assert!(status.success(), "{program}");
+            .expect("the program that makes the sample");
+        assert!(status.success(), "{program:?}");
         fs::read(dir.path().join(name)).expect(name)
     };
+    let tar = if cfg!(windows) {
+        system32("tar.exe")
+    } else {
+        PathBuf::from("/usr/bin/bsdtar")
+    };
     let iso = made(
-        "tar.exe",
+        tar,
         &["--format=iso9660", "-cf", "x.iso", "a.txt"],
         "x.iso",
     );
-    let cab = made("makecab.exe", &["a.txt", "x.cab"], "x.cab");
-    for (name, bytes) in [("x.iso", iso), ("x.cab", cab)] {
+    let mut samples = vec![("x.iso", iso)];
+    // Only Windows has a program that makes a cabinet.
+    if cfg!(windows) {
+        let program = system32("makecab.exe");
+        samples.push(("x.cab", made(program, &["a.txt", "x.cab"], "x.cab")));
+    }
+    for (name, bytes) in samples {
         assert_eq!(
             extracted(name, &bytes, "a.txt"),
             content.as_bytes(),
