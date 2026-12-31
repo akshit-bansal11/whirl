@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use tiny_skia::{
-    Color, FillRule, FilterQuality, LineCap, LineJoin, Paint, Path, Pixmap, PixmapMut, PixmapPaint,
+    Color, FillRule, FilterQuality, LineJoin, Paint, Path, Pixmap, PixmapMut, PixmapPaint,
     Stroke, Transform,
 };
 use whirl_app::look::Rgba;
@@ -128,7 +128,6 @@ fn draw(out: &mut PixmapMut<'_>, item: &Item, (x, y): (f32, f32)) {
         } => {
             let stroke = Stroke {
                 width: *width,
-                line_cap: LineCap::Round,
                 line_join: LineJoin::Round,
                 ..Stroke::default()
             };
