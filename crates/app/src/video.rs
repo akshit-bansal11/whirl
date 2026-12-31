@@ -440,7 +440,9 @@ pub fn fetch(
 ) -> Outcome {
     let mut outcome = Outcome::default();
     let made = converter::create_staging(system, dest).and_then(|(staging, record)| {
-        let made = steps(system, tools, url, title, plan, &staging, dest, cancelled, on);
+        let made = steps(
+            system, tools, url, title, plan, &staging, dest, cancelled, on,
+        );
         if remove(&staging) {
             let _ = fs::remove_file(record);
         } else {

@@ -215,9 +215,10 @@ fn run(
         .arg(dir)
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
-    let (mut child, job) =
-        converter::start(command, b"{}\n".to_vec(), |child| system.hold(child, MEMORY))
-            .ok_or(converter::MISSING)?;
+    let (mut child, job) = converter::start(command, b"{}\n".to_vec(), |child| {
+        system.hold(child, MEMORY)
+    })
+    .ok_or(converter::MISSING)?;
     let (send, lines) = mpsc::channel();
     if let Some(pipe) = child.stderr.take() {
         thread::spawn(move || {
@@ -306,10 +307,7 @@ mod tests {
 
     #[test]
     fn a_helper_that_dies_leaves_no_half_file() {
-        let script = (
-            format!("{}exit /b 1", HALF.0),
-            format!("{}exit 1", HALF.1),
-        );
+        let script = (format!("{}exit /b 1", HALF.0), format!("{}exit 1", HALF.1));
         let (dir, result) = run_fake("addon-dies", (&script.0, &script.1), None);
         assert_eq!(result, Err(BROKEN.to_owned()));
         assert!(!dir.path().join("x.bin.whirl-part").exists());

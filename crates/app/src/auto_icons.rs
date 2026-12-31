@@ -97,11 +97,7 @@ fn hash(bytes: &[u8]) -> u64 {
 }
 
 /// Stores a checked picture and gives its 16 hex digits.
-pub fn keep(
-    dir: &Path,
-    png: &[u8],
-    readable_picture: fn(&[u8]) -> bool,
-) -> Result<String, String> {
+pub fn keep(dir: &Path, png: &[u8], readable_picture: fn(&[u8]) -> bool) -> Result<String, String> {
     if !sound(png, readable_picture) {
         return Err(BROKEN.to_owned());
     }
