@@ -348,7 +348,9 @@ pub fn fan_turn(drawn: &Drawn<'_>, from: f64, out: f32) -> (Matrix, Matrix) {
     let away = (from - mid + 180.0).rem_euclid(360.0) - 180.0;
     let turned = away as f32 * 0.65 * (1.0 - out);
     let local = about_centre(0.92 + 0.08 * out, turned);
-    let upright = drawn.item.map_or(local, |item| {
+    // All the way out nothing is turned, and the place need not be looked for.
+    let moving = drawn.item.filter(|_| out < 1.0);
+    let upright = moving.map_or(local, |item| {
         let place = place_of(drawn, item);
         let (x, y) = (place.x, (place.icon_y + place.text_y) / 2.0);
         let [a, b, c, d, e, f] = local;
