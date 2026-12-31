@@ -197,7 +197,7 @@ fn adds_a_default_ring_item_up_to_ten() {
     };
     assert_eq!(children.len(), 3);
     assert_eq!(children[2].label, "Item");
-    assert_eq!(children[2].icon, "Circle");
+    assert_eq!(children[2].icon, "lib:circle");
     assert_eq!(children[2].action, Some(open("")));
 
     let mut full = config();
@@ -516,7 +516,7 @@ fn an_icon_that_arrives_later_is_part_of_the_step_that_added_the_item() {
     });
     editor.apply(None, |c| rename_wheel(c, "set-a", "later"));
     assert!(editor.amend(|c| {
-        set_icon(c, &what, "lib:circle", "auto:1");
+        set_icon(c, &what, "Circle", "auto:1");
     }));
     assert!(editor.undo());
     assert_eq!(
@@ -526,7 +526,7 @@ fn an_icon_that_arrives_later_is_part_of_the_step_that_added_the_item() {
     assert!(editor.undo());
     assert_eq!(editor.draft(), &before);
     assert!(!editor.amend(|c| {
-        set_icon(c, &what, "lib:circle", "auto:2");
+        set_icon(c, &what, "Circle", "auto:2");
     }));
 }
 
