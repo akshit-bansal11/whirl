@@ -2,14 +2,18 @@
 //! and the mark a download gets. The rest is `whirl_app::video`.
 
 use std::path::{Path, PathBuf};
+#[cfg(test)]
 use std::sync::atomic::AtomicBool;
 
 use whirl_app::video as app;
 pub use whirl_app::video::{Tools, Unready, sweep_asks};
 use whirl_core::addons::{ADDONS, VIDEO, present};
+#[cfg(test)]
 use whirl_core::links::{Listing, Plan};
 
-use crate::converter::{self, Outcome, Windows};
+#[cfg(test)]
+use crate::converter::Outcome;
+use crate::converter::{self, Windows};
 
 impl app::Downloader for Windows {
     fn programs(&self) -> PathBuf {
@@ -45,14 +49,16 @@ pub fn tools() -> Result<Tools, Unready> {
     })
 }
 
+#[cfg(test)]
 /// What the link offers. The error is a sentence for the wheel.
-pub fn ask(tools: &Tools, url: &str, cancelled: &AtomicBool) -> Result<Listing, String> {
+pub(crate) fn ask(tools: &Tools, url: &str, cancelled: &AtomicBool) -> Result<Listing, String> {
     app::ask(&Windows, tools, url, cancelled)
 }
 
+#[cfg(test)]
 /// Downloads what `plan` says into `dest`, never over a file that is there. Whatever happens, no
 /// half file stays.
-pub fn fetch(
+pub(crate) fn fetch(
     tools: &Tools,
     url: &str,
     title: &str,

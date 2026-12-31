@@ -1,18 +1,54 @@
 //! The Windows side of a wheel session. The rules of one are in `whirl_app::session`; here is what
 //! only Windows can do for them.
 
+use std::path::PathBuf;
+
+use whirl_app::addons::Held;
 use whirl_app::session::{DragStep, Shell};
-use whirl_core::config::ConvertSource;
-use whirl_core::convert::ConvertOp;
+use whirl_app::video::{Downloader, Tools, Unready};
+use whirl_core::layout::Bounds;
 use whirl_core::store::Loaded;
 use whirl_core::view::{Session, SessionAction, WheelModel};
 use windows::Win32::Foundation::HWND;
+use windows::Win32::Globalization::GetUserDefaultLocaleName;
 use windows::Win32::UI::Input::KeyboardAndMouse::{VK_LBUTTON, VK_RBUTTON};
 use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_SWAPBUTTON};
 
-use crate::{context, drag, drop_target, input, run, shell_hotkey, ui, window};
+use crate::{context, drag, drop_target, input, run, shell, shell_hotkey, ui, window};
 
-pub mod converting;
+/// Dropped files and links: `whirl_app::session::converting`.
+pub mod converting {
+    pub use whirl_app::session::converting::*;
+
+    #[cfg(test)]
+    pub(crate) fn arm_undo(app: &super::AppState) {
+        *app.last() = Some(super::Last {
+            created: Vec::new(),
+            sources: Vec::new(),
+        });
+    }
+
+    #[cfg(test)]
+    pub(crate) fn undo_armed(app: &super::AppState) -> bool {
+        app.last().is_some()
+    }
+
+    /// A conversion that runs until the test drops it.
+    #[cfg(test)]
+    pub(crate) fn arm_job(app: &super::AppState) {
+        *app.job() = Some(super::Job {
+            session: 0,
+            cancel: Default::default(),
+            bounds: None,
+            hushed: false,
+        });
+    }
+
+    #[cfg(test)]
+    pub(crate) fn disarm_job(app: &super::AppState) {
+        *app.job() = None;
+    }
+}
 pub mod quick;
 
 pub use whirl_app::session::{
@@ -146,17 +182,67 @@ impl Shell for Windows {
         run::run(app, action, taken, previous)
     }
 
-    fn convert(&self, app: &AppState, id: u32, op: ConvertOp) -> Result<(), String> {
-        converting::start(app, app, id, op)
+    fn place(&self) -> Option<Bounds> {
+        window::place()
     }
 
-    fn convert_from(&self, app: &AppState, source: ConvertSource) {
-        converting::from_source(app, source);
+    fn show_at(&self, bounds: Bounds) -> bool {
+        ui::show(bounds)
     }
 
-    fn wind_down(&self, app: &AppState) {
-        converting::wind_down(app);
+    fn progress(&self, fraction: f32) {
+        ui::progress(fraction);
     }
+
+    fn amount(&self, text: String) {
+        ui::amount(text);
+    }
+
+    fn downloads(&self) -> Result<PathBuf, String> {
+        shell::downloads()
+    }
+
+    fn pick_files(&self) -> Result<Vec<PathBuf>, String> {
+        shell::pick_files()
+    }
+
+    fn clipboard_files(&self) -> Result<Vec<PathBuf>, String> {
+        shell::clipboard_files()
+    }
+
+    fn recycle_all(&self, paths: &[PathBuf]) -> Result<usize, String> {
+        shell::recycle(paths)
+    }
+
+    fn system(&self) -> &dyn Downloader {
+        &crate::converter::Windows
+    }
+
+    fn tools(&self) -> Result<Tools, Unready> {
+        crate::video::tools()
+    }
+
+    fn hold_addon(&self, id: &str) -> Result<Held, String> {
+        crate::addons::hold(id)
+    }
+
+    fn language(&self) -> String {
+        language()
+    }
+}
+
+/// The language Windows is shown in, as "de". "en" if it cannot be said.
+fn language() -> String {
+    let mut name = [0u16; 85];
+    // SAFETY: the buffer is given with its length.
+    let length = unsafe { GetUserDefaultLocaleName(&mut name) };
+    let length = usize::try_from(length).unwrap_or(0).saturating_sub(1);
+    String::from_utf16_lossy(name.get(..length).unwrap_or_default())
+        .split('-')
+        .next()
+        .filter(|l| !l.is_empty())
+        .unwrap_or("en")
+        .to_owned()
 }
 
 /// Makes the wheel window on this thread, which must then run a message loop.
@@ -218,18 +304,9 @@ pub(crate) mod fake {
 
     /// A menu three levels deep with things that cannot be used. No feature offers it.
     pub fn three_levels() -> whirl_core::convert::Menu {
-        serde_json::from_str(
-            r#"{"pages":[{"title":"Formats","items":[
-            {"id":"up","label":"Upscale","icon":"Image","choose":true,"options":[
-                {"id":"2x","label":"2x","options":[{"id":"2x:a","label":"Photo"}]},
-                {"id":"4x","label":"4x","note":"8000 x 6000 px","options":[
-                    {"id":"4x:a","label":"Photo"},
-                    {"id":"4x:b","label":"Anime"},
-                    {"id":"4x:c","label":"Sharp","off":"Needs 8 GB"}]},
-                {"id":"8x","label":"8x","off":"Too large"}]},
-            {"id":"png","label":"PNG","icon":"Image"},
-            {"id":"crop","label":"Crop","icon":"Image","off":"One file only"}]}]}"#,
-        )
+        serde_json::from_str(include_str!(
+            "../../crates/app/src/session/three_levels.json"
+        ))
         .expect("menu")
     }
 }

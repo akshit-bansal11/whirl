@@ -25,7 +25,7 @@ whirl.exe  --starts-->  whirl-convert.exe  --starts-->  whirl-media.exe
 - `whirl.exe` runs once per user session, held by a named mutex. A second start sends the first a message with no data, which opens the wheel.
 - `whirl-convert.exe` is started only when files are to be converted, its options are read or an icon is made, and only from Whirl's own folder. Its commands are `menu`, `settings`, `icon`, `item-icon` (an app's or a website's icon), `run`, `addon-get` and `addon-check`. Only `item-icon` and `addon-get` go online.
 - `whirl-media.exe` is started by the converter, from the same folder, for video, audio and the pictures Windows cannot read or write, and by `whirl.exe` to join or re-encode what a link download fetched. It may open local files only.
-- A dragged link: `crates/core/src/links.rs` holds the pure part (address rules, the listing, the wheel, command lines, progress, messages), `crates/app/src/video.rs` runs `yt-dlp.exe` (with `qjs.exe`) and `whirl-media.exe`, in jobs on Windows, and `src-tauri/src/wheel/converting/link.rs` ties them to the wheel.
+- A dragged link: `crates/core/src/links.rs` holds the pure part (address rules, the listing, the wheel, command lines, progress, messages), `crates/app/src/video.rs` runs `yt-dlp.exe` (with `qjs.exe`) and `whirl-media.exe`, in jobs on Windows, and `crates/app/src/session/converting/link.rs` ties them to the wheel.
 
 `whirl.exe` puts the converter in a Windows job before it sends the settings on stdin, and the converter starts nothing until it has read them. The job holds every encoder too. Closing it ends them all.
 

@@ -7,15 +7,20 @@ use std::path::{Path, PathBuf};
 use std::process::Child;
 #[cfg(test)]
 use std::process::Command;
+#[cfg(test)]
 use std::sync::atomic::AtomicBool;
 #[cfg(test)]
 use std::time::Duration;
 
+#[cfg(test)]
 use serde_json::{Map, Value};
 use whirl_app::converter::{self as app, Files, Processes, Tree};
-pub(crate) use whirl_app::converter::{MISSING, Outcome, find, fits};
+pub(crate) use whirl_app::converter::{MISSING, find};
+#[cfg(test)]
+pub(crate) use whirl_app::converter::{Outcome, fits};
 #[cfg(test)]
 pub(crate) use whirl_app::converter::{command, memory_limit};
+#[cfg(test)]
 use whirl_core::convert::{ConvertOp, Menu};
 use win::ComGuard;
 use windows::Win32::Foundation::{
@@ -86,7 +91,12 @@ impl Files for Windows {
     }
 }
 
-pub fn menu(exe: &Path, extensions: &[String], files: &[PathBuf]) -> Result<Menu, String> {
+#[cfg(test)]
+pub(crate) fn menu(
+    exe: &Path,
+    extensions: &[String],
+    files: &[PathBuf],
+) -> Result<Menu, String> {
     app::menu(&Windows, exe, extensions, files)
 }
 
@@ -123,7 +133,8 @@ pub fn sweep_leftovers() {
     app::sweep_leftovers(Windows);
 }
 
-pub fn run_conversion(
+#[cfg(test)]
+pub(crate) fn run_conversion(
     exe: &Path,
     op: &ConvertOp,
     files: &[PathBuf],

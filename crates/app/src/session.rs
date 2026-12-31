@@ -7,8 +7,9 @@ use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU16, AtomicU32, Ordering}
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
-use whirl_core::config::{Action, Config, ConvertSource, PickMode};
-use whirl_core::convert::ConvertOp;
+use crate::addons::Held;
+use crate::video::{Downloader, Tools, Unready};
+use whirl_core::config::{Action, Config, PickMode};
 use whirl_core::keys::accelerator;
 use whirl_core::layout::Bounds;
 use whirl_core::links::Plan;
@@ -19,6 +20,7 @@ use whirl_core::view::{
     config_session, lookup, take_action,
 };
 
+pub mod converting;
 pub mod quick;
 
 #[cfg(test)]
@@ -97,12 +99,29 @@ pub trait Shell: Send + Sync {
         taken: Session,
         previous: isize,
     ) -> Result<Option<String>, String>;
-    /// Starts the conversion picked on the wheel of session `id`.
-    fn convert(&self, app: &AppState, id: u32, op: ConvertOp) -> Result<(), String>;
-    /// Fetches the files of a convert item and offers their formats.
-    fn convert_from(&self, app: &AppState, source: ConvertSource);
-    /// Ends the program, after a running conversion has been stopped and tidied up.
-    fn wind_down(&self, app: &AppState);
+    /// Where a wheel at the pointer would be.
+    fn place(&self) -> Option<Bounds>;
+    /// Puts an empty wheel there, where one was before, without giving it focus.
+    fn show_at(&self, bounds: Bounds) -> bool;
+    /// How far the running conversion or download is.
+    fn progress(&self, fraction: f32);
+    /// How much a download has fetched, in words.
+    fn amount(&self, text: String);
+    /// The user's Downloads folder.
+    fn downloads(&self) -> Result<PathBuf, String>;
+    /// The files chosen in the system's file picker; none when it was cancelled. Blocks.
+    fn pick_files(&self) -> Result<Vec<PathBuf>, String>;
+    fn clipboard_files(&self) -> Result<Vec<PathBuf>, String>;
+    /// Sends the paths to the bin, or refuses all. The number left where they are.
+    fn recycle_all(&self, paths: &[PathBuf]) -> Result<usize, String>;
+    /// What running the converter and a download need of the system.
+    fn system(&self) -> &dyn Downloader;
+    /// The download tools, checked and held. Reads files: not for the wheel's thread.
+    fn tools(&self) -> Result<Tools, Unready>;
+    /// The add-on `id`, checked and held while it is used. Reads files too.
+    fn hold_addon(&self, id: &str) -> Result<Held, String>;
+    /// The language the system is shown in, as "de".
+    fn language(&self) -> String;
 }
 
 /// The conversion that is running.
@@ -601,7 +620,7 @@ pub fn close_wheel(app: &AppState, session: u32, idle: bool) {
 /// Quits, after a running conversion has been stopped and tidied up.
 pub fn on_quit(app: &impl Handle) {
     if let Some(app) = app.state() {
-        app.shell.wind_down(&app);
+        converting::wind_down(&app);
     }
 }
 
@@ -688,11 +707,11 @@ pub fn activate(app: &AppState, session: u32, item: &ItemRef) -> Result<(), Stri
             state.host.open_addons();
             return Ok(());
         }
-        SessionAction::Convert(op) => return state.shell.convert(app, session, op),
+        SessionAction::Convert(op) => return converting::start(app, session, op),
         SessionAction::Config(Action::Convert { source }) => {
             finish_session(state, "run", false);
             tracing::info!(target: "whirl_lib::wheel", "run kind=convert");
-            state.shell.convert_from(app, source);
+            converting::from_source(app, source);
             return Ok(());
         }
         _ => {}

@@ -14,8 +14,8 @@ use whirl_core::layout::Bounds;
 use whirl_core::undo::{Created, plan};
 use whirl_core::view::{Mode, Note, Session, WheelModel, convert_session};
 
-use super::{AppState, Handle, Job, Last, current, notify};
-use crate::{converter, drag, shell, ui, window};
+use super::{AppState, DragStep, Handle, Job, Last, current, notify};
+use crate::converter;
 
 mod link;
 
@@ -59,7 +59,7 @@ fn replace(state: &AppState, id: u32, mut next: Session) -> bool {
         next.files = std::mem::take(&mut open.files);
         *open = next;
     }
-    ui::set_model(model);
+    state.shell.set_model(model);
     true
 }
 
@@ -105,13 +105,13 @@ fn build(app: &AppState, state: &AppState, id: u32, mode: Mode) -> bool {
         Ok(exts) => exts,
         Err(text) => {
             // The note closes on its own timer, not with the drag.
-            drag::end();
+            state.shell.drag(state, DragStep::End);
             show_in(state, id, text.to_owned(), false);
             return false;
         }
     };
     let Some(exe) = converter::find() else {
-        drag::end();
+        state.shell.drag(state, DragStep::End);
         show_in(state, id, converter::MISSING.to_owned(), false);
         return false;
     };
@@ -124,7 +124,7 @@ fn build(app: &AppState, state: &AppState, id: u32, mode: Mode) -> bool {
     replace(state, id, waiting);
     let app = app.clone();
     thread::spawn(move || {
-        let menu = converter::menu(&exe, &exts, &files);
+        let menu = converter::menu(&app.shell.system(), &exe, &exts, &files);
         app.post(move |app| offer(app, id, menu));
     });
     true
@@ -144,11 +144,11 @@ fn offer(app: &AppState, id: u32, menu: Result<Menu, String>) {
     match menu {
         Ok(menu) if !menu.pages.is_empty() => {
             let items: usize = menu.pages.iter().map(|p| p.items.len()).sum();
-            tracing::info!("menu pages={} items={items}", menu.pages.len());
+            tracing::info!(target: "whirl_lib::wheel::converting", "menu pages={} items={items}", menu.pages.len());
             replace(state, id, convert_session(&menu, title(&files), id, mode));
         }
         other => {
-            drag::end();
+            state.shell.drag(state, DragStep::End);
             let text = other.err().unwrap_or_else(|| NO_FORMAT.to_owned());
             show_in(state, id, text, false);
         }
@@ -236,7 +236,7 @@ pub fn load_failed(state: &AppState, id: u32, text: String) -> bool {
         return false;
     }
     // The note closes on its own timer, not with the drag.
-    drag::end();
+    state.shell.drag(state, DragStep::End);
     show_in(state, id, text, false);
     true
 }
@@ -276,8 +276,8 @@ pub fn open_for(app: &AppState, files: Vec<PathBuf>) {
     }
 }
 
-fn last_download() -> Result<Vec<PathBuf>, String> {
-    let entries = fs::read_dir(shell::downloads()?)
+fn last_download(app: &AppState) -> Result<Vec<PathBuf>, String> {
+    let entries = fs::read_dir(app.shell.downloads()?)
         .map_err(|_| "Could not read the Downloads folder".to_owned())?;
     let files: Vec<_> = entries
         .filter_map(|entry| {
@@ -295,9 +295,9 @@ pub fn from_source(app: &AppState, source: ConvertSource) {
     let app = app.clone();
     thread::spawn(move || {
         let files = match source {
-            ConvertSource::Pick => shell::pick_files(),
-            ConvertSource::LastDownload => last_download(),
-            ConvertSource::ClipboardFiles => shell::clipboard_files().and_then(|files| {
+            ConvertSource::Pick => app.shell.pick_files(),
+            ConvertSource::LastDownload => last_download(&app),
+            ConvertSource::ClipboardFiles => app.shell.clipboard_files().and_then(|files| {
                 if files.is_empty() {
                     Err("No files copied".to_owned())
                 } else {
@@ -315,7 +315,8 @@ pub fn from_source(app: &AppState, source: ConvertSource) {
 }
 
 /// Starts the conversion of session `id`. The wheel stays and shows its progress.
-pub fn start(app: &AppState, state: &AppState, id: u32, op: ConvertOp) -> Result<(), String> {
+pub fn start(app: &AppState, id: u32, op: ConvertOp) -> Result<(), String> {
+    let state = app;
     if let Some(started) = link::start(state, id, &op) {
         return started;
     }
@@ -348,14 +349,14 @@ pub fn start(app: &AppState, state: &AppState, id: u32, op: ConvertOp) -> Result
     *job = Some(Job {
         session: id,
         cancel: Arc::clone(&cancel),
-        bounds: window::place(),
+        bounds: state.shell.place(),
         hushed: false,
     });
     drop(job);
     state.set_dropped(0);
     app.host().set_converting(true);
-    ui::progress(0.0);
-    tracing::info!("run kind=convert");
+    state.shell.progress(0.0);
+    tracing::info!(target: "whirl_lib::wheel::converting", "run kind=convert");
     // Read now: a change in Settings does not alter a run that has started.
     let values = app.config().convert.clone();
     let app = app.clone();
@@ -365,7 +366,7 @@ pub fn start(app: &AppState, state: &AppState, id: u32, op: ConvertOp) -> Result
         let model = op.option.as_deref().and_then(whirl_core::upscale::option);
         let held = model
             .filter(|_| op.to == whirl_core::upscale::OFFER)
-            .map(|(_, model)| crate::addons::hold(model.addon))
+            .map(|(_, model)| app.shell.hold_addon(model.addon))
             .transpose();
         let outcome = converter::find().map(|exe| {
             if let Err(why) = &held {
@@ -375,11 +376,19 @@ pub fn start(app: &AppState, state: &AppState, id: u32, op: ConvertOp) -> Result
                     ..Default::default()
                 };
             }
-            converter::run_conversion(&exe, &op, &files, &values, &cancel, &mut |fraction| {
-                if current(&app) == Some(id) {
-                    progress(&app, fraction);
-                }
-            })
+            converter::run_conversion(
+                &app.shell.system(),
+                &exe,
+                &op,
+                &files,
+                &values,
+                &cancel,
+                &mut |fraction| {
+                    if current(&app) == Some(id) {
+                        progress(&app, fraction);
+                    }
+                },
+            )
         });
         app.post(move |app| done(app, outcome, files));
     });
@@ -398,7 +407,7 @@ pub fn hush(app: &AppState) {
 
 /// Sends how far the conversion is to the wheel. From any thread.
 fn progress(app: &AppState, fraction: f64) {
-    app.post(move |_| ui::progress(fraction as f32));
+    app.post(move |app| app.shell.progress(fraction as f32));
 }
 
 /// The line the wheel shows for a finished run. It holds file names at most, never a path.
@@ -441,7 +450,7 @@ fn done(app: &AppState, outcome: Option<converter::Outcome>, sources: Vec<PathBu
         Some(outcome) => {
             let failed = outcome.failed;
             let made = outcome.created.len();
-            tracing::info!("convert done converted={made} failed={failed}");
+            tracing::info!(target: "whirl_lib::wheel::converting", "convert done converted={made} failed={failed}");
             let saved: Vec<String> = outcome
                 .created
                 .iter()
@@ -480,7 +489,7 @@ fn reshow(state: &AppState, bounds: Option<Bounds>, text: String, undo: bool) {
         return;
     };
     state.clear_t0();
-    if !ui::show(bounds) {
+    if !state.shell.show_at(bounds) {
         return;
     }
     let id = state.next_session();
@@ -492,7 +501,7 @@ fn reshow(state: &AppState, bounds: Option<Bounds>, text: String, undo: bool) {
         files: Vec::new(),
         selection: None,
     });
-    ui::set_model(model);
+    state.shell.set_model(model);
 }
 
 /// How long Quit waits for a cancelled conversion to put its finished files in place.
@@ -528,34 +537,6 @@ pub(super) fn wind_down(app: &AppState) {
     });
 }
 
-#[cfg(test)]
-pub(crate) fn arm_undo(app: &AppState) {
-    *app.last() = Some(Last {
-        created: Vec::new(),
-        sources: Vec::new(),
-    });
-}
-
-/// A conversion that runs until the test drops it.
-#[cfg(test)]
-pub(crate) fn arm_job(app: &AppState) {
-    *app.job() = Some(Job {
-        session: 0,
-        cancel: Arc::default(),
-        bounds: None,
-        hushed: false,
-    });
-}
-
-#[cfg(test)]
-pub(crate) fn disarm_job(app: &AppState) {
-    *app.job() = None;
-}
-
-#[cfg(test)]
-pub(crate) fn undo_armed(app: &AppState) -> bool {
-    app.last().is_some()
-}
 
 /// Ends the running conversion. Groups already finished stay, and undo covers them.
 pub fn cancel(app: &impl Handle) {
@@ -581,7 +562,7 @@ pub fn undo(app: &impl Handle) {
     let app = state.clone();
     thread::spawn(move || {
         let (gone, kept) = plan(&last.created, &last.sources);
-        let result = shell::recycle(&gone).map(|long| kept.len() + long);
+        let result = app.shell.recycle_all(&gone).map(|long| kept.len() + long);
         app.post(move |app| undone(app, result, last));
     });
 }
@@ -594,7 +575,7 @@ fn undone(app: &AppState, result: Result<usize, String>, last: Last) {
         Ok(n) => (format!("Kept {n} changed files"), false),
         Err(text) => (text, true),
     };
-    tracing::info!("undo done failed={}", u8::from(again));
+    tracing::info!(target: "whirl_lib::wheel::converting", "undo done failed={}", u8::from(again));
     if again {
         // Nothing is forgotten, unless a newer conversion has taken its place.
         let mut slot = state.last();
@@ -618,25 +599,26 @@ fn undone(app: &AppState, result: Result<usize, String>, last: Last) {
 mod tests {
     use std::path::Path;
 
+    use super::super::tests::{NoHost, app as fake_app, closed_with, is_open, three_levels};
     use super::*;
-
-    struct NoHost;
-
-    impl crate::wheel::Host for NoHost {
-        fn set_tooltip(&self, _: &str) {}
-        fn set_converting(&self, _: bool) {}
-        fn set_undo(&self, _: bool) {}
-        fn open_settings(&self) {}
-        fn quit(&self) {}
-    }
 
     fn shown(app: &AppState) -> Option<WheelModel> {
         app.session().as_ref().map(|s| s.model.clone())
     }
 
+    /// A conversion that runs until something ends it.
+    fn arm_job(app: &AppState) {
+        *app.job() = Some(Job {
+            session: 0,
+            cancel: Arc::default(),
+            bounds: None,
+            hushed: false,
+        });
+    }
+
     #[test]
     fn a_loading_wheel_takes_a_drop_and_is_filled_in_place() {
-        let app = crate::wheel::fake::app();
+        let app = fake_app().0;
         let files = vec![PathBuf::from("a.png")];
         if let Some(open) = app.session().as_mut() {
             open.files.clone_from(&files);
@@ -651,32 +633,32 @@ mod tests {
         assert!(mark_dropped(&app, &files));
         assert_eq!(app.dropped(), 1);
 
-        assert!(loaded(&app, 1, &crate::wheel::fake::three_levels()));
+        assert!(loaded(&app, 1, &three_levels()));
         let model = shown(&app).expect("open");
         assert_eq!((model.session, model.loading), (1, None));
         assert_eq!(model.sets.len(), 1);
         assert_eq!(app.session().as_ref().map(|s| s.files.clone()), Some(files));
         // Filled once. Closing it now cancels nothing.
-        assert!(!loaded(&app, 1, &crate::wheel::fake::three_levels()));
-        crate::wheel::close(&app, "test");
+        assert!(!loaded(&app, 1, &three_levels()));
+        crate::session::close(&app, "test");
         assert!(!cancel.load(Ordering::SeqCst));
     }
 
     #[test]
     fn closing_a_loading_wheel_tells_the_caller() {
-        let app = crate::wheel::fake::app();
+        let app = fake_app().0;
         assert!(loading(&app, 2, "Asking").is_none());
         let cancel = loading(&app, 1, "Asking").expect("loading");
-        crate::wheel::close_wheel(&app, 1, false);
+        crate::session::close_wheel(&app, 1, false);
         assert!(cancel.load(Ordering::SeqCst));
-        assert!(!loaded(&app, 1, &crate::wheel::fake::three_levels()));
+        assert!(!loaded(&app, 1, &three_levels()));
         assert!(!load_failed(&app, 1, "No".to_owned()));
-        assert!(!crate::wheel::fake::is_open(&app));
+        assert!(!is_open(&app));
     }
 
     #[test]
     fn a_failed_load_says_why_and_closes_as_a_result_does() {
-        let app = crate::wheel::fake::app();
+        let app = fake_app().0;
         let cancel = loading(&app, 1, "Asking").expect("loading");
         assert!(load_failed(&app, 1, "The site did not answer".to_owned()));
         let model = shown(&app).expect("open");
@@ -686,18 +668,13 @@ mod tests {
             model.note.map(|n| n.text).as_deref(),
             Some("The site did not answer")
         );
-        crate::wheel::close(&app, "test");
+        crate::session::close(&app, "test");
         assert!(!cancel.load(Ordering::SeqCst));
     }
 
     #[test]
     fn files_are_kept_only_by_a_wheel_that_has_the_keyboard() {
-        let loaded = whirl_core::store::Loaded {
-            config: whirl_core::defaults::defaults(),
-            problem: None,
-            bytes: None,
-        };
-        let state = crate::wheel::new(loaded, Box::new(NoHost));
+        let (state, _) = closed_with(Box::new(NoHost));
         let files = || vec![PathBuf::from("a.png")];
         assert_eq!(take_files(&state, files(), || None, |_| true), None);
         assert_eq!(take_files(&state, files(), || Some(1), |_| false), None);
@@ -726,7 +703,7 @@ mod tests {
     #[test]
     fn escape_leaves_the_conversion_running_and_only_a_failure_comes_back() {
         for (failures, comes_back) in [(0, false), (1, true)] {
-            let app = crate::wheel::fake::app();
+            let app = fake_app().0;
             arm_job(&app);
             if let Some(job) = app.job().as_mut() {
                 job.session = 1;
@@ -737,16 +714,15 @@ mod tests {
                 });
             }
             hush(&app);
-            crate::wheel::close(&app, "esc");
+            crate::session::close(&app, "esc");
             let running = app
                 .job()
                 .as_ref()
                 .is_some_and(|job| job.hushed && !job.cancel.load(Ordering::SeqCst));
             assert!(running, "the conversion was stopped");
             done(&app, Some(outcome(failures)), Vec::new());
-            // Without a window nothing can be shown: the session is what a note would leave.
-            let back = app.session().is_some();
-            assert!(!back || comes_back, "the note came back");
+            // Only a failure brings the wheel back.
+            assert_eq!(app.session().is_some(), comes_back);
         }
     }
 
@@ -785,7 +761,7 @@ mod tests {
     #[test]
     fn quit_cancels_a_conversion_and_waits_for_it() {
         struct Quits(Arc<AtomicBool>);
-        impl crate::wheel::Host for Quits {
+        impl crate::session::Host for Quits {
             fn set_tooltip(&self, _: &str) {}
             fn set_converting(&self, _: bool) {}
             fn set_undo(&self, _: bool) {}
@@ -796,13 +772,8 @@ mod tests {
         }
         // One conversion that ends after a while, and one that never does.
         for stuck in [false, true] {
-            let loaded = whirl_core::store::Loaded {
-                config: whirl_core::defaults::defaults(),
-                problem: None,
-                bytes: None,
-            };
             let quit = Arc::new(AtomicBool::new(false));
-            let state = crate::wheel::new(loaded, Box::new(Quits(Arc::clone(&quit))));
+            let (state, _) = closed_with(Box::new(Quits(Arc::clone(&quit))));
             let cancel = Arc::new(AtomicBool::new(false));
             *state.job() = Some(Job {
                 session: 1,

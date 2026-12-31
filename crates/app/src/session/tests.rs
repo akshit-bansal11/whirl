@@ -1,12 +1,16 @@
 use std::sync::atomic::Ordering::SeqCst;
 
 use whirl_core::defaults::defaults;
+use std::path::Path;
+use std::process::Child;
+
 
 use super::*;
+use crate::converter::{Files, Processes, Tree};
 
 /// What the fake system was asked, and what it answers.
 #[derive(Default)]
-struct Fake {
+pub(super) struct Fake {
     calls: Mutex<Vec<&'static str>>,
     front: AtomicIsize,
     refuses: AtomicBool,
@@ -25,6 +29,40 @@ impl Fake {
     fn calls(&self) -> Vec<&'static str> {
         std::mem::take(&mut *lock(&self.calls))
     }
+}
+
+/// A system that can do nothing with programs and files.
+struct System;
+
+impl Processes for System {
+    fn hold(&self, _: &Child, _: u64) -> Option<Box<dyn Tree>> {
+        None
+    }
+    fn physical_memory(&self) -> u64 {
+        0
+    }
+    fn running(&self, _: u32) -> bool {
+        false
+    }
+}
+
+impl Files for System {
+    fn move_new(&self, _: &Path, _: &Path, _: &str) -> Result<PathBuf, String> {
+        Err("No files".to_owned())
+    }
+    fn recycle(&self, _: &Path) -> bool {
+        false
+    }
+    fn records(&self) -> Option<PathBuf> {
+        None
+    }
+}
+
+impl Downloader for System {
+    fn programs(&self) -> PathBuf {
+        PathBuf::new()
+    }
+    fn mark_downloaded(&self, _: &Path) {}
 }
 
 struct FakeShell(Arc<Fake>);
@@ -101,14 +139,42 @@ impl Shell for FakeShell {
     ) -> Result<Option<String>, String> {
         Ok(None)
     }
-    fn convert(&self, _: &AppState, _: u32, _: ConvertOp) -> Result<(), String> {
-        Ok(())
+    fn place(&self) -> Option<Bounds> {
+        None
     }
-    fn convert_from(&self, _: &AppState, _: ConvertSource) {}
-    fn wind_down(&self, _: &AppState) {}
+    fn show_at(&self, _: Bounds) -> bool {
+        self.0.note("show_at");
+        true
+    }
+    fn progress(&self, _: f32) {}
+    fn amount(&self, _: String) {}
+    fn downloads(&self) -> Result<PathBuf, String> {
+        Err("No folder".to_owned())
+    }
+    fn pick_files(&self) -> Result<Vec<PathBuf>, String> {
+        Ok(Vec::new())
+    }
+    fn clipboard_files(&self) -> Result<Vec<PathBuf>, String> {
+        Ok(Vec::new())
+    }
+    fn recycle_all(&self, _: &[PathBuf]) -> Result<usize, String> {
+        Ok(0)
+    }
+    fn system(&self) -> &dyn Downloader {
+        &System
+    }
+    fn tools(&self) -> Result<Tools, Unready> {
+        Err(Unready::Missing)
+    }
+    fn hold_addon(&self, _: &str) -> Result<Held, String> {
+        Err("No add-on".to_owned())
+    }
+    fn language(&self) -> String {
+        "en".to_owned()
+    }
 }
 
-struct NoHost;
+pub(super) struct NoHost;
 
 impl Host for NoHost {
     fn set_tooltip(&self, _: &str) {}
@@ -119,7 +185,7 @@ impl Host for NoHost {
 }
 
 /// The program with nothing open and a document in front.
-fn closed() -> (AppState, Arc<Fake>) {
+pub(super) fn closed_with(host: Box<dyn Host>) -> (AppState, Arc<Fake>) {
     let loaded = Loaded {
         config: defaults(),
         problem: None,
@@ -128,19 +194,28 @@ fn closed() -> (AppState, Arc<Fake>) {
     let fake = Arc::new(Fake::default());
     fake.front.store(DOCUMENT, SeqCst);
     let shell = Box::new(FakeShell(Arc::clone(&fake)));
-    (AppState::new(loaded, Box::new(NoHost), shell), fake)
+    (AppState::new(loaded, host, shell), fake)
+}
+
+fn closed() -> (AppState, Arc<Fake>) {
+    closed_with(Box::new(NoHost))
 }
 
 /// The program with the everyday wheel open as session 1.
-fn app() -> (AppState, Arc<Fake>) {
+pub(super) fn app() -> (AppState, Arc<Fake>) {
     let (app, fake) = closed();
     let session = config_session(&app.config(), Context::Everyday, 1, Mode::Hotkey);
     *app.session() = Some(session);
     (app, fake)
 }
 
-fn is_open(app: &AppState) -> bool {
+pub(super) fn is_open(app: &AppState) -> bool {
     app.session().is_some()
+}
+
+/// A menu three levels deep with things that cannot be used. No feature offers it.
+pub(super) fn three_levels() -> whirl_core::convert::Menu {
+    serde_json::from_str(include_str!("three_levels.json")).expect("menu")
 }
 
 fn item(slot: u8, child: Option<u8>) -> ItemRef {

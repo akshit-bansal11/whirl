@@ -1,0 +1,10 @@
+{"pages":[{"title":"Formats","items":[
+            {"id":"up","label":"Upscale","icon":"Image","choose":true,"options":[
+                {"id":"2x","label":"2x","options":[{"id":"2x:a","label":"Photo"}]},
+                {"id":"4x","label":"4x","note":"8000 x 6000 px","options":[
+                    {"id":"4x:a","label":"Photo"},
+                    {"id":"4x:b","label":"Anime"},
+                    {"id":"4x:c","label":"Sharp","off":"Needs 8 GB"}]},
+                {"id":"8x","label":"8x","off":"Too large"}]},
+            {"id":"png","label":"PNG","icon":"Image"},
+            {"id":"crop","label":"Crop","icon":"Image","off":"One file only"}]}]}

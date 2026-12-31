@@ -58,6 +58,15 @@ pub trait Downloader: Processes + Files {
     fn mark_downloaded(&self, file: &Path);
 }
 
+impl<T: Downloader + ?Sized> Downloader for &T {
+    fn programs(&self) -> PathBuf {
+        (**self).programs()
+    }
+    fn mark_downloaded(&self, file: &Path) {
+        (**self).mark_downloaded(file);
+    }
+}
+
 /// Whether a variable of the environment would change what yt-dlp or its Python does.
 pub fn changes_the_tool(name: &str) -> bool {
     let name = name.to_ascii_uppercase();
