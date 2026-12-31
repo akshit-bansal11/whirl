@@ -537,7 +537,6 @@ pub(super) fn wind_down(app: &AppState) {
     });
 }
 
-
 /// Ends the running conversion. Groups already finished stay, and undo covers them.
 pub fn cancel(app: &impl Handle) {
     if let Some(state) = app.state()

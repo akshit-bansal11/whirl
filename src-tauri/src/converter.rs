@@ -92,11 +92,7 @@ impl Files for Windows {
 }
 
 #[cfg(test)]
-pub(crate) fn menu(
-    exe: &Path,
-    extensions: &[String],
-    files: &[PathBuf],
-) -> Result<Menu, String> {
+pub(crate) fn menu(exe: &Path, extensions: &[String], files: &[PathBuf]) -> Result<Menu, String> {
     app::menu(&Windows, exe, extensions, files)
 }
 

@@ -1,9 +1,8 @@
 use std::sync::atomic::Ordering::SeqCst;
 
-use whirl_core::defaults::defaults;
 use std::path::Path;
 use std::process::Child;
-
+use whirl_core::defaults::defaults;
 
 use super::*;
 use crate::converter::{Files, Processes, Tree};
