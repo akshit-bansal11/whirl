@@ -112,19 +112,11 @@ impl Overlay {
         layer.set_anchor(Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right);
         // sway says where a resting pointer is only to a surface that asks for the keyboard. A
         // wheel that is not to have it gives it up once it has its content.
-        if tried("late") {
-            layer.set_keyboard_interactivity(KeyboardInteractivity::None);
-        } else {
-            layer.set_keyboard_interactivity(KeyboardInteractivity::Exclusive);
-        }
-        if tried("zone") {
-            layer.set_exclusive_zone(-1);
-        }
+        layer.set_keyboard_interactivity(KeyboardInteractivity::Exclusive);
         let child = globals.compositor.create_surface(queue, ());
-        let other = tried("nosub").then(|| globals.compositor.create_surface(queue, ()));
         let sub = globals
             .subcompositor
-            .get_subsurface(&child, other.as_ref().unwrap_or(&parent), queue, ());
+            .get_subsurface(&child, &parent, queue, ());
         sub.set_desync();
         // All of the pointer is the parent's, in the output's coordinates.
         let nothing = globals.compositor.create_region(queue, ());
@@ -169,23 +161,9 @@ impl Overlay {
         self.layer.ack_configure(serial);
         self.size = Some((width, height));
         match (&self.parent_view, &globals.clear) {
-            _ if tried("full") => {
-                if let Some(view) = &self.parent_view {
-                    view.destroy();
-                    self.parent_view = None;
-                }
-                self.full = Buffer::new(globals, width.max(1), height.max(1));
-                if let Some(full) = &self.full {
-                    self.parent.attach(Some(&full.buffer), 0, 0);
-                    self.parent.damage_buffer(0, 0, width as i32, height as i32);
-                }
-            }
             (Some(view), Some(clear)) => {
                 view.set_destination(width.max(1) as i32, height.max(1) as i32);
                 self.parent.attach(Some(&clear.buffer), 0, 0);
-                if tried("damage") {
-                    self.parent.damage_buffer(0, 0, 1, 1);
-                }
             }
             _ => {
                 self.full = Buffer::new(globals, width.max(1), height.max(1));
@@ -195,12 +173,6 @@ impl Overlay {
             }
         }
         self.parent.commit();
-        if tried("late") {
-            self.layer.set_keyboard_interactivity(
-                zwlr_layer_surface_v1::KeyboardInteractivity::Exclusive,
-            );
-            self.parent.commit();
-        }
     }
 
     /// What takes the mouse: all of the output while the wheel has the keyboard, so that a press
@@ -299,8 +271,4 @@ impl Drop for Overlay {
         self.layer.destroy();
         self.parent.destroy();
     }
-}
-
-fn tried(what: &str) -> bool {
-    std::env::var("WHIRL_TRY").is_ok_and(|all| all.split(',').any(|one| one == what))
 }

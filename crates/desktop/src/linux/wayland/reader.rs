@@ -116,7 +116,6 @@ impl Dispatch<wl_seat::WlSeat, ()> for State {
         if !has.contains(wl_seat::Capability::Pointer) {
             state.pointer = None;
         } else if state.pointer.is_none() {
-            *state.wayland.seat.lock().unwrap() = Some(seat.clone());
             state.pointer = Some(seat.get_pointer(queue, ()));
         }
         if !has.contains(wl_seat::Capability::Keyboard) {
