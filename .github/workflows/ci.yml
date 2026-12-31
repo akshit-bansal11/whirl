@@ -15,7 +15,9 @@ permissions:
 concurrency:
   # The caller's name keeps a release apart from CI, and a release is never cancelled.
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.workflow == 'CI' }}
+  # Nor is a running run of next: merges come faster than a run ends, and none would finish. Only
+  # the newest of the waiting ones is kept.
+  cancel-in-progress: ${{ github.workflow == 'CI' && github.ref != 'refs/heads/next' }}
 
 env:
   CARGO_PROFILE_DEV_DEBUG: "0"
@@ -901,12 +903,20 @@ jobs:
   ci-ok:
     # On the pull request from next into main another name, so that the required "ci-ok" can only be
     # the one of the push run.
-    name: ${{ (github.event_name == 'pull_request' && github.head_ref == 'next' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository) && 'ci-ok (the push run of next decides)' || 'ci-ok' }}
+    name: ${{ (github.event_name == 'pull_request' && github.head_ref == 'next' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository) && 'NOT TESTED HERE, the push run of next decides' || 'ci-ok' }}
     if: always()
     needs: [changes, secrets, core, macos, mac-app, render, ffmpeg, media-unix, linux-app, convert, convert-unix, convert-oldest, convert-media, audit, shell, link-media, links, shell-lite, site, smoke, installer, checks, upscale]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # So that the skipped jobs of this run are not read as a green next.
+      - name: The push run of next decides
+        if: github.event_name == 'pull_request' && github.head_ref == 'next' && github.base_ref == 'main'
+        run: |
+          text="Nothing was built or tested in this run. The result of next is in the push run of commit ${{ github.event.pull_request.head.sha }}."
+          echo "::notice::$text"
+          echo "## $text" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Every job passed
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
