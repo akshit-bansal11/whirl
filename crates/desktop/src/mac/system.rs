@@ -111,7 +111,6 @@ pub fn run(command: SystemCommand) -> Result<(), String> {
             });
             Ok(())
         }
-
     }
 }
 

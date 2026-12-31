@@ -32,7 +32,6 @@ mod mac {
     #[link(name = "ApplicationServices", kind = "framework")]
     unsafe extern "C" {
         fn AXUIElementCreateApplication(pid: i32) -> Ref;
-        fn AXUIElementCopyAttributeValue(element: Ref, attribute: Ref, value: *mut Ref) -> i32;
         fn AXUIElementPerformAction(element: Ref, action: Ref) -> i32;
         fn AXValueGetValue(value: Ref, kind: u32, out: *mut c_void) -> bool;
     }
@@ -317,14 +316,6 @@ mod mac {
         std::ptr::from_ref::<NSString>(text).cast()
     }
 
-    /// An attribute of an element. What is copied is kept: this program ends soon.
-    fn attribute(element: Ref, name: &str) -> Option<Ref> {
-        let mut value: Ref = std::ptr::null();
-        // SAFETY: a live element, and a place for the answer.
-        let status = unsafe { AXUIElementCopyAttributeValue(element, cf(&ns(name)), &mut value) };
-        (status == 0 && !value.is_null()).then_some(value)
-    }
-
     /// A string or a number as words.
     fn words(value: Ref) -> String {
         let object = value.cast::<AnyObject>().cast_mut();
@@ -468,7 +459,10 @@ mod mac {
                     // The title bar's own buttons are told apart by what they are.
                     kind && !matches!(
                         e.subrole.as_str(),
-                        "AXCloseButton" | "AXMinimizeButton" | "AXZoomButton" | "AXFullScreenButton"
+                        "AXCloseButton"
+                            | "AXMinimizeButton"
+                            | "AXZoomButton"
+                            | "AXFullScreenButton"
                     )
                 };
                 let controls: Vec<&Seen> = all.iter().filter(used).collect();

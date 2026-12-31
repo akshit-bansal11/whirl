@@ -255,7 +255,8 @@ fn pick(win: &Rc<Win>, folder: bool, then: Pick) {
     });
     // SAFETY: the sheet of our own window; AppKit keeps the block until it has called it.
     unsafe {
-        let _: () = msg_send![&*panel, beginSheetModalForWindow: &*win.window, completionHandler: &*done];
+        let _: () =
+            msg_send![&*panel, beginSheetModalForWindow: &*win.window, completionHandler: &*done];
     }
 }
 
@@ -302,7 +303,15 @@ fn editing(control: &AnyObject) -> bool {
 fn panel_items(items: Vec<Item>) -> Vec<Item> {
     items
         .into_iter()
-        .filter(|item| !matches!(item, Item::Button { cmd: Cmd::Icons, .. }))
+        .filter(|item| {
+            !matches!(
+                item,
+                Item::Button {
+                    cmd: Cmd::Icons,
+                    ..
+                }
+            )
+        })
         .map(|item| match item {
             Item::Label(label) if label == "Steps, drag to reorder" => Item::Label("Steps".into()),
             item => item,
@@ -1144,13 +1153,7 @@ fn create(app: &AppState) -> Rc<Win> {
     }
     let banner = controls::label(Font::Body, Ink::Error);
     let hint = controls::label(Font::Body, Ink::Quiet);
-    let buttons = [
-        "Undo",
-        "Reload",
-        "Keep editing",
-        "Close without saving",
-    ]
-    .map(|words| {
+    let buttons = ["Undo", "Reload", "Keep editing", "Close without saving"].map(|words| {
         let button = controls::button(Look::Push, &target);
         // SAFETY: a button.
         unsafe {
