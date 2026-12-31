@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use crate::addons::Held;
+use crate::run::{self, Launch};
 use crate::video::{Downloader, Tools, Unready};
 use whirl_core::config::{Action, Config, PickMode};
 use whirl_core::keys::accelerator;
@@ -87,18 +88,8 @@ pub trait Shell: Send + Sync {
     fn windows(&self) -> Result<Vec<(isize, String, String)>, String>;
     /// The session of a press: reads what is in front, so it comes before the wheel takes focus.
     fn session(&self, app: &AppState, foreground: isize, id: u32) -> Session;
-    /// The only thing about an action that goes into the log.
-    fn kind(&self, action: &SessionAction) -> &'static str;
-    /// The action starts by bringing something else to the front.
-    fn launches(&self, action: &SessionAction) -> bool;
-    /// Carries the action out. Blocks. A note or an error is text for the wheel to show.
-    fn run(
-        &self,
-        app: &AppState,
-        action: SessionAction,
-        taken: Session,
-        previous: isize,
-    ) -> Result<Option<String>, String>;
+    /// What carries the actions out.
+    fn launcher(&self) -> &dyn Launch;
     /// Where a wheel at the pointer would be.
     fn place(&self) -> Option<Bounds>;
     /// Puts an empty wheel there, where one was before, without giving it focus.
@@ -729,7 +720,7 @@ pub fn activate(app: &AppState, session: u32, item: &ItemRef) -> Result<(), Stri
         item,
         state.now_ms(),
     )?;
-    let kind = state.shell.kind(&action);
+    let kind = run::kind(&action);
     let types = matches!(
         action,
         SessionAction::Config(
@@ -738,7 +729,7 @@ pub fn activate(app: &AppState, session: u32, item: &ItemRef) -> Result<(), Stri
     );
     let running = Running::claim(&state.running);
     // Something being launched can only come to the front if focus was not handed back first.
-    let restore = running.is_none() || !state.shell.launches(&action);
+    let restore = running.is_none() || !run::launches(&action);
     finish(state, "run", restore);
     let Some(running) = running else {
         notify(app, "Still running the last action".to_owned());
@@ -759,13 +750,18 @@ pub fn activate(app: &AppState, session: u32, item: &ItemRef) -> Result<(), Stri
             app.post(|app| notify(app, "Let go of the keys, then try again.".to_owned()));
             return;
         }
-        let note = app
-            .shell
-            .run(&app, action, taken, previous)
-            .unwrap_or_else(|text| {
-                tracing::warn!(target: "whirl_lib::wheel", "run failed kind={kind}");
-                Some(text)
-            });
+        let note = run::run(
+            app.shell.launcher(),
+            action,
+            taken,
+            previous,
+            &|| app.quitting(),
+            &|| app.host().open_settings(),
+        )
+        .unwrap_or_else(|text| {
+            tracing::warn!(target: "whirl_lib::wheel", "run failed kind={kind}");
+            Some(text)
+        });
         drop(running);
         if let Some(text) = note {
             app.post(move |app| notify(app, text));
