@@ -117,9 +117,7 @@ impl Ui {
 
     fn on_undo(&self, (x, y): (f32, f32)) -> bool {
         renderer(|renderer| renderer.undo_button(&self.view.state)).is_some_and(
-            |[left, top, right, bottom]| {
-                (left..=right).contains(&x) && (top..=bottom).contains(&y)
-            },
+            |[left, top, right, bottom]| (left..=right).contains(&x) && (top..=bottom).contains(&y),
         )
     }
 
@@ -133,9 +131,8 @@ impl Ui {
         let Some((frame, moves)) = self.view.picture(Instant::now(), motion()) else {
             return;
         };
-        let changed = renderer(|renderer| {
-            renderer.draw(surface, &self.view.state, frame, &Colours::slate())
-        });
+        let changed =
+            renderer(|renderer| renderer.draw(surface, &self.view.state, frame, &Colours::slate()));
         // ponytail: the whole picture each time, as a layer takes no part of one.
         if changed.is_some() {
             let size = surface.size() as usize;
@@ -250,11 +247,7 @@ fn announce(words: &str) {
         static WORDS_KEY: Id;
         #[link_name = "NSAccessibilityPriorityKey"]
         static PRIORITY_KEY: Id;
-        fn NSAccessibilityPostNotificationWithUserInfo(
-            element: Id,
-            notification: Id,
-            info: Id,
-        );
+        fn NSAccessibilityPostNotificationWithUserInfo(element: Id, notification: Id, info: Id);
     }
     // SAFETY: the constants are AppKit's own; the dictionary and the application outlive the
     // call. 90 is the priority "high".
@@ -262,15 +255,10 @@ fn announce(words: &str) {
         let info: Id = msg_send![class!(NSMutableDictionary), dictionary];
         let words = ns(words);
         let high: Id = msg_send![class!(NSNumber), numberWithInteger: 90isize];
-        let _: () =
-            msg_send![info, setObject: &*words, forKey: WORDS_KEY];
+        let _: () = msg_send![info, setObject: &*words, forKey: WORDS_KEY];
         let _: () = msg_send![info, setObject: high, forKey: PRIORITY_KEY];
         let application: Id = msg_send![class!(NSApplication), sharedApplication];
-        NSAccessibilityPostNotificationWithUserInfo(
-            application,
-            ANNOUNCEMENT,
-            info,
-        );
+        NSAccessibilityPostNotificationWithUserInfo(application, ANNOUNCEMENT, info);
     }
 }
 
@@ -510,12 +498,8 @@ fn code_of(event: Id) -> u16 {
 pub fn key_down(event: Id) {
     let code = code_of(event);
     // SAFETY: `event` is the key event this call arrived with.
-    let (flags, repeat): (usize, bool) = unsafe {
-        (
-            msg_send![event, modifierFlags],
-            msg_send![event, isARepeat],
-        )
-    };
+    let (flags, repeat): (usize, bool) =
+        unsafe { (msg_send![event, modifierFlags], msg_send![event, isARepeat]) };
     let flags = flags as u64;
     let quick = app().is_some_and(|app| session::quick::chord(&app).is_some());
     if quick {

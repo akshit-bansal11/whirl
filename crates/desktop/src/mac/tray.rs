@@ -84,15 +84,15 @@ fn act(command: impl FnOnce(&AppState)) {
 }
 
 extern "C-unwind" fn open(_: *mut AnyObject, _: Sel, _: Id) {
-    guard(|| act(|app| session::open(app)));
+    guard(|| act(session::open));
 }
 
 extern "C-unwind" fn undo(_: *mut AnyObject, _: Sel, _: Id) {
-    guard(|| act(|app| converting::undo(app)));
+    guard(|| act(converting::undo));
 }
 
 extern "C-unwind" fn cancel(_: *mut AnyObject, _: Sel, _: Id) {
-    guard(|| act(|app| converting::cancel(app)));
+    guard(|| act(converting::cancel));
 }
 
 extern "C-unwind" fn quit(_: *mut AnyObject, _: Sel, _: Id) {

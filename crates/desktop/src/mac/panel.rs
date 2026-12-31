@@ -29,7 +29,12 @@ struct Screen {
 }
 
 fn numbers(rect: NSRect) -> [f64; 4] {
-    [rect.origin.x, rect.origin.y, rect.size.width, rect.size.height]
+    [
+        rect.origin.x,
+        rect.origin.y,
+        rect.size.width,
+        rect.size.height,
+    ]
 }
 
 fn screens() -> Vec<Screen> {
@@ -276,8 +281,7 @@ pub fn hide() {
 fn inside(view: Id, window_point: NSPoint) -> (f64, f64) {
     // SAFETY: our own view.
     unsafe {
-        let at: NSPoint =
-            msg_send![view, convertPoint: window_point, fromView: std::ptr::null_mut::<AnyObject>()];
+        let at: NSPoint = msg_send![view, convertPoint: window_point, fromView: std::ptr::null_mut::<AnyObject>()];
         let bounds: NSRect = msg_send![view, bounds];
         (at.x, bounds.size.height - at.y)
     }

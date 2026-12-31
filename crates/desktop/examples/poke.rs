@@ -114,7 +114,10 @@ mod mac {
         // SAFETY: each function has the signature of its selector; AppKit objects made on the
         // main thread and kept until the process ends.
         unsafe {
-            view.add_method(sel!(mouseDown:), mouse_down as extern "C-unwind" fn(_, _, _));
+            view.add_method(
+                sel!(mouseDown:),
+                mouse_down as extern "C-unwind" fn(_, _, _),
+            );
             view.add_method(
                 sel!(acceptsFirstMouse:),
                 yes as extern "C-unwind" fn(_, _, _) -> _,

@@ -62,7 +62,11 @@ struct Queue {
 unsafe extern "C" {
     #[link_name = "_dispatch_main_q"]
     static MAIN_QUEUE: Queue;
-    fn dispatch_async_f(queue: *const Queue, context: *mut c_void, work: extern "C" fn(*mut c_void));
+    fn dispatch_async_f(
+        queue: *const Queue,
+        context: *mut c_void,
+        work: extern "C" fn(*mut c_void),
+    );
     fn dispatch_time(when: u64, delta: i64) -> u64;
     fn dispatch_after_f(
         when: u64,

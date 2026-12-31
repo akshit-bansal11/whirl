@@ -8,7 +8,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use objc2::{class, msg_send};
+use objc2::msg_send;
 use whirl_app::drag::Drag;
 use whirl_app::session::{self, AppState, converting, quick};
 use whirl_core::drag::{DragEffect, DragEvent};
@@ -164,7 +164,7 @@ pub fn entered(info: Id) -> usize {
         // SAFETY: as above.
         let allowed: usize = unsafe { msg_send![info, draggingSourceOperationMask] };
         // Copy where the source allows it, else the lowest it does.
-        let lowest = allowed & allowed.wrapping_neg();
+        let lowest = allowed.isolate_lowest_one();
         ANSWER.set(if allowed & COPY != 0 { COPY } else { lowest });
     }
     ANSWER.get()
