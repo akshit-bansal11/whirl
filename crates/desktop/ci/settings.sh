@@ -232,7 +232,7 @@ sleep 1
 check "and removes it" test ! -e "$entry"
 
 echo "== the portal's file chooser"
-click "row0"
+click "$(jq -r '.sets[0].name' "$config")"
 click "row1"
 check "Browse is there with a chooser" has "Browse file..."
 click "Browse file..."

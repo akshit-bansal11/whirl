@@ -1052,7 +1052,7 @@ impl Win {
                 self.blink_at = None;
                 self.dirty = true;
             }
-            Event::MappingNotify(_) => {
+            Event::MappingNotify(_) | Event::XkbNewKeyboardNotify(_) | Event::XkbMapNotify(_) => {
                 if let Ok(keymap) = Keymap::read(&self.conn) {
                     self.keymap = keymap;
                 }
@@ -1563,7 +1563,11 @@ impl Win {
                 put(name, self.top_rect(i));
             }
         }
-        let rows = self.view.rows.len();
+        let rows = if self.view.wheels {
+            self.view.rows.len()
+        } else {
+            0
+        };
         for i in 0..rows {
             put(
                 &format!("row{i}"),
