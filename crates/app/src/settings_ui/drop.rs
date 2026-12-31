@@ -6,7 +6,7 @@ use std::io::Read;
 use std::path::Path;
 
 use whirl_core::config::{Action, Slot};
-use whirl_core::editor::Spot;
+use whirl_core::editor::Dest;
 use whirl_core::text::web_address;
 
 use super::form::{BAD_ADDRESS, Model, Tile};
@@ -92,19 +92,21 @@ pub fn is_link_text(text: &str) -> bool {
     text.to_lowercase().starts_with("http")
 }
 
-/// Puts the items the dropped things make on the wheel, from `at` on, and says so if one of them
+/// Puts the items the dropped things make on the wheel, from `to` on, and says so if one of them
 /// makes none.
-pub fn drop_items(model: &mut Model, dropped: &[String], at: Spot) {
+pub fn drop_items(model: &mut Model, dropped: &[String], to: Dest) {
     let items: Vec<_> = dropped.iter().filter_map(|i| item_for(i)).collect();
-    let mut at = at;
+    let mut to = to;
     let refused = items.len() < dropped.len();
     for item in items {
-        model.add_item(item, at);
-        at = model.sel;
-        // The next one goes after it.
-        if let Spot::Slot(i) = at {
-            at = Spot::Slot(i + 1);
+        let id = item.id.clone();
+        model.add_item(item, to);
+        // No room: the reason is on screen.
+        if model.face().is_none_or(|face| face.id != id) {
+            break;
         }
+        // The next one goes after it.
+        to = Dest::Before(model.sel.at(model.sel.index() + 1));
     }
     if refused {
         model.message = Some(BAD_ADDRESS.to_owned());

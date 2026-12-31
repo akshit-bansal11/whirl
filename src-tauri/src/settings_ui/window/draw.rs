@@ -230,6 +230,7 @@ pub fn paint_canvas(window: HWND, canvas: HWND) {
             && let Some((_, picture)) = &art.wheel
         {
             canvas::blend(dc, picture, 0, 0, area.right, 255);
+            landing_mark(win, dc, area.right);
             if GetFocus() == canvas && win.look.contrast {
                 let _ = DrawFocusRect(dc, &area);
             }
@@ -418,4 +419,29 @@ pub(super) fn colours(win: &Win, parent: HWND, message: u32, dc: HDC, control: H
         look.background_brush
     };
     LRESULT(brush.0 as isize)
+}
+
+/// While something is dragged between two items, a line shows where it lands.
+fn landing_mark(win: &Win, dc: HDC, side: i32) {
+    let Some(over) = win.drag.get().filter(|d| d.moving).and_then(|d| d.over) else {
+        return;
+    };
+    let line = win.state.try_borrow().ok().and_then(|state| {
+        let model = state.session.model()?;
+        wheel::mark(model, over)
+    });
+    let Some(line) = line else {
+        return;
+    };
+    let unit = f64::from(side) / whirl_core::geometry::SIZE;
+    let [from, to] = line.map(|(x, y)| ((x * unit) as i32, (y * unit) as i32));
+    // SAFETY: GDI calls on the DC we were given; the pen is made and deleted here.
+    unsafe {
+        let pen = CreatePen(PS_SOLID, win.look.px(5), win.look.text);
+        let old = SelectObject(dc, pen.into());
+        let _ = MoveToEx(dc, from.0, from.1, None);
+        let _ = LineTo(dc, to.0, to.1);
+        SelectObject(dc, old);
+        let _ = DeleteObject(pen.into());
+    }
 }

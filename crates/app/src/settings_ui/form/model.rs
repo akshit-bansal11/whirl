@@ -16,6 +16,8 @@ pub struct Face<'a> {
     pub label: &'a str,
     pub icon: &'a str,
     pub action: Option<&'a Action>,
+    /// How many items its submenu holds, if it has one.
+    pub count: Option<usize>,
 }
 
 /// Which item: its wheel, the id of the slot whose submenu it is in, and its own id, which is
@@ -23,7 +25,8 @@ pub struct Face<'a> {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ItemKey {
     wheel: String,
-    ring: Option<String>,
+    /// The ids of the items whose submenus it is in, the wheel's first.
+    under: Vec<String>,
     id: String,
 }
 
@@ -67,6 +70,10 @@ pub struct Model {
     pub hub: bool,
     /// The slot whose submenu is open.
     pub ring: Option<usize>,
+    /// The item of the open submenu whose third level is showing.
+    pub sub: Option<usize>,
+    /// "Make it a single item" waits for a yes: it removes items.
+    pub confirm_flat: bool,
     pub step: usize,
     /// An address being typed that cannot be stored yet, and its step.
     pub typed: Vec<(ItemKey, Option<usize>, String)>,
@@ -118,6 +125,8 @@ impl Model {
             sel: Spot::Slot(0),
             hub: false,
             ring: None,
+            sub: None,
+            confirm_flat: false,
             step: 0,
             typed: Vec::new(),
             due: None,
@@ -170,17 +179,36 @@ impl Model {
             self.sel = Spot::Slot(0);
             self.ring = None;
         }
-        let ring = |slot| editor::ring(self.editor.draft(), &self.wheel, slot).map(<[_]>::len);
-        self.ring = self.ring.filter(|&slot| ring(slot).is_some());
-        if let Spot::Child(slot, at) = self.sel {
-            match ring(slot) {
-                // One past the end is the plus, while the submenu has room.
-                Some(count) if self.ring == Some(slot) => {
-                    self.sel = Spot::Child(slot, at.min(count.min(editor::MAX_CHILDREN - 1)));
+        let count = |at| editor::entry(self.editor.draft(), &self.wheel, at).and_then(|e| e.count);
+        self.ring = self.ring.filter(|&slot| count(Spot::Slot(slot)).is_some());
+        self.sub = self.sub.filter(|&child| {
+            self.ring
+                .is_some_and(|slot| count(Spot::Child(slot, child)).is_some())
+        });
+        // Past the end is the last one; in a list that is gone, the item that had it.
+        let mut sel = self.sel;
+        loop {
+            let len = editor::len_of(self.editor.draft(), &self.wheel, sel);
+            if len > 0 {
+                sel = sel.at(sel.index().min(len - 1));
+                break;
+            }
+            match sel.parent() {
+                Some(parent) => sel = parent,
+                None => {
+                    sel = Spot::Slot(0);
+                    break;
                 }
-                _ => self.sel = Spot::Slot(slot),
             }
         }
+        // An item of a submenu that is closed is not on screen.
+        self.sel = match sel {
+            Spot::Child(slot, _) | Spot::Sub(slot, ..) if self.ring != Some(slot) => {
+                Spot::Slot(slot)
+            }
+            Spot::Sub(slot, child, _) if self.sub != Some(child) => Spot::Child(slot, child),
+            sel => sel,
+        };
     }
 
     /// The selected item, if the selection is one.
@@ -192,30 +220,21 @@ impl Model {
     }
 
     pub fn face_at(&self, at: Spot) -> Option<Face<'_>> {
-        match at {
-            Spot::Slot(i) => editor::slot(self.config(), &self.wheel, i).map(|s| Face {
-                id: &s.id,
-                label: &s.label,
-                icon: &s.icon,
-                action: match &s.body {
-                    Body::Action(action) => Some(action),
-                    _ => None,
-                },
-            }),
-            Spot::Child(i, child) => {
-                editor::ring(self.config(), &self.wheel, i)?
-                    .get(child)
-                    .map(|c| Face {
-                        id: &c.id,
-                        label: &c.label,
-                        icon: &c.icon,
-                        action: c.action.as_ref(),
-                    })
-            }
-        }
+        editor::entry(self.config(), &self.wheel, at).map(|e| Face {
+            id: e.id,
+            label: e.label,
+            icon: e.icon,
+            action: e.action,
+            count: e.count,
+        })
     }
 
-    /// Selects a place. A click on a submenu opens its ring, on the open one closes it.
+    /// Whether the item at a place has a submenu.
+    pub(crate) fn opens(&self, at: Spot) -> bool {
+        self.face_at(at).is_some_and(|f| f.count.is_some())
+    }
+
+    /// Selects a place. A click on a submenu opens it, on the open one closes it.
     pub fn select(&mut self, at: Spot, toggle: bool) {
         let same = !self.hub && self.sel == at;
         self.message = None;
@@ -226,53 +245,93 @@ impl Model {
         self.sel = at;
         self.step = 0;
         self.icons = false;
+        self.confirm_flat = false;
         self.search.clear();
         self.new_wheel = None;
-        if let Spot::Slot(slot) = at {
-            let sub = editor::ring(self.config(), &self.wheel, slot).is_some();
-            self.ring = match (sub, toggle && same && self.ring == Some(slot)) {
-                (true, false) => Some(slot),
-                _ => None,
+        let closing = toggle
+            && same
+            && match at {
+                Spot::Slot(slot) => self.ring == Some(slot),
+                Spot::Child(_, child) => self.sub == Some(child),
+                Spot::Sub(..) => false,
             };
-        }
+        self.open(at, !closing);
+    }
+
+    /// Shows the submenus an item is in, and its own if it has one and `own` says so.
+    pub(crate) fn open(&mut self, at: Spot, own: bool) {
+        let own = own && self.opens(at);
+        (self.ring, self.sub) = match at {
+            Spot::Slot(slot) => (own.then_some(slot), None),
+            Spot::Child(slot, child) => (Some(slot), own.then_some(child)),
+            Spot::Sub(slot, child, _) => (Some(slot), Some(child)),
+        };
     }
 
     pub fn show_wheel(&mut self, id: String) {
         self.page = Page::Wheels;
         self.wheel = id;
         self.ring = None;
+        self.sub = None;
         self.hub = false;
         self.select(Spot::Slot(0), false);
     }
 
-    /// The canvas rows: the middle, the slots, then the open submenu's items and its plus.
+    /// The end of the list the selection is in: where "Add" puts a new item.
+    pub fn level_end(&self) -> Spot {
+        let at = if self.hub { Spot::Slot(0) } else { self.sel };
+        at.at(editor::len_of(self.config(), &self.wheel, at))
+    }
+
+    /// Why nothing more can be added there, if so.
+    pub fn level_full(&self) -> Option<Refused> {
+        let end = self.level_end();
+        (end.index() >= end.limit()).then(|| end.full())
+    }
+
+    /// Adds a new item of this kind at the end of the level that is chosen.
+    pub fn add_at_end(&mut self, tile: Tile) {
+        self.add(tile, Dest::Before(self.level_end()));
+    }
+
+    /// The canvas rows: the middle, the items, then those of the open submenu as it shows them.
     pub fn rows(&self) -> (Vec<String>, usize) {
-        let name = editor::wheel_display_name(self.config(), &self.wheel);
+        let config = self.config();
+        let name = editor::wheel_display_name(config, &self.wheel);
+        let row = |level: &str, at: Spot| {
+            let face = self.face_at(at);
+            let label = face.as_ref().map_or("", |f| f.label);
+            let of = editor::len_of(config, &self.wheel, at);
+            let mut row = format!("{level} {} of {of}, {label}", at.index() + 1);
+            if let Some(n) = face.and_then(|f| f.count) {
+                let items = if n == 1 { "item" } else { "items" };
+                row = format!("{row}, submenu, {n} {items}");
+            }
+            row
+        };
+        let count = |at| editor::len_of(config, &self.wheel, at);
+        let slots = count(Spot::Slot(0));
         let mut rows = vec![format!("Wheel: {name}")];
-        let places = super::super::wheel::places(self);
-        for i in 0..places {
-            let label = editor::label_at(self.config(), &self.wheel, Spot::Slot(i));
-            let sub = editor::ring(self.config(), &self.wheel, i).is_some();
-            rows.push(match label {
-                None => format!("Slot {}, empty", i + 1),
-                Some(label) if sub => format!("Slot {}, {label}, submenu", i + 1),
-                Some(label) => format!("Slot {}, {label}", i + 1),
-            });
-        }
-        if let Some(slot) = self.ring
-            && let Some(children) = editor::ring(self.config(), &self.wheel, slot)
-        {
-            for (i, child) in children.iter().enumerate() {
-                rows.push(format!("Submenu item {}, {}", i + 1, child.label));
+        rows.extend((0..slots).map(|i| row("Item", Spot::Slot(i))));
+        match (self.ring, self.sub) {
+            (Some(slot), None) => rows.extend(
+                (0..count(Spot::Child(slot, 0))).map(|i| row("Submenu item", Spot::Child(slot, i))),
+            ),
+            (Some(slot), Some(child)) => {
+                rows.push(row("Submenu item", Spot::Child(slot, child)));
+                rows.extend(
+                    (0..count(Spot::Sub(slot, child, 0)))
+                        .map(|i| row("Third level item", Spot::Sub(slot, child, i))),
+                );
             }
-            if children.len() < editor::MAX_CHILDREN {
-                rows.push("Submenu, empty place".to_owned());
-            }
+            (None, _) => {}
         }
         let selected = match self.sel {
-            _ if self.hub => 0,
+            _ if self.hub || slots == 0 => 0,
             Spot::Slot(i) => 1 + i,
-            Spot::Child(_, i) => 1 + places + i,
+            Spot::Child(..) if self.sub.is_some() => 1 + slots,
+            Spot::Child(_, i) => 1 + slots + i,
+            Spot::Sub(_, _, i) => 2 + slots + i,
         };
         (rows, selected)
     }
@@ -291,38 +350,29 @@ impl Model {
                 self.sel = at;
                 self.step = 0;
                 self.icons = false;
+                self.confirm_flat = false;
                 self.message = None;
-                self.ring = match at {
-                    Spot::Child(slot, _) => Some(slot),
-                    Spot::Slot(slot) => {
-                        editor::ring(self.config(), &self.wheel, slot).map(|_| slot)
-                    }
-                };
+                self.open(at, true);
             }
             Err(refused) => self.message = Some(refused.text().to_owned()),
         }
     }
 
-    /// Puts a new item of this kind at a place.
-    pub fn add(&mut self, tile: Tile, at: Spot) {
-        let item = tile.slot();
+    /// Puts a new item of this kind somewhere.
+    pub fn add(&mut self, tile: Tile, to: Dest) {
+        self.add_item(tile.slot(), to);
+    }
+
+    /// Puts a ready item somewhere, such as a dropped file.
+    pub fn add_item(&mut self, item: Slot, to: Dest) {
         let id = item.id.clone();
-        self.arrange(|c, wheel| editor::insert(c, wheel, at, item));
+        self.arrange(|c, wheel| editor::insert(c, wheel, to, item));
         if self.face().is_some_and(|f| f.id == id) {
             self.want(false);
         }
     }
 
-    /// Puts a ready item at a place, such as a dropped file.
-    pub fn add_item(&mut self, item: Slot, at: Spot) {
-        let id = item.id.clone();
-        self.arrange(|c, wheel| editor::insert(c, wheel, at, item));
-        if self.face().is_some_and(|f| f.id == id) {
-            self.want(false);
-        }
-    }
-
-    pub fn move_item(&mut self, from: Spot, to: Spot) {
+    pub fn move_item(&mut self, from: Spot, to: Dest) {
         let old = self.key_at(from);
         let mut moved = None;
         self.arrange(|c, wheel| {
@@ -343,24 +393,49 @@ impl Model {
         }
     }
 
+    /// Deletes an item: the gap closes and its neighbour is chosen.
     pub fn delete(&mut self, at: Spot) {
         if self.face_at(at).is_none() {
             return;
         }
         let wheel = self.wheel.clone();
-        self.editor.apply(None, |c| {
-            let _ = editor::remove(c, &wheel, at);
-        });
+        let mut next = None;
+        self.editor
+            .apply(None, |c| next = editor::remove(c, &wheel, at).ok());
+        let Some(next) = next else {
+            return;
+        };
         self.hub = false;
-        self.sel = at;
+        self.sel = next;
         self.icons = false;
+        self.confirm_flat = false;
         self.message = None;
+        self.open(next, false);
         self.settle();
     }
 
     pub fn duplicate(&mut self) {
         let at = self.sel;
         self.arrange(|c, wheel| editor::duplicate(c, wheel, at));
+    }
+
+    /// Makes the selected item a submenu that holds what it did.
+    pub fn into_submenu(&mut self) {
+        let at = self.sel;
+        self.arrange(|c, wheel| editor::into_submenu(c, wheel, at));
+    }
+
+    /// Makes the selected submenu a single item. `sure` once the user has said that the rest
+    /// of it may go: before that, it is asked when anything would be lost.
+    pub fn into_item(&mut self, sure: bool) {
+        let at = self.sel;
+        let loses = self.face().and_then(|f| f.count).is_some_and(|n| n > 1)
+            || at.child(0).is_some_and(|first| self.opens(first));
+        if loses && !sure {
+            self.confirm_flat = true;
+            return;
+        }
+        self.arrange(|c, wheel| editor::into_item(c, wheel, at));
     }
 
     /// What the selected item's picture would be taken from.
@@ -397,31 +472,36 @@ impl Model {
 
     fn key_at(&self, at: Spot) -> Option<ItemKey> {
         let id = self.face_at(at)?.id.to_owned();
-        let ring = match at {
-            Spot::Child(slot, _) => {
-                Some(editor::slot(self.config(), &self.wheel, slot)?.id.clone())
-            }
-            Spot::Slot(_) => None,
-        };
+        let mut under = Vec::new();
+        let mut above = at.parent();
+        while let Some(parent) = above {
+            under.push(self.face_at(parent)?.id.to_owned());
+            above = parent.parent();
+        }
+        under.reverse();
         Some(ItemKey {
             wheel: self.wheel.clone(),
-            ring,
+            under,
             id,
         })
     }
 
     /// Where the item of a key is on its wheel now.
     fn locate(&self, key: &ItemKey) -> Option<Spot> {
-        let slots = &editor::find_wheel(self.config(), &key.wheel)?.slots;
-        let outer = key.ring.as_ref().unwrap_or(&key.id);
-        let slot = slots.iter().position(|s| s.id == *outer)?;
-        if key.ring.is_none() {
-            return Some(Spot::Slot(slot));
+        let config = self.config();
+        let mut found: Option<Spot> = None;
+        for id in key.under.iter().chain([&key.id]) {
+            let first = match found {
+                Some(parent) => parent.child(0)?,
+                None => Spot::Slot(0),
+            };
+            let len = editor::len_of(config, &key.wheel, first);
+            found =
+                Some((0..len).map(|i| first.at(i)).find(|&at| {
+                    editor::entry(config, &key.wheel, at).is_some_and(|e| e.id == id)
+                })?);
         }
-        let child = editor::ring(self.config(), &key.wheel, slot)?
-            .iter()
-            .position(|c| c.id == key.id)?;
-        Some(Spot::Child(slot, child))
+        found
     }
 
     /// Runs `change` with the item of `key` selected, then selects what was. Nothing when the
@@ -444,22 +524,27 @@ impl Model {
         if self.locate(&key).is_some() {
             return key;
         }
-        let Some(wheel) = editor::find_wheel(self.config(), &key.wheel) else {
-            return key;
-        };
+        let config = self.config();
         let mut found = Vec::new();
-        for slot in &wheel.slots {
-            if slot.id == key.id {
-                found.push(None);
-            }
-            if let Body::Ring(children) = &slot.body
-                && children.iter().any(|c| c.id == key.id)
-            {
-                found.push(Some(slot.id.clone()));
+        let mut lists = vec![(Spot::Slot(0), Vec::new())];
+        while let Some((first, under)) = lists.pop() {
+            for i in 0..editor::len_of(config, &key.wheel, first) {
+                let at = first.at(i);
+                let Some(entry) = editor::entry(config, &key.wheel, at) else {
+                    continue;
+                };
+                if entry.id == key.id {
+                    found.push(under.clone());
+                }
+                if let (Some(_), Some(inside)) = (entry.count, at.child(0)) {
+                    let mut under = under.clone();
+                    under.push(entry.id.to_owned());
+                    lists.push((inside, under));
+                }
             }
         }
-        if let [ring] = found.as_slice() {
-            key.ring.clone_from(ring);
+        if let [under] = found.as_slice() {
+            key.under.clone_from(under);
         }
         key
     }
@@ -615,17 +700,8 @@ impl Model {
         at: Spot,
         change: impl FnOnce(&mut String, &mut String),
     ) {
-        let Some(slot) = editor::slot_mut(c, wheel, at.slot()) else {
-            return;
-        };
-        match (at, &mut slot.body) {
-            (Spot::Slot(_), _) => change(&mut slot.label, &mut slot.icon),
-            (Spot::Child(_, i), Body::Ring(children)) => {
-                if let Some(child) = children.get_mut(i) {
-                    change(&mut child.label, &mut child.icon);
-                }
-            }
-            _ => {}
+        if let Some((label, icon)) = editor::face_mut(c, wheel, at) {
+            change(label, icon);
         }
     }
 
@@ -686,11 +762,17 @@ impl Model {
             let Some(slot) = editor::slot_mut(c, &wheel, at.slot()) else {
                 return;
             };
-            let child = match at {
-                Spot::Slot(_) => None,
-                Spot::Child(_, i) => Some(i),
+            let (child, option) = match at {
+                Spot::Slot(_) => (None, None),
+                Spot::Child(_, i) => (Some(i), None),
+                Spot::Sub(_, i, k) => (Some(i), Some(k)),
             };
-            let Some(action) = editor::action_mut(slot, ActionAt { child, step }) else {
+            let at_action = ActionAt {
+                child,
+                option,
+                step,
+            };
+            let Some(action) = editor::action_mut(slot, at_action) else {
                 return;
             };
             change(action);
@@ -859,6 +941,7 @@ impl Model {
         match self.sel {
             Spot::Slot(i) => format!("{wheel}.slots[{i}]"),
             Spot::Child(i, child) => format!("{wheel}.slots[{i}].ring[{child}]"),
+            Spot::Sub(i, child, k) => format!("{wheel}.slots[{i}].ring[{child}].items[{k}]"),
         }
     }
 

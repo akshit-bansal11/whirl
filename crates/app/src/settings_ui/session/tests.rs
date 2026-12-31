@@ -727,6 +727,9 @@ fn spot(i: usize) -> Option<Target> {
     Some(Target::Spot(Spot::Slot(i)))
 }
 
+/// Past the last item of the two.
+const END: Option<Target> = Some(Target::Gap(Spot::Slot(2)));
+
 /// Picks up the first item and takes it over `over`.
 fn carry(w: &mut Window, over: Option<Target>) -> (Drag, Moved) {
     let (drag, _) = w.session.press_wheel(spot(0), (100, 100));
@@ -736,15 +739,13 @@ fn carry(w: &mut Window, over: Option<Target>) -> (Drag, Moved) {
     (drag, moved)
 }
 
-/// What the first item of the everyday wheel is called.
-fn first(w: &Window) -> String {
+fn places(w: &Window) -> Vec<String> {
     let config = w.session.editing().expect("config");
-    config.sets[0].slots[0].label.clone()
-}
-
-fn places(w: &Window) -> [bool; 3] {
-    let config = w.session.editing().expect("config");
-    std::array::from_fn(|i| config.sets[0].slots.get(i).is_some())
+    config.sets[0]
+        .slots
+        .iter()
+        .map(|slot| slot.label.clone())
+        .collect()
 }
 
 #[test]
@@ -753,9 +754,9 @@ fn a_press_that_stays_near_is_a_click() {
     let (drag, _) = w.session.press_wheel(spot(1), (100, 100));
     let mut drag = drag.expect("a drag");
     let model = w.session.model().expect("model");
-    assert_eq!(drag.moved((105, 95), spot(2), SLOP, model), None);
-    assert_eq!(w.session.released(drag, spot(2)), [Effect::Refresh]);
-    assert_eq!(places(&w), [true, true, false]);
+    assert_eq!(drag.moved((105, 95), spot(0), SLOP, model), None);
+    assert_eq!(w.session.released(drag, spot(0)), [Effect::Refresh]);
+    assert_eq!(places(&w), ["Website", "Submenu"]);
     // A click on a submenu selects it and opens its ring.
     let model = w.session.model().expect("model");
     assert_eq!((model.sel, model.ring), (Spot::Slot(1), Some(1)));
@@ -764,16 +765,14 @@ fn a_press_that_stays_near_is_a_click() {
 #[test]
 fn a_drag_moves_an_item_and_the_bin_deletes_it() {
     let mut w = arranged("move");
-    let (drag, moved) = carry(&mut w, spot(2));
+    let (drag, moved) = carry(&mut w, END);
     assert_eq!(moved.rest, Rest::Stop);
-    assert_eq!(w.session.released(drag, spot(2)), [SAVE, Effect::Refresh]);
-    // Dropped on the empty place, it goes to the end.
-    assert_eq!(places(&w), [true, true, false]);
-    assert_eq!(first(&w), "Submenu");
+    assert_eq!(w.session.released(drag, END), [SAVE, Effect::Refresh]);
+    assert_eq!(places(&w), ["Submenu", "Website"]);
     w.session.undo();
     let (drag, _) = carry(&mut w, Some(Target::Bin));
     w.session.released(drag, Some(Target::Bin));
-    assert_eq!(places(&w), [true, false, false]);
+    assert_eq!(places(&w), ["Submenu"]);
 }
 
 #[test]
@@ -801,14 +800,14 @@ fn a_drag_that_rests_on_a_submenu_opens_it() {
 }
 
 #[test]
-fn an_empty_place_carries_nothing_and_a_tile_is_added_by_a_click() {
+fn a_place_with_nothing_carries_nothing_and_a_tile_is_added_at_the_end() {
     let mut w = arranged("tile");
-    let (drag, _) = w.session.press_wheel(spot(2), (0, 0));
+    let (drag, _) = w.session.press_wheel(spot(5), (0, 0));
     let mut drag = drag.expect("a drag");
     let model = w.session.model().expect("model");
     assert_eq!(drag.moved((50, 0), spot(0), SLOP, model), None);
-    w.session.released(drag, spot(2));
+    w.session.released(drag, spot(5));
     let tile = Drag::new(Carried::New(Tile::Text), (0, 0));
     w.session.released(tile, None);
-    assert_eq!(places(&w), [true, true, true]);
+    assert_eq!(places(&w), ["Website", "Submenu", "Text"]);
 }

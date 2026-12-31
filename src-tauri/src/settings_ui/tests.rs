@@ -855,17 +855,28 @@ fn shape(c: &Config) -> Vec<String> {
 fn free(window: HWND, app: &Arc<Fake>, i: usize) {
     click_wheel(window, slot_at(window, i));
     click(window, "Delete");
-    until("a free slot", || {
-        app.config().sets[0].slots.get(i).is_none()
-    });
+    until("a free slot", || app.config().sets[0].slots.len() == 7);
 }
 
-/// Empties the first slot, which is selected, and puts a new item of a kind there.
+/// Empties the first slot, which is selected, and puts a new item of a kind there: a new item
+/// comes at the end, and one step on from the end is the first place.
 fn add(window: HWND, app: &Arc<Fake>, tile: &str) {
+    let ids = || -> Vec<String> {
+        app.config().sets[0]
+            .slots
+            .iter()
+            .map(|s| s.id.clone())
+            .collect()
+    };
+    let before = ids();
     click(window, "Delete");
-    until("an empty slot", || app.config().sets[0].slots.is_empty());
+    until("one less", || ids().len() + 1 == before.len());
     click(window, tile);
-    until(tile, || !app.config().sets[0].slots.is_empty());
+    until(tile, || ids().len() == before.len());
+    wheel_key(window, 0x27, true);
+    until("the first place", || {
+        ids().first().is_some_and(|id| !before.contains(id))
+    });
 }
 
 #[test]
@@ -1105,7 +1116,7 @@ fn saved_and_errors_are_announced() {
     until("the fix", || label_of(&app.config()) == "Fixed");
     // What is selected is said too.
     wheel_key(window, 0x27, false);
-    until("the slot", || said("Slot 2, "));
+    until("the item", || said("Item 2 of 8, "));
     let _ = super::close();
 }
 
@@ -1139,64 +1150,60 @@ fn the_mouse_arranges_the_wheel() {
     let window = open(&app, None);
     free(window, &app, 5);
     let first = shape(&app.config());
+    // A place `i` items round a wheel of the seven that are left.
+    let at = |i: f64| on_wheel(window, 120.0, i * 360.0 / 7.0);
     // A click selects; on a submenu it opens the ring, again it closes it.
     let rows = || send(canvas(window), 0x18b, 0, 0);
-    assert_eq!(rows(), 9);
-    click_wheel(window, slot_at(window, 0));
-    until("the ring", || rows() > 9);
-    click_wheel(window, slot_at(window, 0));
-    until("the ring to close", || rows() == 9);
-    // Dragged onto another slot, the two change places.
-    drag_slot(window, slot_at(window, 2), slot_at(window, 3));
-    until("the swap", || {
+    assert_eq!(rows(), 8);
+    click_wheel(window, at(0.0));
+    until("the ring", || rows() > 8);
+    click_wheel(window, at(0.0));
+    until("the ring to close", || rows() == 8);
+    // Dragged past the middle of the next one, it goes behind it.
+    drag_slot(window, at(2.0), at(3.4));
+    until("the move", || {
         let now = shape(&app.config());
         now[2] == first[3] && now[3] == first[2]
     });
     click(window, "Undo");
     until("the undo of a drag", || shape(&app.config()) == first);
-    // Onto the bin, it is deleted; Ctrl+Z brings it back.
+    // Onto the bin, it is deleted and the gap closes; Ctrl+Z brings it back.
     let bin = centre(button(window, "Bin").expect("bin"));
-    drag_slot(window, slot_at(window, 2), bin);
-    until("the bin", || shape(&app.config())[2].is_empty());
+    drag_slot(window, at(2.0), bin);
+    until("the bin", || shape(&app.config()).len() == 6);
     send(window, APP_CHORD, 1, 0x2c);
     until("Ctrl+Z", || shape(&app.config()) == first);
     // Escape cancels a drag.
-    press(canvas(window), slot_at(window, 2));
-    move_to(window, slot_at(window, 3));
+    press(canvas(window), at(2.0));
+    move_to(window, at(3.4));
     key(canvas(window), 0x1b);
     sleep(Duration::from_millis(300));
-    release(window, slot_at(window, 3));
+    release(window, at(3.4));
     assert_eq!(shape(&app.config()), first);
     assert!(button(window, "Bin").is_some(), "Escape closed the window");
-    // A new item from the row onto a filled slot moves the others along.
+    // A new item from the row, dropped between two, goes there.
     let tile = button(window, "Text").expect("tile");
-    drag(window, tile, centre(tile), slot_at(window, 4));
+    drag(window, tile, centre(tile), at(3.6));
     until("the new item", || shape(&app.config())[4] == "Text");
-    assert!(shape(&app.config()).contains(&first[4]));
+    assert_eq!(shape(&app.config())[5], first[4]);
     click(window, "Undo");
     until("the undo", || shape(&app.config()) == first);
     // Resting on a submenu opens it, and the item can be dropped on its ring.
     click(window, "More");
     let tile = button(window, "Snip").expect("tile");
     press(tile, centre(tile));
-    move_to(window, slot_at(window, 0));
-    until("the ring to open", || rows() > 9);
-    let count = usize::try_from(rows() - 9).expect("count");
-    move_to(window, child_at(window, 0, count, 0));
-    release(window, child_at(window, 0, count, 0));
+    move_to(window, at(0.0));
+    until("the ring to open", || rows() > 8);
+    let count = usize::try_from(rows() - 8).expect("count");
+    let fan = whirl_core::geometry::child_arc(0, 7, count);
+    let front = on_wheel(window, 215.0, fan.start - 0.3 * fan.width);
+    move_to(window, front);
+    release(window, front);
     until("inside", || shape(&app.config())[0].contains("[Snip "));
-    // And out again, to an empty slot.
-    let empty = shape(&app.config())
-        .iter()
-        .position(String::is_empty)
-        .expect("an empty slot");
-    let count = usize::try_from(rows() - 9).expect("count");
-    drag_slot(
-        window,
-        child_at(window, 0, count, 0),
-        slot_at(window, empty),
-    );
-    until("out", || shape(&app.config())[empty] == "Snip");
+    // And out again, between two items of the wheel.
+    let count = usize::try_from(rows() - 8).expect("count");
+    drag_slot(window, child_at(window, 0, count, 0), at(1.6));
+    until("out", || shape(&app.config())[2] == "Snip");
     let _ = super::close();
 }
 
@@ -1214,18 +1221,22 @@ fn the_keyboard_arranges_the_wheel() {
     let selected = || send(canvas(window), 0x188, 0, 0);
     // Enter opens the ring, Down closes it, Up opens it again.
     key(canvas(window), 0xd);
-    until("Enter", || rows() > 9 && selected() == 9);
+    until("Enter", || rows() > 8 && selected() == 8);
     wheel_key(window, 0x28, false);
-    until("Down", || rows() == 9 && selected() == 1);
+    until("Down", || rows() == 8 && selected() == 1);
     wheel_key(window, 0x26, false);
-    until("Up", || rows() > 9);
+    until("Up", || rows() > 8);
     wheel_key(window, 0x28, false);
     wheel_key(window, 0x27, false);
     until("Right", || selected() == 2);
     let before = shape(&app.config());
     // Delete, then Ctrl+D.
     key(canvas(window), 0x2e);
-    until("Delete", || shape(&app.config())[1].is_empty());
+    until("Delete", || shape(&app.config()).len() == 6);
+    // A held Delete removes no more.
+    post(canvas(window), 0x100, 0x2e, 1 << 30);
+    sleep(Duration::from_millis(1000));
+    assert_eq!(shape(&app.config()).len(), 6);
     click(window, "Undo");
     until("Undo", || shape(&app.config()) == before);
     wheel_key(window, 0x44, true);
@@ -1236,16 +1247,17 @@ fn the_keyboard_arranges_the_wheel() {
             .count()
             == 2
     });
-    // Enter on an item of the row puts it in the selected empty slot.
+    // Enter on an item of the row adds it at the end.
     key(canvas(window), 0x2e);
-    until("empty", || selected() > 0);
+    until("one less", || shape(&app.config()).len() == 7);
     sleep(Duration::from_millis(500));
     click(window, "More");
     let tile = button(window, "Snip").expect("tile");
     focus_on(window, tile);
     key(tile, 0xd);
     until("the item", || {
-        shape(&app.config()).iter().any(|s| s == "Snip")
+        let now = shape(&app.config());
+        now.len() == 8 && now.last().is_some_and(|s| s == "Snip")
     });
     // Escape closes the icon grid first, then the window, writing what is pending.
     click(window, "Change icon");
@@ -1275,7 +1287,7 @@ fn a_dropped_file_and_picked_icons() {
     let before = shape(&app.config());
     let dropped = Dropped {
         items: vec![r"C:\Menu\Sketcher.lnk".to_owned()],
-        at: slot_at(window, 4),
+        at: on_wheel(window, 120.0, 3.6 * 360.0 / 7.0),
     };
     send(window, APP_DROP, 0, (&raw const dropped) as isize);
     until("the dropped item", || shape(&app.config())[4] == "Sketcher");
@@ -1283,20 +1295,19 @@ fn a_dropped_file_and_picked_icons() {
     until("the undo", || shape(&app.config()) == before);
 
     // A new app gets its own icon, in the same step.
-    for _ in 0..4 {
-        wheel_key(window, 0x25, false);
-    }
-    add(window, &app, "App");
+    click(window, "Delete");
+    until("one less", || app.config().sets[0].slots.len() == 6);
+    click(window, "App");
     let icon = |app: &Arc<Fake>| {
         app.config().sets[0]
             .slots
-            .first()
+            .last()
             .map(|s| s.icon.clone())
             .unwrap_or_default()
     };
     until("its icon", || icon(&app) == "Smile");
     click(window, "Undo");
-    until("one step", || app.config().sets[0].slots.is_empty());
+    until("one step", || app.config().sets[0].slots.len() == 6);
 
     // One that has none says so.
     click(window, "Website");
@@ -1655,6 +1666,7 @@ fn the_window() {
     assert_eq!(unreached(window), Vec::<String>::new(), "General");
 
     pictures(&app);
+    wheel_pictures(&app);
     opens_and_closes(&app);
 }
 
@@ -1677,7 +1689,7 @@ fn pictures(app: &Arc<Fake>) {
             click_wheel(window, slot_at(window, 0));
             shot("ring");
             press(canvas(window), slot_at(window, 2));
-            move_to(window, slot_at(window, 3));
+            move_to(window, on_wheel(window, 120.0, 153.0));
             shot("dragging");
             key(canvas(window), 0x1b);
             sleep(Duration::from_millis(300));
@@ -1718,6 +1730,74 @@ fn pictures(app: &Arc<Fake>) {
             let _ = super::close();
         }
     }
+}
+
+/// The wheel editor itself: none, one, six and ten items, a full submenu, the third level, the
+/// mark of a drag and the message of a full level.
+fn wheel_pictures(app: &Arc<Fake>) {
+    let _ = super::close();
+    let item = |i: usize| {
+        let mut slot = super::form::Tile::Text.slot();
+        slot.label = format!("Item {}", i + 1);
+        slot
+    };
+    let with = |n: usize| {
+        let mut config = defaults();
+        config.sets[0].slots = (0..n).map(item).collect();
+        config
+    };
+    let mut full = with(4);
+    full.sets[0].slots[0] = super::form::Tile::Submenu.slot();
+    if let Body::Ring(children) = &mut full.sets[0].slots[0].body {
+        let one = children[0].clone();
+        *children = (0..10)
+            .map(|i| {
+                let mut child = one.clone();
+                child.id = format!("c{i}");
+                child.label = format!("Sub {}", i + 1);
+                child
+            })
+            .collect();
+        let under = children[..5].to_vec();
+        children[2].action = None;
+        children[2].items = under;
+    }
+    for dpi in [96, 144] {
+        let percent = dpi * 100 / 96;
+        let look = |name: &str, config: Config, then: &dyn Fn(HWND)| {
+            store::save(&app.dir, &config).expect("config");
+            *lock(&app.config) = config;
+            let window = open(app, Some(dpi));
+            size(window, 960, 640, dpi);
+            sleep(Duration::from_millis(500));
+            then(window);
+            sleep(Duration::from_millis(500));
+            picture(window, &format!("{name}-{percent}.png"));
+            // Ends a drag, if one is left.
+            key(canvas(window), 0x1b);
+            sleep(Duration::from_millis(200));
+            park();
+            let _ = super::close();
+        };
+        look("items-0", with(0), &|_| {});
+        look("items-1", with(1), &|_| {});
+        look("items-6", with(6), &|_| {});
+        look("items-10", with(10), &|_| {});
+        look("full-message", with(10), &|window| click(window, "Text"));
+        look("drag-mark", with(6), &|window| {
+            press(canvas(window), on_wheel(window, 120.0, 0.0));
+            move_to(window, on_wheel(window, 120.0, 150.0));
+        });
+        look("submenu-10", full.clone(), &|window| {
+            click_wheel(window, on_wheel(window, 120.0, 0.0));
+        });
+        look("level-3", full.clone(), &|window| {
+            click_wheel(window, on_wheel(window, 120.0, 0.0));
+            click_wheel(window, child_at(window, 0, 10, 2));
+        });
+    }
+    store::save(&app.dir, &defaults()).expect("defaults");
+    *lock(&app.config) = defaults();
 }
 
 fn opens_and_closes(app: &Arc<Fake>) {
@@ -1850,9 +1930,7 @@ fn settings_asked_for_again_reads_a_file_changed_outside() {
     let app = fake("changed");
     let window = open(&app, None);
     let mut outside = lock(&app.config).clone();
-    if let Some(slot) = outside.sets[0].slots.first_mut() {
-        slot.label = "Outside".to_owned();
-    }
+    outside.sets[0].slots[0].label = "Outside".to_owned();
     store::save(&app.dir, &outside).expect("outside");
     open(&app, None);
     until("the new name", || {
@@ -1872,6 +1950,8 @@ fn settings_asked_for_again_keeps_what_can_be_undone() {
     open(&app, None);
     sleep(Duration::from_millis(500));
     click(window, "Undo");
+    click(window, "Undo");
+    // Deleting, adding and moving are a step each.
     click(window, "Undo");
     until("both undone", || shape(&app.config()) == first);
     let _ = super::close();
@@ -2066,9 +2146,7 @@ fn a_half_typed_site_is_not_asked_while_closing_is_in_question() {
     free(window, &app, 5);
     click_wheel(window, slot_at(window, 5));
     click(window, "Website");
-    until("the second site", || {
-        app.config().sets[0].slots.get(5).is_some()
-    });
+    until("the second site", || app.config().sets[0].slots.len() == 8);
     sleep(Duration::from_millis(700));
     lock(&app.asked).clear();
     send(window, 0x6, 1, 0);

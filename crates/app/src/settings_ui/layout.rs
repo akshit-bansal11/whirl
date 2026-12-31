@@ -290,6 +290,11 @@ fn tray_places(items: &[Item], width: i32, m: &dyn Measure) -> (Vec<Placed>, i32
         else {
             continue;
         };
+        // "Add item" is under the bin.
+        if *cmd == Cmd::AddItem {
+            places.push(placed(at, rect(width - pad - bin, pad + h + gap, bin, h)));
+            continue;
+        }
         if *cmd == Cmd::Bin {
             places.push(Placed {
                 shown: *shown,
@@ -320,7 +325,17 @@ fn tray_places(items: &[Item], width: i32, m: &dyn Measure) -> (Vec<Placed>, i32
         }
         y += h + gap;
     }
-    (places, y - gap)
+    let add = items.iter().any(|item| {
+        matches!(
+            item,
+            Item::Button {
+                cmd: Cmd::AddItem,
+                ..
+            }
+        )
+    });
+    let under_bin = if add { pad + 2 * h + gap } else { 0 };
+    (places, (y - gap).max(under_bin))
 }
 
 /// Where the parts of the window are. What is not on screen is all zeros.

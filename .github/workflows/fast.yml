@@ -47,7 +47,7 @@ jobs:
   windows:
     name: windows app and pictures
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -63,8 +63,7 @@ jobs:
         run: cargo test --locked -p whirl -- --skip settings_ui --skip own_icons
       - name: Settings pictures
         if: ${{ !cancelled() }}
-        continue-on-error: true
-        timeout-minutes: 8
+        timeout-minutes: 20
         env:
           WHIRL_SHOTS: ${{ github.workspace }}/shots
         run: cargo test --locked -p whirl settings_ui -- --test-threads=1

@@ -404,98 +404,162 @@ fn new_item() -> Slot {
 }
 
 #[test]
-fn a_new_item_moves_the_others_along_or_goes_to_the_end() {
+fn a_new_item_is_put_where_it_is_meant_and_the_others_move_along() {
     let mut c = arranged();
+    let before = Dest::Before;
     assert_eq!(
-        insert(&mut c, "set-a", Spot::Slot(0), new_item()),
-        Ok(Spot::Slot(0))
+        insert(&mut c, "set-a", before(Spot::Slot(1)), new_item()),
+        Ok(Spot::Slot(1))
     );
-    assert_eq!(shape(&c), ["n", "x", "y", "r[a b]"]);
+    assert_eq!(shape(&c), ["x", "n", "y", "r[a b]"]);
     assert_eq!(
-        insert(&mut c, "set-a", Spot::Slot(9), new_item()),
+        insert(&mut c, "set-a", before(Spot::Slot(99)), new_item()),
         Ok(Spot::Slot(4))
     );
-    assert_eq!(shape(&c), ["n", "x", "y", "r[a b]", "n"]);
+    assert_eq!(
+        insert(&mut c, "set-a", Dest::Into(Spot::Slot(3)), new_item()),
+        Ok(Spot::Child(3, 2))
+    );
+    assert!(crate::validate::validate(&c).is_ok());
+}
+
+/// Adds at the end of a list until it is refused.
+fn fill(c: &mut Config, end: Dest) -> (usize, Refused) {
+    let mut added = 0;
+    loop {
+        match insert(c, "set-a", end, new_item()) {
+            Ok(_) => added += 1,
+            Err(refused) => return (added, refused),
+        }
+    }
 }
 
 #[test]
-fn a_new_item_on_a_submenu_goes_inside_and_full_places_refuse() {
+fn every_level_has_its_limit_and_says_which_is_full() {
     let mut c = arranged();
+    let mut level = c.clone();
+    let end = Dest::Before(Spot::Slot(99));
+    assert_eq!(fill(&mut level, end), (7, Refused::WheelFull));
+    assert_eq!(Refused::WheelFull.text(), "A wheel holds up to 10 items.");
     assert_eq!(
-        insert(&mut c, "set-a", Spot::Slot(2), new_item()),
-        Ok(Spot::Child(2, 2))
-    );
-    for _ in 0..7 {
-        insert(&mut c, "set-a", Spot::Child(2, 0), new_item()).expect("room");
-    }
-    let full = c.clone();
-    assert_eq!(
-        insert(&mut c, "set-a", Spot::Slot(2), new_item()),
-        Err(Refused::RingFull)
-    );
-    assert_eq!(c, full);
-    for i in 3..10 {
-        set_slot(&mut c, "set-a", i, Some(new_item()));
-    }
-    let full = c.clone();
-    assert_eq!(
-        insert(&mut c, "set-a", Spot::Slot(0), new_item()),
+        duplicate(&mut level, "set-a", Spot::Slot(0)),
         Err(Refused::WheelFull)
     );
+    let into = Dest::Into(Spot::Slot(2));
+    assert_eq!(fill(&mut c, into), (8, Refused::RingFull));
+    assert_eq!(Refused::RingFull.text(), "A submenu holds up to 10 items.");
+    into_submenu(&mut c, "set-a", Spot::Child(2, 0)).expect("third level");
     assert_eq!(
-        duplicate(&mut c, "set-a", Spot::Slot(0)),
-        Err(Refused::WheelFull)
-    );
-    assert_eq!(c, full);
-}
-
-#[test]
-fn dragging_swaps_puts_inside_takes_out_and_reorders() {
-    let mut c = arranged();
-    move_item(&mut c, "set-a", Spot::Slot(0), Spot::Slot(1)).expect("swap");
-    assert_eq!(shape(&c)[..2], ["y", "x"]);
-    assert_eq!(
-        move_item(&mut c, "set-a", Spot::Slot(0), Spot::Slot(2)),
-        Ok(Spot::Child(1, 2))
-    );
-    assert_eq!(shape(&c), ["x", "r[a b y]"]);
-    move_item(&mut c, "set-a", Spot::Child(1, 2), Spot::Child(1, 0)).expect("reorder");
-    assert_eq!(shape(&c), ["x", "r[y a b]"]);
-    assert_eq!(
-        move_item(&mut c, "set-a", Spot::Child(1, 0), Spot::Slot(0)),
-        Err(Refused::Taken)
+        fill(&mut c, Dest::Into(Spot::Child(2, 0))),
+        (4, Refused::SubFull)
     );
     assert_eq!(
-        move_item(&mut c, "set-a", Spot::Child(1, 0), Spot::Slot(4)),
-        Ok(Spot::Slot(2))
+        Refused::SubFull.text(),
+        "A third level holds up to 5 items."
     );
-    assert_eq!(shape(&c), ["x", "r[a b]", "y"]);
     assert_eq!(
-        move_item(&mut c, "set-a", Spot::Slot(1), Spot::Child(1, 0)),
+        into_submenu(&mut c, "set-a", Spot::Sub(2, 0, 0)),
         Err(Refused::Nested)
     );
-    // A submenu dragged onto an item changes places with it.
-    move_item(&mut c, "set-a", Spot::Slot(1), Spot::Slot(0)).expect("swap");
-    assert_eq!(shape(&c), ["r[a b]", "x", "y"]);
+    assert!(crate::validate::validate(&c).is_ok());
 }
 
 #[test]
-fn removing_and_duplicating_keep_ids_apart_and_submenus_valid() {
+fn moving_reorders_and_goes_between_the_levels() {
     let mut c = arranged();
-    assert_eq!(duplicate(&mut c, "set-a", Spot::Slot(2)), Ok(Spot::Slot(3)));
+    let mut go = |from, to| {
+        let done = move_item(&mut c, "set-a", from, to);
+        assert!(crate::validate::validate(&c).is_ok());
+        (done, shape(&c))
+    };
+    let before = Dest::Before;
+    // Between two others, to the end, and onto where it is.
+    let (done, now) = go(Spot::Slot(0), before(Spot::Slot(2)));
+    assert_eq!((done, now[1].as_str()), (Ok(Spot::Slot(1)), "x"));
+    let (done, now) = go(Spot::Slot(1), before(Spot::Slot(3)));
+    assert_eq!((done, now[2].as_str()), (Ok(Spot::Slot(2)), "x"));
+    let (done, _) = go(Spot::Slot(2), before(Spot::Slot(3)));
+    assert_eq!(done, Ok(Spot::Slot(2)));
+    // Onto the submenu: inside, and the gap closes.
+    let (done, now) = go(Spot::Slot(0), Dest::Into(Spot::Slot(1)));
+    assert_eq!(done, Ok(Spot::Child(0, 2)));
+    assert_eq!(now, ["r[a b y]", "x"]);
+    // And out again, between two on the wheel.
+    let (done, now) = go(Spot::Child(0, 2), before(Spot::Slot(1)));
+    assert_eq!(done, Ok(Spot::Slot(1)));
+    assert_eq!(now, ["r[a b]", "y", "x"]);
+    // The submenu goes with its last item, and the place follows.
+    go(Spot::Child(0, 0), before(Spot::Slot(3))).0.expect("out");
+    let (done, now) = go(Spot::Child(0, 0), before(Spot::Slot(4)));
+    assert_eq!(done, Ok(Spot::Slot(3)));
+    assert_eq!(now, ["y", "x", "a", "b"]);
+}
+
+#[test]
+fn a_submenu_moves_a_level_down_only_if_it_fits() {
+    let mut c = arranged();
+    insert(&mut c, "set-a", Dest::Before(Spot::Slot(3)), new_item()).expect("room");
+    into_submenu(&mut c, "set-a", Spot::Slot(3)).expect("second submenu");
+    // A submenu into a submenu: its items are the third level.
     assert_eq!(
-        duplicate(&mut c, "set-a", Spot::Child(2, 0)),
-        Ok(Spot::Child(2, 1))
+        move_item(&mut c, "set-a", Spot::Slot(3), Dest::Into(Spot::Slot(2))),
+        Ok(Spot::Child(2, 2))
     );
-    assert_eq!(shape(&c)[2], "r[a a b]");
+    assert_eq!(
+        entry(&c, "set-a", Spot::Child(2, 2)).and_then(|e| e.count),
+        Some(1)
+    );
+    // Not into itself, and no deeper.
+    assert_eq!(
+        move_item(
+            &mut c,
+            "set-a",
+            Spot::Slot(2),
+            Dest::Into(Spot::Child(2, 2))
+        ),
+        Err(Refused::Nested)
+    );
+    insert(&mut c, "set-a", Dest::Before(Spot::Slot(0)), new_item()).expect("room");
+    assert_eq!(
+        move_item(&mut c, "set-a", Spot::Slot(3), Dest::Into(Spot::Slot(3))),
+        Err(Refused::Nested)
+    );
     assert!(crate::validate::validate(&c).is_ok());
-    for _ in 0..3 {
-        remove(&mut c, "set-a", Spot::Child(2, 0)).expect("remove");
-    }
-    // The last item takes its submenu with it.
-    assert_eq!(shape(&c), ["x", "y", "r[a b]"]);
-    remove(&mut c, "set-a", Spot::Slot(0)).expect("remove");
-    assert_eq!(remove(&mut c, "set-a", Spot::Slot(3)), Err(Refused::Gone));
+}
+
+#[test]
+fn removing_chooses_the_neighbour_and_duplicating_keeps_ids_apart() {
+    let mut c = arranged();
+    assert_eq!(remove(&mut c, "set-a", Spot::Slot(1)), Ok(Spot::Slot(1)));
+    assert_eq!(
+        remove(&mut c, "set-a", Spot::Child(1, 1)),
+        Ok(Spot::Child(1, 0))
+    );
+    assert_eq!(
+        duplicate(&mut c, "set-a", Spot::Child(1, 0)),
+        Ok(Spot::Child(1, 1))
+    );
+    remove(&mut c, "set-a", Spot::Child(1, 0)).expect("one");
+    // The last item of a submenu takes the submenu with it.
+    assert_eq!(
+        remove(&mut c, "set-a", Spot::Child(1, 0)),
+        Ok(Spot::Slot(0))
+    );
+    // The last item of the wheel.
+    assert_eq!(remove(&mut c, "set-a", Spot::Slot(0)), Ok(Spot::Slot(0)));
+    assert!(shape(&c).is_empty());
+    assert_eq!(remove(&mut c, "set-a", Spot::Slot(0)), Err(Refused::Gone));
+    assert!(crate::validate::validate(&c).is_ok());
+}
+
+#[test]
+fn a_submenu_made_a_single_item_keeps_the_first_action() {
+    let mut c = arranged();
+    into_item(&mut c, "set-a", Spot::Slot(2)).expect("single");
+    assert_eq!(
+        entry(&c, "set-a", Spot::Slot(2)).and_then(|e| e.action.cloned()),
+        Some(open("a"))
+    );
 }
 
 #[test]
@@ -503,7 +567,7 @@ fn each_arrangement_is_one_step_to_undo() {
     let mut editor = Editor::new(arranged());
     let before = editor.draft().clone();
     assert!(editor.apply(None, |c| {
-        let _ = move_item(c, "set-a", Spot::Slot(0), Spot::Slot(2));
+        let _ = move_item(c, "set-a", Spot::Slot(0), Dest::Before(Spot::Slot(2)));
     }));
     assert!(editor.undo());
     assert_eq!(editor.draft(), &before);
@@ -517,7 +581,7 @@ fn an_icon_that_arrives_later_is_part_of_the_step_that_added_the_item() {
     let item = fresh("n", "Circle", open("n"));
     let what = What::of(&open("n")).expect("what");
     editor.apply(None, |c| {
-        let _ = insert(c, "set-a", Spot::Slot(3), item);
+        let _ = insert(c, "set-a", Dest::Before(Spot::Slot(3)), item);
     });
     editor.apply(None, |c| rename_wheel(c, "set-a", "later"));
     assert!(editor.amend(|c| {
