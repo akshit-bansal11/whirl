@@ -6,13 +6,13 @@ use std::cell::RefCell;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
+#[cfg(feature = "e2e")]
+use whirl_app::view::DWELL_MS;
 use whirl_app::view::{Close, Effect, Input, TimerId, View};
 use whirl_core::geometry::SIZE;
 use whirl_core::layout::Bounds;
 use whirl_core::view::WheelModel;
 use whirl_core::wheel_state::Key;
-#[cfg(feature = "e2e")]
-use whirl_app::view::DWELL_MS;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
@@ -886,10 +886,10 @@ pub fn message(hwnd: isize, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::wheel::{converting, fake};
     use whirl_core::geometry::Hit;
     use whirl_core::view::ItemRef;
     use whirl_core::wheel_state::hit_at;
-    use crate::wheel::{converting, fake};
     use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, MSG, PM_REMOVE, PeekMessageW};
 
     /// The everyday wheel, as the window thread holds it. There is no window.
@@ -996,8 +996,16 @@ mod tests {
             });
         });
         dropped(260.0, 100.0);
-        let state =
-            || with(|ui| (ui.view.state.dropped, ui.view.waits_for_a_pick(), ui.view.session)).expect("state");
+        let state = || {
+            with(|ui| {
+                (
+                    ui.view.state.dropped,
+                    ui.view.waits_for_a_pick(),
+                    ui.view.session,
+                )
+            })
+            .expect("state")
+        };
         assert!(fake::is_open(&app));
         // No idle timer while there is nothing to pick.
         let (let_go, waits, seen) = state();

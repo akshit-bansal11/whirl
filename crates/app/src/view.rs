@@ -337,7 +337,9 @@ impl View {
                     Hit::Slot(_) | Hit::Child(_) if self.dwell == Some(under) => {}
                     Hit::Child(i)
                         if self.state.sub.is_none()
-                            && ring_items(&self.state).get(i).is_some_and(|s| opens(s.item)) =>
+                            && ring_items(&self.state)
+                                .get(i)
+                                .is_some_and(|s| opens(s.item)) =>
                     {
                         self.dwell = Some(under);
                         effects.push(Effect::StartTimer(TimerId::Dwell, CHILD_DWELL_MS));

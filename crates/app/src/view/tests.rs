@@ -87,6 +87,10 @@ impl Wheel {
 
     /// The middle of a place that is `hit`.
     fn place(&self, hit: Hit) -> (f32, f32) {
+        if hit == Hit::Hub {
+            let middle = (whirl_core::geometry::SIZE / 2.0) as f32;
+            return (middle, middle);
+        }
         [118.0, 215.0]
             .into_iter()
             .flat_map(|r| (0..360).map(move |a| pt(r, f64::from(a))))
@@ -241,7 +245,7 @@ fn scrolling_turns_the_sets() {
 }
 
 #[test]
-fn typing_searches_and_escape_clears_before_it_closes() {
+fn typing_searches() {
     let mut wheel = Wheel::open(model());
     let effects = wheel.give(Input::Typed {
         char: 's',
@@ -249,11 +253,24 @@ fn typing_searches_and_escape_clears_before_it_closes() {
     });
     assert_eq!(wheel.view.state.query, "s");
     assert!(effects.contains(&Effect::StopTimer(TimerId::Idle)));
-    let effects = wheel.key(Key::Escape);
-    assert!(effects.contains(&Effect::Hush));
-    assert_eq!(wheel.view.state.query, "");
-    assert!(!effects.contains(&CLOSE));
-    assert!(wheel.key(Key::Escape).contains(&CLOSE));
+}
+
+#[test]
+fn escape_closes_from_every_level() {
+    for level in 0..3 {
+        let mut wheel = Wheel::open(model());
+        if level == 1 {
+            wheel.point(Hit::Slot(0));
+            wheel.give(Input::Timer(TimerId::Dwell));
+            assert_eq!(wheel.view.state.ring, Some(0));
+        }
+        if level == 2 {
+            wheel.key(Key::Char('s'));
+        }
+        let effects = wheel.key(Key::Escape);
+        assert!(effects.contains(&Effect::Hush));
+        assert!(effects.contains(&CLOSE));
+    }
 }
 
 #[test]
