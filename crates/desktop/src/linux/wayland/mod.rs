@@ -268,6 +268,10 @@ impl Display for Wayland {
         let _ = self.conn.roundtrip();
     }
 
+    fn settle(&self) {
+        self.with(|_, overlay| overlay.settle());
+    }
+
     fn shape(&self, _size: u32, ring_open: bool) {
         self.with(|globals, overlay| overlay.shape(globals, ring_open));
     }

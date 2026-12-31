@@ -96,7 +96,9 @@ jq --arg target "$work/open.sh" '.pick = "quick" | .sets[0].slots |=
   ((map(.label?) | index("Snip") // index(null)) as $at | .[$at] =
   {id: "snip", label: "Snip", icon: "Scan", body: {action: {kind: "open", target: $target}}})' \
   "$config" > "$config.new" && mv "$config.new" "$config"
-start
+# What passes between the app and sway, kept for a failing run.
+WAYLAND_DEBUG=1 "$bin/whirl" 2> "$out/protocol.log" &
+pid=$!
 check "starts again" seen "ready" 2
 
 echo "== opens at the pointer, Escape closes"
@@ -223,6 +225,7 @@ stop
 cp "$log" "$out/wayland.log"
 kill "$keyboard" 2> /dev/null
 swaymsg exit > /dev/null 2>&1
+[ "$failed" = 0 ] || { echo "::group::protocol"; head -c 40000 "$out/protocol.log"; echo "::endgroup::"; }
 echo "::group::log"
 cat "$log"
 echo "::endgroup::"

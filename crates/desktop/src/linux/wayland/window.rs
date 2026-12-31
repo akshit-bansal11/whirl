@@ -110,7 +110,9 @@ impl Overlay {
         );
         use zwlr_layer_surface_v1::{Anchor, KeyboardInteractivity};
         layer.set_anchor(Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right);
-        layer.set_keyboard_interactivity(KeyboardInteractivity::None);
+        // sway says where a resting pointer is only to a surface that asks for the keyboard. A
+        // wheel that is not to have it gives it up once it has its content.
+        layer.set_keyboard_interactivity(KeyboardInteractivity::Exclusive);
         let child = globals.compositor.create_surface(queue, ());
         let sub = globals
             .subcompositor
@@ -211,6 +213,14 @@ impl Overlay {
             .set_keyboard_interactivity(zwlr_layer_surface_v1::KeyboardInteractivity::Exclusive);
         self.input(globals);
         self.parent.commit();
+    }
+
+    pub fn settle(&mut self) {
+        if !self.keyboard {
+            self.layer
+                .set_keyboard_interactivity(zwlr_layer_surface_v1::KeyboardInteractivity::None);
+            self.parent.commit();
+        }
     }
 
     pub fn present(&mut self, globals: &Globals, pixels: &[u8], size: u32, top: u32, height: u32) {

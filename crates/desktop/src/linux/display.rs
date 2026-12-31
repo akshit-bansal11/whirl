@@ -22,6 +22,8 @@ pub trait Display: Sync {
     /// Puts the wheel's window at `bounds`, on top, without the keyboard.
     fn show(&self, bounds: Bounds) -> bool;
     fn hide(&self);
+    /// The wheel has its content; whether it was to have the keyboard is now known.
+    fn settle(&self) {}
     /// Cuts what takes the mouse to the wheel.
     fn shape(&self, size: u32, ring_open: bool);
     /// The side in pixels of the picture of a wheel of side `size`.

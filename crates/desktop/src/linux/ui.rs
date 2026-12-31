@@ -330,6 +330,7 @@ pub fn show(bounds: Bounds) -> bool {
 
 pub fn set_model(model: WheelModel) {
     run(Input::Model(model));
+    display().settle();
     // Called once the keyboard was asked for, so a wheel that has it takes no Escape.
     watch_escape(display().has_keyboard());
 }
