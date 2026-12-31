@@ -128,11 +128,50 @@ fn replace(
         let backup = dir.join(format!("config.broken-{seconds}.json"));
         fs::copy(&current, backup).map_err(|e| vec![format!("backup failed: {e}")])?;
     }
+    keep_old(dir).map_err(|e| vec![format!("backup failed: {e}")])?;
     match write(dir, &bytes, expected) {
         Ok(()) => Ok(bytes),
         Err(e) if e == CHANGED => Err(vec![e]),
         Err(e) => Err(vec![format!("save failed: {e}")]),
     }
+}
+
+/// The one copy of a file as it was with eight places a wheel, which an older build still reads.
+const BEFORE_TEN: &str = "config.before-1-to-10.json";
+
+/// Whether a file has empty places, or eight places on every wheel.
+fn eight_places(bytes: &[u8]) -> bool {
+    let bytes = bytes.strip_prefix("\u{feff}".as_bytes()).unwrap_or(bytes);
+    let Ok(value) = serde_json::from_slice::<serde_json::Value>(bytes) else {
+        return false;
+    };
+    let many = |key: &str| value[key].as_array().into_iter().flatten();
+    let lists: Vec<&Vec<serde_json::Value>> = many("sets")
+        .chain(many("apps"))
+        .chain([&value["text"]])
+        .filter_map(|wheel| wheel["slots"].as_array())
+        .collect();
+    lists.iter().any(|slots| slots.iter().any(|s| s.is_null()))
+        || lists.iter().all(|slots| slots.len() == 8)
+}
+
+/// Copies an older file aside, once. A copy that is there is never written over.
+fn keep_old(dir: &Path) -> Result<(), String> {
+    let copy = dir.join(BEFORE_TEN);
+    if copy.exists() {
+        return Ok(());
+    }
+    let Some(bytes) = contents(&dir.join(FILE))?.filter(|bytes| eight_places(bytes)) else {
+        return Ok(());
+    };
+    let temp = dir.join("config.before-1-to-10.json.tmp");
+    let written = File::create(&temp).and_then(|mut file| {
+        file.write_all(&bytes)?;
+        file.sync_all()
+    });
+    written
+        .and_then(|()| fs::rename(&temp, copy))
+        .map_err(|e| e.to_string())
 }
 
 /// `Ok(None)` means there is no file.
@@ -351,6 +390,44 @@ mod tests {
         assert_eq!(loaded.problem, None);
         assert_eq!(loaded.config, config);
         assert!(backups(dir.path()).is_empty());
+    }
+
+    #[test]
+    fn an_older_file_is_copied_once_before_it_is_rewritten() {
+        let old = include_bytes!("../tests/fixtures/config_8_places.json");
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join(FILE), old).unwrap();
+        let mut config = load(dir.path()).config;
+        save(dir.path(), &config).unwrap();
+        let copy = dir.path().join(BEFORE_TEN);
+        assert_eq!(fs::read(&copy).unwrap(), old);
+        config.hotkey = "Ctrl+Space".to_string();
+        save(dir.path(), &config).unwrap();
+        fs::write(dir.path().join(FILE), old).unwrap();
+        save(dir.path(), &config).unwrap();
+        assert_eq!(fs::read(&copy).unwrap(), old);
+    }
+
+    #[test]
+    fn a_new_file_is_not_copied() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut config = defaults();
+        config.sets[0].slots.truncate(3);
+        save(dir.path(), &config).unwrap();
+        save(dir.path(), &config).unwrap();
+        assert!(!dir.path().join(BEFORE_TEN).exists());
+    }
+
+    #[test]
+    fn an_older_file_that_cannot_be_copied_is_not_rewritten() {
+        let old = include_bytes!("../tests/fixtures/config_8_places.json");
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join(FILE), old).unwrap();
+        // A folder where the copy is first written.
+        fs::create_dir(dir.path().join("config.before-1-to-10.json.tmp")).unwrap();
+        let errors = save(dir.path(), &defaults()).unwrap_err();
+        assert!(errors[0].starts_with("backup failed: "), "{errors:?}");
+        assert_eq!(fs::read(dir.path().join(FILE)).unwrap(), old);
     }
 
     #[test]

@@ -1229,6 +1229,10 @@ fn the_keyboard_arranges_the_wheel() {
     // Delete, then Ctrl+D.
     key(canvas(window), 0x2e);
     until("Delete", || shape(&app.config()).len() == 6);
+    // A held Delete removes no more.
+    post(canvas(window), 0x100, 0x2e, 1 << 30);
+    sleep(Duration::from_millis(1000));
+    assert_eq!(shape(&app.config()).len(), 6);
     click(window, "Undo");
     until("Undo", || shape(&app.config()) == before);
     wheel_key(window, 0x44, true);

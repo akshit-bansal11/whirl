@@ -79,9 +79,14 @@ pub fn before_dialog(window: HWND, message: &MSG) -> bool {
         }
         return true;
     }
-    // A held Enter or Escape presses nothing more. In a field of several lines Enter is a new line.
+    // A held Enter, Escape or Delete presses nothing more. In a field of several lines Enter is
+    // a new line, and in any field Delete goes on deleting.
     let repeated = message.lParam.0 & (1 << 30) != 0;
-    if repeated && (key == 0x1b || (key == 0xd && !paragraph(message.hwnd))) {
+    if repeated
+        && (key == 0x1b
+            || (key == 0xd && !paragraph(message.hwnd))
+            || (key == 0x2e && class_of(message.hwnd) != "Edit"))
+    {
         return true;
     }
     // Enter and Escape belong to an open list. The dialog keys would take Enter from it.
