@@ -17,6 +17,8 @@ function Get-LicenceFiles($dir) {
 
 # Crates that publish no licence file have their repository's text in scripts/licences.
 $unpackaged = @{ 'webview2-com' = 'webview2-rs.txt'; 'webview2-com-macros' = 'webview2-rs.txt'; 'webview2-com-sys' = 'webview2-rs.txt'; 'wuff' = 'wuff.txt'; 'alloc-stdlib' = 'alloc-stdlib.txt' }
+# The objc2 repository's MIT licence, one of those each of these may be used under.
+foreach ($name in 'block2', 'dispatch2', 'objc2', 'objc2-core-foundation', 'objc2-encode', 'objc2-foundation') { $unpackaged[$name] = 'objc2.txt' }
 
 $json = cargo metadata --format-version 1 --locked --filter-platform $targets[0]
 if ($LASTEXITCODE -ne 0) { throw 'cargo metadata failed' }
