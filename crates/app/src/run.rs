@@ -411,7 +411,7 @@ pub fn kind(action: &SessionAction) -> &'static str {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::sync::{Mutex, PoisonError};
 
     use whirl_core::config::ConvertSource;
@@ -655,7 +655,7 @@ mod tests {
     /// A desktop that notes what it is asked. Window 1 is Whirl's, 8 is what a launch brings
     /// forward.
     #[derive(Default)]
-    struct Desktop {
+    pub(crate) struct Desktop {
         front: Mutex<isize>,
         made: Mutex<Vec<String>>,
         refuses: bool,

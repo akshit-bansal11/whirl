@@ -9,21 +9,17 @@ use index_apps::run::run_typed;
 use whirl_app::run::{Launch, Launched, NOT_YET};
 use whirl_core::config::SystemCommand;
 use whirl_core::keys::Chord;
-use whirl_core::view::{Session, SessionAction};
 use win::clipboard;
 use win::media::MediaCmd;
 use win::radios::RadioKind;
 use windows::ApplicationModel::DataTransfer::Clipboard;
 
 use crate::input;
-use crate::wheel::AppState;
-
-pub use whirl_app::run::{kind, launches};
 
 const FAILED: &str = "Could not open it";
 const VK_VOLUME_MUTE: u16 = 0xAD;
 
-struct Windows;
+pub struct Windows;
 
 /// The launch errors hold the target, so they are replaced, never passed on.
 fn launch(start: impl FnOnce() -> Result<(), AppsError>) -> Result<Launched, String> {
@@ -130,23 +126,6 @@ impl Launch for Windows {
     fn set_clipboard(&self, text: &str) -> Result<(), String> {
         clipboard::write_text(text).map_err(|_| "Could not copy it".to_owned())
     }
-}
-
-/// Blocks, so call it off the main thread. A note or an error is text for the wheel to show.
-pub fn run(
-    app: &AppState,
-    action: SessionAction,
-    session: Session,
-    previous: isize,
-) -> Result<Option<String>, String> {
-    whirl_app::run::run(
-        &Windows,
-        action,
-        session,
-        previous,
-        &|| app.quitting(),
-        &|| app.host().open_settings(),
-    )
 }
 
 #[cfg(test)]

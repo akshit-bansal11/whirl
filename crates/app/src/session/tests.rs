@@ -6,6 +6,7 @@ use whirl_core::defaults::defaults;
 
 use super::*;
 use crate::converter::{Files, Processes, Tree};
+use crate::run::tests::Desktop;
 
 /// What the fake system was asked, and what it answers.
 #[derive(Default)]
@@ -64,7 +65,7 @@ impl Downloader for System {
     fn mark_downloaded(&self, _: &Path) {}
 }
 
-struct FakeShell(Arc<Fake>);
+struct FakeShell(Arc<Fake>, Desktop);
 
 impl Shell for FakeShell {
     fn wake(&self) {}
@@ -123,20 +124,8 @@ impl Shell for FakeShell {
         self.0.note("session");
         config_session(&app.config(), Context::Everyday, id, Mode::Hotkey)
     }
-    fn kind(&self, _: &SessionAction) -> &'static str {
-        "test"
-    }
-    fn launches(&self, _: &SessionAction) -> bool {
-        false
-    }
-    fn run(
-        &self,
-        _: &AppState,
-        _: SessionAction,
-        _: Session,
-        _: isize,
-    ) -> Result<Option<String>, String> {
-        Ok(None)
+    fn launcher(&self) -> &dyn Launch {
+        &self.1
     }
     fn place(&self) -> Option<Bounds> {
         None
@@ -192,7 +181,7 @@ pub(super) fn closed_with(host: Box<dyn Host>) -> (AppState, Arc<Fake>) {
     };
     let fake = Arc::new(Fake::default());
     fake.front.store(DOCUMENT, SeqCst);
-    let shell = Box::new(FakeShell(Arc::clone(&fake)));
+    let shell = Box::new(FakeShell(Arc::clone(&fake), Desktop::default()));
     (AppState::new(loaded, host, shell), fake)
 }
 
