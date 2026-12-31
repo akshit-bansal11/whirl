@@ -82,27 +82,6 @@ pub fn registered() -> Option<String> {
     lock(&STATE).held.as_ref().map(|h| h.text.clone())
 }
 
-/// What a save has to do about the shortcut.
-#[derive(Debug, PartialEq)]
-pub enum Claim {
-    /// It is registered already.
-    Keep,
-    /// A new one: the save fails without it.
-    Must,
-    /// The stored one that failed before: tried again, and other edits are saved either way.
-    Try,
-}
-
-pub fn needed(registered: Option<&str>, stored: &str, new: &str) -> Claim {
-    if registered == Some(new) {
-        Claim::Keep
-    } else if new != stored {
-        Claim::Must
-    } else {
-        Claim::Try
-    }
-}
-
 fn add(window: HWND, chord: (u32, u16)) -> bool {
     let mods = HOT_KEY_MODIFIERS(chord.0) | MOD_NOREPEAT;
     // SAFETY: only called on the thread that owns `window`.
@@ -277,19 +256,5 @@ mod tests {
         assert_eq!(apply(HWND::default(), Op::Claim(held)), Ok(false));
         assert_eq!(registered().as_deref(), Some("Alt+KeyJ"));
         forget();
-    }
-
-    #[test]
-    fn a_save_compares_with_what_is_really_registered() {
-        assert_eq!(
-            needed(Some("Alt+KeyQ"), "Alt+KeyQ", "Alt+KeyQ"),
-            Claim::Keep
-        );
-        assert_eq!(
-            needed(Some("Alt+KeyQ"), "Alt+KeyQ", "Alt+KeyW"),
-            Claim::Must
-        );
-        assert_eq!(needed(None, "Alt+KeyQ", "Alt+KeyQ"), Claim::Try);
-        assert_eq!(needed(None, "Alt+KeyQ", "Alt+KeyW"), Claim::Must);
     }
 }
