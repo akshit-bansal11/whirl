@@ -13,9 +13,12 @@ pub(crate) fn is_public(ip: IpAddr) -> bool {
             || (a == 100 && (64..128).contains(&b))
             || (a == 169 && b == 254)
             || (a == 172 && (16..32).contains(&b))
-            || (a == 192 && b == 0 && c == 0)
+            || (a == 192 && b == 0 && (c == 0 || c == 2))
             || (a == 192 && b == 168)
-            || (a == 198 && (b == 18 || b == 19)))
+            || (a == 198 && (b == 18 || b == 19))
+            // Set aside for documentation: nothing public answers there.
+            || (a == 198 && b == 51 && c == 100)
+            || (a == 203 && b == 0 && c == 113))
     }
     match ip {
         IpAddr::V4(ip) => v4(ip),
@@ -32,8 +35,9 @@ pub(crate) fn is_public(ip: IpAddr) -> bool {
             } else if s[0] == 0x2002 {
                 inside(s[1], s[2])
             } else {
-                // Only global unicast, 2000::/3.
-                (s[0] & 0xe000) == 0x2000
+                // Only global unicast, 2000::/3, without Teredo (2001::/32, which carries
+                // another address inside) and the documentation block 2001:db8::/32.
+                (s[0] & 0xe000) == 0x2000 && !(s[0] == 0x2001 && (s[1] == 0 || s[1] == 0xdb8))
             }
         }
     }
@@ -158,6 +162,13 @@ mod tests {
             "64:ff9b:1::a00:1",
             "2002:c0a8:101::1",
             "2002:7f00:1::1",
+            "2001::1",
+            "2001:0:4136:e378:8000:63bf:3fff:fdd2",
+            "2001:db8::1",
+            "192.0.2.1",
+            "198.51.100.1",
+            "203.0.113.1",
+            "64:ff9b::c000:201",
         ] {
             assert!(!is_public(local.parse().unwrap()), "{local}");
         }
