@@ -11,7 +11,7 @@ use tiny_skia::{Pixmap, Transform};
 use whirl_app::icons::{ICONS, Shape};
 use whirl_app::library_icons::DRAWINGS;
 use whirl_app::look::PICTURE_SIDE;
-use whirl_app::own_icon;
+use whirl_app::own_icons;
 use whirl_app::svg::Segment;
 use whirl_core::icon_name::{self, IconName};
 use whirl_core::library_names::LIBRARY;
@@ -81,7 +81,7 @@ fn body(name: &str, own_dir: Option<&Path>, system: bool) -> Option<(String, boo
             return Some((out, false));
         }
         Some(IconName::Own(_)) => {
-            if let Some(icon) = own_dir.and_then(|dir| own_icon::load(dir, name)) {
+            if let Some(icon) = own_dir.and_then(|dir| own_icons::load(dir, name)) {
                 let own = icon.own && !system;
                 for part in icon.parts {
                     let rule = if part.even_odd { "evenodd" } else { "nonzero" };

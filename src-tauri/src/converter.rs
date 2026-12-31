@@ -4,15 +4,23 @@
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::io::AsRawHandle;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command};
+use std::process::Child;
+#[cfg(test)]
+use std::process::Command;
+#[cfg(test)]
 use std::sync::atomic::AtomicBool;
+#[cfg(test)]
 use std::time::Duration;
 
+#[cfg(test)]
 use serde_json::{Map, Value};
 use whirl_app::converter::{self as app, Files, Processes, Tree};
-pub(crate) use whirl_app::converter::{
-    MISSING, Outcome, Stall, command, each_line, find, fits, memory_limit,
-};
+pub(crate) use whirl_app::converter::{MISSING, find};
+#[cfg(test)]
+pub(crate) use whirl_app::converter::{Outcome, fits};
+#[cfg(test)]
+pub(crate) use whirl_app::converter::{command, memory_limit};
+#[cfg(test)]
 use whirl_core::convert::{ConvertOp, Menu};
 use win::ComGuard;
 use windows::Win32::Foundation::{
@@ -83,7 +91,8 @@ impl Files for Windows {
     }
 }
 
-pub fn menu(exe: &Path, extensions: &[String], files: &[PathBuf]) -> Result<Menu, String> {
+#[cfg(test)]
+pub(crate) fn menu(exe: &Path, extensions: &[String], files: &[PathBuf]) -> Result<Menu, String> {
     app::menu(&Windows, exe, extensions, files)
 }
 
@@ -91,6 +100,7 @@ pub fn settings_list(exe: &Path) -> Result<String, String> {
     app::settings_list(&Windows, exe)
 }
 
+#[cfg(test)]
 pub(crate) fn start(
     command: Command,
     settings: Vec<u8>,
@@ -99,14 +109,12 @@ pub(crate) fn start(
     app::start(command, settings, |child| hold(child).ok())
 }
 
+#[cfg(test)]
 pub(crate) fn answer(command: Command, limit: Duration) -> Result<String, String> {
     app::answer(&Windows, command, limit)
 }
 
-pub(crate) fn item_icon(exe: &Path, input: Vec<u8>) -> Result<Vec<u8>, String> {
-    app::item_icon(&Windows, exe, input)
-}
-
+#[cfg(test)]
 pub(crate) fn feed(
     program: &Path,
     what: &str,
@@ -117,15 +125,12 @@ pub(crate) fn feed(
     app::feed(&Windows, program, what, input, limit, drawing)
 }
 
-pub(crate) fn create_staging(dest: &Path) -> Result<(PathBuf, PathBuf), String> {
-    app::create_staging(&Windows, dest)
-}
-
 pub fn sweep_leftovers() {
     app::sweep_leftovers(Windows);
 }
 
-pub fn run_conversion(
+#[cfg(test)]
+pub(crate) fn run_conversion(
     exe: &Path,
     op: &ConvertOp,
     files: &[PathBuf],

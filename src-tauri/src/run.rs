@@ -384,7 +384,7 @@ pub fn run(
             _ if app.quitting() => Ok(Outcome::Cancelled),
             // Needs the app, which `perform` does not take.
             Call::System(SystemCommand::WhirlSettings) => {
-                app.host.open_settings();
+                app.host().open_settings();
                 Ok(Outcome::Done)
             }
             call => perform(call, expected),
