@@ -158,7 +158,7 @@ pkill -f "target.py typed"
 clear_up
 target editor "$t/editor"
 pick Other
-check "another program that comes up gets nothing" said "Step 2 failed: The app did not come to the front"
+check "another program that comes up gets nothing" said "Step 1 failed: The app did not come to the front"
 check "its field is empty" holds "$t/intruder.text" ""
 check "so is the old one" holds "$t/editor.text" ""
 pkill -f "target.py intruder"
@@ -227,7 +227,11 @@ convert_picked() {
   sleep 2
   local x y
   read -r x y <<< "$(where JSON)"
-  [ -n "${x:-}" ] && xdotool mousemove $((x - 3)) "$y" mousemove "$x" "$y" sleep 0.3 click 1
+  # JSON has a ring of its own, which opens as the pointer rests on it.
+  [ -n "${x:-}" ] && xdotool mousemove $((x - 3)) "$y" mousemove "$x" "$y"
+  sleep 2
+  read -r x y <<< "$(where Formatted)"
+  [ -n "${x:-}" ] && xdotool mousemove $((x - 3)) "$y" mousemove "$x" "$y" sleep 0.5 click 1
   check "converts what was chosen" seen "convert done converted=1 failed=0" $((before + 1))
   sleep 2
 }
