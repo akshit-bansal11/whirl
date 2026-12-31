@@ -1,7 +1,7 @@
 //! The system commands and typed commands, done by macOS's own tools, which need no permission
 //! of Whirl's. The media keys are in `input`.
 
-use std::ffi::{CStr, c_char, c_int, c_void};
+use std::ffi::{CStr, c_int, c_void};
 use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -54,11 +54,6 @@ fn wifi() -> Result<(), String> {
         .ends_with("On");
     let turn = if on { "off" } else { "on" };
     output(tool, &["-setairportpower", device, turn]).map(drop)
-}
-
-unsafe extern "C" {
-    fn dlopen(path: *const c_char, mode: c_int) -> *mut c_void;
-    fn dlsym(handle: *mut c_void, name: *const c_char) -> *mut c_void;
 }
 
 type LockNow = unsafe extern "C" fn() -> c_int;
