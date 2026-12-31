@@ -189,7 +189,7 @@ mod mac {
             let window: Id = msg_send![window, initWithContentRect: rect, styleMask: 1usize, backing: 2usize, defer: false];
             let field: Id = msg_send![class!(NSSecureTextField), alloc];
             let field: Id = msg_send![field, initWithFrame: rect];
-            let _: () = msg_send![window, setContentView: field];
+            let content: Id = msg_send![window, contentView];
             let _: () = msg_send![window, makeKeyAndOrderFront: std::ptr::null_mut::<AnyObject>()];
             let _: () = msg_send![app, activateIgnoringOtherApps: true];
             let _: () = msg_send![app, finishLaunching];
@@ -198,6 +198,8 @@ mod mac {
             serve(app, seconds, || {
                 if !focused && began.elapsed() > Duration::from_secs(12) {
                     focused = true;
+                    // In the window only now: AppKit gives a field that is there the keyboard at once.
+                    let _: () = msg_send![content, addSubview: field];
                     let _: bool = msg_send![window, makeFirstResponder: field];
                 }
                 let held: Id = msg_send![field, stringValue];

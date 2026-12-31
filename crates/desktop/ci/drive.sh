@@ -166,7 +166,6 @@ more() { seen "$1" $(($2 + 1)); }
 use() { # <action as json>: writes the settings; the app is not running
   A="$1" perl -0pe 's#\{\s*"kind": "snip"\s*\}#$ENV{A}#' "$pristine" >"$config"
 }
-# Started by this shell, the app has the shell's Accessibility; started by `open`, none.
 document() {
   killall TextEdit 2>/dev/null
   sleep 1
@@ -174,7 +173,8 @@ document() {
   open -a TextEdit "$work/doc.txt"
   sleep 4
 }
-# A document is in front, as some program is for a person; its text is $1.
+# Started by this shell, the app has the shell's Accessibility; started by `open`, none. A document
+# is in front, as some program is for a person; its text is $1.
 start_trusted() {
   local ready
   document "${1:-}"
