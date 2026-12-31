@@ -3,6 +3,7 @@
 //! written by this code, never by the other program.
 
 use std::collections::HashSet;
+#[cfg(windows)]
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
@@ -27,6 +28,7 @@ const MAX_PARTS: usize = 64;
 const MAX_LONG: u64 = 1 << 20;
 /// What an XZ block may ask for: the largest preset needs 65 MB.
 const XZ_MEMORY_KB: u32 = 256 << 10;
+#[cfg(windows)]
 const MARK: &str = ":Zone.Identifier";
 
 pub const ARCHIVES: &[&str] = &[
@@ -208,36 +210,121 @@ fn pax_path(mut data: &[u8]) -> Result<Option<String>, Error> {
     Ok(path)
 }
 
+#[cfg(windows)]
 fn with_stream(path: &Path) -> OsString {
     let mut name = path.as_os_str().to_owned();
     name.push(MARK);
     name
 }
 
+const CANNOT_MARK: &str =
+    "The mark of a file from the internet could not be kept, so nothing was saved";
+
 /// The note Windows keeps on a file that came from elsewhere.
-pub fn read_mark(source: &Path) -> Option<Vec<u8>> {
-    let mut bytes = Vec::new();
-    File::open(with_stream(source))
-        .ok()?
-        .take(64 << 10)
-        .read_to_end(&mut bytes)
-        .ok()?;
-    Some(bytes)
+#[cfg(windows)]
+pub fn read_mark(source: &Path) -> Result<Option<Vec<u8>>, Error> {
+    let read = || {
+        let mut bytes = Vec::new();
+        File::open(with_stream(source))
+            .ok()?
+            .take(64 << 10)
+            .read_to_end(&mut bytes)
+            .ok()?;
+        Some(bytes)
+    };
+    Ok(read())
 }
 
-/// Puts the note on a file, or on every file of a folder of our own.
-pub fn mark(path: &Path, note: Option<&[u8]>) {
+#[cfg(windows)]
+fn set_mark(path: &Path, note: &[u8]) -> Result<(), Error> {
+    // A drive without such streams keeps the file without it.
+    let _ = fs::write(with_stream(path), note);
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+const QUARANTINE: &std::ffi::CStr = c"com.apple.quarantine";
+
+#[cfg(target_os = "macos")]
+fn c_path(path: &Path) -> Result<std::ffi::CString, Error> {
+    use std::os::unix::ffi::OsStrExt;
+    std::ffi::CString::new(path.as_os_str().as_bytes()).map_err(|_| Error::new(CANNOT_MARK))
+}
+
+/// The attribute macOS keeps on a file that came from elsewhere.
+#[cfg(target_os = "macos")]
+pub fn read_mark(source: &Path) -> Result<Option<Vec<u8>>, Error> {
+    let path = c_path(source)?;
+    let mut bytes = vec![0u8; 64 << 10];
+    // SAFETY: two C strings, and a buffer of the length given.
+    let length = unsafe {
+        libc::getxattr(
+            path.as_ptr(),
+            QUARANTINE.as_ptr(),
+            bytes.as_mut_ptr().cast(),
+            bytes.len(),
+            0,
+            0,
+        )
+    };
+    if let Ok(length) = usize::try_from(length) {
+        bytes.truncate(length);
+        return Ok(Some(bytes));
+    }
+    match io::Error::last_os_error().raw_os_error() {
+        // No mark, or a drive that cannot hold one.
+        Some(libc::ENOATTR | libc::ENOTSUP) => Ok(None),
+        _ => Err(Error::new(CANNOT_MARK)),
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn set_mark(path: &Path, note: &[u8]) -> Result<(), Error> {
+    let path = c_path(path)?;
+    // SAFETY: two C strings, and a value with its length.
+    let done = unsafe {
+        libc::setxattr(
+            path.as_ptr(),
+            QUARANTINE.as_ptr(),
+            note.as_ptr().cast(),
+            note.len(),
+            0,
+            libc::XATTR_NOFOLLOW,
+        )
+    };
+    if done == 0 {
+        Ok(())
+    } else {
+        Err(Error::new(CANNOT_MARK))
+    }
+}
+
+/// Linux keeps no such mark on a file, so there is nothing to read or to set.
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn read_mark(_: &Path) -> Result<Option<Vec<u8>>, Error> {
+    Ok(None)
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn set_mark(_: &Path, _: &[u8]) -> Result<(), Error> {
+    Ok(())
+}
+
+/// Puts the note on a file, or on every file of a folder of our own; on macOS on the folders too,
+/// since an app is one.
+pub fn mark(path: &Path, note: Option<&[u8]>) -> Result<(), Error> {
     let Some(note) = note else {
-        return;
+        return Ok(());
     };
     if path.is_dir() {
-        for entry in fs::read_dir(path).into_iter().flatten().flatten() {
-            mark(&entry.path(), Some(note));
+        for entry in fs::read_dir(path)? {
+            mark(&entry?.path(), Some(note))?;
         }
-    } else {
-        // A drive without such streams keeps the file without it.
-        let _ = fs::write(with_stream(path), note);
+        if cfg!(windows) {
+            return Ok(());
+        }
     }
+    set_mark(path, note)
 }
 
 #[cfg(windows)]
@@ -894,7 +981,32 @@ mod tests {
             } else {
                 out[0].clone()
             };
-            assert_eq!(read_mark(&file).as_deref(), Some(NOTE), "{to}");
+            assert_eq!(read_mark(&file).unwrap().as_deref(), Some(NOTE), "{to}");
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_quarantine_goes_along() {
+        const NOTE: &[u8] = b"0081;00000000;Safari;";
+        let zip = super::super::pack::pack(&[("In.app/a.txt", b"x")]).unwrap();
+        for (to, note) in [
+            ("extract", Some(NOTE)),
+            ("tar", Some(NOTE)),
+            ("extract", None),
+            ("tar", None),
+        ] {
+            let bench = Bench::new(&[("a.zip", &zip)]);
+            mark(&bench.inputs[0], note).unwrap();
+            let out = bench.run(to, None).unwrap();
+            let mut all = vec![out[0].clone()];
+            if to == "extract" {
+                all.push(out[0].join("In.app"));
+                all.push(out[0].join("In.app").join("a.txt"));
+            }
+            for path in all {
+                assert_eq!(read_mark(&path).unwrap().as_deref(), note, "{to} {path:?}");
+            }
         }
     }
 

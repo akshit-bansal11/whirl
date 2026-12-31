@@ -196,12 +196,18 @@ fn archives(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
     let repack = kind.is_any(archive::ARCHIVES) && job.inputs.len() == 1;
     let level = if job.to == "cbz" { "store" } else { level };
     // What Windows knows about where the archive came from goes to what comes out of it.
-    let mark = archive::read_mark(source);
+    let mark = archive::read_mark(source)?;
+    // A result that cannot carry the mark is not left behind.
+    let keep_mark = |target: &Path| {
+        archive::mark(target, mark.as_deref()).inspect_err(|_| {
+            let _ = std::fs::remove_file(target);
+        })
+    };
     if job.to != "extract" && !repack {
         let target = ctx.output(source, job.to);
         packed_into(ctx, job.inputs, job.to, level, &target)?;
         if job.to != "cbz" {
-            archive::mark(&target, mark.as_deref());
+            keep_mark(&target)?;
         }
         return Ok(vec![target]);
     }
@@ -222,7 +228,7 @@ fn archives(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
             _ => ctx.note(&format!("{links} links left out")),
         }
         if job.to == "extract" {
-            archive::mark(&root, mark.as_deref());
+            archive::mark(&root, mark.as_deref())?;
             return Ok(root.clone());
         }
         let parts: Vec<PathBuf> = std::fs::read_dir(&root)?
@@ -230,7 +236,7 @@ fn archives(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
             .collect::<Result<_, _>>()?;
         let target = ctx.output(source, job.to);
         packed_into(ctx, &parts, job.to, level, &target)?;
-        archive::mark(&target, mark.as_deref());
+        keep_mark(&target)?;
         Ok(target)
     });
     // The unpacked folder is ours: it stays only as the result of a good extraction.
