@@ -302,12 +302,25 @@ fn old_escape(mut state: State) -> (State, Intent) {
 /// recording has neither, so a sequence is compared up to the first such list.
 fn past_the_recording(state: &State) -> bool {
     let found = shown(state);
-    !state.query.is_empty()
-        && (found.len() > 8
-            || found
-                .iter()
-                .flatten()
-                .any(|s| s.item_ref.sub.is_some() && !is_converter(&s.item_ref.set)))
+    if state.query.is_empty() {
+        return false;
+    }
+    let needle = state.query.to_lowercase();
+    // The recording found a child that has options; its options are searched in its place now.
+    let passed_over = state
+        .model
+        .iter()
+        .flat_map(|m| &m.sets)
+        .filter(|set| !is_converter(&set.id))
+        .flat_map(|set| set.slots.iter().flatten())
+        .flat_map(|slot| slot.children.iter().flatten())
+        .any(|child| child.children.is_some() && child.label.to_lowercase().contains(&needle));
+    passed_over
+        || found.len() > 8
+        || found
+            .iter()
+            .flatten()
+            .any(|s| s.item_ref.sub.is_some() && !is_converter(&s.item_ref.set))
 }
 
 /// 9 and 0 used to start a search; now they pick the ninth and the tenth place. The recording is

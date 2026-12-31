@@ -284,7 +284,10 @@ fn refused_in_a_submenu() -> Model {
 
 #[test]
 fn a_refused_address_stays_when_its_submenu_moves() {
-    let mut model = refused_in_a_submenu();
+    let mut model = model();
+    model.add(Tile::Snip, Spot::Slot(1));
+    model.add(Tile::Website, Spot::Child(0, 5));
+    model.type_value(None, "https:/".to_owned());
     let at = model.sel;
     model.move_item(Spot::Slot(0), Spot::Slot(1));
     assert!(model.has_typed());
@@ -303,9 +306,10 @@ fn at_child(at: Spot) -> usize {
 #[test]
 fn undo_on_another_item_keeps_a_refused_address() {
     let mut model = model();
-    model.add(Tile::Website, Spot::Slot(1));
+    model.add(Tile::Snip, Spot::Slot(1));
+    model.add(Tile::Website, Spot::Slot(2));
     model.type_value(None, "https:/".to_owned());
-    model.select(Spot::Slot(2), false);
+    model.select(Spot::Slot(1), false);
     change(&mut model, Field::Name, Value::Text("Other".to_owned()));
     model.undo();
     assert!(model.has_typed());
