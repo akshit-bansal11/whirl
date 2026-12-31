@@ -73,9 +73,7 @@ pub use drag::{press_canvas, press_tile};
 use draw::{animate, colours, custom_draw, draw_wheel_again};
 pub use draw::{paint_canvas, paint_grid, scaled};
 
-use save::{
-    act, close_dialog, close_window, load, now, perform, start_timer, stop_timer, work,
-};
+use save::{act, close_dialog, close_window, load, now, perform, start_timer, stop_timer, work};
 use view::refresh;
 
 // Messages of our own, from WM_APP.
@@ -723,22 +721,22 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
             // SAFETY: a plain query.
             let focus = unsafe { GetFocus() };
             // Nor when another program took the keyboard: it comes back to the field.
-            // Nor while "Close without saving?" has it: that is no answer yet.
-            let still = focus.is_invalid()
-                || win.state.try_borrow().is_ok_and(|state| {
-                    state.panel.items.iter().zip(&state.panel.controls).any(
-                        |(item, control)| {
-                            control.window == focus
-                                && matches!(
-                                    item,
-                                    Item::Edit {
-                                        field: Field::Value(_),
-                                        ..
-                                    }
-                                )
-                        },
-                    )
-                });
+            let still =
+                focus.is_invalid()
+                    || win.state.try_borrow().is_ok_and(|state| {
+                        state.panel.items.iter().zip(&state.panel.controls).any(
+                            |(item, control)| {
+                                control.window == focus
+                                    && matches!(
+                                        item,
+                                        Item::Edit {
+                                            field: Field::Value(_),
+                                            ..
+                                        }
+                                    )
+                            },
+                        )
+                    });
             if !still {
                 act(win, Session::field_left);
             }

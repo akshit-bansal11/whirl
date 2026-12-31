@@ -73,7 +73,10 @@ pub enum Effect {
     Start(Timer, u32),
     Stop(Timer),
     /// Shows the file or folder dialog. The answer goes to [`Session::picked`].
-    PickPath { folder: bool, then: Pick },
+    PickPath {
+        folder: bool,
+        then: Pick,
+    },
     /// Reads the clipboard's text for [`Session::pasted`].
     PasteSvg,
     /// Asks for [`App::programs`], for [`Session::programs`].
@@ -725,9 +728,8 @@ impl Session {
             return Vec::new();
         }
         if model.editor.any(|c| crate::own_icons::used(c, name)) {
-            return self.said_of_an_icon(
-                "An item uses this icon, or Undo can bring one back.".to_owned(),
-            );
+            return self
+                .said_of_an_icon("An item uses this icon, or Undo can bring one back.".to_owned());
         }
         vec![Effect::RemoveIcon(name.to_owned())]
     }

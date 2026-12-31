@@ -137,7 +137,8 @@ pub(super) fn drag_move(win: &Win, at: POINT) {
         if rest {
             // SAFETY: our own timer.
             let _ = unsafe { KillTimer(Some(win.window), REST_TIMER) };
-            if let (Some(Target::Spot(Spot::Slot(slot))), Some(model)) = (over, state.session.model())
+            if let (Some(Target::Spot(Spot::Slot(slot))), Some(model)) =
+                (over, state.session.model())
                 && model.ring != Some(slot)
                 && !matches!(drag.what, Carried::Item(Spot::Child(..)))
                 && drag.what != Carried::Item(Spot::Slot(slot))

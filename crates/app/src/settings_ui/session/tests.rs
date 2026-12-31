@@ -516,10 +516,7 @@ fn an_imported_icon_goes_to_the_item_it_was_made_for() {
 fn dialogs_the_clipboard_and_shell_calls_are_left_to_the_window() {
     let mut w = open("effects");
     let pick = |folder, then| vec![Effect::PickPath { folder, then }];
-    assert_eq!(
-        w.session.press(Cmd::ChooseIcon),
-        pick(false, Pick::Icon)
-    );
+    assert_eq!(w.session.press(Cmd::ChooseIcon), pick(false, Pick::Icon));
     let folder = w.session.change(Field::OutputFolder, Value::Index(2));
     assert_eq!(folder, pick(true, Pick::Folder));
     assert_eq!(w.session.picked(Pick::Folder, None), [Effect::Refresh]);
