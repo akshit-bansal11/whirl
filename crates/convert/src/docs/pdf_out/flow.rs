@@ -73,7 +73,11 @@ pub struct Flow<'a> {
 }
 
 fn fail<E>(_: E) -> Error {
-    Error::new("Windows could not lay out the text")
+    Error::new(if cfg!(windows) {
+        "Windows could not lay out the text"
+    } else {
+        "The text could not be laid out"
+    })
 }
 
 impl<'a> Flow<'a> {
@@ -139,6 +143,23 @@ impl<'a> Flow<'a> {
 
     fn glyphs(&mut self, run: &Run, x: f32, baseline: f32) {
         let height = self.paper.1;
+        if let (Some(drawn), Some(text)) = (&run.picture, &run.actual) {
+            // Only a PDF past its size limit refuses it, and then the whole file fails later.
+            let Ok(id) = picture::rgba(&mut self.pdf, drawn.w, drawn.h, &drawn.rgba) else {
+                return;
+            };
+            self.images.push(id);
+            let page = self.pages.last_mut().expect("a page");
+            page.content.push_str(&format!(
+                "/Span << /ActualText <FEFF{}> >> BDC\nq {:.2} 0 0 {:.2} {:.2} {:.2} cm /Im{id} Do Q\nEMC\n",
+                utf16_hex(text),
+                drawn.size.0,
+                drawn.size.1,
+                x + drawn.x,
+                height - baseline + drawn.up,
+            ));
+            return;
+        }
         let page = self.pages.last_mut().expect("a page");
         let out = &mut page.content;
         if let Some(text) = &run.actual {

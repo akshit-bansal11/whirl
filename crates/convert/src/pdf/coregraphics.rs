@@ -26,6 +26,7 @@ unsafe extern "C" {
     fn CGPDFDocumentIsUnlocked(document: Ref) -> bool;
     fn CGPDFDocumentUnlockWithPassword(document: Ref, password: *const u8) -> bool;
     fn CGPDFDocumentGetPage(document: Ref, number: usize) -> Ref;
+    fn CGPDFDocumentGetNumberOfPages(document: Ref) -> usize;
     fn CGPDFPageGetBoxRect(page: Ref, which: i32) -> Rect;
     fn CGPDFPageGetRotationAngle(page: Ref) -> i32;
     fn CGPDFPageGetDrawingTransform(
@@ -50,6 +51,13 @@ unsafe extern "C" {
     fn CGContextConcatCTM(context: Ref, transform: Transform);
     fn CGContextClipToRect(context: Ref, rect: Rect);
     fn CGContextDrawPDFPage(context: Ref, page: Ref);
+}
+
+/// How many pages CoreGraphics finds, or none if it does not open the file.
+pub(crate) fn page_count(file: &[u8]) -> Option<u32> {
+    let pages = Pages::open(file).ok()?;
+    // SAFETY: a document that `pages` holds.
+    u32::try_from(unsafe { CGPDFDocumentGetNumberOfPages(pages.0.get()) }).ok()
 }
 
 pub struct Pages(Cf);

@@ -8,6 +8,14 @@ mod render;
 #[cfg(target_os = "macos")]
 #[path = "coregraphics.rs"]
 mod render;
+#[cfg(target_os = "macos")]
+pub(crate) use render::page_count;
+/// One page drawn, for the tests of the documents written here.
+#[cfg(all(test, target_os = "macos"))]
+pub(crate) fn draw(file: &[u8], index: u32, dpi: u32) -> Vec<u8> {
+    let pages = render::Pages::open(file).expect("opens");
+    pages.png(index, dpi, 1 << 26).expect("drawn")
+}
 #[cfg(not(any(windows, target_os = "macos")))]
 mod render {
     use crate::Error;
