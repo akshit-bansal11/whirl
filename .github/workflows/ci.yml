@@ -289,7 +289,7 @@ jobs:
           (cd ../base && CARGO_TARGET_DIR="$PWD/../size-base" cargo build --locked --release -p whirl-convert)
           echo "converter bytes, next $(git rev-parse --short FETCH_HEAD): $(stat -f %z ../size-base/release/whirl-convert)"
           git fetch -q --depth=1 origin convert-mac
-          git -C ../base checkout -q --detach FETCH_HEAD
+          git -C ../base checkout -q --detach "$(git rev-parse FETCH_HEAD)"
           (cd ../base && CARGO_TARGET_DIR="$PWD/../size-base" cargo build --locked --release -p whirl-convert)
           echo "converter bytes, convert-mac $(git rev-parse --short FETCH_HEAD): $(stat -f %z ../size-base/release/whirl-convert)"
 
