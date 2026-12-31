@@ -369,14 +369,38 @@ jobs:
       - name: Clippy
         run: cargo clippy --locked -p whirl-convert --all-targets -- -D warnings
 
-      # The tests look for it beside their own program.
+      # The tests look for it beside their own program. The macOS tests keep pictures of the
+      # pages they write.
       - name: Tests
+        env:
+          WHIRL_PDF_SHOTS: ${{ github.workspace }}/shots
         run: |
           cargo test --locked -p whirl-convert --no-run
           find target/debug -type f -name 'whirl_convert-*' -perm -u+x | while read -r exe; do
             ln -sf "$MEDIA" "$(dirname "$exe")/whirl-media"
           done
           cargo test --locked -p whirl-convert -- --nocapture
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && runner.os == 'macOS'
+        with:
+          name: pdf-pages-${{ matrix.media }}
+          path: shots/
+
+      # How large the program is, to hold against the branch it goes into.
+      - name: Size of the converter
+        if: runner.os == 'macOS'
+        run: |
+          cargo build --locked --release -p whirl-convert
+          echo "converter bytes, this commit: $(stat -f %z target/release/whirl-convert)"
+          git fetch -q --depth=1 origin next
+          git worktree add -q ../base FETCH_HEAD
+          (cd ../base && CARGO_TARGET_DIR="$PWD/../size-base" cargo build --locked --release -p whirl-convert)
+          echo "converter bytes, next $(git rev-parse --short FETCH_HEAD): $(stat -f %z ../size-base/release/whirl-convert)"
+          git fetch -q --depth=1 origin convert-mac
+          git -C ../base checkout -q --detach "$(git rev-parse FETCH_HEAD)"
+          (cd ../base && CARGO_TARGET_DIR="$PWD/../size-base" cargo build --locked --release -p whirl-convert)
+          echo "converter bytes, convert-mac $(git rev-parse --short FETCH_HEAD): $(stat -f %z ../size-base/release/whirl-convert)"
 
   audit:
     name: audit

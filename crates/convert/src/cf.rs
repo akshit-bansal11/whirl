@@ -11,6 +11,7 @@ unsafe extern "C" {
     static kCFTypeDictionaryKeyCallBacks: [u8; 0];
     static kCFTypeDictionaryValueCallBacks: [u8; 0];
     fn CFRelease(object: Ref);
+    fn CFRetain(object: Ref) -> Ref;
     fn CFStringCreateWithBytes(a: Ref, bytes: *const u8, len: isize, enc: u32, bom: u8) -> Ref;
     fn CFStringGetCString(text: Ref, out: *mut u8, size: isize, encoding: u32) -> u8;
     fn CFDataCreate(allocator: Ref, bytes: *const u8, len: isize) -> Ref;
@@ -49,6 +50,18 @@ impl Drop for Cf {
         // SAFETY: this value holds one reference of its own, given back once.
         unsafe { CFRelease(self.get()) }
     }
+}
+
+/// Takes a reference of its own on an object that another owns.
+///
+/// # Safety
+/// `object` is null or a live CoreFoundation object.
+pub(crate) unsafe fn retained(object: Ref) -> Option<Cf> {
+    if object.is_null() {
+        return None;
+    }
+    // SAFETY: as the caller promises.
+    Cf::owned(unsafe { CFRetain(object) })
 }
 
 pub(crate) fn string(text: &str) -> Option<Cf> {
