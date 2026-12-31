@@ -729,8 +729,8 @@ mod icon_sheet {
         let over = surface.pixmap().expect("pixels").as_ref();
         let how = PixmapPaint::default();
         under.draw_pixmap(0, 0, over, &how, Transform::identity(), None);
-        let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../target/pictures-portable");
+        let out =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/pictures-portable");
         std::fs::create_dir_all(&out).expect("folder");
         under.save_png(out.join("icon-sheet.png")).expect("png");
     }

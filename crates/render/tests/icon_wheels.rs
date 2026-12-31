@@ -18,9 +18,12 @@ fn save(renderer: &mut Renderer, state: &State, name: &str) {
     let over = surface.pixmap().expect("pixels").as_ref();
     let how = PixmapPaint::default();
     under.draw_pixmap(0, 0, over, &how, Transform::identity(), None);
-    let out = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/pictures-portable/icons");
+    let out =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/pictures-portable/icons");
     std::fs::create_dir_all(&out).expect("folder");
-    under.save_png(out.join(format!("{name}.png"))).expect("png");
+    under
+        .save_png(out.join(format!("{name}.png")))
+        .expect("png");
 }
 
 /// Every page, and every ring of every page.

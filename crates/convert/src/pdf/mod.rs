@@ -110,19 +110,23 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
         all.push(merge);
     }
     all.push(Offer::tool("split", "Split pages", "lib:scissors"));
-    all.push(Offer::tool("compress", "Compress", "lib:collapse").options(&[
-        ("high", "High", "lib:signal-high"),
-        ("medium", "Medium", "lib:signal-medium"),
-        ("low", "Low", "lib:signal-low"),
-    ]));
+    all.push(
+        Offer::tool("compress", "Compress", "lib:collapse").options(&[
+            ("high", "High", "lib:signal-high"),
+            ("medium", "Medium", "lib:signal-medium"),
+            ("low", "Low", "lib:signal-low"),
+        ]),
+    );
     all.push(crate::turns::rotate());
-    all.push(Offer::tool("pages", "Keep pages", "lib:bookmark").options(&[
-        ("range", "Range from settings", "lib:filter"),
-        ("odd", "Odd", "lib:tally-1"),
-        ("even", "Even", "lib:tally-2"),
-        ("reverse", "Reverse", "lib:sort"),
-        ("first", "First", "lib:chevron-first"),
-    ]));
+    all.push(
+        Offer::tool("pages", "Keep pages", "lib:bookmark").options(&[
+            ("range", "Range from settings", "lib:filter"),
+            ("odd", "Odd", "lib:tally-1"),
+            ("even", "Even", "lib:tally-2"),
+            ("reverse", "Reverse", "lib:sort"),
+            ("first", "First", "lib:chevron-first"),
+        ]),
+    );
     all.push(Offer::tool("clean", "Remove info", "lib:eraser"));
     all.push(Offer::tool("grey", "Greyscale", "lib:opacity").options(&[(
         "look",

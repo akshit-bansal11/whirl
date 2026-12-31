@@ -774,7 +774,13 @@ pub fn menu(listing: &Listing, language: &str) -> (Menu, Vec<Plan>) {
     }
     let subtitles = subtitle_ring(listing, language, &mut plans);
     if !subtitles.is_empty() {
-        items.push(item("subtitles", "Subtitles", "lib:captions", true, subtitles));
+        items.push(item(
+            "subtitles",
+            "Subtitles",
+            "lib:captions",
+            true,
+            subtitles,
+        ));
     }
     let page = MenuPage {
         title: "Download".to_owned(),

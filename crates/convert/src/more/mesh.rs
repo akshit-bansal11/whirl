@@ -133,13 +133,25 @@ impl Builder {
 
 pub(super) fn offers(inputs: &[Kind]) -> Vec<Offer> {
     let all = [
-        Offer::format("glb", "GLB", "lib:box").options(&[("model", "No textures, no motion", "lib:box")]),
+        Offer::format("glb", "GLB", "lib:box").options(&[(
+            "model",
+            "No textures, no motion",
+            "lib:box",
+        )]),
         Offer::format("stl", "STL", "lib:shapes").options(&[
             ("binary", "Binary, shape only", "lib:binary"),
             ("text", "Text, shape only", "lib:text"),
         ]),
-        Offer::format("obj", "OBJ", "lib:boxes").options(&[("model", "Colours, no textures", "lib:box")]),
-        Offer::format("3mf", "3MF", "lib:package").options(&[("model", "Colours, no textures", "lib:box")]),
+        Offer::format("obj", "OBJ", "lib:boxes").options(&[(
+            "model",
+            "Colours, no textures",
+            "lib:box",
+        )]),
+        Offer::format("3mf", "3MF", "lib:package").options(&[(
+            "model",
+            "Colours, no textures",
+            "lib:box",
+        )]),
         Offer::format("ply", "PLY", "lib:pyramid").options(&[
             ("binary", "Binary, no textures", "lib:binary"),
             ("text", "Text, no textures", "lib:text"),

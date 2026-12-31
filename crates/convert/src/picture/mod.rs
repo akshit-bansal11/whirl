@@ -232,13 +232,15 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
         ("long1920", "1920 px", "lib:tv"),
         ("long1280", "1280 px", "lib:monitor"),
     ]));
-    all.push(Offer::tool("compress", "Compress", "lib:collapse").options(&[
-        ("high", "High", "lib:signal-high"),
-        ("medium", "Medium", "lib:signal-medium"),
-        ("low", "Low", "lib:signal-low"),
-        ("mb1", "Under 1 MB", "lib:hard-drive"),
-        ("kb200", "Under 200 KB", "lib:feather"),
-    ]));
+    all.push(
+        Offer::tool("compress", "Compress", "lib:collapse").options(&[
+            ("high", "High", "lib:signal-high"),
+            ("medium", "Medium", "lib:signal-medium"),
+            ("low", "Low", "lib:signal-low"),
+            ("mb1", "Under 1 MB", "lib:hard-drive"),
+            ("kb200", "Under 200 KB", "lib:feather"),
+        ]),
+    );
     all.extend([crate::turns::rotate(), crate::turns::flip()]);
     if count > 1 {
         let mut join = Offer::tool("join", "Join", "lib:combine");

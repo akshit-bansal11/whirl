@@ -504,7 +504,6 @@ pub const CONVERT_SOURCES: [(ConvertSource, &str); 3] = [
     (ConvertSource::ClipboardFiles, "Clipboard files"),
 ];
 
-
 /// The stored shortcut ("Alt+KeyQ") as printed on the keys ("Alt+Q"). Display only.
 pub fn shortcut_label(stored: &str) -> String {
     let cap = |part: &str| -> String {
@@ -537,7 +536,6 @@ pub fn shortcut_label(stored: &str) -> String {
     };
     stored.split('+').map(cap).collect::<Vec<_>>().join("+")
 }
-
 
 /// One icon a person can pick.
 pub struct IconChoice {

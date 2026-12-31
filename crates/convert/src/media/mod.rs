@@ -251,13 +251,13 @@ fn offers_with(inputs: &[Kind], count: usize, encoders: Encoders) -> Vec<Offer> 
                 ("discord", "Discord", "lib:message"),
             ]),
         ));
-        offers.push(needs_choice(tool("resize", "Resize", "lib:resize").options(
-            &[
+        offers.push(needs_choice(
+            tool("resize", "Resize", "lib:resize").options(&[
                 ("1080", "1080p", "lib:tv"),
                 ("720", "720p", "lib:monitor"),
                 ("480", "480p", "lib:phone"),
-            ],
-        )));
+            ]),
+        ));
         offers.extend([crate::turns::rotate(), crate::turns::flip()]);
         offers.push(tool("mute", "Mute", "lib:volume-mute"));
         if count > 1 && has_h264 {

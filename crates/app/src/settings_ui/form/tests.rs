@@ -423,7 +423,11 @@ fn a_site_icon_that_cannot_be_fetched_leaves_the_plain_one() {
     model.type_value(None, "https://two.example".to_owned());
     model.field_left();
     let what = What::Site("https://two.example".to_owned());
-    assert!(model.wanted.contains(&(what.clone(), "lib:globe".to_owned())));
+    assert!(
+        model
+            .wanted
+            .contains(&(what.clone(), "lib:globe".to_owned()))
+    );
     model.arrived(&what, "lib:globe", Err("No icon.".to_owned()));
     assert_eq!(icon_of(&model), "lib:globe");
 }
