@@ -612,7 +612,10 @@ mod tests {
             eprintln!("16 MB of {name}: {took:?}");
             // The Intel Mac of CI is a slow virtual machine; a quadratic reader takes minutes.
             let slow = cfg!(all(target_os = "macos", target_arch = "x86_64"));
-            assert!(took.as_secs() < if slow { 6 } else { 2 }, "{name}: {took:?}");
+            assert!(
+                took.as_secs() < if slow { 6 } else { 2 },
+                "{name}: {took:?}"
+            );
         }
     }
 }
