@@ -12,10 +12,10 @@ use std::rc::Rc;
 pub use whirl_app::look::places;
 use whirl_app::look::{
     self, Drawn, Matrix, NOTE_BASELINE, NOTE_FONT, NOTE_LINE, NOTE_SIDE, PICTURE_GROW,
-    PICTURE_SIDE, Rgba, STILL, about, about_centre, chain, lit, place_of, plain, ring_sectors,
+    PICTURE_SIDE, Rgba, STILL, about, about_centre, chain, lit, place_with, plain, ring_sectors,
     sectors, slot_angle, slot_sectors,
 };
-use whirl_core::geometry::{C, HUB, R, SIZE, pt, sector};
+use whirl_core::geometry::{C, HUB, R, SIZE, pt, sector, text_width};
 #[cfg(test)]
 use whirl_core::geometry::{OUTER, THIN};
 use whirl_core::picture_icon;
@@ -477,6 +477,26 @@ impl Canvas<'_> {
     }
 
     /// `text` with its baseline at `y`, centred on `x`, as SVG's `text-anchor: middle`.
+    /// The layout of a line of the wheel font, its width and its baseline. Kept once made.
+    fn label(
+        &mut self,
+        text: &str,
+        font: f32,
+        medium: bool,
+    ) -> Result<(IDWriteTextLayout, f32, f32)> {
+        let key = (text.to_owned(), font.to_bits(), medium);
+        if let Some(label) = self.painter.labels.get(&key) {
+            return Ok(label.clone());
+        }
+        let layout = self
+            .painter
+            .layout(&plain(text), false, font, medium, 1000.0)?;
+        let (width, baseline) = measure(&layout)?;
+        let label = (layout, width, baseline);
+        self.painter.labels.insert(key, label.clone());
+        Ok(label)
+    }
+
     fn text(
         &mut self,
         text: &str,
@@ -489,19 +509,7 @@ impl Canvas<'_> {
         if text.is_empty() {
             return Ok(());
         }
-        let key = (text.to_owned(), font.to_bits(), medium);
-        let (layout, width, baseline) = match self.painter.labels.get(&key) {
-            Some(label) => label.clone(),
-            None => {
-                let layout = self
-                    .painter
-                    .layout(&plain(text), false, font, medium, 1000.0)?;
-                let (width, baseline) = measure(&layout)?;
-                let label = (layout, width, baseline);
-                self.painter.labels.insert(key, label.clone());
-                label
-            }
-        };
+        let (layout, width, baseline) = self.label(text, font, medium)?;
         // SAFETY: drawing on our own target.
         unsafe {
             self.target.DrawTextLayout(
@@ -666,7 +674,11 @@ impl Canvas<'_> {
         }
         // A picture keeps its own colours, so it is faded instead.
         let faded = if off { opacity * 0.5 } else { opacity };
-        let place = place_of(drawn, item);
+        let place = place_with(drawn, item, &mut |text, font| {
+            // A text that cannot be laid out is taken to be as wide as the wheel font makes it.
+            self.label(text, font as f32, false)
+                .map_or_else(|_| text_width(text, font), |(_, width, _)| width.into())
+        });
         // The line of the thin ring turns along the arc.
         let upright = chain(about((place.x, place.icon_y), 1.0, place.turn), upright);
         self.transform(upright);
@@ -685,6 +697,14 @@ impl Canvas<'_> {
         self.text(
             &place.label,
             (place.text_x, place.text_y),
+            place.font,
+            false,
+            ink,
+            opacity,
+        )?;
+        self.text(
+            &place.more,
+            (place.text_x, place.text_y + place.line),
             place.font,
             false,
             ink,
