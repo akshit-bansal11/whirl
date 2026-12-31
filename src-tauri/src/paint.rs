@@ -1307,7 +1307,7 @@ mod tests {
     };
 
     use whirl_core::config::{Action, Body, Slot};
-    use whirl_core::geometry::{Hit, OUTER};
+    use whirl_core::geometry::Hit;
     use whirl_core::wheel_state::label_width;
 
     use super::*;

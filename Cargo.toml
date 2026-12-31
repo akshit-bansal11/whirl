@@ -31,10 +31,10 @@ panic = "unwind"
 [profile.dev.package.whirl-convert]
 opt-level = 2
 
-# The wheel painter's tests time whole frames, which unoptimised pixel code cannot meet.
-[profile.dev.package.whirl-render]
+# Pixel work: "z" makes a frame of the wheel on macOS and Linux several times slower.
+[profile.release.package.whirl-render]
 opt-level = 3
-[profile.dev.package.tiny-skia]
+[profile.release.package.tiny-skia]
 opt-level = 3
-[profile.dev.package.tiny-skia-path]
+[profile.release.package.tiny-skia-path]
 opt-level = 3
