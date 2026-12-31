@@ -31,12 +31,12 @@ pub struct Keymap {
 impl Keymap {
     pub fn read(conn: &RustConnection) -> Result<Self, Box<dyn Error>> {
         conn.xkb_use_extension(1, 0)?.reply()?;
-        let parts = xkb::MapPart::KEY_TYPES         // A client of XKB is told of a new layout by these, not by the core protocol.
+        let parts = xkb::MapPart::KEY_TYPES | xkb::MapPart::KEY_SYMS;
+        // A client of XKB is told of a new layout by these, not by the core protocol.
         let told = xkb::EventType::NEW_KEYBOARD_NOTIFY | xkb::EventType::MAP_NOTIFY;
         let none = xkb::EventType::from(0u8);
         conn.xkb_select_events(0x100, none, told, parts, parts, &Default::default())?
             .check()?;
-| xkb::MapPart::KEY_SYMS;
         let reply = conn
             .xkb_get_map(
                 0x100,
