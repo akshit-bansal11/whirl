@@ -306,7 +306,7 @@ fn undo_on_another_item_keeps_a_refused_address() {
     let mut model = model();
     model.add(Tile::Website, Dest::Before(Spot::Slot(1)));
     model.type_value(None, "https:/".to_owned());
-    model.select(Spot::Slot(2), false);
+    model.add(Tile::Command, Dest::Before(Spot::Slot(2)));
     change(&mut model, Field::Name, Value::Text("Other".to_owned()));
     model.undo();
     assert!(model.has_typed());
