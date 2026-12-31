@@ -73,7 +73,10 @@ fn list(roots: &[PathBuf]) -> Vec<AppChoice> {
             if hidden || !path.is_dir() {
                 continue;
             }
-            if path.extension().is_none_or(|e| !e.eq_ignore_ascii_case("app")) {
+            if path
+                .extension()
+                .is_none_or(|e| !e.eq_ignore_ascii_case("app"))
+            {
                 if depth < MAX_DEPTH {
                     folders.push((path, depth + 1));
                 }

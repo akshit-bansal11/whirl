@@ -9,10 +9,10 @@ use std::path::{Path, PathBuf};
 use std::sync::MutexGuard;
 use std::sync::atomic::AtomicBool;
 
+use whirl_app::converter;
 use whirl_app::places::Places;
 use whirl_app::session::AppState;
 use whirl_app::settings::{App, AppChoice, Icon};
-use whirl_app::converter;
 use whirl_core::addons::AddOn;
 use whirl_core::config::Config;
 use whirl_core::convert::Setting;
@@ -255,7 +255,6 @@ impl App for LinuxSettings {
         let (app, places, dir) = (self.0.clone(), files::places(), files::icons());
         icons::request(files::Linux, app, places, dir, what, done);
     }
-
 
     fn addons_page(&self) -> bool {
         false

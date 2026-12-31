@@ -114,7 +114,10 @@ fn set_agent(file: &Path, program: &Path, on: bool) -> Result<(), String> {
         };
     }
     // macOS runs a downloaded app that was not moved from a folder that does not stay.
-    if program.components().any(|part| part.as_os_str() == "AppTranslocation") {
+    if program
+        .components()
+        .any(|part| part.as_os_str() == "AppTranslocation")
+    {
         return Err(MOVE_FIRST.to_owned());
     }
     let word = string(program).ok_or(FAILED)?;
