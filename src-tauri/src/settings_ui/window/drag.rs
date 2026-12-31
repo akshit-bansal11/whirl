@@ -47,7 +47,7 @@ pub fn press_canvas(window: HWND, lparam: LPARAM) {
 }
 
 /// What is under the pointer, `at` in the window.
-fn under(win: &Win, state: &State, at: POINT) -> Option<Target> {
+fn under(win: &Win, state: &State, at: POINT, carried: Option<Carried>) -> Option<Target> {
     // Nothing of the wheel is on screen elsewhere.
     let model = state.session.model().filter(|m| m.page == Page::Wheels)?;
     let bin = state
@@ -69,7 +69,11 @@ fn under(win: &Win, state: &State, at: POINT) -> Option<Target> {
     if p.x < 0 || p.y < 0 || p.x >= side || p.y >= side {
         return None;
     }
-    wheel::hit(model, p.x, p.y, side)
+    let carried = match carried {
+        Some(Carried::Item(spot)) => Some(spot),
+        _ => None,
+    };
+    wheel::aim(model, p.x, p.y, side, carried)
 }
 
 /// The label that follows the pointer.
@@ -110,7 +114,7 @@ pub(super) fn drag_move(win: &Win, at: POINT) {
         let Some(model) = state.session.model() else {
             return;
         };
-        let over = under(win, &state, at);
+        let over = under(win, &state, at, Some(drag.what));
         drag.moved((at.x, at.y), over, win.look.px(SLOP), model)
     };
     let Some(moved) = moved else {
@@ -181,7 +185,7 @@ pub(super) fn release(win: &Win, at: POINT) {
         .state
         .try_borrow()
         .ok()
-        .and_then(|state| under(win, &state, at));
+        .and_then(|state| under(win, &state, at, Some(drag.what)));
     cancel_drag(win);
     act(win, |session| session.released(drag, target));
 }
@@ -192,10 +196,15 @@ pub(super) fn dropped(win: &Win, dropped: &system::Dropped) {
         let Ok(state) = win.state.try_borrow() else {
             return;
         };
-        under(win, &state, mapped(None, Some(win.window), dropped.at))
+        under(win, &state, mapped(None, Some(win.window), dropped.at), None)
     };
-    if let Some(Target::Spot(at)) = target {
-        act(win, |session| session.drop_items(&dropped.items, at));
+    let to = match target {
+        Some(Target::Spot(spot)) => Some(Dest::Into(spot)),
+        Some(Target::Gap(spot)) => Some(Dest::Before(spot)),
+        _ => None,
+    };
+    if let Some(to) = to {
+        act(win, |session| session.drop_items(&dropped.items, to));
         return;
     }
     // On the icon button, a picture or SVG file becomes the item's icon.

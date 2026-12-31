@@ -16,8 +16,6 @@ use whirl_core::editor;
 
 use crate::settings::Icon;
 
-/// The label of an empty place of the wheel's picture.
-pub const PLUS: &str = "+";
 
 /// The icons that come with Whirl.
 pub fn builtin_icons() -> Vec<Icon> {

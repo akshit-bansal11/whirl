@@ -1,8 +1,8 @@
 //! Where the items of the wheel were, so that they slide to where they are.
 
 use whirl_core::config::{MAX_CHILDREN, SLOTS};
-use whirl_core::geometry::{HUB, OUTER, R, child_arc, pt};
-use whirl_core::wheel_state::State as Wheel;
+use whirl_core::geometry::{HUB, OUTER, R, pt};
+use whirl_core::wheel_state::{State as Wheel, fan_of};
 
 /// The way from each item's place to where it is drawn: the slots, then the ring's places.
 pub type Shift = [(f32, f32); SLOTS + MAX_CHILDREN];
@@ -31,13 +31,12 @@ fn items(wheel: &Wheel) -> Vec<Placed<'_>> {
             at((HUB + R) / 2.0, i as f64 * 360.0 / set.slots.len() as f64),
         ));
     }
-    let ring = wheel.ring.and_then(|i| {
-        let children = set.slots.get(i)?.as_ref()?.children.as_ref()?;
-        Some((i, children))
-    });
-    if let Some((slot, children)) = ring {
-        let arc = child_arc(slot, set.slots.len(), children.len());
-        for (i, item) in children.iter().enumerate() {
+    let shown: Vec<_> = set.slots.iter().map(Option::as_ref).collect();
+    let fan = wheel
+        .ring
+        .and_then(|slot| fan_of(&shown, slot, wheel.sub));
+    if let Some((held, arc)) = fan {
+        for (i, item) in held.into_iter().enumerate() {
             let name = (item.label.as_str(), item.icon.as_str());
             let angle = arc.start + i as f64 * arc.width;
             out.push((SLOTS + i, name, at((R + OUTER) / 2.0, angle)));
@@ -65,10 +64,6 @@ pub fn between(old: &Wheel, now: &Shift, new: &Wheel) -> Shift {
     };
     let mut moved = Vec::new();
     for &(i, name, at) in &new {
-        // A plus is a place, not a thing: it stays.
-        if name.1 == super::PLUS {
-            continue;
-        }
         match find(i, name, true) {
             Some(from) => moved.push((i, from, at)),
             None => moved.push((i, (usize::MAX, name, at), at)),
