@@ -39,9 +39,91 @@ pub(crate) fn is_public(ip: IpAddr) -> bool {
     }
 }
 
+/// One address of an interface and the mask of its network, none when it cannot be read.
+#[cfg(any(unix, test))]
+pub(crate) type Own = (IpAddr, Option<u128>);
+
+/// The address in the bytes of a `sockaddr_in` or `sockaddr_in6`, which every system lays out
+/// alike. A mask may be cut short, and have no family: what is missing is zero.
+#[cfg(any(unix, test))]
+pub(crate) fn mask_of(raw: &[u8], v4: bool) -> Option<u128> {
+    if raw.is_empty() {
+        return None;
+    }
+    let mut whole = [0u8; 24];
+    let got = raw.len().min(whole.len());
+    whole[..got].copy_from_slice(&raw[..got]);
+    Some(if v4 {
+        u128::from(u32::from_be_bytes([whole[4], whole[5], whole[6], whole[7]]))
+    } else {
+        let mut address = [0u8; 16];
+        address.copy_from_slice(&whole[8..24]);
+        u128::from_be_bytes(address)
+    })
+}
+
+/// Whether `ip` is one of these addresses or in one of their networks. An unread mask counts as
+/// a /24, or a /64 for version 6.
+#[cfg(any(unix, test))]
+pub(crate) fn near(own: &[Own], ip: IpAddr) -> bool {
+    let number = |ip: IpAddr| match ip {
+        IpAddr::V4(ip) => u128::from(u32::from(ip)),
+        IpAddr::V6(ip) => u128::from(ip),
+    };
+    own.iter().any(|&(address, mask)| {
+        let unread = if ip.is_ipv4() {
+            0xffff_ff00
+        } else {
+            u128::MAX << 64
+        };
+        let mask = mask.unwrap_or(unread);
+        let differ = number(address) ^ number(ip);
+        // A default route through a tunnel, /0 or two halves, is not a local network.
+        address.is_ipv4() == ip.is_ipv4()
+            && (differ == 0 || (mask.count_ones() > 1 && differ & mask == 0))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_mask_cut_short_and_without_a_family_is_read() {
+        // macOS: length 7, family 0, port, and three bytes of a /24.
+        let v4 = mask_of(&[7, 0, 0, 0, 255, 255, 255], true);
+        assert_eq!(v4, Some(0xffff_ff00));
+        // And a /64 of version 6: 16 bytes of the 28.
+        let mut raw = [0xff; 16];
+        raw[..8].copy_from_slice(&[16, 0, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(mask_of(&raw, false), Some(u128::MAX << 64));
+        assert_eq!(mask_of(&[2, 0], true), Some(0));
+        assert_eq!(mask_of(&[], true), None);
+    }
+
+    #[test]
+    fn a_neighbour_is_near_and_an_unread_mask_refuses_more() {
+        let ip = |text: &str| text.parse::<IpAddr>().unwrap();
+        let own = [
+            (ip("93.184.216.34"), Some(0xffff_ffe0)),
+            (ip("2606:4700::1"), Some(u128::MAX << 64)),
+            (ip("198.51.99.7"), None),
+            (ip("2a00:1::1"), None),
+            (ip("203.0.114.9"), Some(0)),
+        ];
+        for near_one in [
+            "93.184.216.40",
+            "2606:4700::ffff:2",
+            "198.51.99.200",
+            "2a00:1::2",
+            "203.0.114.9",
+        ] {
+            assert!(near(&own, ip(near_one)), "{near_one}");
+        }
+        for far in ["93.184.217.34", "2606:4700:1::1", "203.0.114.10", "8.8.8.8"] {
+            assert!(!near(&own, ip(far)), "{far}");
+        }
+    }
 
     #[test]
     fn only_public_addresses_are_public() {

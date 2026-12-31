@@ -5,64 +5,72 @@ use std::net::IpAddr;
 use super::{Address, NO_ICON, REFUSED, Reply, TIMEOUT_MS, UNREACHED, Watch};
 use crate::Error;
 use crate::curl::{self, Get};
+use crate::net::{Own, mask_of, near};
 
 /// Whether an address is this machine's own or on a network it is directly on, whatever its
-/// number.
+/// number. Where that cannot be told, it is.
 ///
 /// ponytail: told from the networks of the interfaces; a route added by hand to another network
 /// without a router is not seen. The routing table of each system would tell it.
 pub(crate) fn on_link(ip: IpAddr) -> bool {
-    let ip = ip.to_canonical();
+    interfaces().is_none_or(|own| near(&own, ip.to_canonical()))
+}
+
+/// Every address of every interface with its mask, or nothing when the system does not say.
+fn interfaces() -> Option<Vec<Own>> {
     let mut first: *mut libc::ifaddrs = std::ptr::null_mut();
     // SAFETY: a place for the list, which is freed below.
     if unsafe { libc::getifaddrs(&mut first) } != 0 {
-        // No answer counts as near.
-        return true;
+        return None;
     }
-    let mut near = false;
+    let mut own = Vec::new();
     let mut next = first;
-    // SAFETY: each entry of the list, until its end; a null address or mask is passed over.
+    // SAFETY: each entry of the list, until its end.
     while let Some(entry) = unsafe { next.as_ref() } {
         next = entry.ifa_next;
-        // SAFETY: as above.
-        let (address, mask) = unsafe { (bits(entry.ifa_addr), bits(entry.ifa_netmask)) };
-        let (Some(address), Some(mask)) = (address, mask) else {
-            continue;
-        };
-        let (wanted, v4) = match ip {
-            IpAddr::V4(ip) => (u128::from(u32::from(ip)), true),
-            IpAddr::V6(ip) => (u128::from(ip), false),
-        };
-        // A default route through a tunnel, /0 or two halves, is not a local network.
-        if address.1 == v4 && mask.0.count_ones() > 1 && (address.0 ^ wanted) & mask.0 == 0 {
-            near = true;
+        // SAFETY: an address and a mask of the list. The family is the address's: a mask may
+        // have none.
+        unsafe {
+            let Some(family) = entry.ifa_addr.as_ref().map(|a| i32::from(a.sa_family)) else {
+                continue;
+            };
+            let (size, v4) = match family {
+                libc::AF_INET => (size_of::<libc::sockaddr_in>(), true),
+                libc::AF_INET6 => (size_of::<libc::sockaddr_in6>(), false),
+                _ => continue,
+            };
+            let address = bytes(entry.ifa_addr, size);
+            let Some(number) = mask_of(address, v4) else {
+                continue;
+            };
+            let ip = if v4 {
+                IpAddr::from((number as u32).to_be_bytes())
+            } else {
+                IpAddr::from(number.to_be_bytes())
+            };
+            own.push((ip, mask_of(bytes(entry.ifa_netmask, size), v4)));
         }
     }
     // SAFETY: the list given above, freed once.
     unsafe { libc::freeifaddrs(first) };
-    near
+    Some(own)
 }
 
-/// The number of an address of the list, and whether it is of version 4.
+/// The bytes of a socket address of the list, at most `size` of them: macOS cuts a mask short and
+/// says how long it is.
 ///
 /// # Safety
-/// `address` is null or an address as `getifaddrs` gives it.
-unsafe fn bits(address: *const libc::sockaddr) -> Option<(u128, bool)> {
-    // SAFETY: the family says which structure it is.
-    unsafe {
-        match i32::from(address.as_ref()?.sa_family) {
-            libc::AF_INET => {
-                let v4 = address.cast::<libc::sockaddr_in>().read_unaligned();
-                let number = u32::from_be_bytes(v4.sin_addr.s_addr.to_ne_bytes());
-                Some((u128::from(number), true))
-            }
-            libc::AF_INET6 => {
-                let v6 = address.cast::<libc::sockaddr_in6>().read_unaligned();
-                Some((u128::from_be_bytes(v6.sin6_addr.s6_addr), false))
-            }
-            _ => None,
-        }
+/// `address` is null or an address as `getifaddrs` gives it, of a family whose structure has
+/// `size` bytes.
+unsafe fn bytes<'a>(address: *const libc::sockaddr, size: usize) -> &'a [u8] {
+    if address.is_null() {
+        return &[];
     }
+    #[cfg(target_os = "macos")]
+    // SAFETY: an address begins with its length.
+    let size = size.min(usize::from(unsafe { (*address).sa_len }));
+    // SAFETY: that many bytes are the address's.
+    unsafe { std::slice::from_raw_parts(address.cast::<u8>(), size) }
 }
 
 /// The parts of an `http` or `https` address without a user name. Strict: a host that two readers
@@ -196,6 +204,10 @@ pub(crate) fn join(base: &str, href: &str) -> Option<String> {
 /// One `GET`. Gives the reply, or how the request failed. Every address is judged before it is
 /// connected to.
 pub(super) fn send(address: &Address, watch: &mut Watch, cap: usize) -> Result<Reply, Error> {
+    // Without the list of its own networks no address can be judged: nothing is fetched.
+    if interfaces().is_none() {
+        return Err(Error::new(UNREACHED));
+    }
     let url = whole(address);
     let ask = Get {
         url: &url,
@@ -245,6 +257,29 @@ pub(super) fn send(address: &Address, watch: &mut Watch, cap: usize) -> Result<R
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A neighbour in the network of each of this machine's own interfaces, of both versions
+    /// where it has them.
+    #[test]
+    fn a_neighbour_of_an_interface_is_on_link() {
+        let own = interfaces().expect("interfaces");
+        let mut tried = 0;
+        for (ip, mask) in own {
+            let width = if ip.is_ipv4() { 32 } else { 128 };
+            // Loopback has its own rule, and a network of one address has no neighbour.
+            if ip.is_loopback() || mask.is_some_and(|m| m.count_ones() >= width) {
+                continue;
+            }
+            assert!(mask.is_some(), "{ip}: no mask");
+            let neighbour = match ip {
+                IpAddr::V4(ip) => IpAddr::from((u32::from(ip) ^ 1).to_be_bytes()),
+                IpAddr::V6(ip) => IpAddr::from((u128::from(ip) ^ 1).to_be_bytes()),
+            };
+            assert!(on_link(neighbour), "{ip} {mask:?}");
+            tried += usize::from(ip.is_ipv4());
+        }
+        assert!(tried > 0, "no interface with a network");
+    }
 
     #[test]
     fn an_address_is_read_strictly() {
