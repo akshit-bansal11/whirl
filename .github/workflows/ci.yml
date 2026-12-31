@@ -125,6 +125,50 @@ jobs:
       - name: Tests (whirl-app)
         run: cargo test --locked -p whirl-app
 
+  # The macOS app, built, started and driven with real events.
+  mac-app:
+    name: mac app (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+
+      - name: Clippy (whirl-desktop)
+        run: cargo clippy --locked -p whirl-desktop --all-targets --features e2e -- -D warnings
+
+      - name: Tests (whirl-desktop)
+        run: cargo test --locked -p whirl-desktop --features app
+
+      - name: Build
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+        run: cargo build --locked --release -p whirl-desktop -p whirl-convert --features whirl-desktop/e2e --bins --example poke
+
+      - name: Drive the app
+        timeout-minutes: 8
+        run: bash crates/desktop/ci/drive.sh target/release mac-app-out
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: mac-app-${{ matrix.os }}
+          path: mac-app-out/
+          if-no-files-found: warn
+
   # The wheel painter of the other systems, on each of the three.
   render:
     name: render (${{ matrix.os }})
@@ -628,7 +672,7 @@ jobs:
 
   ci-ok:
     if: always()
-    needs: [changes, secrets, core, app-macos, render, ffmpeg, media-unix, convert, convert-unix, convert-media, audit, shell, link-media, links, shell-lite, site, smoke, installer, release-scripts, readme-translations, pr-title, upscale]
+    needs: [changes, secrets, core, app-macos, mac-app, render, ffmpeg, media-unix, convert, convert-unix, convert-media, audit, shell, link-media, links, shell-lite, site, smoke, installer, release-scripts, readme-translations, pr-title, upscale]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

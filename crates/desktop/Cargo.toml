@@ -1,0 +1,27 @@
+[package]
+name = "whirl-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# The program is named as the Windows one, so it is built only when asked for: a build of the
+# whole workspace must not write a second `whirl` over the first.
+[[bin]]
+name = "whirl"
+path = "src/main.rs"
+required-features = ["app"]
+
+[features]
+app = []
+# Logs where things are on screen, for the run that drives the app.
+e2e = ["app"]
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
+objc2 = "0.6"
+objc2-foundation = "0.3"
+tracing.workspace = true
+whirl-app.workspace = true
+whirl-core.workspace = true
+whirl-render.workspace = true
