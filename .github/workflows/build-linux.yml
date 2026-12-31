@@ -101,7 +101,7 @@ jobs:
           fi
           mkdir -p .tmp/debian
           printf 'Source: whirl\n\nPackage: whirl\nArchitecture: any\n' > .tmp/debian/control
-          (cd .tmp && dpkg-shlibdeps -O --ignore-missing-info unpacked/usr/lib/whirl/{whirl,whirl-convert,whirl-media})
+          (cd .tmp && dpkg-shlibdeps -lunpacked/usr/lib/whirl -O --ignore-missing-info unpacked/usr/lib/whirl/{whirl,whirl-convert,whirl-media})
 
       # The whole drive of the linux app job, on the installed package.
       - name: Drive the installed app
