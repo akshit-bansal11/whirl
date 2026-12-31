@@ -28,7 +28,7 @@ fn save(renderer: &mut Renderer, state: &State, name: &str) {
 
 /// Every page, and every ring of every page.
 fn all(renderer: &mut Renderer, model: &WheelModel, name: &str) {
-    for page in 0..model.sets.len() {
+    for (page, set) in model.sets.iter().enumerate() {
         let mut state = step(State::default(), Event::Model(model.clone())).0;
         for _ in 0..page {
             let turn = Event::Key {
@@ -38,7 +38,7 @@ fn all(renderer: &mut Renderer, model: &WheelModel, name: &str) {
             state = step(state, turn).0;
         }
         save(renderer, &state, &format!("{name}-{page}"));
-        for slot in 0..model.sets[page].slots.len() {
+        for slot in 0..set.slots.len() {
             let mut open = step(state.clone(), Event::Hover(Hit::Slot(slot))).0;
             open = step(open, Event::Dwell(slot)).0;
             if open.ring.is_some() {

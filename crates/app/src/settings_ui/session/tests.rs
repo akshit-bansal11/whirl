@@ -172,7 +172,7 @@ impl Window {
         Work::Icon(
             self.session.generation,
             site(ADDRESS),
-            "Globe".to_owned(),
+            "lib:globe".to_owned(),
             Ok("auto:0123456789abcdef".to_owned()),
         )
     }
