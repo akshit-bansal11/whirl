@@ -70,6 +70,11 @@ perl -0pi -e "s#\"kind\": \"snip\"#\"kind\": \"open\", \"target\": \"$work/open.
 check "settings changed" grep -q open.sh "$config"
 grep -n '"pick"' "$config"
 
+# A system bus of the run's own, where a stand-in for logind answers.
+export DBUS_SYSTEM_BUS_ADDRESS
+DBUS_SYSTEM_BUS_ADDRESS=$(dbus-daemon --session --fork --print-address)
+python3 "$ci/others.py" login "$work/t/login" > "$out/login.log" 2>&1 &
+mkdir -p "$work/t"
 python3 "$ci/watcher.py" "$work/tray" > "$out/watcher.log" 2>&1 &
 sleep 2
 start
@@ -192,6 +197,7 @@ awk '/^VmRSS/ {printf "idle rss MB=%.1f\n", $2/1024}' "/proc/$pid/status"
 awk '/^Private_(Clean|Dirty)/ {kb += $2} END {printf "idle private MB=%.1f\n", kb/1024}' "/proc/$pid/smaps_rollup"
 grep -F -e 'painted session=' -e 'warmed ms=' "$log"
 check "still running" kill -0 "$pid"
+. "$ci/x11-actions.sh"
 gdbus call --session --dest "$item" --object-path /MenuBar --method com.canonical.dbusmenu.Event 6 clicked "<0>" 0 > /dev/null
 check "Quit ends it" seen "quit"
 stop

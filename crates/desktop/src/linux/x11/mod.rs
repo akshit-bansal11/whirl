@@ -4,25 +4,28 @@
 mod drag;
 mod keys;
 mod launch;
+mod launched;
+mod secret;
 mod shell;
 mod ui;
 mod window;
 mod x;
 
 use std::collections::HashSet;
+use std::path::PathBuf;
 use std::sync::OnceLock;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::Instant;
 
 use whirl_app::session::{self, AppState, converting, quick};
-use whirl_app::{converter, video};
-use whirl_core::store::Loaded;
+use whirl_app::{converter, settings, video};
+use whirl_core::store::{self, Loaded};
 use x11rb::connection::Connection as _;
 use x11rb::protocol::Event;
 use x11rb::protocol::xproto::{NotifyDetail, NotifyMode};
 
-use super::{files, tray};
+use super::{files, sys, tray};
 
 /// What wakes the thread of the wheel.
 enum Msg {
@@ -42,7 +45,37 @@ fn send(msg: Msg) {
     }
 }
 
-pub fn run(loaded: Loaded) {
+/// Takes over a config.json that was changed by hand, its shortcut too. A file that cannot be
+/// used changes nothing.
+fn reload(app: &AppState, dir: &std::path::Path) {
+    let loaded = store::load(dir);
+    if let Some(problem) = loaded.problem {
+        tracing::warn!("config problem");
+        session::notify(app, problem);
+        return;
+    }
+    if *app.config() == loaded.config {
+        return;
+    }
+    let wanted = loaded.config.hotkey.clone();
+    let problem = settings::take_over(&wanted, keys::registered, keys::claim, keys::release);
+    *app.config() = loaded.config;
+    let held = keys::registered();
+    app.host().set_tooltip(&format!(
+        "Whirl ({})",
+        held.as_deref().unwrap_or("no shortcut")
+    ));
+    tracing::info!("config reloaded");
+    let taken = (held.as_deref() != Some(wanted.as_str())).then(|| {
+        tracing::warn!("shortcut not registered");
+        format!("The shortcut {wanted} could not be registered. Pick another.")
+    });
+    if let Some(text) = problem.or(taken) {
+        session::notify(app, text);
+    }
+}
+
+pub fn run(loaded: Loaded, config: PathBuf) {
     if x::init().is_err() {
         tracing::error!("no X display");
         std::process::exit(1);
@@ -71,6 +104,11 @@ pub fn run(loaded: Loaded) {
         let text = format!("{why}. Open Whirl from its tray item.");
         app.post(move |app| session::notify(app, text));
     }
+    let watching = app.clone();
+    sys::watch(&config.clone(), "config.json", move || {
+        let dir = config.clone();
+        watching.post(move |app| reload(app, &dir));
+    });
     converter::sweep_leftovers(files::Linux);
     video::sweep_asks();
     tracing::info!("ready");

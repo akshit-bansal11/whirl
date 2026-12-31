@@ -39,6 +39,8 @@ x11rb::atom_manager! {
         XdndPosition,
         XdndSelection,
         XdndStatus,
+        PASSWORD_HINT: b"x-kde-passwordManagerHint",
+        PASSWORD_HINT: b"x-kde-passwordManagerHint",
         TEXT_PLAIN: b"text/plain;charset=utf-8",
         URI_LIST: b"text/uri-list",
         WHIRL_DATA,
@@ -210,6 +212,32 @@ impl X {
             .set_selection_owner(self.wheel(), self.atoms.CLIPBOARD, CURRENT_TIME)?;
         self.conn.flush()?;
         Ok(())
+    }
+
+    /// The text Whirl itself has on the clipboard.
+    pub fn own_clipboard(&self) -> String {
+        lock(&self.clipboard).clone()
+    }
+
+    pub fn empty_clipboard(&self) -> R<()> {
+        lock(&self.clipboard).clear();
+        self.conn
+            .set_selection_owner(NONE, self.atoms.CLIPBOARD, CURRENT_TIME)?;
+        self.conn.flush()?;
+        Ok(())
+    }
+
+    /// Whether a password manager says that what is on the clipboard is a secret.
+    pub fn clipboard_is_secret(&self) -> bool {
+        let a = &self.atoms;
+        let targets = self.selection(a.CLIPBOARD, a.TARGETS).unwrap_or_default();
+        let marked = targets
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|&atom| u32::from_ne_bytes(atom) == a.PASSWORD_HINT);
+        let hint = || self.selection(a.CLIPBOARD, a.PASSWORD_HINT);
+        marked && hint().as_deref() == Some(b"secret".as_slice())
     }
 
     /// Answers a program that asks for what is on Whirl's clipboard.

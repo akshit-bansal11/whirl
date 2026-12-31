@@ -1,8 +1,11 @@
 //! The Linux app: one process, one window for the wheel, an item in the tray where there is one.
 //! What X11 and a later Wayland part share is here; each display system has a folder of its own.
 
+mod desktop;
 mod files;
+mod portal;
 mod sys;
+mod system;
 mod tray;
 mod x11;
 
@@ -36,6 +39,7 @@ pub fn run() {
     if loaded.problem.is_some() {
         tracing::warn!("config problem");
     }
+    let config = places.config.clone();
     files::set_places(places);
-    x11::run(loaded);
+    x11::run(loaded, config);
 }
