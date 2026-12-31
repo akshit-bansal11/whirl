@@ -101,14 +101,15 @@ fn items(config: &Config) -> Vec<(&str, &Action)> {
 /// The ids of all pictures the config uses, on items and on rings.
 pub fn used(config: &Config) -> Vec<&str> {
     let mut used = Vec::new();
-    for (icon, _) in items(config) {
-        used.extend(id(icon));
-    }
-    // A ring is not an item that runs, and has an icon too.
-    for set in sets(config) {
-        for slot in &set.slots {
-            if matches!(slot.body, Body::Ring(_)) {
-                used.extend(id(&slot.icon));
+    // Every icon on every level, whether the item runs, opens more, or both.
+    for slot in sets(config).into_iter().flat_map(|set| &set.slots) {
+        used.extend(id(&slot.icon));
+        if let Body::Ring(children) = &slot.body {
+            for child in children
+                .iter()
+                .flat_map(|c| [c].into_iter().chain(&c.items))
+            {
+                used.extend(id(&child.icon));
             }
         }
     }
@@ -199,6 +200,7 @@ pub fn set_icon(config: &mut Config, what: &What, old: &str, new: &str) -> bool 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::Child;
     use crate::validate::validate;
 
     const NAME: &str = "auto:0123456789abcdef";
@@ -224,6 +226,22 @@ mod tests {
         config.sets[0].slots[0].icon = NAME.to_owned();
         assert_eq!(validate(&config), Ok(()));
         assert_eq!(used(&config), ["0123456789abcdef"]);
+    }
+
+    #[test]
+    fn pictures_on_a_third_level_and_on_its_parent_are_used() {
+        let item = |icon: &str, items| Child {
+            id: "c".to_owned(),
+            label: "c".to_owned(),
+            icon: icon.to_owned(),
+            action: None,
+            items,
+        };
+        let third = item("pic:00000000000000bb", Vec::new());
+        let parent = item("pic:00000000000000aa", vec![third]);
+        let mut config = defaults();
+        config.sets[0].slots[0].body = Body::Ring(vec![parent]);
+        assert_eq!(used(&config), ["00000000000000aa", "00000000000000bb"]);
     }
 
     #[test]
