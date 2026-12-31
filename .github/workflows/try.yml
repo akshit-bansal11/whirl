@@ -1,0 +1,51 @@
+name: Try
+on:
+  push:
+    branches: [linux-wayland]
+
+permissions:
+  contents: read
+
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - run: cargo build --locked -p whirl-desktop --features e2e --bins --example vpointer
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends sway wtype foot fontconfig fonts-dejavu-core
+      - run: |
+          cat > try.sh <<'SH'
+          bin=$PWD/target/debug
+          export XDG_RUNTIME_DIR=$(mktemp -d)
+          export WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman
+          printf 'output HEADLESS-1 resolution 1280x800\ndefault_border none\nxwayland disable\n' > $XDG_RUNTIME_DIR/conf
+          sway -c $XDG_RUNTIME_DIR/conf > sway.log 2>&1 &
+          sleep 3
+          export WAYLAND_DISPLAY=wayland-1
+          mkfifo fifo
+          $bin/examples/vpointer < fifo &
+          exec 9> fifo
+          wtype -M shift -m shift -s 900000 &
+          foot > /dev/null 2>&1 &
+          sleep 3
+          for t in none full zone damage nosub full,zone full,zone,nosub; do
+            export HOME=$(mktemp -d)
+            WHIRL_TRY=$t $bin/whirl &
+            pid=$!
+            sleep 2
+            echo "move 400 300" >&9
+            sleep 1
+            $bin/whirl --open
+            sleep 1
+            echo "TRY $t: $(grep -ho 'shown pointer=[0-9,]*' $HOME/.local/share/whirl/logs/whirl.log)"
+            wtype -k Escape
+            sleep 1
+            kill $pid
+            wait $pid
+          done
+          SH
+          dbus-run-session -- bash try.sh
