@@ -5,7 +5,7 @@ set -euo pipefail
 export LC_ALL=C
 
 folder=${1:?usage: scripts/library-icons.sh <folder of SVGs>}
-paths=src-tauri/src/library_icons.rs
+paths=crates/app/src/library_icons.rs
 names=crates/core/src/library_names.rs
 
 # Words a person might search for, beside the name itself.

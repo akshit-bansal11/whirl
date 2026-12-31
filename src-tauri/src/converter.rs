@@ -1,25 +1,19 @@
-//! Running `whirl-convert.exe`, the built-in converter. It only ever writes into a new staging
-//! folder; the results are then moved into place without replacing anything. Nothing here logs a
-//! path.
+//! The Windows side of running the converter: the job that holds it, the Recycle Bin and the
+//! other things `whirl_app::converter` asks of a system.
 
-use std::collections::{HashMap, HashSet};
-use std::ffi::OsString;
-use std::fs;
-use std::io::{BufRead, BufReader, Read, Write};
-use std::os::windows::ffi::{OsStrExt, OsStringExt};
-use std::os::windows::fs::MetadataExt;
+use std::os::windows::ffi::OsStrExt;
 use std::os::windows::io::AsRawHandle;
-use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::mpsc;
-use std::thread;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::process::{Child, Command};
+use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 
 use serde_json::{Map, Value};
-use whirl_core::convert::{ConvertOp, Line, Menu, menu_args, parse_line, patterned, run_args};
-use whirl_core::undo::{Created, fingerprint};
+use whirl_app::converter::{self as app, Files, Processes, Tree};
+pub(crate) use whirl_app::converter::{
+    MISSING, Outcome, Stall, command, each_line, find, fits, memory_limit,
+};
+use whirl_core::convert::{ConvertOp, Menu};
 use win::ComGuard;
 use windows::Win32::Foundation::{
     CloseHandle, E_ABORT, ERROR_INVALID_PARAMETER, HANDLE, INVALID_HANDLE_VALUE, WAIT_OBJECT_0,
@@ -46,71 +40,100 @@ use windows::core::{HRESULT, PCWSTR, Ref, implement};
 
 use crate::shell::move_new;
 
-const EXE: &str = "whirl-convert.exe";
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-const STAGING_PREFIX: &str = ".whirl-tmp-";
-const CANCELLED: &str = "Conversion cancelled";
-const MENU_LIMIT: Duration = Duration::from_secs(10);
-/// Windows takes 32,767 characters on a command line; this leaves room to spare.
-const LINE_LIMIT: usize = 30_000;
-const STOPPED: &str = "The conversion stopped responding";
-pub const MISSING: &str = "The converter is missing. Install Whirl again.";
-const BROKEN: &str = "The converter does not work. Install Whirl again.";
+/// What `whirl_app` asks of Windows.
+#[derive(Clone, Copy)]
+pub(crate) struct Windows;
 
-/// What one whole conversion left behind.
-#[derive(Default)]
-pub struct Outcome {
-    /// Jobs that did not finish: one for each file, or one for a joined run.
-    pub failed: usize,
-    /// Why, in the converter's words.
-    pub error: Option<String>,
-    /// What the converter said about its results.
-    pub note: Option<String>,
-    /// Every new file or folder, for undo.
-    pub created: Vec<Created>,
-    /// What to say instead of the usual summary.
-    pub said: Option<String>,
-    /// Names every staging folder that still holds something.
-    pub leftover: Option<String>,
-}
-
-/// The converter beside this program, and nowhere else: a file of its name found elsewhere could
-/// be anyone's.
-pub fn find() -> Option<PathBuf> {
-    let exe = std::env::current_exe().ok()?.parent()?.join(EXE);
-    exe.is_file().then_some(exe)
-}
-
-pub(crate) fn command(program: &Path) -> Command {
-    let mut command = Command::new(program);
-    command
-        .creation_flags(CREATE_NO_WINDOW)
-        .stdin(Stdio::null());
-    command
-}
-
-/// The wheel for files with these extensions.
-pub fn menu(exe: &Path, extensions: &[String], files: &[PathBuf]) -> Result<Menu, String> {
-    let mut ask = command(exe);
-    ask.args(menu_args(extensions, files.len()));
-    // For the sizes. Too many to say on one line: the wheel does without them.
-    if files.iter().map(|f| length(f)).sum::<usize>() <= LINE_LIMIT - 200 {
-        ask.arg("--").args(files);
+impl Tree for Job {
+    fn end(&self) {
+        self.end();
     }
-    let json = answer(ask, MENU_LIMIT)?;
-    serde_json::from_str(&json).map_err(|_| BROKEN.to_string())
+
+    fn out_of_memory(&self) -> bool {
+        self.out_of_memory()
+    }
 }
 
-/// The options the Settings tab shows, as the converter lists them.
+impl Processes for Windows {
+    fn hold(&self, child: &Child, memory: u64) -> Option<Box<dyn Tree>> {
+        let job = Job::holding(child, memory).ok()?;
+        Some(Box::new(job))
+    }
+
+    fn physical_memory(&self) -> u64 {
+        physical_memory()
+    }
+
+    fn running(&self, pid: u32) -> bool {
+        running(pid)
+    }
+}
+
+impl Files for Windows {
+    fn move_new(&self, from: &Path, to_dir: &Path, name: &str) -> Result<PathBuf, String> {
+        move_new(from, to_dir, name)
+    }
+
+    fn recycle(&self, folder: &Path) -> bool {
+        recycle(folder).is_ok()
+    }
+
+    fn records(&self) -> Option<PathBuf> {
+        records()
+    }
+}
+
+pub fn menu(exe: &Path, extensions: &[String], files: &[PathBuf]) -> Result<Menu, String> {
+    app::menu(&Windows, exe, extensions, files)
+}
+
 pub fn settings_list(exe: &Path) -> Result<String, String> {
-    let mut ask = command(exe);
-    ask.arg("settings");
-    answer(ask, MENU_LIMIT)
+    app::settings_list(&Windows, exe)
 }
 
-/// Half of this PC's memory, at least 2 GB and at most 4 GB, for the converter and all it starts.
-pub(crate) fn memory_limit(physical: u64) -> u64 {
-    (physical / 2).clamp(2 << 30, 4 << 30)
+pub(crate) fn start(
+    command: Command,
+    settings: Vec<u8>,
+    hold: impl FnOnce(&Child) -> windows::core::Result<Job>,
+) -> Option<(Child, Job)> {
+    app::start(command, settings, |child| hold(child).ok())
+}
+
+pub(crate) fn answer(command: Command, limit: Duration) -> Result<String, String> {
+    app::answer(&Windows, command, limit)
+}
+
+pub(crate) fn item_icon(exe: &Path, input: Vec<u8>) -> Result<Vec<u8>, String> {
+    app::item_icon(&Windows, exe, input)
+}
+
+pub(crate) fn feed(
+    program: &Path,
+    what: &str,
+    input: Vec<u8>,
+    limit: Duration,
+    drawing: Duration,
+) -> Option<(Vec<u8>, Vec<u8>)> {
+    app::feed(&Windows, program, what, input, limit, drawing)
+}
+
+pub(crate) fn create_staging(dest: &Path) -> Result<(PathBuf, PathBuf), String> {
+    app::create_staging(&Windows, dest)
+}
+
+pub fn sweep_leftovers() {
+    app::sweep_leftovers(Windows);
+}
+
+pub fn run_conversion(
+    exe: &Path,
+    op: &ConvertOp,
+    files: &[PathBuf],
+    values: &Map<String, Value>,
+    cancelled: &AtomicBool,
+    on_fraction: &mut dyn FnMut(f64),
+) -> Outcome {
+    app::run_conversion(&Windows, exe, op, files, values, cancelled, on_fraction)
 }
 
 pub(crate) fn physical_memory() -> u64 {
@@ -205,440 +228,19 @@ impl Drop for Job {
     }
 }
 
-/// Starts `command` inside a job. The converter does nothing until it has read its settings from
-/// stdin, and `settings` is sent only once the job holds it, so nothing it starts can escape.
-pub(crate) fn start(
-    mut command: Command,
-    settings: Vec<u8>,
-    hold: impl FnOnce(&Child) -> windows::core::Result<Job>,
-) -> Option<(Child, Job)> {
-    let mut child = command.stdin(Stdio::piped()).spawn().ok()?;
-    let Ok(job) = hold(&child) else {
-        // Without the job it could not be stopped for certain, so it does not run.
-        let _ = child.kill();
-        let _ = child.wait();
-        return None;
-    };
-    if let Some(mut pipe) = child.stdin.take() {
-        // On its own thread, so a converter that does not read cannot hold up Cancel. If it does
-        // not get the whole line it fails by itself.
-        thread::spawn(move || {
-            let _ = pipe.write_all(&settings);
-        });
-    }
-    Some((child, job))
-}
-
-/// What `command` prints, from within a job that is ended when `limit` passes.
-pub(crate) fn answer(mut command: Command, limit: Duration) -> Result<String, String> {
-    let failed = || BROKEN.to_string();
-    let mut child = command
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|_| failed())?;
-    let Ok(job) = Job::holding(&child, memory_limit(physical_memory())) else {
-        let _ = child.kill();
-        let _ = child.wait();
-        return Err(failed());
-    };
-    let (send, text) = mpsc::channel();
-    if let Some(mut pipe) = child.stdout.take() {
-        thread::spawn(move || {
-            let mut bytes = Vec::new();
-            // A broken pipe leaves text that does not parse, which is reported as a failure.
-            let _ = pipe.read_to_end(&mut bytes);
-            let _ = send.send(bytes);
-        });
-    }
-    // The pipe closes only when the converter and everything it started have gone.
-    let got = text.recv_timeout(limit);
-    if got.is_err() {
-        job.end();
-    }
-    drop(job);
-    let _ = child.wait();
-    let bytes = got.map_err(|_| "The converter did not answer".to_string())?;
-    Ok(String::from_utf8_lossy(&bytes).into_owned())
-}
-
-/// What the converter writes to stderr when nothing but the drawing is left to do.
-const DRAWING: &str = r#"{"event":"drawing"}"#;
-
-/// The memory reading an app's or a site's icon may take: those bytes come from strangers.
-const ICON_MEMORY: u64 = 512 << 20;
-/// The helper gives up on an app's or a site's icon by itself after 8 seconds.
-const ICON_LIMIT: Duration = Duration::from_secs(15);
-
-/// What `item-icon` prints for `input`: a PNG, or a sentence that says why not.
-pub(crate) fn item_icon(exe: &Path, input: Vec<u8>) -> Result<Vec<u8>, String> {
-    let (out, _) = feed(exe, "item-icon", input, ICON_LIMIT, ICON_LIMIT).ok_or(BROKEN)?;
-    Ok(out)
-}
-
-/// Sends `input` to `program what`, started and limited like a conversion, and returns what it
-/// wrote to stdout and stderr. `None` if it did not start, did not end within `limit`, or did not
-/// end within `drawing` of saying that it has started to draw.
-pub(crate) fn feed(
-    program: &Path,
-    what: &str,
-    input: Vec<u8>,
-    limit: Duration,
-    drawing: Duration,
-) -> Option<(Vec<u8>, Vec<u8>)> {
-    let mut run = command(program);
-    run.arg(what).stdout(Stdio::piped()).stderr(Stdio::piped());
-    let memory = if what == "item-icon" {
-        ICON_MEMORY
-    } else {
-        memory_limit(physical_memory())
-    };
-    let (mut child, job) = start(run, input, |child| Job::holding(child, memory))?;
-    let read = |pipe: Option<Box<dyn Read + Send>>| {
-        let (send, got) = mpsc::channel();
-        if let Some(pipe) = pipe {
-            thread::spawn(move || {
-                let mut bytes = Vec::new();
-                // No more than is ever wanted, whatever is written.
-                let _ = pipe.take(1 << 20).read_to_end(&mut bytes);
-                let _ = send.send(bytes);
-            });
-        }
-        got
-    };
-    let out = read(
-        child
-            .stdout
-            .take()
-            .map(|p| Box::new(p) as Box<dyn Read + Send>),
-    );
-    let (mark, marked) = mpsc::channel();
-    let (send, errors) = mpsc::channel();
-    if let Some(pipe) = child.stderr.take() {
-        thread::spawn(move || {
-            let mut said = Vec::new();
-            each_line(BufReader::new(pipe.take(1 << 20)), |line| {
-                if line.trim_end() == DRAWING {
-                    let _ = mark.send(Instant::now());
-                } else {
-                    said.extend_from_slice(line.as_bytes());
-                    said.push(b'\n');
-                }
-                true
-            });
-            let _ = send.send(said);
-        });
-    }
-    let mut end = Instant::now() + limit;
-    // An error here is a program that ended, or never said it: the whole limit stands.
-    if let Ok(at) = marked.recv_timeout(limit) {
-        end = end.min(at + drawing);
-    }
-    let left = || end.saturating_duration_since(Instant::now());
-    let got = out
-        .recv_timeout(left())
-        .and_then(|out| Ok((out, errors.recv_timeout(left())?)));
-    if got.is_err() {
-        job.end();
-    }
-    drop(job);
-    let _ = child.wait();
-    got.ok()
-}
-
-/// Gives `keep` each line, until it says no. Bytes that are not UTF-8 are replaced, so one odd
-/// file name cannot stop the reading and leave the converter stuck on a full pipe.
-pub(crate) fn each_line(mut from: impl BufRead, mut keep: impl FnMut(String) -> bool) {
-    let mut line = Vec::new();
-    while from.read_until(b'\n', &mut line).is_ok_and(|n| n > 0) {
-        let text = String::from_utf8_lossy(&line);
-        if !keep(text.trim_end_matches(['\r', '\n']).to_string()) {
-            break;
-        }
-        line.clear();
-    }
-}
-
-/// What one run of the converter left behind.
-#[derive(Default)]
-struct Run {
-    /// Jobs said to be done, and every output of them.
-    done: usize,
-    outputs: Vec<String>,
-    error: Option<String>,
-    note: Option<String>,
-    /// The program ran to its end and reported no problem.
-    success: bool,
-}
-
-impl Run {
-    fn failed(error: &str) -> Run {
-        Run {
-            error: Some(error.to_string()),
-            ..Run::default()
-        }
-    }
-}
-
-/// What one run of the converter may take, whatever it or its encoders print.
-struct Watch {
-    /// Without a single line from the converter, which sends one only while work advances. There
-    /// is no limit on the whole run: a long video is not a stuck one.
-    silent: Duration,
-    memory: u64,
-}
-
-impl Watch {
-    fn new() -> Watch {
-        Watch {
-            silent: Duration::from_secs(10 * 60),
-            memory: memory_limit(physical_memory()),
-        }
-    }
-}
-
-/// Since when nothing has come from the converter, not counting time the PC slept.
-pub(crate) struct Stall {
-    seen: Instant,
-    looked: Instant,
-}
-
-impl Stall {
-    pub(crate) fn new(now: Instant) -> Stall {
-        Stall {
-            seen: now,
-            looked: now,
-        }
-    }
-
-    pub(crate) fn event(&mut self, now: Instant) {
-        self.seen = now;
-    }
-
-    /// Asked many times a second, so a long gap since the last time is the PC having slept.
-    pub(crate) fn over(&mut self, now: Instant, limit: Duration) -> bool {
-        let gap = now.saturating_duration_since(self.looked);
-        if gap > Duration::from_secs(60) {
-            // A line may have come since the PC woke, so never later than now.
-            self.seen = (self.seen + gap).min(now);
-        }
-        self.looked = now;
-        now.saturating_duration_since(self.seen) > limit
-    }
-}
-
-/// One run into `staging`. Setting `cancelled` ends the process. `on_fraction` gets the progress
-/// over all `jobs`.
-fn convert(
-    exe: &Path,
-    args: &[OsString],
-    settings: &[u8],
-    jobs: usize,
-    watch: &Watch,
-    cancelled: &AtomicBool,
-    on_fraction: &mut dyn FnMut(f64),
-) -> Run {
-    let mut program = command(exe);
-    program
-        .args(args)
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped());
-    let hold = |child: &Child| Job::holding(child, watch.memory);
-    let Some((mut child, job)) = start(program, settings.to_vec(), hold) else {
-        return Run::failed(BROKEN);
-    };
-
-    // The pipe is drained on its own thread, so it cannot fill up and stall the converter.
-    let (send, lines) = mpsc::channel::<String>();
-    if let Some(pipe) = child.stderr.take() {
-        // Never joined: nothing may make Cancel or Quit wait for a pipe.
-        thread::spawn(move || {
-            each_line(BufReader::new(pipe), |line| send.send(line).is_ok());
-        });
-    }
-
-    let mut latest: HashMap<String, f64> = HashMap::new();
-    let mut run = Run::default();
-    let mut read = |line: String| match parse_line(&line) {
-        Some(Line::Progress { source, fraction }) => {
-            latest.insert(source, fraction.clamp(0.0, 1.0));
-            on_fraction(latest.values().sum::<f64>() / jobs.max(1) as f64);
-        }
-        Some(Line::File {
-            state,
-            outputs,
-            error,
-            note,
-            ..
-        }) => {
-            if state == "done" {
-                run.note = run.note.take().or(note);
-                run.done += 1;
-                run.outputs.extend(outputs);
-            } else if run.error.is_none() {
-                run.error = error;
-            }
-        }
-        Some(Line::Error { message }) => {
-            run.error.get_or_insert(message);
-        }
-        // A sign of life, or anything else. It could quote a path, so it is not kept.
-        None => {}
-    };
-    let mut ended = None;
-    let mut killed = false;
-    let mut stall = Stall::new(Instant::now());
-    let status = loop {
-        match child.try_wait() {
-            Ok(None) => {}
-            status => break status.ok().flatten(),
-        }
-        let stalled = stall.over(Instant::now(), watch.silent);
-        if !killed {
-            ended = stalled.then_some(STOPPED);
-            if ended.is_some() || cancelled.load(Ordering::SeqCst) {
-                job.end();
-                killed = true;
-            }
-        }
-        if let Ok(line) = lines.recv_timeout(Duration::from_millis(50)) {
-            stall.event(Instant::now());
-            read(line);
-        } else {
-            // Also reached at once when stderr is closed, so this never spins.
-            thread::sleep(Duration::from_millis(10));
-        }
-    };
-    run_out(&lines, &mut read);
-    let success = status.is_some_and(|s| s.success());
-    let full = !success && !cancelled.load(Ordering::SeqCst) && job.out_of_memory();
-    // An encoder that outlived the converter holds the pipe open, so the job goes first.
-    drop(job);
-    run_out(&lines, &mut read);
-    run.success = success && ended.is_none();
-    if full {
-        run.error = Some(format!(
-            "This needs more memory than Whirl may use ({} GB). Try a smaller file or size",
-            watch.memory >> 30
-        ));
-    } else if let Some(why) = ended {
-        run.error = Some(why.to_string());
-    }
-    run
-}
-
-/// Reads what is still on its way, for a moment at most.
-fn run_out(lines: &mpsc::Receiver<String>, read: &mut impl FnMut(String)) {
-    let end = Instant::now() + Duration::from_millis(500);
-    while let Ok(line) = lines.recv_timeout(Duration::from_millis(100)) {
-        read(line);
-        if Instant::now() > end {
-            break;
-        }
-    }
-}
-
-/// What these files add to a command line, quotes and spaces included.
-fn length(file: &Path) -> usize {
-    file.as_os_str().encode_wide().count() + 3
-}
-
-/// False for a joined run that cannot be said on one command line.
-pub fn fits(op: &ConvertOp, files: &[PathBuf]) -> bool {
-    // The folder written to and the options come on top of the files.
-    let extra = 200 + files.first().map_or(0, |f| length(f));
-    !op.join || files.iter().map(|f| length(f)).sum::<usize>() + extra <= LINE_LIMIT
-}
-
-/// A joined run is one group, its files in the order of their names, saved beside the first of
-/// them. Otherwise one group per folder. A chosen output folder takes them all.
-fn groups(op: &ConvertOp, files: &[PathBuf], into: Option<&Path>) -> Vec<(PathBuf, Vec<PathBuf>)> {
-    let parent = |file: &Path| {
-        into.map_or_else(
-            || file.parent().map(Path::to_path_buf).unwrap_or_default(),
-            Path::to_path_buf,
-        )
-    };
-    if op.join {
-        let mut files = files.to_vec();
-        files.sort_by_key(|f| f.file_name().map(|n| n.to_string_lossy().to_lowercase()));
-        return files
-            .first()
-            .map(|f| (parent(f), files.clone()))
-            .into_iter()
-            .collect();
-    }
-    let mut groups: Vec<(PathBuf, Vec<PathBuf>)> = Vec::new();
-    let mut used: Vec<usize> = Vec::new();
-    for file in files {
-        let folder = parent(file);
-        let add = length(file);
-        let open = groups
-            .iter()
-            .zip(&used)
-            .position(|((dir, _), used)| *dir == folder && used + add <= LINE_LIMIT);
-        match open {
-            Some(i) => {
-                groups[i].1.push(file.clone());
-                used[i] += add;
-            }
-            None => {
-                used.push(200 + length(&folder) + add);
-                groups.push((folder, vec![file.clone()]));
-            }
-        }
-    }
-    groups
-}
-
 /// Where each staging folder is noted while it is in use, one file each.
 #[cfg(not(test))]
-fn records() -> Option<PathBuf> {
+pub(crate) fn records() -> Option<PathBuf> {
     crate::data_dir().map(|dir| dir.join("staging"))
 }
 
 /// Tests keep theirs away from the person's own.
 #[cfg(test)]
-fn records() -> Option<PathBuf> {
+pub(crate) fn records() -> Option<PathBuf> {
     Some(std::env::var_os("WHIRL_TEST_RECORDS").map_or_else(
         || std::env::temp_dir().join(format!("whirl-records-{}", std::process::id())),
         PathBuf::from,
     ))
-}
-
-/// A new staging folder in `dest`, and the record of it, which is written first.
-pub(crate) fn create_staging(dest: &Path) -> Result<(PathBuf, PathBuf), String> {
-    static NEXT: AtomicU32 = AtomicU32::new(0);
-    let n = NEXT.fetch_add(1, Ordering::Relaxed);
-    let name = format!("{}-{n}", std::process::id());
-    let staging = dest.join(format!("{STAGING_PREFIX}{name}"));
-    let failed = |_| "Can't write next to the files".to_string();
-    let time = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |t| t.as_nanos());
-    let records = records().ok_or("Can't write Whirl's data folder")?;
-    let record = records.join(format!("{name}-{time}"));
-    let bytes: Vec<u8> = staging
-        .as_os_str()
-        .encode_wide()
-        .flat_map(u16::to_le_bytes)
-        .collect();
-    fs::create_dir_all(&records)
-        .and_then(|()| fs::write(&record, bytes))
-        .map_err(|_| "Can't write Whirl's data folder".to_string())?;
-    // `create_dir` fails on an existing folder, so the folder is always this run's own.
-    if let Err(error) = fs::create_dir(&staging) {
-        let _ = fs::remove_file(&record);
-        return Err(failed(error));
-    }
-    Ok((staging, record))
-}
-
-/// The process id in a name of the exact form `.whirl-tmp-<pid>-<n>`.
-fn owner(name: &str) -> Option<u32> {
-    let (pid, n) = name.strip_prefix(STAGING_PREFIX)?.split_once('-')?;
-    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
-    (digits(pid) && digits(n)).then(|| pid.parse().ok())?
 }
 
 fn running(pid: u32) -> bool {
@@ -782,249 +384,47 @@ pub(crate) fn recycle(folder: &Path) -> windows::core::Result<()> {
     }
 }
 
-/// Recycles the recorded staging folders of runs that never cleaned up, and says how many.
-/// Only a real folder of the exact name, whose Whirl no longer runs, is touched.
-fn sweep(records: &Path) -> usize {
-    const REPARSE_POINT: u32 = 0x400;
-    let mut recycled = 0;
-    for entry in fs::read_dir(records).into_iter().flatten().flatten() {
-        let record = entry.path();
-        let Ok(bytes) = fs::read(&record) else {
-            continue;
-        };
-        let wide: Vec<u16> = bytes
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|&pair| u16::from_le_bytes(pair))
-            .collect();
-        let folder = PathBuf::from(OsString::from_wide(&wide));
-        let pid = folder
-            .file_name()
-            .and_then(|name| owner(&name.to_string_lossy()))
-            .filter(|_| folder.is_absolute());
-        let forget = match (pid, fs::symlink_metadata(&folder)) {
-            (None, _) => true,
-            (Some(pid), _) if running(pid) => false,
-            (Some(_), Ok(found))
-                if found.is_dir() && found.file_attributes() & REPARSE_POINT == 0 =>
-            {
-                let gone = recycle(&folder).is_ok() && !folder.exists();
-                recycled += usize::from(gone);
-                gone
-            }
-            // A link or a file: not ours to touch.
-            (Some(_), Ok(_)) => true,
-            // Gone, unless its whole place is away for now, as on a drive that is unplugged.
-            (Some(_), Err(_)) => folder.parent().is_some_and(Path::is_dir),
-        };
-        if forget {
-            let _ = fs::remove_file(&record);
-        }
-    }
-    recycled
-}
-
-/// At the start of Whirl, off the main thread.
-pub fn sweep_leftovers() {
-    thread::spawn(|| {
-        if let Some(records) = records() {
-            let recycled = sweep(&records);
-            if recycled > 0 {
-                tracing::info!("leftovers recycled={recycled}");
-            }
-        }
-    });
-}
-
-/// Collects what may be moved from `dir`. True when everything in it is finished output.
-fn finished(dir: &Path, wanted: &HashSet<PathBuf>, out: &mut Vec<PathBuf>) -> bool {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return false;
-    };
-    let mut all = true;
-    for entry in entries {
-        let Ok(entry) = entry else {
-            all = false;
-            continue;
-        };
-        let path = entry.path();
-        if wanted.contains(&path) {
-            out.push(path);
-        } else if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-            let mut inside = Vec::new();
-            if finished(&path, wanted, &mut inside) && !inside.is_empty() {
-                out.push(path);
-            } else {
-                out.append(&mut inside);
-                all = false;
-            }
-        } else {
-            all = false;
-        }
-    }
-    all
-}
-
-/// Moves the finished outputs into place and records them, then clears the staging folder.
-/// What is left after a run that was not `clean` is partial output and is deleted. After a clean
-/// run it is something unexpected and stays. True when the folder is still there.
-fn settle(
-    staging: &Path,
-    record: &Path,
-    dest: &Path,
-    outputs: &[&String],
-    clean: bool,
-    pattern: &str,
-    created: &mut Vec<Created>,
-) -> bool {
-    let Ok(root) = fs::canonicalize(staging) else {
-        return staging.exists();
-    };
-    // Only what really lies inside the staging folder, however the path was written.
-    let wanted: HashSet<PathBuf> = outputs
-        .iter()
-        .filter_map(|output| fs::canonicalize(output).ok())
-        .filter(|path| *path != root && path.starts_with(&root))
-        .collect();
-    let mut ready = Vec::new();
-    finished(&root, &wanted, &mut ready);
-    let mut stuck = false;
-    for from in ready {
-        let name = from.file_name().unwrap_or_default().to_string_lossy();
-        match move_new(&from, dest, &patterned(&name, pattern)) {
-            // Without a fingerprint undo leaves the file alone.
-            Ok(path) => {
-                if let Ok(print) = fingerprint(&path) {
-                    created.push(Created { path, print });
-                }
-            }
-            Err(_) => stuck = true,
-        }
-    }
-    // A failed removal is found by the `exists` check.
-    if !stuck {
-        let _ = if clean {
-            fs::remove_dir(staging)
-        } else {
-            fs::remove_dir_all(staging)
-        };
-    }
-    let left = staging.exists();
-    // What the person is told about is theirs to look at, so no later start touches it.
-    if !left || clean || stuck {
-        let _ = fs::remove_file(record);
-    }
-    left
-}
-
-/// A leftover folder as the note names it: its own name and the one above, never the path.
-fn named(staging: &Path) -> String {
-    let name = |path: Option<&Path>| {
-        path.and_then(Path::file_name)
-            .unwrap_or_default()
-            .to_string_lossy()
-            .into_owned()
-    };
-    format!("{} in {}", name(Some(staging)), name(staging.parent()))
-}
-
-/// One whole conversion, group by group. Groups finished before a cancel are kept. `values` is
-/// what is stored under `convert` in config.json.
-pub fn run_conversion(
-    exe: &Path,
-    op: &ConvertOp,
-    files: &[PathBuf],
-    values: &Map<String, Value>,
-    cancelled: &AtomicBool,
-    on_fraction: &mut dyn FnMut(f64),
-) -> Outcome {
-    let mut outcome = Outcome::default();
-    let text = |key: &str| values.get(key).and_then(Value::as_str).unwrap_or_default();
-    let pattern = text("output.pattern");
-    let folder = Some(text("output.folder"))
-        .filter(|f| !f.is_empty())
-        .map(Path::new);
-    let jobs = |group: &[PathBuf]| if op.join { 1 } else { group.len() };
-    if folder.is_some_and(|f| !f.is_absolute() || !f.is_dir()) {
-        outcome.failed = jobs(files);
-        outcome.error = Some("The output folder in Settings is not there".to_string());
-        return outcome;
-    }
-    // One line, so the converter knows it has all of them.
-    let mut settings = serde_json::to_vec(values).unwrap_or_default();
-    settings.push(b'\n');
-    let watch = Watch::new();
-    let total = files.len().max(1) as f64;
-    let mut done = 0;
-    let mut leftovers = Vec::new();
-    for (dest, group) in groups(op, files, folder) {
-        if cancelled.load(Ordering::SeqCst) {
-            break;
-        }
-        let (staging, record) = match create_staging(&dest) {
-            Ok(made) => made,
-            Err(error) => {
-                outcome.failed += jobs(&group);
-                outcome.error.get_or_insert(error);
-                done += group.len();
-                continue;
-            }
-        };
-        let share = group.len() as f64 / total;
-        let before = done as f64 / total;
-        let args = run_args(op, &group, &staging);
-        let count = jobs(&group);
-        let run = convert(exe, &args, &settings, count, &watch, cancelled, &mut |f| {
-            on_fraction(before + share * f);
-        });
-        done += group.len();
-        let stopped = cancelled.load(Ordering::SeqCst);
-        let failed = jobs(&group).saturating_sub(run.done);
-        outcome.failed += failed;
-        outcome.note = outcome.note.take().or_else(|| run.note.clone());
-        if failed > 0 {
-            let error = if stopped {
-                Some(CANCELLED.to_string())
-            } else {
-                run.error.or_else(|| Some(BROKEN.to_string()))
-            };
-            if outcome.error.is_none() {
-                outcome.error = error;
-            }
-        }
-        let clean = !stopped && failed == 0 && run.success;
-        let outputs: Vec<&String> = run.outputs.iter().collect();
-        if settle(
-            &staging,
-            &record,
-            &dest,
-            &outputs,
-            clean,
-            pattern,
-            &mut outcome.created,
-        ) {
-            leftovers.push(named(&staging));
-        }
-    }
-    if !leftovers.is_empty() {
-        outcome.leftover = Some(format!("Some files are still in {}", leftovers.join(", ")));
-    }
-    outcome
-}
-
 #[cfg(test)]
 pub(crate) mod tests {
+    use std::ffi::OsString;
+    use std::fs;
+    use std::os::windows::process::CommandExt;
+    use std::process::Stdio;
+    use std::sync::atomic::Ordering;
+    use std::thread;
+    use std::time::Instant;
+
+    use whirl_app::converter::{
+        BROKEN, CANCELLED, EXE, LINE_LIMIT, Run, STAGING_PREFIX, STOPPED, Watch, groups, length,
+        owner,
+    };
+    use windows::Win32::Foundation::E_ABORT;
+
     use super::*;
 
-    #[test]
-    fn a_line_that_is_not_utf8_does_not_stop_the_reader() {
-        let mut got = Vec::new();
-        each_line(&b"one\r\n\xff odd\nthree"[..], |line| {
-            got.push(line);
-            true
-        });
-        assert_eq!(got, ["one", "\u{fffd} odd", "three"]);
+    fn sweep(records: &Path) -> usize {
+        app::sweep(&Windows, records)
+    }
+
+    fn convert(
+        exe: &Path,
+        args: &[OsString],
+        settings: &[u8],
+        jobs: usize,
+        watch: &Watch,
+        cancelled: &AtomicBool,
+        on_fraction: &mut dyn FnMut(f64),
+    ) -> Run {
+        let program = app::program(exe, args);
+        app::convert(
+            &Windows,
+            program,
+            settings,
+            jobs,
+            watch,
+            cancelled,
+            on_fraction,
+        )
     }
 
     #[test]
@@ -1125,7 +525,9 @@ pub(crate) mod tests {
     fn only_the_program_beside_this_one_is_found() {
         let beside = std::env::current_exe().ok();
         let beside = beside.as_deref().and_then(Path::parent);
-        assert!(find().is_none_or(|exe| exe.parent() == beside && exe.ends_with(EXE)));
+        assert!(
+            find().is_none_or(|exe| exe.parent() == beside && exe.ends_with(format!("{EXE}.exe")))
+        );
     }
 
     fn assert_two_saved(dir: &Temp, outcome: &Outcome) {
@@ -1391,40 +793,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn only_a_stall_ends_a_run_and_sleep_is_not_one() {
-        let limit = Watch::new().silent;
-        assert_eq!(limit, Duration::from_secs(10 * 60));
-        let start = Instant::now();
-        let at = |seconds: u64| start + Duration::from_secs(seconds);
-        // 7 hours asleep: nothing was looked at, then the next look comes.
-        let mut stall = Stall::new(start);
-        assert!(!stall.over(at(1), limit));
-        assert!(!stall.over(at(7 * 3600), limit));
-        // 8 hours of work that advances.
-        let mut stall = Stall::new(start);
-        for second in 1..=8 * 3600 {
-            if second % 30 == 0 {
-                stall.event(at(second));
-            }
-            assert!(!stall.over(at(second), limit), "{second}");
-        }
-        // Stuck: 10 minutes pass with nothing new.
-        let mut stall = Stall::new(start);
-        for second in 1..=600 {
-            assert!(!stall.over(at(second), limit), "{second}");
-        }
-        assert!(stall.over(at(601), limit));
-        // A line read right after waking does not buy the hours slept.
-        let mut stall = Stall::new(start);
-        stall.event(at(7 * 3600));
-        assert!(!stall.over(at(7 * 3600), limit));
-        for second in 1..=600 {
-            assert!(!stall.over(at(7 * 3600 + second), limit), "{second}");
-        }
-        assert!(stall.over(at(7 * 3600 + 601), limit));
-    }
-
-    #[test]
     fn the_memory_limit_is_kept_and_said() {
         assert_eq!(memory_limit(0), 2 << 30);
         assert_eq!(memory_limit(6 << 30), 3 << 30);
@@ -1549,7 +917,7 @@ pub(crate) mod tests {
     #[test]
     fn a_damaged_converter_says_so() {
         let dir = Temp::new("damaged");
-        let exe = dir.file(EXE, b"not a program");
+        let exe = dir.file(&format!("{EXE}.exe"), b"not a program");
         assert_eq!(
             menu(&exe, &["png".to_string()], &[PathBuf::from("a.png")]).err(),
             Some(BROKEN.to_string())

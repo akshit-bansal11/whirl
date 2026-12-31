@@ -6,8 +6,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use windows::Win32::Graphics::Dwm::DwmFlush;
-
 const RING_OPEN_MS: f32 = 130.0;
 const RING_CLOSE_MS: f32 = 80.0;
 const PAGE_MS: f32 = 150.0;
@@ -288,18 +286,21 @@ pub struct Clock {
 }
 
 impl Clock {
-    /// `post` asks for a frame, and returns false when there is nobody to ask.
-    pub fn start(post: impl Fn() -> bool + Send + 'static) -> Self {
+    /// `wait` blocks until the screen has refreshed, and returns false when it cannot. `post`
+    /// asks for a frame, and returns false when there is nobody to ask.
+    pub fn start(
+        wait: impl Fn() -> bool + Send + 'static,
+        post: impl Fn() -> bool + Send + 'static,
+    ) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
         let pending = Arc::new(AtomicBool::new(false));
         let (stopped, waiting) = (Arc::clone(&stop), Arc::clone(&pending));
         let thread = thread::spawn(move || {
             loop {
                 let begun = Instant::now();
-                // SAFETY: only waits for the compositor.
-                let flushed = unsafe { DwmFlush() };
+                let flushed = wait();
                 // Without a screen to wait for, the call fails or returns at once.
-                if flushed.is_err() || begun.elapsed() < Duration::from_millis(2) {
+                if !flushed || begun.elapsed() < Duration::from_millis(2) {
                     thread::sleep(FALLBACK);
                 }
                 if stopped.load(Ordering::SeqCst) {
@@ -437,10 +438,14 @@ mod tests {
     fn the_clock_asks_once_until_taken_and_leaves_no_thread() {
         let asked = Arc::new(AtomicUsize::new(0));
         let theirs = Arc::clone(&asked);
-        let clock = Clock::start(move || {
-            theirs.fetch_add(1, Ordering::SeqCst);
-            true
-        });
+        // No screen to wait for here.
+        let clock = Clock::start(
+            || false,
+            move || {
+                theirs.fetch_add(1, Ordering::SeqCst);
+                true
+            },
+        );
         thread::sleep(Duration::from_millis(100));
         assert_eq!(asked.load(Ordering::SeqCst), 1);
         clock.taken();

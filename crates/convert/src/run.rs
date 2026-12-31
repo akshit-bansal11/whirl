@@ -359,7 +359,7 @@ mod tests {
     /// Whirl draws only the icons it has.
     #[test]
     fn every_icon_offered_is_one_whirl_has() {
-        let have = include_str!("../../../src-tauri/src/icons.rs");
+        let have = include_str!("../../app/src/icons.rs");
         let kinds = "jpg png gif webp bmp tiff ico heic avif jxl svg pdf mp4 mkv mov webm avi mp3 \
                      m4a wav flac ogg srt ass vtt docx odt rtf eml md html txt epub fb2 mobi azw3 \
                      cbz pptx odp xlsx xls ods csv tsv json jsonl yaml toml xml zip 7z rar tar \

@@ -14,7 +14,7 @@ use super::*;
 use crate::converter::tests::Temp;
 use crate::library_icons::DRAWINGS;
 use crate::paint::{Painter, rgb};
-use crate::svg;
+use crate::svg::{self, Segment};
 
 /// The converter that CI builds beside the tests.
 fn helper() -> PathBuf {
