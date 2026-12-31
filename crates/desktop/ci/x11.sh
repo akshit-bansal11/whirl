@@ -17,7 +17,8 @@ export DISPLAY=:99 NO_AT_BRIDGE=1
 
 Xvfb :99 -noreset -screen 0 1280x800x24 +extension Composite +extension RANDR > "$out/xvfb.log" 2>&1 &
 sleep 2
-xsetroot -solid '#205020'
+# hsetroot, unlike xsetroot, is seen by the compositor too.
+hsetroot -solid '#205020'
 openbox > /dev/null 2>&1 &
 sleep 1
 picom --backend xrender --config /dev/null > /dev/null 2>&1 &
@@ -139,7 +140,9 @@ source_pid=$!
 sleep 3
 xdotool mousemove 120 150 mousedown 1
 sleep 0.3
-for x in 140 200 300 450 600; do
+xdotool mousemove 124 154 mousemove 135 165
+sleep 0.3
+for x in 130 140 200 300 450 600; do
   xdotool mousemove "$x" 350
   sleep 0.2
 done
