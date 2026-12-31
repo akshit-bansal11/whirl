@@ -112,11 +112,7 @@ fn disc_images_and_cabinets_are_extracted() {
     } else {
         PathBuf::from("/usr/bin/bsdtar")
     };
-    let iso = made(
-        tar,
-        &["--format=iso9660", "-cf", "x.iso", "a.txt"],
-        "x.iso",
-    );
+    let iso = made(tar, &["--format=iso9660", "-cf", "x.iso", "a.txt"], "x.iso");
     let mut samples = vec![("x.iso", iso)];
     // Only Windows has a program that makes a cabinet.
     if cfg!(windows) {
