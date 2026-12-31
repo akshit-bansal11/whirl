@@ -72,7 +72,7 @@
     return o;
   }
 
-  const paged = (st) => st.sets.length > 1 && st.conv && st.sets.every((s) => s.id === "convert" || s.id === "more" || s.id === "tools");
+  const paged = (st) => st.sets.length > 1 && st.conv && st.sets.every((s) => /^(convert|edit)2?$/.test(s.id));
 
   function curItem(st) {
     const list = slots(st);

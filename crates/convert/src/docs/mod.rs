@@ -1,7 +1,7 @@
 //! Documents, sheets and data. Each has one model in the middle, so every reader serves every
 //! writer.
 
-mod archive;
+pub(crate) mod archive;
 pub(crate) mod base64;
 pub(crate) mod csv;
 mod data;
@@ -12,7 +12,25 @@ mod layout;
 mod markup;
 mod mobi;
 pub(crate) mod pack;
+#[cfg(windows)]
 mod pdf_out;
+
+/// Writing a PDF needs a text shaper, which only Windows gives here.
+#[cfg(not(windows))]
+mod pdf_out {
+    use std::path::{Path, PathBuf};
+
+    use crate::contract::not_here;
+    use crate::{Ctx, Error, Job, Kind, Offer};
+
+    pub fn offers(_: &[Kind]) -> Option<Offer> {
+        None
+    }
+
+    pub fn run(_: &Job, _: &Ctx, _: &Path, _: Vec<u8>) -> Result<Vec<PathBuf>, Error> {
+        Err(not_here())
+    }
+}
 mod read;
 #[cfg(test)]
 mod samples;
@@ -29,7 +47,9 @@ pub(crate) const FAMILY: Family = Family {
     offers,
     run,
     settings: &[
+        #[cfg(windows)]
         pdf_out::PAPER,
+        #[cfg(windows)]
         pdf_out::MARGIN,
         Setting {
             key: "archive.level",
@@ -157,6 +177,7 @@ fn archive_offers(inputs: &[Kind]) -> Vec<Offer> {
     offers.extend(
         PACKED
             .iter()
+            .filter(|id| **id != "7z" || archive::has_tar())
             .filter(|id| !inputs.iter().all(|k| k.ext() == **id))
             .map(|id| packed(id)),
     );
@@ -170,6 +191,7 @@ fn together(count: usize) -> Vec<Offer> {
     }
     ["zip", "7z"]
         .into_iter()
+        .filter(|id| *id != "7z" || archive::has_tar())
         .map(|id| Offer {
             join: true,
             ..packed(id)
@@ -185,13 +207,17 @@ fn archives(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
     let repack = kind.is_any(archive::ARCHIVES) && job.inputs.len() == 1;
     let level = if job.to == "cbz" { "store" } else { level };
     // What Windows knows about where the archive came from goes to what comes out of it.
-    let mark = archive::read_mark(source);
+    let mark = archive::mark_of(job.inputs)?;
+    // A result that cannot carry the mark is not left behind.
+    let keep_mark = |target: &Path| {
+        archive::mark(target, mark.as_deref()).inspect_err(|_| {
+            let _ = std::fs::remove_file(target);
+        })
+    };
     if job.to != "extract" && !repack {
         let target = ctx.output(source, job.to);
         packed_into(ctx, job.inputs, job.to, level, &target)?;
-        if job.to != "cbz" {
-            archive::mark(&target, mark.as_deref());
-        }
+        keep_mark(&target)?;
         return Ok(vec![target]);
     }
     let name = source.file_stem().unwrap_or_default().to_string_lossy();
@@ -211,7 +237,7 @@ fn archives(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
             _ => ctx.note(&format!("{links} links left out")),
         }
         if job.to == "extract" {
-            archive::mark(&root, mark.as_deref());
+            archive::mark(&root, mark.as_deref())?;
             return Ok(root.clone());
         }
         let parts: Vec<PathBuf> = std::fs::read_dir(&root)?
@@ -219,7 +245,7 @@ fn archives(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
             .collect::<Result<_, _>>()?;
         let target = ctx.output(source, job.to);
         packed_into(ctx, &parts, job.to, level, &target)?;
-        archive::mark(&target, mark.as_deref());
+        keep_mark(&target)?;
         Ok(target)
     });
     // The unpacked folder is ours: it stays only as the result of a good extraction.
@@ -249,6 +275,13 @@ fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
         return Vec::new();
     };
     if inputs.iter().all(|k| k.is_any(archive::ARCHIVES)) {
+        if !archive::has_tar()
+            && inputs
+                .iter()
+                .any(|k| k.is_any(&["7z", "rar", "iso", "cab"]))
+        {
+            return Vec::new();
+        }
         return archive_offers(inputs);
     }
     if inputs.iter().all(font::is_font) {

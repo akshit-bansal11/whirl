@@ -251,7 +251,7 @@ fn a_picked_picture_keeps_its_shape_and_other_files_are_refused() {
     input.extend_from_slice(&wide);
     let out = run(Cursor::new(input)).unwrap();
     assert_eq!(size_of_png(&out), (96, 96));
-    let (img, _) = wic::decode(&out, false, MAX_PIXELS).unwrap();
+    let (img, _) = system::decode(&out, false, MAX_PIXELS).unwrap();
     assert_eq!((img.get(48, 10)[3], img.get(48, 48)[3]), (0, 255));
     let refused = run(Cursor::new(b"{\"picture\":null}\n<svg/>".to_vec()));
     assert_eq!(

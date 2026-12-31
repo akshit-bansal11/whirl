@@ -3,6 +3,7 @@
 //! written by this code, never by the other program.
 
 use std::collections::HashSet;
+#[cfg(windows)]
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
@@ -27,6 +28,7 @@ const MAX_PARTS: usize = 64;
 const MAX_LONG: u64 = 1 << 20;
 /// What an XZ block may ask for: the largest preset needs 65 MB.
 const XZ_MEMORY_KB: u32 = 256 << 10;
+#[cfg(windows)]
 const MARK: &str = ":Zone.Identifier";
 
 pub const ARCHIVES: &[&str] = &[
@@ -208,36 +210,186 @@ fn pax_path(mut data: &[u8]) -> Result<Option<String>, Error> {
     Ok(path)
 }
 
+#[cfg(windows)]
 fn with_stream(path: &Path) -> OsString {
     let mut name = path.as_os_str().to_owned();
     name.push(MARK);
     name
 }
 
+#[cfg(target_os = "macos")]
+const CANNOT_MARK: &str =
+    "The mark of a file from the internet could not be kept, so nothing was saved";
+
 /// The note Windows keeps on a file that came from elsewhere.
-pub fn read_mark(source: &Path) -> Option<Vec<u8>> {
-    let mut bytes = Vec::new();
-    File::open(with_stream(source))
-        .ok()?
-        .take(64 << 10)
-        .read_to_end(&mut bytes)
-        .ok()?;
-    Some(bytes)
+#[cfg(windows)]
+pub fn read_mark(source: &Path) -> Result<Option<Vec<u8>>, Error> {
+    let read = || {
+        let mut bytes = Vec::new();
+        File::open(with_stream(source))
+            .ok()?
+            .take(64 << 10)
+            .read_to_end(&mut bytes)
+            .ok()?;
+        Some(bytes)
+    };
+    Ok(read())
 }
 
-/// Puts the note on a file, or on every file of a folder of our own.
-pub fn mark(path: &Path, note: Option<&[u8]>) {
+#[cfg(windows)]
+fn set_mark(path: &Path, note: &[u8]) -> Result<(), Error> {
+    // A drive without such streams keeps the file without it.
+    let _ = fs::write(with_stream(path), note);
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+const QUARANTINE: &std::ffi::CStr = c"com.apple.quarantine";
+
+#[cfg(target_os = "macos")]
+fn c_path(path: &Path) -> Result<std::ffi::CString, Error> {
+    use std::os::unix::ffi::OsStrExt;
+    std::ffi::CString::new(path.as_os_str().as_bytes()).map_err(|_| Error::new(CANNOT_MARK))
+}
+
+/// The attribute macOS keeps on a file that came from elsewhere.
+#[cfg(target_os = "macos")]
+pub fn read_mark(source: &Path) -> Result<Option<Vec<u8>>, Error> {
+    let path = c_path(source)?;
+    let mut bytes = vec![0u8; 64 << 10];
+    // SAFETY: two C strings, and a buffer of the length given.
+    let length = unsafe {
+        libc::getxattr(
+            path.as_ptr(),
+            QUARANTINE.as_ptr(),
+            bytes.as_mut_ptr().cast(),
+            bytes.len(),
+            0,
+            0,
+        )
+    };
+    if let Ok(length) = usize::try_from(length) {
+        bytes.truncate(length);
+        return Ok(Some(bytes));
+    }
+    match io::Error::last_os_error().raw_os_error() {
+        // No mark, or a drive that cannot hold one.
+        Some(libc::ENOATTR | libc::ENOTSUP) => Ok(None),
+        _ => Err(Error::new(CANNOT_MARK)),
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn set_mark(path: &Path, note: &[u8]) -> Result<(), Error> {
+    let path = c_path(path)?;
+    // SAFETY: two C strings, and a value with its length.
+    let done = unsafe {
+        libc::setxattr(
+            path.as_ptr(),
+            QUARANTINE.as_ptr(),
+            note.as_ptr().cast(),
+            note.len(),
+            0,
+            libc::XATTR_NOFOLLOW,
+        )
+    };
+    if done == 0 {
+        Ok(())
+    } else {
+        Err(Error::new(CANNOT_MARK))
+    }
+}
+
+/// Linux keeps no such mark on a file, so there is nothing to read or to set.
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn read_mark(_: &Path) -> Result<Option<Vec<u8>>, Error> {
+    Ok(None)
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn set_mark(_: &Path, _: &[u8]) -> Result<(), Error> {
+    Ok(())
+}
+
+/// The mark a result of these gets: that of any of them, or of a file in a folder among them. On
+/// Windows the one of the highest zone, kept as it is. On macOS one the person has not approved
+/// comes first, and no approval passes to a new file.
+pub(crate) fn mark_of(inputs: &[PathBuf]) -> Result<Option<Vec<u8>>, Error> {
+    fn walk(path: &Path, best: &mut Option<Vec<u8>>) -> Result<(), Error> {
+        if let Some(note) = read_mark(path)?
+            && best
+                .as_ref()
+                .is_none_or(|had| strictness(&note) > strictness(had))
+        {
+            *best = Some(note);
+        }
+        if path.is_dir() {
+            for entry in fs::read_dir(path)? {
+                let entry = entry?;
+                // A link is not packed, so what it points to does not count.
+                if !entry.file_type()?.is_symlink() {
+                    walk(&entry.path(), best)?;
+                }
+            }
+        }
+        Ok(())
+    }
+    let mut best = None;
+    for input in inputs {
+        walk(input, &mut best)?;
+    }
+    Ok(best.map(unapproved))
+}
+
+/// The bit of a quarantine value that says the person has approved the file.
+const APPROVED: u32 = 0x0040;
+
+/// The hexadecimal flags a quarantine value starts with, and the rest of it.
+fn quarantine(note: &[u8]) -> Option<(u32, &str)> {
+    let text = std::str::from_utf8(note).ok()?;
+    let (flags, rest) = text.split_at(text.find(';')?);
+    Some((u32::from_str_radix(flags, 16).ok()?, rest))
+}
+
+fn strictness(note: &[u8]) -> u32 {
+    if cfg!(windows) {
+        return String::from_utf8_lossy(note)
+            .lines()
+            .find_map(|line| line.trim().strip_prefix("ZoneId=")?.parse().ok())
+            .unwrap_or(0);
+    }
+    match quarantine(note) {
+        // One that cannot be read counts as the strictest.
+        None => 2,
+        Some((flags, _)) if flags & APPROVED == 0 => 1,
+        Some(_) => 0,
+    }
+}
+
+fn unapproved(note: Vec<u8>) -> Vec<u8> {
+    match quarantine(&note) {
+        Some((flags, rest)) if !cfg!(windows) => {
+            format!("{:04x}{rest}", flags & !APPROVED).into_bytes()
+        }
+        _ => note,
+    }
+}
+
+/// Puts the note on a file, or on every file of a folder of our own; on macOS on the folders too,
+/// since an app is one.
+pub fn mark(path: &Path, note: Option<&[u8]>) -> Result<(), Error> {
     let Some(note) = note else {
-        return;
+        return Ok(());
     };
     if path.is_dir() {
-        for entry in fs::read_dir(path).into_iter().flatten().flatten() {
-            mark(&entry.path(), Some(note));
+        for entry in fs::read_dir(path)? {
+            mark(&entry?.path(), Some(note))?;
         }
-    } else {
-        // A drive without such streams keeps the file without it.
-        let _ = fs::write(with_stream(path), note);
+        if cfg!(windows) {
+            return Ok(());
+        }
     }
+    set_mark(path, note)
 }
 
 #[cfg(windows)]
@@ -252,16 +404,28 @@ fn system32() -> Option<PathBuf> {
     (length > 0 && length < 260).then(|| std::ffi::OsString::from_wide(&buffer[..length]).into())
 }
 
+/// Windows' own `tar.exe`, which is `bsdtar`, as is the program of that name elsewhere. macOS has
+/// it; on Linux it is there when libarchive's tools are installed.
 #[cfg(not(windows))]
-fn system32() -> Option<PathBuf> {
-    None
+fn tar_path() -> Option<PathBuf> {
+    Some(PathBuf::from("/usr/bin/bsdtar")).filter(|p| p.is_file())
+}
+
+#[cfg(windows)]
+fn tar_path() -> Option<PathBuf> {
+    system32()
+        .map(|d| d.join("tar.exe"))
+        .filter(|p| p.is_file())
+}
+
+/// Whether 7z can be written, and 7z, rar, iso and cab read.
+pub(crate) fn has_tar() -> bool {
+    cfg!(windows) || tar_path().is_some()
 }
 
 fn tar_exe() -> Result<Command, Error> {
-    let exe = system32()
-        .map(|d| d.join("tar.exe"))
-        .filter(|p| p.is_file())
-        .ok_or_else(|| Error::new("This version of Windows cannot do that format"))?;
+    let exe =
+        tar_path().ok_or_else(|| Error::new("This version of Windows cannot do that format"))?;
     let mut command = Command::new(exe);
     command.stdin(Stdio::null()).stderr(Stdio::null());
     Ok(command)
@@ -894,8 +1058,97 @@ mod tests {
             } else {
                 out[0].clone()
             };
-            assert_eq!(read_mark(&file).as_deref(), Some(NOTE), "{to}");
+            assert_eq!(read_mark(&file).unwrap().as_deref(), Some(NOTE), "{to}");
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_quarantine_goes_along() {
+        const NOTE: &[u8] = b"0081;00000000;Safari;";
+        let zip = super::super::pack::pack(&[("In.app/a.txt", b"x")]).unwrap();
+        for (to, note) in [
+            ("extract", Some(NOTE)),
+            ("tar", Some(NOTE)),
+            ("extract", None),
+            ("tar", None),
+        ] {
+            let bench = Bench::new(&[("a.zip", &zip)]);
+            mark(&bench.inputs[0], note).unwrap();
+            let out = bench.run(to, None).unwrap();
+            let mut all = vec![out[0].clone()];
+            if to == "extract" {
+                all.push(out[0].join("In.app"));
+                all.push(out[0].join("In.app").join("a.txt"));
+            }
+            for path in all {
+                assert_eq!(read_mark(&path).unwrap().as_deref(), note, "{to} {path:?}");
+            }
+        }
+    }
+
+    #[cfg(any(windows, target_os = "macos"))]
+    #[test]
+    fn one_marked_file_of_several_marks_the_result() {
+        const NOTE: &[u8] = b"[ZoneTransfer]\r\nZoneId=3\r\n";
+        let png = {
+            let mut out = Vec::new();
+            let mut encoder = png::Encoder::new(&mut out, 1, 1);
+            encoder.set_color(png::ColorType::Rgba);
+            let mut writer = encoder.write_header().unwrap();
+            writer.write_image_data(&[1, 2, 3, 255]).unwrap();
+            writer.finish().unwrap();
+            out
+        };
+        for (to, option, carries) in [
+            ("zip", None, true),
+            ("pdf", Some("one"), true),
+            ("join", None, false),
+        ] {
+            for note in [Some(NOTE), None] {
+                let bench = Bench::new(&[("a.png", &png), ("b.png", &png)]);
+                mark(&bench.inputs[1], note).unwrap();
+                let out = bench.run(to, option).unwrap();
+                let expected = note.filter(|_| carries);
+                assert_eq!(read_mark(&out[0]).unwrap().as_deref(), expected, "{to}");
+            }
+        }
+        // Data and sheets whose usual program can run something from them.
+        let sheet = Bench::new(&[("a.csv", b"a,b\n1,2\n")]);
+        let xlsx = std::fs::read(&sheet.run("xlsx", None).unwrap()[0]).unwrap();
+        for (name, bytes, to) in [
+            ("a.json", &br#"{"a":1}"#[..], "xml"),
+            ("a.xlsx", &xlsx[..], "csv"),
+        ] {
+            let bench = Bench::new(&[(name, bytes)]);
+            mark(&bench.inputs[0], Some(NOTE)).unwrap();
+            let out = bench.run(to, None).unwrap();
+            assert_eq!(read_mark(&out[0]).unwrap().as_deref(), Some(NOTE), "{to}");
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let deep = dir.path().join("a").join("b");
+        fs::create_dir_all(&deep).unwrap();
+        fs::write(deep.join("c.txt"), b"x").unwrap();
+        let folder = [dir.path().join("a")];
+        assert_eq!(mark_of(&folder).unwrap(), None);
+        mark(&deep.join("c.txt"), Some(NOTE)).unwrap();
+        assert_eq!(mark_of(&folder).unwrap().as_deref(), Some(NOTE));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn an_approval_never_passes_on() {
+        const APPROVED_ONE: &[u8] = b"00c1;00000000;a;";
+        const NEW_ONE: &[u8] = b"0081;00000000;b;";
+        let dir = tempfile::tempdir().unwrap();
+        let two = [dir.path().join("a"), dir.path().join("b")];
+        for (path, note) in two.iter().zip([APPROVED_ONE, NEW_ONE]) {
+            fs::write(path, b"x").unwrap();
+            mark(path, Some(note)).unwrap();
+        }
+        assert_eq!(mark_of(&two).unwrap().as_deref(), Some(NEW_ONE));
+        let one = mark_of(&two[..1]).unwrap();
+        assert_eq!(one.as_deref(), Some(&b"0081;00000000;a;"[..]));
     }
 
     #[test]

@@ -15,7 +15,7 @@ use serde_json::Value;
 
 use crate::Error;
 use crate::picture::img::Img;
-use crate::picture::{read_webp_still, svg, wic};
+use crate::picture::{read_webp_still, svg, system};
 
 /// The side of the picture that is written.
 const SIDE: u32 = 96;
@@ -103,11 +103,11 @@ fn decode(file: &[u8]) -> Result<Img, Error> {
         || file.starts_with(b"GIF8")
         || file.starts_with(b"BM");
     if raster {
-        return Ok(wic::decode(file, ico, MAX_PIXELS)?.0);
+        return Ok(system::decode(file, ico, MAX_PIXELS)?.0);
     }
     if is_webp(file) {
         // Windows without the WEBP extension.
-        return wic::decode(file, false, MAX_PIXELS)
+        return system::decode(file, false, MAX_PIXELS)
             .map(|(img, _)| img)
             .or_else(|error| read_webp_still(file, MAX_PIXELS).ok_or(error));
     }

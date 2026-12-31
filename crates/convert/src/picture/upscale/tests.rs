@@ -74,7 +74,7 @@ impl Bench {
 
 fn size_of(path: &Path) -> (u32, u32) {
     let file = fs::read(path).expect("result");
-    let (img, _) = wic::decode(&file, false, MAX_PIXELS).expect("picture");
+    let (img, _) = system::decode(&file, false, MAX_PIXELS).expect("picture");
     (img.w, img.h)
 }
 
