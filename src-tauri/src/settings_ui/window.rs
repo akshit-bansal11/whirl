@@ -9,12 +9,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock, mpsc};
 
-use whirl_core::config::Config;
-use whirl_core::convert::Setting;
 use whirl_core::editor::{self, Spot};
-use whirl_core::picture_icon::What;
-use whirl_core::store::CHANGED;
-use whirl_core::validate::validate;
 use whirl_core::wheel_state::State as Wheel;
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
@@ -52,14 +47,14 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{HSTRING, PCWSTR, Result, w};
 
 use super::Shared;
-use super::addons_page::Addons;
 use super::canvas;
 use super::controls::*;
-use super::form::{self, Cmd, Field, Item, ItemKey, Model, Page, Tile, Value};
+use super::form::{Cmd, Field, Item, Model, Page, Tile, Value};
 use super::look::Look;
-use super::{grid, pages, slide, system};
+use super::{grid, slide, system};
 use crate::paint::{Colours, Frame, Painter, Surface};
-use crate::settings::{self, App, AppChoice, Seen};
+use crate::settings::App;
+use whirl_app::settings_ui::session::{self, Effect, Session, Timer, Work};
 use whirl_app::settings_ui::wheel::{self, Target};
 
 mod commands;
@@ -73,14 +68,13 @@ pub use commands::{before_dialog, follow_focus};
 #[cfg(test)]
 use commands::{chord, recorder};
 use commands::{command, run};
-use drag::{cancel_drag, drag_move, dropped, forget, import, import_file, point_of, release, rest};
+use drag::{cancel_drag, drag_move, dropped, forget, import_file, point_of, release, rest};
 pub use drag::{press_canvas, press_tile};
 use draw::{animate, colours, custom_draw, draw_wheel_again};
 pub use draw::{paint_canvas, paint_grid, scaled};
 
 use save::{
-    close_dialog, close_window, flush, keep_editing, load, pump, save_what_is_valid, schedule,
-    start_timer, stop_download, stop_timer, work,
+    act, close_dialog, close_window, load, now, perform, start_timer, stop_timer, work,
 };
 use view::refresh;
 
@@ -125,7 +119,6 @@ const ID_NAV: usize = 120;
 const ID_TRAY: usize = 121;
 const ID_PANEL: usize = 122;
 
-const AUTOSAVE_MS: u32 = 400;
 const TIMER: usize = 1;
 /// A drag resting on a submenu opens it.
 const REST_TIMER: usize = 2;
@@ -150,24 +143,6 @@ const CBN_SELENDOK: u32 = 9;
 const CBN_SELENDCANCEL: u32 = 10;
 const LBN_SELCHANGE: u32 = 1;
 const CLICKED: u32 = 0;
-
-/// Results of the threads that do the slow things.
-enum Work {
-    Apps(Vec<AppChoice>),
-    Options(std::result::Result<Vec<Setting>, String>),
-    Icon(What, String, std::result::Result<String, String>),
-    /// An own icon was made, or not, for this item.
-    Imported(ItemKey, std::result::Result<String, String>),
-    /// Bytes so far and in all of the download.
-    Progress(u64, u64),
-    Downloaded(std::result::Result<(), String>),
-}
-
-/// The download that runs.
-struct Download {
-    thread: std::thread::JoinHandle<()>,
-    cancelled: Arc<AtomicBool>,
-}
 
 struct Top {
     title: HWND,
@@ -204,23 +179,9 @@ struct State {
     nav: Column,
     tray: Column,
     panel: Column,
-    model: Option<Model>,
-    load_error: String,
-    seen: Seen,
-    /// What was wrong with the file when it was loaded.
-    problem: Option<String>,
-    /// An edit is not in the file: it waits for its timer, or its save failed.
-    pending: bool,
-    /// The last edited config that passed validation, for a shutdown.
-    valid: Option<Config>,
-    /// "Close without saving?" is showing.
-    asking: bool,
-    /// What a screen reader was told last.
-    said: String,
-    saved: bool,
+    session: Session,
     focused: HWND,
-    download: Option<Download>,
-    send: mpsc::Sender<Work>,
+    /// What the session's threads sent.
     receive: mpsc::Receiver<Work>,
 }
 
@@ -413,25 +374,22 @@ pub fn create(app: Arc<dyn App>, forced_dpi: Option<u32>, shared: Arc<Shared>) -
     // SAFETY: a plain query.
     let dpi = forced_dpi.unwrap_or_else(|| unsafe { GetDpiForWindow(window) });
     let look = Look::new(dpi);
-    let (send, receive) = mpsc::channel();
+    let (to_window, receive) = mpsc::channel();
+    let raw = window.0 as isize;
+    // A queue and a posted message: no thread waits for the window.
+    let answers: session::Post = Arc::new(move |work| {
+        if to_window.send(work).is_ok() {
+            post(HWND(raw as *mut c_void), APP_WORK, 0, 0);
+        }
+    });
     let state = match build(&look, window) {
         Ok((top, nav, tray, panel)) => State {
             top,
             nav,
             tray,
             panel,
-            model: None,
-            load_error: String::new(),
-            seen: None,
-            problem: None,
-            pending: false,
-            valid: None,
-            asking: false,
-            said: String::new(),
-            saved: false,
+            session: Session::new(app.clone(), answers),
             focused: HWND::default(),
-            download: None,
-            send,
             receive,
         },
         Err(e) => {
@@ -560,29 +518,7 @@ pub static SAID: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new(
 
 /// Runs `change` on the model, saves later if the config changed, and redraws.
 fn edit_model(win: &Win, change: impl FnOnce(&mut Model)) {
-    {
-        let Ok(mut state) = win.state.try_borrow_mut() else {
-            return;
-        };
-        let state = &mut *state;
-        let Some(model) = &mut state.model else {
-            return;
-        };
-        let before = model.config().clone();
-        let waiting = model.wanted.clone();
-        change(model);
-        model.settle();
-        let asks = model.wanted != waiting;
-        if *model.config() != before {
-            if validate(model.config()).is_ok() {
-                state.valid = Some(model.config().clone());
-            }
-            schedule(win, state);
-        } else if asks {
-            start_timer(win, TIMER, AUTOSAVE_MS);
-        }
-    }
-    post(win.window, APP_REFRESH, 0, 0);
+    act(win, |session| session.edit(change));
 }
 
 unsafe extern "system" fn procedure(
@@ -766,19 +702,12 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
                 REST_TIMER => rest(win),
                 ANIMATION_TIMER => animate(win),
                 DIALOG_TIMER => close_dialog(win),
-                _ => {
-                    flush(win);
-                    refresh(win);
-                }
+                _ => now(win, |session| session.timer(Timer::Save)),
             }
             LRESULT(0)
         }
         APP_WORK => {
-            if work(win) {
-                view::progress(win);
-            } else {
-                refresh(win);
-            }
+            work(win);
             LRESULT(0)
         }
         APP_STEP => {
@@ -786,9 +715,7 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
             LRESULT(0)
         }
         APP_PRESS => {
-            edit_model(win, |model| {
-                wheel::key(model, wparam.0 as u32, lparam.0 != 0);
-            });
+            act(win, |session| session.key(wparam.0 as u32, lparam.0 != 0));
             LRESULT(0)
         }
         APP_LEFT => {
@@ -799,22 +726,21 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
             // Nor while "Close without saving?" has it: that is no answer yet.
             let still = focus.is_invalid()
                 || win.state.try_borrow().is_ok_and(|state| {
-                    state.asking
-                        || state.panel.items.iter().zip(&state.panel.controls).any(
-                            |(item, control)| {
-                                control.window == focus
-                                    && matches!(
-                                        item,
-                                        Item::Edit {
-                                            field: Field::Value(_),
-                                            ..
-                                        }
-                                    )
-                            },
-                        )
+                    state.panel.items.iter().zip(&state.panel.controls).any(
+                        |(item, control)| {
+                            control.window == focus
+                                && matches!(
+                                    item,
+                                    Item::Edit {
+                                        field: Field::Value(_),
+                                        ..
+                                    }
+                                )
+                        },
+                    )
                 });
             if !still {
-                edit_model(win, Model::field_left);
+                act(win, Session::field_left);
             }
             LRESULT(0)
         }
@@ -864,17 +790,12 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
                 }
                 let _ = SetForegroundWindow(window);
             }
-            // The file is read again only when it changed outside, and never over a dialog or
-            // over what is not saved.
+            // Never read again over a dialog.
             let stale = !win.modal.get()
-                && win.state.try_borrow().is_ok_and(|state| {
-                    !state.pending
-                        && state
-                            .model
-                            .as_ref()
-                            .is_none_or(|m| m.errors.is_empty() && !m.has_typed())
-                        && (state.model.is_none() || settings::changed(&*win.app, &state.seen))
-                });
+                && win
+                    .state
+                    .try_borrow_mut()
+                    .is_ok_and(|mut state| !state.session.shown_again().is_empty());
             if stale {
                 load(win);
                 refresh(win);
@@ -882,7 +803,7 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
             LRESULT(0)
         }
         WM_QUERYENDSESSION => {
-            save_what_is_valid(win);
+            now(win, Session::shutdown);
             LRESULT(1)
         }
         APP_DISCARD => {
@@ -897,9 +818,7 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
         WM_DESTROY => {
             stop_timer(win);
             // Closing Settings, and so Quit, cancels a download.
-            if let Ok(mut state) = win.state.try_borrow_mut() {
-                stop_download(&mut state);
-            }
+            act(win, Session::destroy);
             drop_icons(window);
             // SAFETY: our own window, and the end of this thread's loop.
             unsafe {
@@ -994,7 +913,7 @@ pub fn borrowed(window: HWND) -> bool {
 /// Whether an edited config is kept for a shutdown.
 #[cfg(test)]
 pub fn holds_valid(window: HWND) -> bool {
-    win(window).is_some_and(|win| win.state.borrow().valid.is_some())
+    win(window).is_some_and(|win| win.state.borrow().session.holds_valid())
 }
 
 /// Whether a control is on screen as far as its window knows.
