@@ -15,6 +15,7 @@ pub mod frame;
 pub mod icons;
 pub mod library_icons;
 pub mod logfile;
+pub mod look;
 pub mod motion;
 pub mod own_icons;
 pub mod places;
