@@ -37,6 +37,8 @@ struct Fake {
     /// What an icon was asked for.
     asked: Mutex<Vec<What>>,
     removed: Mutex<Vec<String>>,
+    /// Why "Start with Windows" cannot be read.
+    unread: Mutex<Option<String>>,
     /// Ends a download with what is sent.
     end: Mutex<Receiver<Result<(), String>>>,
     cancelled: AtomicBool,
@@ -68,7 +70,7 @@ impl App for Fake {
         Ok(())
     }
     fn autostart(&self) -> Result<bool, String> {
-        Ok(false)
+        lock(&self.unread).clone().map_or(Ok(false), Err)
     }
     fn set_autostart(&self, _: bool) -> Result<(), String> {
         Err("Not allowed".to_owned())
@@ -207,6 +209,7 @@ fn open_with(name: &str, config: Config) -> Window {
         taken: Mutex::default(),
         asked: Mutex::default(),
         removed: Mutex::default(),
+        unread: Mutex::default(),
         end: Mutex::new(ended),
         cancelled: AtomicBool::new(false),
     });
@@ -662,4 +665,28 @@ fn the_answer_of_a_dialog_for_something_gone_is_dropped() {
     let read = w.session.editing();
     assert_eq!(w.session.picked(then, answer()), []);
     assert_eq!(w.session.editing(), read);
+}
+
+#[test]
+fn why_autostart_cannot_be_read_is_shown_beside_the_box() {
+    let mut w = open("autostart");
+    *lock(&w.app.unread) = Some("Approve it first".to_owned());
+    w.session.load(None);
+    w.session.press(Cmd::General);
+    let said = |item: &Item| matches!(item, Item::Error(text) if text == "Approve it first");
+    assert!(w.session.view().panel.iter().any(said));
+}
+
+#[test]
+fn a_program_picked_as_a_file_is_named_as_the_app_says() {
+    let mut w = open("program");
+    w.session.press(Cmd::NewWheel);
+    w.session.programs(Vec::new());
+    w.session
+        .picked(Pick::Program, Some("/apps/Editor.EXE".to_owned()));
+    let model = w.session.model().expect("model");
+    assert_eq!(
+        model.new_wheel.as_ref().expect("new").program,
+        "editor.exe"
+    );
 }

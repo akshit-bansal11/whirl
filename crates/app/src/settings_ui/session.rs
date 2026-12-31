@@ -220,7 +220,11 @@ impl Session {
                     )
                 });
                 model.addons.scan();
-                model.autostart = self.app.autostart().unwrap_or(false);
+                match self.app.autostart() {
+                    Ok(on) => model.autostart = on,
+                    // Said beside the box: it is not simply off.
+                    Err(why) => model.autostart_error = Some(why),
+                }
                 model.own = self.app.own_icons();
                 model.downloads = downloads;
                 model.want_websites();
@@ -695,11 +699,7 @@ impl Session {
             }
             Pick::Folder => self.edit(|m| pages::set_folder(m, path)),
             Pick::Program => {
-                let name = Path::new(&path)
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .map(str::to_lowercase);
-                let Some(name) = name else {
+                let Some(name) = self.app.program_name(&path) else {
                     return Vec::new();
                 };
                 self.edit(|m| {

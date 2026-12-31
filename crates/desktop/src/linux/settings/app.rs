@@ -30,6 +30,21 @@ const MAX_FILES: usize = 4000;
 const MARK: &str = "X-Whirl-Autostart=true";
 const NO_ADDONS: &str = "Add-ons are not available on Linux yet";
 
+/// The window class of the program at `path`: what a `.desktop` file says, else its own name.
+/// Another file is named by itself.
+fn window_class(path: &Path) -> Option<String> {
+    let name = if path.extension().is_some_and(|e| e == "desktop") {
+        let text = desktop::text(path);
+        match text.as_deref().and_then(|t| desktop::value(t, "StartupWMClass")) {
+            Some(class) => return Some(class.to_lowercase()),
+            None => path.file_stem()?,
+        }
+    } else {
+        path.file_name()?
+    };
+    name.to_str().map(str::to_lowercase)
+}
+
 pub struct LinuxSettings(pub AppState);
 
 /// The installed programs a person would pick from: of files with one name, the first counts.
@@ -234,6 +249,10 @@ impl App for LinuxSettings {
         names
     }
 
+    fn program_name(&self, path: &str) -> Option<String> {
+        window_class(Path::new(path))
+    }
+
     fn own_icons(&self) -> Vec<Icon> {
         icons::own(files::icons())
     }
@@ -287,6 +306,18 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("applications/sub")).expect("folder");
         dir
+    }
+
+    #[test]
+    fn an_app_wheel_is_for_the_window_class() {
+        let dir = folder("class");
+        let file = dir.join("org.Example.Editor.desktop");
+        fs::write(&file, "[Desktop Entry]\nStartupWMClass=MyEditor\n").expect("file");
+        assert_eq!(window_class(&file).as_deref(), Some("myeditor"));
+        fs::write(&file, "[Desktop Entry]\nName=Editor\n").expect("file");
+        assert_eq!(window_class(&file).as_deref(), Some("org.example.editor"));
+        let binary = Path::new("/usr/bin/Foo");
+        assert_eq!(window_class(binary).as_deref(), Some("foo"));
     }
 
     #[test]
