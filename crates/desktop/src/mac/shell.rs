@@ -9,16 +9,15 @@ use std::path::PathBuf;
 use objc2::rc::autoreleasepool;
 use objc2::{class, msg_send};
 use whirl_app::addons::Held;
+use whirl_app::run::Launch;
 use whirl_app::session::{AppState, DragStep, Shell};
 use whirl_app::video::{Downloader, Tools, Unready};
 use whirl_core::layout::Bounds;
 use whirl_core::store::Loaded;
-use whirl_core::view::{Context, Mode, Session, SessionAction, WheelModel, config_session};
+use whirl_core::view::{Context, Mode, Session, WheelModel, config_session};
 
 use super::sys::{Id, items, on_main, text};
-use super::{drag, files, hotkey, panel, tray, ui};
-
-const NOT_YET: &str = "This action is not available on macOS yet";
+use super::{drag, files, hotkey, launch, panel, tray, ui};
 
 pub struct Mac;
 
@@ -27,13 +26,13 @@ pub fn new(loaded: Loaded) -> AppState {
     AppState::new(loaded, Box::new(tray::Menu), Box::new(Mac))
 }
 
-fn workspace() -> Id {
+pub(super) fn workspace() -> Id {
     // SAFETY: the shared workspace of the system.
     unsafe { msg_send![class!(NSWorkspace), sharedWorkspace] }
 }
 
 /// The program in front: its process number and its bundle's name.
-fn front() -> (i32, Option<String>) {
+pub(super) fn front() -> (i32, Option<String>) {
     autoreleasepool(|_| {
         // SAFETY: reads two properties; a nil program gives 0 and nil.
         unsafe {
@@ -49,7 +48,7 @@ fn front() -> (i32, Option<String>) {
 }
 
 /// The programs that have a place in the Dock, without Whirl.
-fn programs() -> Vec<(i32, String)> {
+pub(super) fn programs() -> Vec<(i32, String)> {
     // SAFETY: reads the list of running programs and three properties of each.
     unsafe {
         let all: Id = msg_send![workspace(), runningApplications];
@@ -63,6 +62,16 @@ fn programs() -> Vec<(i32, String)> {
                 other.then(|| Some((number, text(name)?))).flatten()
             })
             .collect()
+    }
+}
+
+/// Brings the program of `window` to the front. False when it is gone or refuses.
+pub(super) fn activate(window: isize) -> bool {
+    // SAFETY: a program that has ended gives nil, which takes the message and says false. 2 is
+    // "also over other programs".
+    unsafe {
+        let program: Id = msg_send![class!(NSRunningApplication), runningApplicationWithProcessIdentifier: (-window) as i32];
+        msg_send![program, activateWithOptions: 2usize]
     }
 }
 
@@ -107,12 +116,7 @@ impl Shell for Mac {
         if window == panel::number() {
             panel::make_key();
         } else if window < 0 && front().0 as isize != -window {
-            // SAFETY: a program that has ended gives nil, which takes the message and does
-            // nothing. 2 is "also over other programs".
-            unsafe {
-                let program: Id = msg_send![class!(NSRunningApplication), runningApplicationWithProcessIdentifier: (-window) as i32];
-                let _: bool = msg_send![program, activateWithOptions: 2usize];
-            }
+            activate(window);
         }
     }
 
@@ -178,23 +182,8 @@ impl Shell for Mac {
         config_session(&app.config(), Context::Everyday, id, Mode::Hotkey)
     }
 
-    // ponytail: actions are stubs until the rules for running them are in `whirl_app`.
-    fn kind(&self, _action: &SessionAction) -> &'static str {
-        "unavailable"
-    }
-
-    fn launches(&self, _action: &SessionAction) -> bool {
-        false
-    }
-
-    fn run(
-        &self,
-        _app: &AppState,
-        _action: SessionAction,
-        _taken: Session,
-        _previous: isize,
-    ) -> Result<Option<String>, String> {
-        Err(NOT_YET.to_owned())
+    fn launcher(&self) -> &dyn Launch {
+        &launch::Apps
     }
 
     fn place(&self) -> Option<Bounds> {

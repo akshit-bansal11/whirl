@@ -53,8 +53,18 @@ letgo() { "$poke" ku:12:$opt ku:58:0; }
 
 sw_vers
 uname -m
+# A first start writes the default settings. The Snip slice, which macOS has none of, becomes
+# one that opens an app.
 open -n "$app"
 check "starts" seen "ready"
+sleep 1
+pkill -f 'Whirl.app/Contents/MacOS/whirl$'
+sleep 2
+config="$HOME/Library/Application Support/Whirl/config.json"
+perl -0pi -e 's#"kind": "snip"#"kind": "open", "target": "/System/Applications/Calculator.app"#' "$config"
+check "settings changed" grep -q Calculator.app "$config"
+open -n "$app"
+check "starts again" seen "ready" 2
 pid=$(pgrep -f 'Whirl.app/Contents/MacOS/whirl$' | head -1)
 sleep 3
 
@@ -79,11 +89,12 @@ read -r x y <<< "$(where Snip)"
 "$poke" "move:$((x - 3)):$y" "move:$x:$y" sleep:400
 shot quick
 letgo
-check "a slice runs on release" seen "run kind=unavailable"
-check "says it is not available" seen "This action is not available on macOS yet"
+check "a slice runs on release" seen "run kind=open"
+sleep 3
+check "it opened the app" pgrep -x Calculator
+shot opened
+killall Calculator 2>/dev/null
 sleep 1
-shot note
-sleep 6
 
 echo "== one running copy"
 "$app/Contents/MacOS/whirl" &

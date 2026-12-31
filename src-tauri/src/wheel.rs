@@ -4,11 +4,12 @@
 use std::path::PathBuf;
 
 use whirl_app::addons::Held;
+use whirl_app::run::Launch;
 use whirl_app::session::{DragStep, Shell};
 use whirl_app::video::{Downloader, Tools, Unready};
 use whirl_core::layout::Bounds;
 use whirl_core::store::Loaded;
-use whirl_core::view::{Session, SessionAction, WheelModel};
+use whirl_core::view::{Session, WheelModel};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Globalization::GetUserDefaultLocaleName;
 use windows::Win32::UI::Input::KeyboardAndMouse::{VK_LBUTTON, VK_RBUTTON};
@@ -163,22 +164,8 @@ impl Shell for Windows {
         context::session(&self.reader, app, foreground, id)
     }
 
-    fn kind(&self, action: &SessionAction) -> &'static str {
-        run::kind(action)
-    }
-
-    fn launches(&self, action: &SessionAction) -> bool {
-        run::launches(action)
-    }
-
-    fn run(
-        &self,
-        app: &AppState,
-        action: SessionAction,
-        taken: Session,
-        previous: isize,
-    ) -> Result<Option<String>, String> {
-        run::run(app, action, taken, previous)
+    fn launcher(&self) -> &dyn Launch {
+        &run::Windows
     }
 
     fn place(&self) -> Option<Bounds> {

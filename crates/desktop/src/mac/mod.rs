@@ -4,6 +4,7 @@
 mod drag;
 mod files;
 mod hotkey;
+mod launch;
 mod panel;
 mod shell;
 mod sys;

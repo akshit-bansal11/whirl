@@ -20,6 +20,7 @@ pub mod motion;
 pub mod own_icons;
 pub mod places;
 pub mod quick;
+pub mod run;
 pub mod session;
 pub mod settings;
 pub mod svg;

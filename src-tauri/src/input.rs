@@ -4,6 +4,7 @@
 use std::thread;
 use std::time::Duration;
 
+use whirl_app::run::NO_RETURN;
 use whirl_core::keys::{Chord, is_extended};
 use win::clipboard;
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
@@ -23,7 +24,6 @@ use windows::core::BOOL;
 use crate::window;
 
 const BLOCKED: &str = "Windows blocked the keystrokes. The app may be running as administrator.";
-pub const NO_RETURN: &str = "Could not return to your window";
 /// An unassigned key.
 const MASK: u16 = 0xE8;
 const BETWEEN_CHORDS: Duration = Duration::from_millis(30);
