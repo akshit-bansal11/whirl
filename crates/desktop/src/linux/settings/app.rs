@@ -21,7 +21,7 @@ use whirl_core::editor;
 use whirl_core::picture_icon::What;
 use whirl_render::tiny_skia::Pixmap;
 
-use super::super::x11::{keys, launch};
+use super::super::display::get as display;
 use super::super::{desktop, files};
 
 /// The folders below `applications` that are looked into, and the files of all of them. Together
@@ -194,15 +194,15 @@ impl App for LinuxSettings {
     }
 
     fn registered(&self) -> Option<String> {
-        keys::registered()
+        display().registered()
     }
 
     fn claim(&self, hotkey: &str) -> Result<bool, &'static str> {
-        keys::claim(hotkey)
+        display().claim(hotkey)
     }
 
     fn release(&self, hotkey: &str) -> Result<(), &'static str> {
-        keys::release(hotkey)
+        display().release(hotkey)
     }
 
     fn autostart(&self) -> Result<bool, String> {
@@ -235,9 +235,11 @@ impl App for LinuxSettings {
     }
 
     fn programs(&self) -> Vec<String> {
-        let mut names: Vec<String> = launch::programs()
+        let mut names: Vec<String> = display()
+            .windows()
+            .unwrap_or_default()
             .into_iter()
-            .map(|program| program.name.to_lowercase())
+            .map(|(_, name, _)| name.to_lowercase())
             .collect();
         names.sort_unstable();
         names.dedup();
