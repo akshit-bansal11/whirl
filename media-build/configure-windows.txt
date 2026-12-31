@@ -4,3 +4,4 @@
 @threads --disable-pthreads
 @own --enable-mediafoundation
 @video h264_mf,hevc_mf,av1_mf
+@own --enable-parser=gif

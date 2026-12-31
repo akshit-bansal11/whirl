@@ -140,12 +140,10 @@ piped small.ico back.png -f ico -- -frames:v 1 -c:v png
 run -f ico -i large.ico -frames:v 1 -c:v png -update 1 back.png
 [ "$(sides back.png)" = 0000010000000100 ]
 echo "ok: the larger picture of an icon, from a pipe and from a file"
-# Not asserted: a pipe cannot be read backwards, and the demuxer goes back to the first picture.
-if piped large.ico piped.png -f ico -- -frames:v 1 -c:v png && [ "$(sides piped.png)" = 0000010000000100 ]; then
-  echo "note: an icon of $(($(wc -c < large.ico))) bytes is read from a pipe"
-else
-  echo "note: an icon of $(($(wc -c < large.ico))) bytes is NOT read from a pipe"
-fi
+# One larger than the pipe's buffer, though the demuxer goes back to the first picture.
+piped large.ico piped.png -f ico -- -frames:v 1 -c:v png
+[ "$(sides piped.png)" = 0000010000000100 ]
+echo "ok: an icon of $(($(wc -c < large.ico))) bytes is read from a pipe"
 
 echo "$name: $(wc -c < "$exe" | tr -d ' ') bytes"
 TIMEFORMAT='20 starts took %R s'
@@ -158,13 +156,17 @@ case $(uname -s) in
     ;;
   Linux)
     # With only the stand-in beside the program there is no H.264, and it says so.
-    # <log> <command>: it has to fail with an exit code of its own, not by a signal.
+    # <log> <command>: it has to fail, and by itself, not by a signal.
     fails() {
       local log=$1 code=0
       shift
       "$@" 2> "$log" || code=$?
       cat "$log"
-      [ "$code" -gt 0 ] && [ "$code" -lt 128 ] || { echo "failed: exit code $code"; exit 1; }
+      # 126 and 127: not started. 129 to 159: killed by a signal. FFmpeg's own errors can be higher.
+      if [ "$code" = 0 ] || [ "$code" = 126 ] || [ "$code" = 127 ] || { [ "$code" -gt 128 ] && [ "$code" -lt 160 ]; }; then
+        echo "failed: exit code $code"
+        exit 1
+      fi
       echo "exit code $code"
     }
     h264=(-i source.mp4 -c:v libopenh264 -b:v 1M -c:a copy)
