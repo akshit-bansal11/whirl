@@ -860,10 +860,10 @@ fn free(window: HWND, app: &Arc<Fake>, i: usize) {
 fn add(window: HWND, app: &Arc<Fake>, tile: &str) {
     click(window, "Delete");
     until("an empty slot", || {
-        app.config().sets[0].slots.first().is_none()
+        app.config().sets[0].slots.is_empty()
     });
     click(window, tile);
-    until(tile, || app.config().sets[0].slots.first().is_some());
+    until(tile, || !app.config().sets[0].slots.is_empty());
 }
 
 #[test]
@@ -1294,7 +1294,7 @@ fn a_dropped_file_and_picked_icons() {
     };
     until("its icon", || icon(&app) == "Smile");
     click(window, "Undo");
-    until("one step", || app.config().sets[0].slots.first().is_none());
+    until("one step", || app.config().sets[0].slots.is_empty());
 
     // One that has none says so.
     click(window, "Website");
