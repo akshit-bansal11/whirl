@@ -1,18 +1,20 @@
-//! Text into lines of glyphs by DirectWrite: line breaks, font fallback, right-to-left and
-//! complex scripts come from Windows.
+//! Text into lines of glyphs. The system breaks the lines, picks the fonts and shapes the
+//! scripts (`shape/dwrite.rs` on Windows, `shape/coretext.rs` on macOS); what a run of glyphs
+//! means for the PDF is decided here, once.
 
-use std::sync::{Arc, Mutex};
+#[cfg_attr(windows, path = "shape/dwrite.rs")]
+#[cfg_attr(target_os = "macos", path = "shape/coretext.rs")]
+mod system;
 
-use windows::Win32::Graphics::DirectWrite::*;
-use windows_core::{BOOL, IUnknown, Ref, Result, implement, w};
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 use super::super::doc::{Span, safe_link};
 use super::font::Fonts;
+use crate::Error;
 
 /// Longer paragraphs are shaped in pieces, so one layout stays small.
 const PIECE: usize = 8_000;
-/// Wider than any line: the width of a layout that must not wrap.
-const UNBOUNDED: f32 = 1_000_000.0;
 
 pub struct Glyph {
     pub id: u16,
@@ -30,6 +32,8 @@ pub struct Run {
     pub actual: Option<String>,
     pub bold: bool,
     pub slant: bool,
+    /// Drawn in place of glyphs, where the font cannot be embedded.
+    pub picture: Option<Bitmap>,
     start: u32,
 }
 
@@ -51,141 +55,58 @@ pub struct Style {
     pub trailing: bool,
 }
 
-/// What `DrawGlyphRun` gets, copied.
+/// A run as a picture: `size` in points, its lower left corner `x` from the left edge of the
+/// layout and `up` from the baseline.
+pub struct Bitmap {
+    pub x: f32,
+    pub up: f32,
+    pub size: (f32, f32),
+    pub image: Rc<Image>,
+}
+
+/// The pixels of a drawn run, shared by every place that shows the same.
+pub struct Image {
+    pub w: u32,
+    pub h: u32,
+    /// Straight RGBA; emptied when written.
+    pub rgba: RefCell<Vec<u8>>,
+    /// The object of the PDF, once written.
+    pub object: Cell<Option<usize>>,
+}
+
+/// A run as the system shaped it.
 struct Raw {
-    face: IDWriteFontFace,
+    face: system::Face,
     size: f32,
-    x: f32,
+    /// Where the run begins (its right end when right to left) and how wide it is.
+    origin: f32,
+    total: f32,
     glyphs: Vec<u16>,
-    advances: Vec<f32>,
-    offsets: Vec<(f32, f32)>,
+    xs: Vec<f32>,
+    ups: Vec<f32>,
     text: String,
-    /// For each UTF-16 unit of the text, its first glyph.
-    clusters: Vec<u16>,
-    start: u32,
+    /// Every UTF-16 unit of the text has the glyph of the same number.
+    one_to_one: bool,
     rtl: bool,
+    /// Where the text begins, in UTF-16 units.
+    start: u32,
+    /// To be made bold or slanted by hand.
+    bold: bool,
+    slant: bool,
 }
 
-#[implement(IDWriteTextRenderer)]
-struct Sink(Arc<Mutex<Vec<Raw>>>);
+/// The lines of a piece, and its runs with the line each is on.
+type Shaped = (Vec<Line>, Vec<(usize, Raw)>);
 
-impl IDWritePixelSnapping_Impl for Sink_Impl {
-    fn IsPixelSnappingDisabled(&self, _: *const core::ffi::c_void) -> Result<BOOL> {
-        Ok(true.into())
-    }
-
-    fn GetCurrentTransform(
-        &self,
-        _: *const core::ffi::c_void,
-        transform: *mut DWRITE_MATRIX,
-    ) -> Result<()> {
-        // SAFETY: DirectWrite gives a matrix to fill.
-        unsafe {
-            transform.write(DWRITE_MATRIX {
-                m11: 1.0,
-                m12: 0.0,
-                m21: 0.0,
-                m22: 1.0,
-                dx: 0.0,
-                dy: 0.0,
-            });
-        }
-        Ok(())
-    }
-
-    fn GetPixelsPerDip(&self, _: *const core::ffi::c_void) -> Result<f32> {
-        Ok(1.0)
-    }
-}
-
-/// `count` values at `from`, which may be null.
-///
-/// # Safety
-/// `from` is null or points at `count` values.
-unsafe fn copy<T: Copy>(from: *const T, count: usize) -> Vec<T> {
-    if from.is_null() {
-        Vec::new()
-    } else {
-        // SAFETY: as the caller promises.
-        unsafe { std::slice::from_raw_parts(from, count) }.to_vec()
-    }
-}
-
-impl IDWriteTextRenderer_Impl for Sink_Impl {
-    fn DrawGlyphRun(
-        &self,
-        _: *const core::ffi::c_void,
-        x: f32,
-        _: f32,
-        _: DWRITE_MEASURING_MODE,
-        run: *const DWRITE_GLYPH_RUN,
-        description: *const DWRITE_GLYPH_RUN_DESCRIPTION,
-        _: Ref<IUnknown>,
-    ) -> Result<()> {
-        // SAFETY: both structures and their arrays are valid during this call, with the lengths
-        // they state.
-        unsafe {
-            let (Some(run), Some(text)) = (run.as_ref(), description.as_ref()) else {
-                return Ok(());
-            };
-            let Some(face) = (*run.fontFace).clone() else {
-                return Ok(());
-            };
-            let count = run.glyphCount as usize;
-            let units = copy(text.string.0, text.stringLength as usize);
-            self.0.lock().expect("one thread").push(Raw {
-                face,
-                size: run.fontEmSize,
-                x,
-                glyphs: copy(run.glyphIndices, count),
-                advances: copy(run.glyphAdvances, count),
-                offsets: copy(run.glyphOffsets, count)
-                    .iter()
-                    .map(|o| (o.advanceOffset, o.ascenderOffset))
-                    .collect(),
-                text: String::from_utf16_lossy(&units),
-                clusters: copy(text.clusterMap, text.stringLength as usize),
-                start: text.textPosition,
-                rtl: run.bidiLevel % 2 == 1,
-            });
-        }
-        Ok(())
-    }
-
-    fn DrawUnderline(
-        &self,
-        _: *const core::ffi::c_void,
-        _: f32,
-        _: f32,
-        _: *const DWRITE_UNDERLINE,
-        _: Ref<IUnknown>,
-    ) -> Result<()> {
-        Ok(())
-    }
-
-    fn DrawStrikethrough(
-        &self,
-        _: *const core::ffi::c_void,
-        _: f32,
-        _: f32,
-        _: *const DWRITE_STRIKETHROUGH,
-        _: Ref<IUnknown>,
-    ) -> Result<()> {
-        Ok(())
-    }
-
-    fn DrawInlineObject(
-        &self,
-        _: *const core::ffi::c_void,
-        _: f32,
-        _: f32,
-        _: Ref<IDWriteInlineObject>,
-        _: BOOL,
-        _: BOOL,
-        _: Ref<IUnknown>,
-    ) -> Result<()> {
-        Ok(())
-    }
+/// How a run is drawn.
+enum Shown {
+    /// With its own glyphs, from this font of the list.
+    Font(usize),
+    /// With another font's glyphs, one for each character, spread over the run's width.
+    Substitute(usize, Vec<u16>),
+    #[cfg_attr(windows, allow(dead_code))]
+    Picture(Bitmap),
+    Nothing,
 }
 
 /// True if the first letter with a direction is Hebrew, Arabic or another right-to-left one.
@@ -241,259 +162,103 @@ fn pieces(spans: &[Span]) -> Vec<Vec<Span>> {
 }
 
 pub struct Shaper {
-    factory: IDWriteFactory,
+    system: system::System,
     pub fonts: Fonts,
-    /// Used where a face may not be embedded.
-    spare: Option<(IDWriteFontFace, usize)>,
 }
 
 impl Shaper {
-    pub fn new() -> Result<Shaper> {
-        // SAFETY: a plain creation call.
-        let factory: IDWriteFactory = unsafe { DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)? };
+    pub fn new() -> Result<Shaper, system::Failure> {
         Ok(Shaper {
-            factory,
+            system: system::System::new()?,
             fonts: Fonts::default(),
-            spare: None,
         })
     }
 
-    fn layout(&self, spans: &[Span], style: Style, width: f32) -> Result<IDWriteTextLayout> {
-        let text: Vec<u16> = spans.iter().flat_map(|s| s.text.encode_utf16()).collect();
-        let weight = if style.bold {
-            DWRITE_FONT_WEIGHT_BOLD
-        } else {
-            DWRITE_FONT_WEIGHT_NORMAL
-        };
-        // SAFETY: plain DirectWrite calls with a slice and ranges inside it.
-        unsafe {
-            let format = self.factory.CreateTextFormat(
-                w!("Segoe UI"),
-                None,
-                weight,
-                DWRITE_FONT_STYLE_NORMAL,
-                DWRITE_FONT_STRETCH_NORMAL,
-                style.size,
-                w!(""),
-            )?;
-            let layout = self
-                .factory
-                .CreateTextLayout(&text, &format, width, UNBOUNDED)?;
-            if width < UNBOUNDED {
-                layout.SetWordWrapping(DWRITE_WORD_WRAPPING_EMERGENCY_BREAK)?;
-            }
-            if right_to_left(&String::from_utf16_lossy(&text)) {
-                layout.SetReadingDirection(DWRITE_READING_DIRECTION_RIGHT_TO_LEFT)?;
-            }
-            if style.trailing {
-                layout.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING)?;
-            }
-            let mut at = 0;
-            for span in spans {
-                let range = DWRITE_TEXT_RANGE {
-                    startPosition: at,
-                    length: span.text.encode_utf16().count() as u32,
-                };
-                if span.bold {
-                    layout.SetFontWeight(DWRITE_FONT_WEIGHT_BOLD, range)?;
-                }
-                if span.italic {
-                    layout.SetFontStyle(DWRITE_FONT_STYLE_ITALIC, range)?;
-                }
-                at += range.length;
-            }
-            Ok(layout)
-        }
+    /// Pixels of the runs drawn as pictures.
+    pub fn drawn(&self) -> u64 {
+        self.system.drawn()
     }
 
     /// The narrowest width without a broken word, and the width without any wrapping.
-    pub fn widths(&self, spans: &[Span], style: Style) -> Result<(f32, f32)> {
+    pub fn widths(&self, spans: &[Span], style: Style) -> Result<(f32, f32), system::Failure> {
         let short: Vec<Span> = pieces(spans).swap_remove(0);
-        let layout = self.layout(&short, style, UNBOUNDED)?;
-        // SAFETY: plain getters into a local structure.
-        unsafe {
-            let mut metrics = DWRITE_TEXT_METRICS::default();
-            layout.GetMetrics(&mut metrics)?;
-            Ok((layout.DetermineMinWidth()?, metrics.width))
-        }
+        self.system.widths(&short, style)
     }
 
-    pub fn lines(&mut self, spans: &[Span], style: Style, width: f32) -> Result<Vec<Line>> {
+    pub fn lines(
+        &mut self,
+        spans: &[Span],
+        style: Style,
+        width: f32,
+        check: &dyn Fn() -> Result<(), Error>,
+    ) -> Result<Vec<Line>, Error> {
         let mut all = Vec::new();
         for piece in pieces(spans) {
-            all.extend(self.piece(&piece, style, width)?);
+            check()?;
+            let (mut lines, runs) = self
+                .system
+                .piece(&piece, style, width, &links(&piece))
+                .map_err(system::report)?;
+            for (line, raw) in runs {
+                check()?;
+                if let Some(run) = self.run(raw).map_err(system::report)? {
+                    lines[line].runs.push(run);
+                }
+            }
+            for line in &mut lines {
+                line.runs.sort_by_key(|r| r.start);
+            }
+            all.extend(lines);
         }
         Ok(all)
     }
 
-    fn piece(&mut self, spans: &[Span], style: Style, width: f32) -> Result<Vec<Line>> {
-        let layout = self.layout(spans, style, width)?;
-        let raw = Arc::new(Mutex::new(Vec::new()));
-        let sink: IDWriteTextRenderer = Sink(raw.clone()).into();
-        let mut metrics;
-        // SAFETY: the first call only counts; the second has room for that many.
-        unsafe {
-            layout.Draw(None, &sink, 0.0, 0.0)?;
-            let mut count = 0;
-            let _ = layout.GetLineMetrics(None, &mut count);
-            metrics = vec![DWRITE_LINE_METRICS::default(); count as usize];
-            layout.GetLineMetrics(Some(&mut metrics), &mut count)?;
-        }
-        let mut lines = Vec::with_capacity(metrics.len());
-        let mut ends = Vec::with_capacity(metrics.len());
-        let mut end = 0;
-        for m in &metrics {
-            end += m.length;
-            ends.push(end);
-            lines.push(Line {
-                height: m.height,
-                baseline: m.baseline,
-                ..Line::default()
-            });
-        }
-        if lines.is_empty() {
-            return Ok(lines);
-        }
-        let last = lines.len() - 1;
-        let raw = std::mem::take(&mut *raw.lock().expect("one thread"));
-        for run in raw {
-            let line = ends.partition_point(|&e| e <= run.start).min(last);
-            if let Some(run) = self.run(run)? {
-                lines[line].runs.push(run);
-            }
-        }
-        for line in &mut lines {
-            line.runs.sort_by_key(|r| r.start);
-        }
-        self.links(&layout, spans, &mut lines)?;
-        Ok(lines)
-    }
-
-    fn links(&self, layout: &IDWriteTextLayout, spans: &[Span], lines: &mut [Line]) -> Result<()> {
-        let mut at = 0;
-        for span in spans {
-            let length = span.text.encode_utf16().count() as u32;
-            let start = at;
-            at += length;
-            let Some(link) = span.link.as_deref().and_then(safe_link) else {
-                continue;
-            };
-            if link.starts_with('#') {
-                continue;
-            }
-            let mut areas = [DWRITE_HIT_TEST_METRICS::default(); 64];
-            let mut count = 0;
-            // SAFETY: the buffer's length goes with it. A link over more areas than it holds
-            // gets none.
-            let found = unsafe {
-                layout.HitTestTextRange(start, length, 0.0, 0.0, Some(&mut areas), &mut count)
-            };
-            if found.is_err() {
-                continue;
-            }
-            for area in areas.iter().take(count as usize) {
-                let middle = area.top + area.height / 2.0;
-                let mut top = 0.0;
-                for line in lines.iter_mut() {
-                    top += line.height;
-                    if middle < top {
-                        line.links.push((area.left, area.width, link.clone()));
-                        break;
-                    }
-                }
-            }
-        }
-        Ok(())
-    }
-
-    fn spare(&mut self) -> Result<Option<(IDWriteFontFace, usize)>> {
-        if self.spare.is_none() {
-            // SAFETY: plain lookups with out values that live here.
-            unsafe {
-                let mut collection = None;
-                self.factory
-                    .GetSystemFontCollection(&mut collection, false)?;
-                let Some(collection) = collection else {
-                    return Ok(None);
-                };
-                let (mut index, mut found) = (0, BOOL::default());
-                collection.FindFamilyName(w!("Arial"), &mut index, &mut found)?;
-                if !found.as_bool() {
-                    return Ok(None);
-                }
-                let face = collection
-                    .GetFontFamily(index)?
-                    .GetFirstMatchingFont(
-                        DWRITE_FONT_WEIGHT_NORMAL,
-                        DWRITE_FONT_STRETCH_NORMAL,
-                        DWRITE_FONT_STYLE_NORMAL,
-                    )?
-                    .CreateFontFace()?;
-                self.spare = self.fonts.of(&face).map(|font| (face, font));
-            }
-        }
-        Ok(self.spare.clone())
-    }
-
-    fn run(&mut self, mut raw: Raw) -> Result<Option<Run>> {
-        // SAFETY: a plain getter.
-        let simulations = unsafe { raw.face.GetSimulations() };
-        let font = match self.fonts.of(&raw.face) {
-            Some(font) => font,
-            None => {
-                // The spare font's glyphs, one for each character, from where the run begins.
-                let Some((face, font)) = self.spare()? else {
-                    return Ok(None);
-                };
-                let points: Vec<u32> = raw.text.chars().map(u32::from).collect();
-                let mut glyphs = vec![0u16; points.len()];
-                // SAFETY: both arrays have the given length.
-                unsafe {
-                    face.GetGlyphIndices(
-                        points.as_ptr(),
-                        points.len() as u32,
-                        glyphs.as_mut_ptr(),
-                    )?;
-                }
-                let total: f32 = raw.advances.iter().sum();
-                raw.advances = vec![total / points.len().max(1) as f32; points.len()];
-                raw.offsets = Vec::new();
-                raw.clusters = Vec::new();
+    fn run(&mut self, mut raw: Raw) -> Result<Option<Run>, system::Failure> {
+        let font = match self.system.shown(&raw, &mut self.fonts)? {
+            Shown::Font(font) => font,
+            Shown::Substitute(font, glyphs) => {
+                let step = raw.total / glyphs.len().max(1) as f32;
+                raw.xs = (0..glyphs.len())
+                    .map(|i| {
+                        if raw.rtl {
+                            raw.origin - step * (i + 1) as f32
+                        } else {
+                            raw.origin + step * i as f32
+                        }
+                    })
+                    .collect();
+                raw.ups = vec![0.0; glyphs.len()];
+                raw.one_to_one = false;
                 raw.glyphs = glyphs;
                 font
             }
+            Shown::Picture(picture) => {
+                return Ok(Some(Run {
+                    font: 0,
+                    size: raw.size,
+                    glyphs: Vec::new(),
+                    actual: Some(raw.text),
+                    bold: false,
+                    slant: false,
+                    picture: Some(picture),
+                    start: raw.start,
+                }));
+            }
+            Shown::Nothing => return Ok(None),
         };
         let used = &mut self.fonts.list[font];
-        let mut pen = 0.0;
         let glyphs: Vec<Glyph> = raw
             .glyphs
             .iter()
-            .enumerate()
-            .map(|(i, &old)| {
-                let advance = raw.advances.get(i).copied().unwrap_or(0.0);
-                let (along, up) = raw.offsets.get(i).copied().unwrap_or((0.0, 0.0));
-                let x = if raw.rtl {
-                    raw.x - pen - advance - along
-                } else {
-                    raw.x + pen + along
-                };
-                pen += advance;
-                Glyph {
-                    id: used.glyph(old),
-                    x,
-                    up,
-                }
+            .zip(raw.xs.iter().zip(&raw.ups))
+            .map(|(&old, (&x, &up))| Glyph {
+                id: used.glyph(old),
+                x,
+                up,
             })
             .collect();
         // Glyphs read back as the text only if each stands for one character, in order.
-        let mut plain = !raw.rtl
-            && raw.clusters.len() == glyphs.len()
-            && raw
-                .clusters
-                .iter()
-                .enumerate()
-                .all(|(i, &c)| usize::from(c) == i)
-            && raw.text.chars().count() == glyphs.len();
+        let mut plain = !raw.rtl && raw.one_to_one && raw.text.chars().count() == glyphs.len();
         for (glyph, c) in glyphs.iter().zip(raw.text.chars()) {
             let mut bytes = [0; 4];
             let read = used.reads_as(glyph.id, c.encode_utf8(&mut bytes));
@@ -504,9 +269,92 @@ impl Shaper {
             size: raw.size,
             glyphs,
             actual: (!plain).then_some(raw.text),
-            bold: simulations.0 & DWRITE_FONT_SIMULATIONS_BOLD.0 != 0,
-            slant: simulations.0 & DWRITE_FONT_SIMULATIONS_OBLIQUE.0 != 0,
+            bold: raw.bold,
+            slant: raw.slant,
+            picture: None,
             start: raw.start,
         }))
+    }
+}
+
+/// The link areas asked for: UTF-16 start, length and address.
+fn links(spans: &[Span]) -> Vec<(u32, u32, String)> {
+    let mut at = 0;
+    let mut out = Vec::new();
+    for span in spans {
+        let length = span.text.encode_utf16().count() as u32;
+        if let Some(link) = span.link.as_deref().and_then(safe_link)
+            && !link.starts_with('#')
+        {
+            out.push((at, length, link));
+        }
+        at += length;
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::docs::doc::plain;
+
+    const BODY: Style = Style {
+        size: 10.5,
+        bold: false,
+        trailing: false,
+    };
+
+    fn go_on() -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn lines(shaper: &mut Shaper, text: &str) -> Result<Vec<Line>, Error> {
+        shaper.lines(&plain(text), BODY, 200.0, &go_on)
+    }
+
+    /// Text whose length a decoder or a layout could count otherwise than we do.
+    #[test]
+    fn odd_text_is_laid_out() {
+        let mut shaper = Shaper::new().expect("shaper");
+        for text in [
+            "\u{feff}start",
+            "mid\u{feff}dle",
+            "\u{feff}",
+            "a\ttab\tb",
+            "ends with a pair \u{1F600}",
+            "\u{feff}\t\u{1F600}",
+            "",
+        ] {
+            assert!(lines(&mut shaper, text).is_ok(), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_cancelled_job_stops_between_pieces() {
+        let mut shaper = Shaper::new().expect("shaper");
+        let stop = || Err(Error::new("Conversion cancelled"));
+        let made = shaper.lines(&plain("words"), BODY, 200.0, &stop);
+        assert!(made.is_err());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn drawn_runs_are_shared_and_stay_inside_their_budget() {
+        let mut shaper = Shaper::new().expect("shaper");
+        let text = "a \u{1F600} b\n".repeat(2_000);
+        let made = lines(&mut shaper, &text).expect("lines");
+        let images: Vec<_> = made
+            .iter()
+            .flat_map(|l| &l.runs)
+            .filter_map(|r| r.picture.as_ref().map(|p| Rc::as_ptr(&p.image)))
+            .collect();
+        assert!(images.len() >= 2_000);
+        assert!(images.iter().all(|&i| i == images[0]));
+        let one = shaper.drawn();
+        assert!(one > 0 && one < 100_000, "{one}");
+
+        shaper.system.most = one;
+        let other = lines(&mut shaper, "\u{1F680}");
+        assert!(other.err().is_some_and(|e| e.0.contains("too many")));
     }
 }

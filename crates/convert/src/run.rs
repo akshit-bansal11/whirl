@@ -607,7 +607,7 @@ mod tests {
                 assert_eq!(convert[..3], ["MP4", "GIF", "MP3"]);
             }
         }
-        if cfg!(windows) {
+        if cfg!(any(windows, target_os = "macos")) {
             assert_eq!(page(&["pdf"], 1, "Convert")[..2], ["JPG", "DOCX"]);
         }
         let mut edits = vec![

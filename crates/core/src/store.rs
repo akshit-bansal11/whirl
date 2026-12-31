@@ -7,7 +7,7 @@ use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::config::{CONFIG_VERSION, Config};
-use crate::defaults::defaults;
+use crate::defaults::first_start;
 use crate::validate::validate;
 
 pub const MAX_BYTES: u64 = 1024 * 1024;
@@ -32,12 +32,12 @@ pub fn load(dir: &Path) -> Loaded {
     };
     match snapshot(dir) {
         Err(reason) => Loaded {
-            config: defaults(),
+            config: first_start(),
             problem: unusable(reason),
             bytes: None,
         },
         Ok(None) => {
-            let config = defaults();
+            let config = first_start();
             let written = encode(&config).and_then(|bytes| {
                 write(dir, &bytes, Some(&None))?;
                 Ok(bytes)
@@ -60,7 +60,7 @@ pub fn load(dir: &Path) -> Loaded {
         Ok(Some(bytes)) => {
             let (config, problem) = match usable(&bytes) {
                 Ok(config) => (config, None),
-                Err(reason) => (defaults(), unusable(reason)),
+                Err(reason) => (first_start(), unusable(reason)),
             };
             Loaded {
                 config,
@@ -193,6 +193,7 @@ fn write(dir: &Path, bytes: &[u8], expected: Option<&Option<Vec<u8>>>) -> Result
 mod tests {
     use super::*;
     use crate::config::{Action, Body, Child, Slot};
+    use crate::defaults::defaults;
 
     fn backups(dir: &Path) -> Vec<Vec<u8>> {
         fs::read_dir(dir)
@@ -211,7 +212,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         fs::write(dir.path().join(FILE), bytes).unwrap();
         let loaded = load(dir.path());
-        assert_eq!(loaded.config, defaults());
+        assert_eq!(loaded.config, first_start());
         assert_eq!(fs::read(dir.path().join(FILE)).unwrap(), bytes);
         loaded.problem.unwrap()
     }
@@ -249,8 +250,8 @@ mod tests {
         let nested = dir.path().join("Whirl");
         let loaded = load(&nested);
         assert_eq!(loaded.problem, None);
-        assert_eq!(loaded.config, defaults());
-        assert_eq!(read(&nested.join(FILE)), Ok(Some(defaults())));
+        assert_eq!(loaded.config, first_start());
+        assert_eq!(read(&nested.join(FILE)), Ok(Some(first_start())));
     }
 
     #[test]
