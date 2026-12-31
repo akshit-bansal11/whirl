@@ -18,7 +18,7 @@ use objc2_foundation::{NSRect, NSSize};
 use whirl_app::session::AppState;
 use whirl_app::settings::App as _;
 use whirl_app::settings_ui::form::{self, Cmd, Field, Item, Style, Tile, Value};
-use whirl_app::settings_ui::layout::{self, Font, Kind, Rect};
+use whirl_app::settings_ui::layout::{self, Font, Kind, Measure as _, Rect};
 use whirl_app::settings_ui::session::{Effect, Pick, Session, Work};
 use whirl_app::settings_ui::wheel::keys;
 use whirl_core::editor::Spot;
@@ -493,10 +493,9 @@ fn arrange(column: &Column, kind: Kind, at: Rect, ruler: &Ruler) {
             h: laid.height.max(at.h),
         },
     );
-    // What has no place is not on screen.
-    for (_, view) in &column.controls {
-        hide(view, true);
-    }
+    // What has no place is not on screen. Each control is hidden or shown once: one that is
+    // hidden even for a moment loses the keyboard.
+    let mut shown = vec![false; column.controls.len()];
     for placed in &laid.places {
         let Some(((_, view), item)) = column
             .controls
@@ -508,11 +507,12 @@ fn arrange(column: &Column, kind: Kind, at: Rect, ruler: &Ruler) {
         let mut rect = placed.rect;
         match item {
             // The box and its words are one control here.
-            Item::Check { .. } => {
+            // It is as wide as its words, as only they and the box take a click.
+            Item::Check { text, .. } => {
                 if !placed.beside {
                     continue;
                 }
-                rect.w += rect.x - 10;
+                rect.w = (ruler.text(Font::Body, text, 0).0 + 30).min(rect.w + rect.x - 10);
                 rect.x = 10;
             }
             Item::Title { .. } if placed.beside => continue,
@@ -526,7 +526,10 @@ fn arrange(column: &Column, kind: Kind, at: Rect, ruler: &Ruler) {
             _ => {}
         }
         place(view, rect);
-        hide(view, !placed.shown);
+        shown[placed.item] = placed.shown;
+    }
+    for ((_, view), shown) in column.controls.iter().zip(shown) {
+        hide(view, !shown);
     }
 }
 

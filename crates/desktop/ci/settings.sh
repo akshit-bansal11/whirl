@@ -32,12 +32,12 @@ memory() { # <when>: prints both figures, leaves them in rss and print
   print=$(footprint -p "$pid" 2>/dev/null | grep -oE 'Footprint: [0-9.]+ [KMG]B' | head -1)
   echo "memory $1: rss=${rss}MB $print"
 }
-# A first start, straight into the window.
+# A first start, straight into the window. Its arguments are read as settings of the app.
 start_settings() {
   local n
   kill_app
   n=$(opened)
-  open -n "$app" --args --settings
+  open -n "$app" --args --settings "$@"
   more 'settings window opened' "$n"
   sleep 3
   pid=$(pgrep -f 'Whirl.app/Contents/MacOS/whirl' | head -1)
@@ -52,11 +52,10 @@ echo "== settings: every page, light and dark"
 use "$pristine_target"
 for mode in light dark; do
   if [ "$mode" = dark ]; then
-    defaults write -g AppleInterfaceStyle Dark
+    start_settings -AppleInterfaceStyle Dark
   else
-    defaults delete -g AppleInterfaceStyle 2>/dev/null
+    start_settings
   fi
-  start_settings
   check "$mode: --settings opens the window" there General
   named wheels
   click 'Wheel: ' && named wheel-name
@@ -66,7 +65,6 @@ for mode in light dark; do
   check "$mode: no Add-ons page" bash -c "! '$poke' ax $pid at Add-ons >/dev/null"
   check "$mode: Command+W closes" shut
 done
-defaults delete -g AppleInterfaceStyle 2>/dev/null
 
 echo "== settings: opens from the menu bar"
 start_settings
@@ -116,7 +114,7 @@ check "and the file is still the old one" cmp "$config" "$work/kept.json"
 echo "== settings: the shortcut is recorded"
 show
 click General
-click 'Open Whirl with'
+click 'Open Whirl with' AXTextField
 "$poke" tap:13:$opt sleep:1500
 check "Option+W is the shortcut" jq -e '.hotkey == "Alt+KeyW"' "$config"
 "$poke" tap:12:$opt sleep:1500

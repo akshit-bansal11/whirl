@@ -156,6 +156,9 @@ pub fn button(look: Look, target: &AnyObject) -> Obj {
             // Left.
             let _: () = msg_send![&*button, setAlignment: 0isize];
             let _: () = msg_send![&*button, setShowsBorderOnlyWhileMouseInside: true];
+            // The words of a row are as dark as any text. The property is new in macOS 10.14.
+            let colour: Id = msg_send![class!(NSColor), labelColor];
+            let _: () = msg_send![&*button, setContentTintColor: colour];
         }
         if look == Look::Tile {
             let _: () = msg_send![&*button, setFont: font(Font::Small)];
@@ -317,6 +320,9 @@ pub fn recorder() -> Obj {
         let _: () = msg_send![&*field, setSelectable: false];
         let _: () = msg_send![&*field, setBezeled: true];
         let _: () = msg_send![&*field, setDrawsBackground: true];
+        // A screen reader takes it for what it looks like: a field.
+        let cell: Id = msg_send![&*field, cell];
+        let _: () = msg_send![cell, setAccessibilityRole: &*ns("AXTextField")];
         field
     }
 }

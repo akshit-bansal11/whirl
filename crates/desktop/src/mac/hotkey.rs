@@ -402,7 +402,8 @@ mod tests {
 
     #[test]
     fn a_recorded_key_is_the_key_that_is_registered() {
-        for code in 0..128u16 {
+        // The keypad's Enter is registered as Return, as Windows does.
+        for code in (0..128u16).filter(|&code| code != 76) {
             let Some(name) = key_name(code) else {
                 continue;
             };
