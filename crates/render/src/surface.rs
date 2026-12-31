@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use tiny_skia::{
-    Color, FillRule, FilterQuality, LineJoin, Paint, Path, Pixmap, PixmapMut, PixmapPaint,
-    Stroke, Transform,
+    Color, FillRule, FilterQuality, LineJoin, Paint, Path, Pixmap, PixmapMut, PixmapPaint, Stroke,
+    Transform,
 };
 use whirl_app::look::Rgba;
 
