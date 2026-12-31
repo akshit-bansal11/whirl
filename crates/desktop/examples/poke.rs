@@ -4,6 +4,7 @@
 //!
 //! `poke move:x:y down:x:y drag:x:y up:x:y kd:code:flags ku:code:flags tap:code:flags sleep:ms`
 //! `poke source <file> <where-to-say-where-it-is> <seconds>`
+//! `poke secure <where-to-keep-what-is-typed> <seconds>`, `poke value`
 
 #[cfg(target_os = "macos")]
 mod mac {
@@ -142,9 +143,72 @@ mod mac {
             // Where the middle of the window is, from the top left.
             std::fs::write(at, format!("120 {}\n", frame.size.height - 200.0)).expect("write");
             let _: () = msg_send![app, finishLaunching];
-            let end = Instant::now() + Duration::from_secs_f64(seconds);
-            while Instant::now() < end {
-                objc2::rc::autoreleasepool(|_| {
+            serve(app, seconds, || {});
+        }
+    }
+
+    #[link(name = "ApplicationServices", kind = "framework")]
+    unsafe extern "C" {
+        fn AXUIElementCreateSystemWide() -> Ref;
+        fn AXUIElementCopyAttributeValue(element: Ref, attribute: Ref, value: *mut Ref) -> i32;
+    }
+
+    fn attribute(element: Ref, name: &str) -> Option<Ref> {
+        let name = ns(name);
+        let mut value: Ref = std::ptr::null();
+        // SAFETY: a live element and a string; the program ends soon after, so nothing is
+        // released.
+        let status = unsafe {
+            AXUIElementCopyAttributeValue(element, std::ptr::from_ref(&*name).cast(), &mut value)
+        };
+        (status == 0 && !value.is_null()).then_some(value)
+    }
+
+    /// Writes what the field with the keyboard holds, as a test reads it.
+    fn value() {
+        // SAFETY: the element of the whole system.
+        let system = unsafe { AXUIElementCreateSystemWide() };
+        let held =
+            attribute(system, "AXFocusedUIElement").and_then(|e| attribute(e, "AXValue"));
+        if let Some(held) = held {
+            // SAFETY: the value of a text field is a string.
+            let held = unsafe { &*held.cast::<NSString>() };
+            std::io::Write::write_all(&mut std::io::stdout(), held.to_string().as_bytes())
+                .expect("write");
+        }
+    }
+
+    /// A window with a password field that has the keyboard. What it holds is kept in `out`.
+    fn secure(out: &str, seconds: f64) {
+        // SAFETY: AppKit objects made on the main thread and kept until the process ends.
+        unsafe {
+            let app: Id = msg_send![class!(NSApplication), sharedApplication];
+            let _: bool = msg_send![app, setActivationPolicy: 0isize];
+            let rect = NSRect::new(NSPoint::new(20.0, 100.0), NSSize::new(200.0, 40.0));
+            let window: Id = msg_send![class!(NSWindow), alloc];
+            let window: Id = msg_send![window, initWithContentRect: rect, styleMask: 1usize, backing: 2usize, defer: false];
+            let field: Id = msg_send![class!(NSSecureTextField), alloc];
+            let field: Id = msg_send![field, initWithFrame: rect];
+            let _: () = msg_send![window, setContentView: field];
+            let _: () = msg_send![window, makeKeyAndOrderFront: std::ptr::null_mut::<AnyObject>()];
+            let _: bool = msg_send![window, makeFirstResponder: field];
+            let _: () = msg_send![app, activateIgnoringOtherApps: true];
+            let _: () = msg_send![app, finishLaunching];
+            serve(app, seconds, || {
+                let held: Id = msg_send![field, stringValue];
+                let held = &*held.cast::<NSString>();
+                std::fs::write(out, held.to_string()).expect("write");
+            });
+        }
+    }
+
+    /// Handles the program's events for `seconds`.
+    fn serve(app: Id, seconds: f64, mut each: impl FnMut()) {
+        let end = Instant::now() + Duration::from_secs_f64(seconds);
+        while Instant::now() < end {
+            objc2::rc::autoreleasepool(|_| {
+                // SAFETY: the loop of the application, on the main thread.
+                unsafe {
                     let until: Id =
                         msg_send![class!(NSDate), dateWithTimeIntervalSinceNow: 0.02f64];
                     let event: Id = msg_send![app, nextEventMatchingMask: usize::MAX,
@@ -152,8 +216,9 @@ mod mac {
                     if !event.is_null() {
                         let _: () = msg_send![app, sendEvent: event];
                     }
-                });
-            }
+                }
+                each();
+            });
         }
     }
 
@@ -163,6 +228,10 @@ mod mac {
             [first, file, at, seconds] if first == "source" => {
                 source(file, at, seconds.parse().unwrap_or(30.0));
             }
+            [first, out, seconds] if first == "secure" => {
+                secure(out, seconds.parse().unwrap_or(30.0));
+            }
+            [first] if first == "value" => value(),
             steps => steps.iter().for_each(|s| step(s)),
         }
     }

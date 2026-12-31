@@ -12,8 +12,9 @@ use whirl_core::geometry::SIZE;
 use whirl_core::layout::Bounds;
 use whirl_core::view::WheelModel;
 use whirl_core::wheel_state::Key;
-use whirl_render::{Colours, Order, Rect, Renderer, Surface};
+use whirl_render::{Order, Rect, Renderer, Surface};
 
+use super::contrast::colours;
 use super::sys::{Id, after, ns, text};
 use super::{files, hotkey, panel};
 
@@ -87,7 +88,7 @@ fn warm() {
     let model = session::sample(&app);
     let start = Instant::now();
     renderer(|renderer| {
-        let _ = renderer.preview(model, 0, None, SIZE as u32, &Colours::slate());
+        let _ = renderer.preview(model, 0, None, SIZE as u32, &colours());
     });
     let ms = start.elapsed().as_secs_f64() * 1000.0;
     tracing::info!("warmed ms={ms:.1}");
@@ -132,7 +133,7 @@ impl Ui {
             return;
         };
         let changed =
-            renderer(|renderer| renderer.draw(surface, &self.view.state, frame, &Colours::slate()));
+            renderer(|renderer| renderer.draw(surface, &self.view.state, frame, &colours()));
         // ponytail: the whole picture each time, as a layer takes no part of one.
         if changed.is_some() {
             let size = surface.size() as usize;

@@ -1,13 +1,19 @@
 //! The macOS app: one process in the menu bar, one panel for the wheel. All of it that touches
 //! the screen runs on the main thread.
 
+mod access;
+mod ax;
+mod contrast;
 mod drag;
 mod files;
 mod hotkey;
+mod input;
 mod launch;
 mod panel;
+mod picker;
 mod shell;
 mod sys;
+mod system;
 mod tray;
 mod ui;
 
@@ -65,6 +71,7 @@ pub fn run() {
     }
     converter::sweep_leftovers(files::Mac);
     video::sweep_asks();
+    tracing::info!("accessibility trusted={}", access::trusted());
     tracing::info!("ready");
     // SAFETY: the loop of the application, on the main thread. It ends with the process.
     unsafe {
