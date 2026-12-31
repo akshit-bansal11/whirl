@@ -274,14 +274,6 @@ fn each_icon_grid_has_a_name() {
     assert!(labels(&items(&model)).contains(&"Icons"));
 }
 
-/// A website item inside the submenu of the first slot, with a refused address typed in it.
-fn refused_in_a_submenu() -> Model {
-    let mut model = model();
-    model.add(Tile::Website, Spot::Child(0, 5));
-    model.type_value(None, "https:/".to_owned());
-    model
-}
-
 #[test]
 fn a_refused_address_stays_when_its_submenu_moves() {
     let mut model = model();
