@@ -5,7 +5,10 @@ mod office;
 mod pages;
 #[cfg(windows)]
 mod render;
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+#[path = "coregraphics.rs"]
+mod render;
+#[cfg(not(any(windows, target_os = "macos")))]
 mod render {
     use crate::Error;
     use crate::contract::not_here;
@@ -137,7 +140,7 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
             .options(&[("two", "2", "Columns2"), ("four", "4", "Grid2x2")]),
     );
     // Nothing here draws a page yet.
-    if cfg!(not(windows)) {
+    if cfg!(not(any(windows, target_os = "macos"))) {
         all.retain(|o| !matches!(o.id, "jpg" | "png" | "tiff"));
     }
     all
