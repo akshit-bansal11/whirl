@@ -3,8 +3,8 @@
 
 use std::sync::atomic::Ordering;
 use std::thread;
-use std::time::{Duration, Instant};
 
+use whirl_app::quick::{Keys, LIMIT, POLL, Released, read, released, wait};
 use whirl_core::keys::{all_down, any_down};
 use windows::Win32::Foundation::{HANDLE, HWND};
 use windows::Win32::System::StationsAndDesktops::{
@@ -15,21 +15,13 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, HOT_KEY_MODIFIERS, MOD_NOREPEAT, RegisterHotKey, UnregisterHotKey, VK_ESCAPE,
 };
 
+pub use whirl_app::quick::Quick;
+
 use super::{AppState, close, current, lock};
 use crate::{drag, ui, window};
 
 /// The hotkey id, on the wheel window, of Escape pressed with the shortcut's modifiers.
 pub const ESCAPE: i32 = 2;
-
-const POLL: Duration = Duration::from_millis(30);
-/// The longest an action waits for the shortcut to be let go.
-const LIMIT: Duration = Duration::from_millis(1500);
-
-/// The wheel the shortcut holds open.
-pub struct Quick {
-    session: u32,
-    chord: (u32, u16),
-}
 
 fn down(vk: u16) -> bool {
     // SAFETY: only reads the keyboard state.
@@ -77,10 +69,6 @@ fn input_desktop() -> Option<String> {
     name.split(|&c| c == 0).next().map(String::from_utf16_lossy)
 }
 
-/// Keys that read as up only mean a release on the user's own desktop, with the wheel in front.
-fn may_pick(desktop: Option<&str>, front: isize, wheel: Option<isize>) -> bool {
-    desktop == Some("Default") && wheel.is_none_or(|wheel| wheel == front)
-}
 
 /// Holds the wheel `session` open while `chord` is held. Keys already up let go at once.
 pub fn arm(app: &AppState, session: u32, chord: (u32, u16)) {
@@ -93,13 +81,12 @@ pub fn arm(app: &AppState, session: u32, chord: (u32, u16)) {
             .as_ref()
             .is_some_and(|q| q.session == session)
         {
-            // Win pressed on top of the shortcut is meant for Windows.
-            let win = chord.0 & 0x8 == 0 && (down(0x5B) || down(0x5C));
-            if win || !all_down(chord, down) {
+            let keys = read(chord, down(0x5B) || down(0x5C), all_down(chord, down));
+            if keys != Keys::Held {
                 app.post(move |app| {
                     // Not the wheel that was opened since.
                     if current(app) == Some(session) {
-                        if win && !drag::active() {
+                        if keys == Keys::System && !drag::active() {
                             close(app, "release");
                         } else {
                             let_go(app);
@@ -115,8 +102,8 @@ pub fn arm(app: &AppState, session: u32, chord: (u32, u16)) {
 
 /// The shortcut of the open wheel, if it is held open by it.
 pub fn chord(app: &AppState) -> Option<(u32, u16)> {
-    let (session, chord) = lock(&app.quick).as_ref().map(|q| (q.session, q.chord))?;
-    (current(app) == Some(session)).then_some(chord)
+    let quick = (*lock(&app.quick))?;
+    quick.chord_of(current(app))
 }
 
 /// The wheel now stays until something closes it.
@@ -137,14 +124,13 @@ fn let_go(app: &AppState) {
     if chord(app).is_none() {
         return;
     }
-    // While a file is carried the wheel stays: hiding it would drop the file on what is behind.
-    if !drag::active() {
-        let front = window::foreground();
-        if may_pick(input_desktop().as_deref(), front, window::handle()) {
-            ui::let_go();
-        } else {
-            close(app, "away");
-        }
+    let dragging = drag::active();
+    // The desktop is only asked for when it counts.
+    let own = !dragging && input_desktop().as_deref() == Some("Default");
+    match released(dragging, own, window::foreground(), window::handle()) {
+        Released::Stays => {}
+        Released::Picks => ui::let_go(),
+        Released::Away => close(app, "away"),
     }
     // A wheel that stays is not let go of twice.
     disarm(app);
@@ -157,47 +143,10 @@ pub fn wait_up(app: &AppState, chord: (u32, u16), opened: u32) -> bool {
     wait(|| any_down(chord, down), another, LIMIT)
 }
 
-fn wait(held: impl Fn() -> bool, another: impl Fn() -> bool, limit: Duration) -> bool {
-    let end = Instant::now() + limit;
-    loop {
-        if another() {
-            return false;
-        }
-        if !held() {
-            return true;
-        }
-        if Instant::now() >= end {
-            return false;
-        }
-        thread::sleep(POLL / 2);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::wheel::fake;
-
-    #[test]
-    fn keys_up_on_another_desktop_or_in_front_of_another_program_pick_nothing() {
-        assert!(may_pick(Some("Default"), 5, Some(5)));
-        assert!(may_pick(Some("Default"), 5, None));
-        assert!(!may_pick(Some("Winlogon"), 5, Some(5)));
-        assert!(!may_pick(None, 5, Some(5)));
-        assert!(!may_pick(Some("Default"), 0, Some(5)));
-        assert!(!may_pick(Some("Default"), 6, Some(5)));
-    }
-
-    #[test]
-    fn a_wait_fails_while_the_keys_stay_down_or_another_wheel_opens() {
-        let limit = Duration::from_millis(50);
-        assert!(wait(|| false, || false, limit));
-        assert!(!wait(|| true, || false, limit));
-        assert!(!wait(|| false, || true, limit));
-        let began = Instant::now();
-        assert!(!wait(|| true, || true, LIMIT));
-        assert!(began.elapsed() < LIMIT);
-    }
 
     #[test]
     fn only_the_open_wheel_is_held_by_the_shortcut() {

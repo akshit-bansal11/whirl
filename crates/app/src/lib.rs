@@ -7,9 +7,12 @@
 )]
 
 pub mod converter;
+pub mod drag;
+pub mod escape;
 pub mod frame;
 pub mod icons;
 pub mod library_icons;
 pub mod motion;
+pub mod quick;
 pub mod svg;
 pub mod view;

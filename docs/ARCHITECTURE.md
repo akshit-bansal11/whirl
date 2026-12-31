@@ -7,7 +7,7 @@ Whirl is written in Rust and draws with Windows itself. There is no web engine.
 | Path | What it holds |
 | --- | --- |
 | `crates/core` | What needs no Windows: the config and its store, the wheel's geometry, layout and state, keys, drag rules, undo, the names of the library icons |
-| `crates/app` | What the app does and no system decides, so far: the converter's running and staging, what moves on the wheel, what a painter is told to draw, the icons. A system hands in what only it can do, through `Processes` and `Files`; for the movement, a function that waits for the screen |
+| `crates/app` | What the app does and no system decides, so far: what the open wheel does with the mouse, keys and timers, the rules of a drag wheel, Quick mode and Escape, the converter's running and staging, what moves on the wheel, what a painter is told to draw, the icons. A system hands in what only it can do, through `Processes` and `Files`; for the movement, a function that waits for the screen |
 | `src-tauri` | `whirl.exe`: tray, shortcut, wheel window, settings window, drag and drop, running actions, icons. The folder keeps its old name; Tauri is not used |
 | `crates/convert` | `whirl-convert.exe`: one module for each family of formats |
 | `crates/shell-test` | The tray, shortcut, single instance and shutdown code in a program of its own, driven by CI |
@@ -68,7 +68,7 @@ Whirl has no updater and no telemetry. Search opens the browser with the selecte
 ## What the tests cover
 
 - Unit tests in `crates/core`: config, geometry, state, keys, drag and undo.
-- Tests in `crates/app`, on Linux, macOS and Windows: the movement, SVG paths, and a conversion with a stand-in system.
+- Tests in `crates/app`, on Linux, macOS and Windows: the open wheel with a made-up clock, drag, Quick mode, Escape, the movement, SVG paths, and a conversion with a stand-in system.
 - Tests in `src-tauri`: the wheel as drawn, the settings window, and the job around the converter.
 - Tests in `crates/convert`: real conversions of each family, the media ones with `whirl-media.exe`.
 - `e2e/`: `shell-drive.ps1` drives the tray and shortcut, `smoke.mjs` drives the built program, `package-check.ps1` installs, upgrades and uninstalls the setup file.
