@@ -4,9 +4,10 @@ use std::path::PathBuf;
 
 use whirl_core::convert::Menu;
 use whirl_core::defaults::{System, for_system};
+use whirl_core::geometry::Hit;
 use whirl_core::links;
 use whirl_core::view::{Context, Mode, WheelModel, config_session, convert_session};
-use whirl_core::wheel_state::{Event, Hit, Key, State, step};
+use whirl_core::wheel_state::{Event, Key, State, step};
 use whirl_render::tiny_skia::{Color, Pixmap, PixmapPaint, Transform};
 use whirl_render::{Colours, Frame, Renderer, Surface};
 
