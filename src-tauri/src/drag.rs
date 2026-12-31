@@ -5,7 +5,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use whirl_core::drag::{DragEffect, DragEvent, DragState, step};
+use whirl_app::drag::Drag;
+use whirl_core::drag::{DragEffect, DragEvent};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
 use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_SWAPBUTTON};
 
@@ -16,17 +17,10 @@ use crate::{input, ui, window};
 const POLL: Duration = Duration::from_millis(30);
 /// How long the drag, then the drop, get to arrive before the wheel asks for a drop by hand.
 const OWN_DROP: Duration = Duration::from_millis(300);
-/// How long the pointer is moved, a pixel there and back, for the drag to be noticed.
-const NUDGE_MS: u64 = 600;
 
 struct Active {
-    session: u32,
-    state: DragState,
+    drag: Drag,
     opened: Instant,
-    /// The wheel has tried to end this drag itself.
-    tried: bool,
-    /// The button-up was sent: the drop that follows is ours.
-    sent: bool,
 }
 
 static ACTIVE: Mutex<Option<Active>> = Mutex::new(None);
@@ -55,9 +49,7 @@ pub fn active() -> bool {
 
 /// Whether the drag wheel still waits for the drag to come over it.
 pub fn waiting() -> bool {
-    lock(&ACTIVE)
-        .as_ref()
-        .is_some_and(|d| matches!(d.state, DragState::Waiting { .. }))
+    lock(&ACTIVE).as_ref().is_some_and(|a| a.drag.waiting())
 }
 
 /// Forgets the drag session. The poll thread then ends.
@@ -68,39 +60,27 @@ pub fn end() {
 /// Starts the drag session and the thread that watches the button and the time limits.
 pub fn watch(app: &AppState, session: u32) {
     *lock(&ACTIVE) = Some(Active {
-        session,
-        state: DragState::Waiting { since: 0 },
+        drag: Drag::new(session),
         opened: Instant::now(),
-        tried: false,
-        sent: false,
     });
     let app = app.clone();
     thread::spawn(move || {
         let mut back = false;
         loop {
             thread::sleep(POLL);
-            let (effect, unseen) = {
+            let tick = {
                 let mut guard = lock(&ACTIVE);
-                let Some(drag) = guard.as_mut().filter(|d| d.session == session) else {
+                let Some(active) = guard.as_mut().filter(|a| a.drag.session == session) else {
                     return;
                 };
-                if drag.state == DragState::Done {
-                    return;
-                }
-                let now = u64::try_from(drag.opened.elapsed().as_millis()).unwrap_or(u64::MAX);
-                // ButtonUp is ignored once released, so the grace period starts only once.
-                if !primary_button_down() {
-                    drag.state = step(drag.state, DragEvent::ButtonUp(now)).0;
-                }
-                let (next, effect) = step(drag.state, DragEvent::Tick(now));
-                drag.state = next;
-                (
-                    effect,
-                    matches!(next, DragState::Waiting { .. }) && now < NUDGE_MS,
-                )
+                let now = u64::try_from(active.opened.elapsed().as_millis()).unwrap_or(u64::MAX);
+                active.drag.tick(now, primary_button_down())
+            };
+            let Some(tick) = tick else {
+                return;
             };
             // Windows tells a drop target of a drag only when the pointer moves.
-            if unseen {
+            if tick.nudge {
                 let back_now = back;
                 back = !back;
                 app.post(move |_| {
@@ -111,9 +91,12 @@ pub fn watch(app: &AppState, session: u32) {
                     }
                 });
             }
-            if effect == DragEffect::Close {
+            if tick.close {
                 app.post(move |app| {
-                    if lock(&ACTIVE).as_ref().is_some_and(|d| d.session == session) {
+                    if lock(&ACTIVE)
+                        .as_ref()
+                        .is_some_and(|a| a.drag.session == session)
+                    {
                         wheel::close(app, "drag");
                     }
                 });
@@ -126,17 +109,18 @@ pub fn watch(app: &AppState, session: u32) {
 /// Feeds the state machine. `None` when the open wheel is not a drag wheel.
 fn feed(event: DragEvent) -> Option<(u32, DragEffect)> {
     let mut guard = lock(&ACTIVE);
-    let drag = guard.as_mut()?;
-    let (next, effect) = step(drag.state, event);
-    drag.state = next;
+    let drag = &mut guard.as_mut()?.drag;
+    let effect = drag.feed(event);
     Some((drag.session, effect))
 }
 
-/// Whether the drag of `session` is still waiting for something.
-fn open(session: u32) -> bool {
+/// The drag of `session`, if it is the one on.
+fn with_drag<R>(session: u32, f: impl FnOnce(&mut Drag) -> R) -> Option<R> {
     lock(&ACTIVE)
-        .as_ref()
-        .is_some_and(|d| d.session == session && d.state != DragState::Done)
+        .as_mut()
+        .map(|a| &mut a.drag)
+        .filter(|d| d.session == session)
+        .map(f)
 }
 
 /// Runs `task` on the wheel's thread after [`OWN_DROP`], if the drag of `session` is still on.
@@ -145,7 +129,7 @@ fn later(app: &AppState, session: u32, task: impl FnOnce(&AppState) + Send + 'st
     thread::spawn(move || {
         thread::sleep(OWN_DROP);
         app.post(move |app| {
-            if open(session) {
+            if with_drag(session, |d| d.open()) == Some(true) {
                 task(app);
             }
         });
@@ -163,9 +147,7 @@ pub fn expect(app: &AppState, session: u32) {
 
 /// Ends the accepted drag with a drop on our own wheel, so that the user does not have to.
 fn take(app: &AppState, session: u32) {
-    let armed = lock(&ACTIVE)
-        .as_ref()
-        .is_some_and(|d| d.session == session && d.state == DragState::Armed);
+    let armed = with_drag(session, |d| d.armed()) == Some(true);
     // Let go already: the drop is the user's own.
     if !armed || !primary_button_down() {
         return;
@@ -175,8 +157,8 @@ fn take(app: &AppState, session: u32) {
         give_up(app, session);
         return;
     }
-    if let Some(d) = lock(&ACTIVE).as_mut() {
-        d.sent = true;
+    if let Some(a) = lock(&ACTIVE).as_mut() {
+        a.drag.sent = true;
     }
     if !window::handle().is_some_and(input::release_drag_on) {
         give_up(app, session);
@@ -188,8 +170,8 @@ fn take(app: &AppState, session: u32) {
 /// The drop did not come about: it is left to the user.
 fn give_up(app: &AppState, session: u32) {
     tracing::info!("drag not taken");
-    if let Some(d) = lock(&ACTIVE).as_mut() {
-        d.sent = false;
+    if let Some(a) = lock(&ACTIVE).as_mut() {
+        a.drag.sent = false;
     }
     wheel::ask_for_drop(app, session);
 }
@@ -215,11 +197,7 @@ pub fn enter(app: &AppState, dragged: Dragged) -> bool {
             false
         }
     };
-    let first = taken
-        && lock(&ACTIVE)
-            .as_mut()
-            .filter(|d| d.session == session)
-            .is_some_and(|d| !std::mem::replace(&mut d.tried, true));
+    let first = taken && with_drag(session, Drag::first_try) == Some(true);
     if first {
         // After the answer to this call: the source has to get it first.
         app.post(move |app| take(app, session));
@@ -237,7 +215,7 @@ pub fn over(x: f64, y: f64) {
 /// What was dragged was released on the wheel. When it carries nothing the drop is ignored and
 /// the wheel closes; so does a drop before the formats are known. True when it was taken.
 pub fn dropped(app: &AppState, dragged: Dragged, at: Option<(f64, f64)>) -> bool {
-    let ours = lock(&ACTIVE).as_ref().is_some_and(|d| d.sent);
+    let ours = lock(&ACTIVE).as_ref().is_some_and(|a| a.drag.sent);
     let Some((session, _)) = feed(DragEvent::Drop) else {
         return false;
     };

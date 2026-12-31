@@ -54,6 +54,31 @@ pub trait Files {
     fn records(&self) -> Option<PathBuf>;
 }
 
+// A system handed over as a trait object is one too.
+impl<T: Processes + ?Sized> Processes for &T {
+    fn hold(&self, child: &Child, memory: u64) -> Option<Box<dyn Tree>> {
+        (**self).hold(child, memory)
+    }
+    fn physical_memory(&self) -> u64 {
+        (**self).physical_memory()
+    }
+    fn running(&self, pid: u32) -> bool {
+        (**self).running(pid)
+    }
+}
+
+impl<T: Files + ?Sized> Files for &T {
+    fn move_new(&self, from: &Path, to_dir: &Path, name: &str) -> Result<PathBuf, String> {
+        (**self).move_new(from, to_dir, name)
+    }
+    fn recycle(&self, folder: &Path) -> bool {
+        (**self).recycle(folder)
+    }
+    fn records(&self) -> Option<PathBuf> {
+        (**self).records()
+    }
+}
+
 /// What one whole conversion left behind.
 #[derive(Default)]
 pub struct Outcome {

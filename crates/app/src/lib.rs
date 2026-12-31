@@ -9,6 +9,8 @@
 pub mod addons;
 pub mod auto_icons;
 pub mod converter;
+pub mod drag;
+pub mod escape;
 pub mod frame;
 pub mod icons;
 pub mod library_icons;
@@ -16,9 +18,12 @@ pub mod logfile;
 pub mod motion;
 pub mod own_icons;
 pub mod places;
+pub mod quick;
 pub mod run;
+pub mod session;
 pub mod settings;
 pub mod svg;
 #[cfg(test)]
 mod testing;
 pub mod video;
+pub mod view;

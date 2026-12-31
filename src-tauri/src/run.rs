@@ -145,7 +145,7 @@ pub fn run(
         session,
         previous,
         &|| app.quitting(),
-        &|| app.host.open_settings(),
+        &|| app.host().open_settings(),
     )
 }
 
