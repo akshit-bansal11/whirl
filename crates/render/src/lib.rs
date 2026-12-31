@@ -526,11 +526,35 @@ impl Scene<'_> {
         }
         let [top, middle, low] = hub_text(state);
         let c = C as f32;
-        self.text(&top, (c, c - 16.0), 13.0, false, ink(colours.sub, 1.0, STILL));
-        self.text(&middle, (c, c + 6.0), 18.0, true, ink(colours.text, 1.0, STILL));
+        self.text(
+            &top,
+            (c, c - 16.0),
+            13.0,
+            false,
+            ink(colours.sub, 1.0, STILL),
+        );
+        self.text(
+            &middle,
+            (c, c + 6.0),
+            18.0,
+            true,
+            ink(colours.text, 1.0, STILL),
+        );
         let (low, more) = look::hub_low(&low);
-        self.text(low, (c, c + 27.0), 13.0, false, ink(colours.sub, 1.0, STILL));
-        self.text(more, (c, c + 42.0), 13.0, false, ink(colours.sub, 1.0, STILL));
+        self.text(
+            low,
+            (c, c + 27.0),
+            13.0,
+            false,
+            ink(colours.sub, 1.0, STILL),
+        );
+        self.text(
+            more,
+            (c, c + 42.0),
+            13.0,
+            false,
+            ink(colours.sub, 1.0, STILL),
+        );
     }
 }
 

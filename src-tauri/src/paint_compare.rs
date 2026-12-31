@@ -67,7 +67,9 @@ fn the_two_painters_draw_the_same_wheel() {
             let (mut sum, mut far, mut counted) = (0u64, 0u32, 0u32);
             let pairs = ours
                 .data()
-                .as_chunks::<4>().0.iter()
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .zip(theirs.data().as_chunks::<4>().0.iter());
             for (i, (a, b)) in pairs.enumerate() {
                 if in_text(i % side, i / side) {
