@@ -249,7 +249,7 @@ mod mac {
         let (mut found, mut shown, mut covering) = (false, 0, 0);
         for (i, (owner, bounds)) in windows.iter().enumerate() {
             eprintln!("window {owner} {bounds:?}");
-            if owner == "whirl" && bounds[3] > 60.0 {
+            if owner.eq_ignore_ascii_case("whirl") && bounds[3] > 60.0 {
                 shown += 1;
                 // Front first: what comes after in the list lies under this one.
                 if windows[i + 1..]
