@@ -21,7 +21,6 @@ use whirl_app::settings_ui::form::{self, Cmd, Field, Item, Style, Tile, Value};
 use whirl_app::settings_ui::layout::{self, Font, Kind, Measure as _, Rect};
 use whirl_app::settings_ui::session::{Effect, Pick, Session, Work};
 use whirl_app::settings_ui::wheel::keys;
-use whirl_core::editor::Spot;
 
 use super::super::sys::{Id, after, guard, ns, on_main, text};
 use super::super::{hotkey, ui};
@@ -713,21 +712,7 @@ fn pressed(win: &Rc<Win>, sender: &AnyObject) {
     };
     match done {
         Done::Press(cmd) => act(win, |session| session.press(cmd)),
-        // The rows are the middle, the eight slots, then the open submenu.
-        Done::Row(row) => act(win, |session| {
-            session.edit(|model| match row {
-                0 => {
-                    model.new_wheel = None;
-                    model.hub = true;
-                }
-                1..=8 => model.select(Spot::Slot(row - 1), true),
-                _ => {
-                    if let Some(slot) = model.ring {
-                        model.select(Spot::Child(slot, row - 9), false);
-                    }
-                }
-            })
-        }),
+        Done::Row(row) => act(win, |session| session.edit(|model| model.select_row(row))),
         Done::Change(field, at) => {
             act(win, |session| session.change(field, Value::Index(at)));
             if field == Field::Autostart {

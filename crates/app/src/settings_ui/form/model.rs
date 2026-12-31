@@ -267,6 +267,23 @@ impl Model {
         (rows, selected)
     }
 
+    /// Selects what a row of [`Model::rows`] names, for a window that shows the rows as a list.
+    pub fn select_row(&mut self, row: usize) {
+        let slots = 8;
+        match row {
+            0 => {
+                self.new_wheel = None;
+                self.hub = true;
+            }
+            _ if row <= slots => self.select(Spot::Slot(row - 1), true),
+            _ => {
+                if let Some(slot) = self.ring {
+                    self.select(Spot::Child(slot, row - slots - 1), false);
+                }
+            }
+        }
+    }
+
     /// Changes the wheel and follows the item, or says why not.
     pub(super) fn arrange(
         &mut self,
