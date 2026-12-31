@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use whirl_core::config::Body;
 use whirl_core::defaults::defaults;
+use whirl_core::editor::Spot;
 use whirl_core::validate::validate;
 
 use super::*;

@@ -32,9 +32,7 @@ fn items(wheel: &Wheel) -> Vec<Placed<'_>> {
         ));
     }
     let shown: Vec<_> = set.slots.iter().map(Option::as_ref).collect();
-    let fan = wheel
-        .ring
-        .and_then(|slot| fan_of(&shown, slot, wheel.sub));
+    let fan = wheel.ring.and_then(|slot| fan_of(&shown, slot, wheel.sub));
     if let Some((held, arc)) = fan {
         for (i, item) in held.into_iter().enumerate() {
             let name = (item.label.as_str(), item.icon.as_str());

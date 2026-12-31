@@ -407,7 +407,7 @@ fn new_item() -> Slot {
 #[test]
 fn a_new_item_is_put_where_it_is_meant_and_the_others_move_along() {
     let mut c = arranged();
-    let before = |spot| Dest::Before(spot);
+    let before = Dest::Before;
     assert_eq!(
         insert(&mut c, "set-a", before(Spot::Slot(1)), new_item()),
         Ok(Spot::Slot(1))
@@ -470,7 +470,7 @@ fn moving_reorders_and_goes_between_the_levels() {
         assert!(crate::validate::validate(&c).is_ok());
         (done, shape(&c))
     };
-    let before = |spot| Dest::Before(spot);
+    let before = Dest::Before;
     // Between two others, to the end, and onto where it is.
     let (done, now) = go(Spot::Slot(0), before(Spot::Slot(2)));
     assert_eq!((done, now[1].as_str()), (Ok(Spot::Slot(1)), "x"));

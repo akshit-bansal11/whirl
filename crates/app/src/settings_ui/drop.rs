@@ -6,7 +6,7 @@ use std::io::Read;
 use std::path::Path;
 
 use whirl_core::config::{Action, Slot};
-use whirl_core::editor::{Dest, Spot};
+use whirl_core::editor::Dest;
 use whirl_core::text::web_address;
 
 use super::form::{BAD_ADDRESS, Model, Tile};

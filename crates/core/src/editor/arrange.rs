@@ -401,7 +401,7 @@ fn renew(node: &mut Node) {
     }
 }
 
-fn node_at<'a>(tree: &'a mut Vec<Node>, at: Spot) -> Result<&'a mut Node, Refused> {
+fn node_at(tree: &mut Vec<Node>, at: Spot) -> Result<&mut Node, Refused> {
     let mut owners = at.path();
     let index = owners.pop().ok_or(Refused::Gone)?;
     list(tree, &owners)?.get_mut(index).ok_or(Refused::Gone)

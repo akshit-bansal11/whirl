@@ -400,7 +400,7 @@ impl Tile {
                     id: first.id,
                     label: first.label,
                     icon: first.icon,
-                    action: open(&app.1),
+                    action: Some(open(&app.1)),
                 }]);
             }
             _ => {}
