@@ -38,6 +38,11 @@ jobs:
         run: cargo clippy --locked -p whirl-core -p whirl-app -p whirl-render --all-targets -- -D warnings
       - name: Tests
         run: cargo test --locked --no-fail-fast -p whirl-core -p whirl-app -p whirl-render
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: wheel-pictures-portable
+          path: target/pictures-portable/
 
   windows:
     name: windows app and pictures
