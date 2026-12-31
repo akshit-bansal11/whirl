@@ -1,6 +1,7 @@
 //! Reading text files of unknown encoding, and writing them in a chosen one.
 
 use encoding_rs::{Encoding, UTF_8, UTF_16BE, UTF_16LE, WINDOWS_1252};
+#[cfg(windows)]
 use windows::Win32::Globalization::GetACP;
 
 /// The encoding of a Windows code page number.
@@ -19,6 +20,13 @@ pub fn codepage(page: u32) -> Option<&'static Encoding> {
 }
 
 /// What this computer takes text of no stated encoding to be.
+#[cfg(not(windows))]
+pub fn system_page() -> &'static Encoding {
+    WINDOWS_1252
+}
+
+/// What this computer takes text of no stated encoding to be.
+#[cfg(windows)]
 pub fn system_page() -> &'static Encoding {
     // SAFETY: a plain getter.
     codepage(unsafe { GetACP() }).unwrap_or(WINDOWS_1252)

@@ -1,6 +1,7 @@
 //! The media family: video and audio through `whirl-media.exe`, subtitles through our own code.
 
 mod audio;
+mod encoders;
 mod ffmpeg;
 mod subs;
 #[cfg(test)]
@@ -8,6 +9,8 @@ mod tests;
 mod video;
 
 use std::path::PathBuf;
+
+use encoders::{Encoders, name_of};
 
 use crate::{Ctx, Error, Family, Input, Job, Kind, Offer, Setting};
 
@@ -176,6 +179,11 @@ fn needs_choice(mut offer: Offer) -> Offer {
 }
 
 pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
+    offers_with(inputs, count, encoders::here())
+}
+
+/// The offers of a system that has these video encoders. What needs a missing one is left out.
+fn offers_with(inputs: &[Kind], count: usize, encoders: Encoders) -> Vec<Offer> {
     let format = Offer::format;
     let tool = Offer::tool;
     if all(inputs, SUBTITLES) {
@@ -199,19 +207,25 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
     if inputs.is_empty() {
         return Vec::new();
     }
+    let can = |codec: &str| name_of(encoders, codec).is_some();
+    let has_h264 = can("h264");
+    let codecs: Vec<_> = CODECS.iter().copied().filter(|c| can(c.0)).collect();
     let mp3 = format("mp3", "MP3", "FileMusic");
     let m4a = format("m4a", "M4A", "FileAudio")
         .options(&[("aac", "AAC", "AudioLines"), ("alac", "Lossless", "Gem")]);
     let wav = format("wav", "WAV", "AudioWaveform");
     let mut offers = Vec::new();
     if video {
-        let mp4 = format("mp4", "MP4", "FileVideo").options(CODECS);
-        // An MP4 is not made an MP4 again without saying with which codec.
-        offers.push(if all(inputs, &["mp4"]) {
-            needs_choice(mp4)
-        } else {
-            mp4
-        });
+        if !codecs.is_empty() {
+            let mut mp4 = format("mp4", "MP4", "FileVideo");
+            // One codec left needs no ring.
+            if codecs.len() > 1 {
+                mp4 = mp4.options(&codecs);
+                // An MP4 is not made an MP4 again without saying with which codec.
+                mp4.choose = all(inputs, &["mp4"]);
+            }
+            offers.push(mp4);
+        }
         offers.extend([
             format("gif", "GIF", "ImagePlay"),
             mp3,
@@ -246,12 +260,26 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
         )));
         offers.extend([crate::turns::rotate(), crate::turns::flip()]);
         offers.push(tool("mute", "Mute", "VolumeX"));
-        if count > 1 {
+        if count > 1 && has_h264 {
             offers.push(joining(tool("join", "Join", "Files")));
         }
         offers.push(needs_choice(
             tool("speed", "Speed", "Gauge").options(SPEEDS),
         ));
+        if !has_h264 {
+            // A MOV and a shared file are made with H.264 only.
+            offers.retain(|o| !matches!(o.id, "mov" | "share"));
+            // The other edits are made with VP9, which goes into an MKV where the file's own
+            // container has no encoder.
+            if !all(inputs, &["mkv", "webm", "avi"]) {
+                let edits = ["compress", "resize", "rotate", "flip", "speed"];
+                for offer in offers.iter_mut().filter(|o| edits.contains(&o.id)) {
+                    for choice in &mut offer.options {
+                        choice.note = Some("Saved as MKV".into());
+                    }
+                }
+            }
+        }
     } else {
         offers.extend([
             mp3,
@@ -297,4 +325,69 @@ pub fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
     }?;
     ctx.progress(1.0);
     Ok(result)
+}
+
+#[cfg(test)]
+mod offer_tests {
+    use super::*;
+
+    /// Every offer as `id(options)`, tools marked with `*`.
+    fn list(encoders: Encoders, extensions: &[&str]) -> String {
+        let kinds: Vec<Kind> = extensions.iter().map(|e| Kind::new(e)).collect();
+        offers_with(&kinds, kinds.len(), encoders)
+            .iter()
+            .map(|o| {
+                let options: Vec<_> = o.options.iter().map(|c| c.id.to_string()).collect();
+                let tool = if o.tool { "*" } else { "" };
+                format!("{tool}{}({})", o.id, options.join(","))
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    /// The Windows menu of videos, entry by entry: what another system lacks never changes it.
+    #[test]
+    fn windows_offers_everything() {
+        assert_eq!(
+            list(encoders::WINDOWS, &["mp4"]),
+            "mp4(h264,hevc,av1) gif() mp3() mkv() webm() mov() m4a(aac,alac) wav() avi() webp() \
+             audio() frames(second,ten,all) subtitles() *compress(light,medium,strong) \
+             *share(email,discord) *resize(1080,720,480) *rotate(l90,r90,l180,r180) *flip(h,v) \
+             *mute() *speed(0.5,0.75,1.25,1.5,2,4)"
+        );
+        assert_eq!(
+            list(encoders::WINDOWS, &["wmv", "mov"]),
+            "mp4(h264,hevc,av1) gif() mp3() mkv() webm() mov() m4a(aac,alac) wav() avi() webp() \
+             audio() frames(second,ten,all) subtitles() *compress(light,medium,strong) \
+             *share(email,discord) *resize(1080,720,480) *rotate(l90,r90,l180,r180) *flip(h,v) \
+             *mute() *join(selected,name,date) *speed(0.5,0.75,1.25,1.5,2,4)"
+        );
+        let offers = offers_with(&[Kind::new("mp4")], 1, encoders::WINDOWS);
+        assert!(offers[0].choose, "an MP4 to MP4 needs a codec");
+        let mut choices = offers.iter().flat_map(|o| &o.options);
+        assert!(choices.all(|c| c.note.is_none()));
+    }
+
+    #[test]
+    fn macos_offers_no_av1() {
+        for kinds in [&["mp4"][..], &["wmv", "mov"]] {
+            assert_eq!(
+                list(encoders::MAC, kinds),
+                list(encoders::WINDOWS, kinds).replace(",av1", "")
+            );
+        }
+    }
+
+    #[test]
+    fn linux_offers_only_what_it_can_make() {
+        for kinds in [&["mp4"][..], &["wmv", "mov"]] {
+            assert_eq!(
+                list(encoders::LINUX, kinds),
+                "gif() mp3() mkv() webm() m4a(aac,alac) wav() avi() webp() audio() \
+                 frames(second,ten,all) subtitles() *compress(light,medium,strong) \
+                 *resize(1080,720,480) *rotate(l90,r90,l180,r180) *flip(h,v) *mute() \
+                 *speed(0.5,0.75,1.25,1.5,2,4)"
+            );
+        }
+    }
 }

@@ -6,7 +6,7 @@ use lopdf::{Document, dictionary};
 
 use super::write::{Data, Paper, Picture, pdf};
 use crate::picture::img::Img;
-use crate::picture::wic;
+use crate::picture::system;
 use crate::testing::Bench;
 
 fn page(w: u32, h: u32) -> Picture {
@@ -31,10 +31,10 @@ fn pages(path: &Path) -> usize {
 }
 
 fn jpg() -> Vec<u8> {
-    wic::encode(
+    system::encode(
         &Img::new(96, 48, [10, 200, 10, 255]),
-        &wic::Options {
-            format: wic::Format::Jpg,
+        &system::Options {
+            format: system::Format::Jpg,
             quality: 90,
             tiff: 0,
             dpi: 0.0,
@@ -83,6 +83,7 @@ fn page_tools() {
     assert_eq!(pages(&two.run("merge", None).expect("merge")[0]), 6);
 }
 
+#[cfg(windows)]
 #[test]
 fn pages_to_pictures() {
     let bench = Bench::new(&[("a.pdf", &three())]);
@@ -90,7 +91,7 @@ fn pages_to_pictures() {
         let out = bench.run(to, None).expect(to);
         assert_eq!(out.len(), 3);
         let file = std::fs::read(&out[0]).expect("output");
-        let (img, _) = wic::decode(&file, false, 1 << 24).expect(to);
+        let (img, _) = system::decode(&file, false, 1 << 24).expect(to);
         // 96 pixels are 72 points are 1 inch, drawn at 150 DPI.
         assert_eq!((img.w, img.h), (150, 75), "{to}");
     }
@@ -149,6 +150,7 @@ fn compress_is_never_bigger() {
     }
 }
 
+#[cfg(windows)]
 #[test]
 fn grey_pages_are_grey_and_paper_stays_white() {
     let bench = Bench::new(&[("a.pdf", &pdf(&[page(48, 48)], Paper::A4, 100.0))]);
@@ -157,7 +159,7 @@ fn grey_pages_are_grey_and_paper_stays_white() {
     let bench = Bench::new(&[("g.pdf", &grey)]);
     let shot = bench.run("png", None).expect("render");
     let shot = std::fs::read(&shot[0]).expect("output");
-    let (img, _) = wic::decode(&shot, false, 1 << 24).expect("PNG");
+    let (img, _) = system::decode(&shot, false, 1 << 24).expect("PNG");
     for y in 0..img.h {
         for x in 0..img.w {
             let [r, g, b, _] = img.get(x, y);
