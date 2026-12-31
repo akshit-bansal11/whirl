@@ -5,7 +5,6 @@ param([Parameter(Mandatory)][string]$Rust)
 $ErrorActionPreference = 'Stop'
 $target = 'x86_64-pc-windows-msvc'
 $cratesIo = 'registry+https://github.com/rust-lang/crates.io-index'
-$own = 'whirl', 'whirl-core', 'whirl-convert'
 $rule = '=' * 80
 
 function Read-Text($path) { ([System.IO.File]::ReadAllText((Resolve-Path -LiteralPath $path)) -replace "`r`n", "`n").Trim() }
@@ -20,7 +19,10 @@ $unpackaged = @{ 'webview2-com' = 'webview2-rs.txt'; 'webview2-com-macros' = 'we
 
 $json = cargo metadata --format-version 1 --locked --filter-platform $target
 if ($LASTEXITCODE -ne 0) { throw 'cargo metadata failed' }
-$packages = ($json | ConvertFrom-Json).packages
+$metadata = $json | ConvertFrom-Json
+$packages = $metadata.packages
+# The workspace's own crates are not third parties.
+$own = @($packages | Where-Object id -in $metadata.workspace_members | ForEach-Object name)
 
 # The crate's own files, or for a git crate those at its repository root.
 function Get-Texts($name, $version) {
