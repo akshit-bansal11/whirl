@@ -274,19 +274,13 @@ fn each_icon_grid_has_a_name() {
     assert!(labels(&items(&model)).contains(&"Icons"));
 }
 
-/// A website item inside the submenu of the first slot, with a refused address typed in it.
-fn refused_in_a_submenu() -> Model {
-    let mut model = model();
-    model.add(Tile::Website, Dest::Before(Spot::Child(0, 5)));
-    model.type_value(None, "https:/".to_owned());
-    model
-}
-
 #[test]
 fn a_refused_address_stays_when_its_submenu_moves() {
-    let mut model = refused_in_a_submenu();
+    let mut model = model();
+    model.add(Tile::Snip, Dest::Before(Spot::Slot(1)));
+    model.add(Tile::Website, Dest::Before(Spot::Child(0, 5)));
+    model.type_value(None, "https:/".to_owned());
     let at = model.sel;
-    model.add(Tile::Command, Dest::Before(Spot::Slot(1)));
     model.move_item(Spot::Slot(0), Dest::Before(Spot::Slot(2)));
     assert!(model.has_typed());
     model.select(Spot::Slot(1), false);
@@ -304,9 +298,10 @@ fn at_child(at: Spot) -> usize {
 #[test]
 fn undo_on_another_item_keeps_a_refused_address() {
     let mut model = model();
-    model.add(Tile::Website, Dest::Before(Spot::Slot(1)));
+    model.add(Tile::Snip, Dest::Before(Spot::Slot(1)));
+    model.add(Tile::Website, Dest::Before(Spot::Slot(2)));
     model.type_value(None, "https:/".to_owned());
-    model.add(Tile::Command, Dest::Before(Spot::Slot(2)));
+    model.select(Spot::Slot(1), false);
     change(&mut model, Field::Name, Value::Text("Other".to_owned()));
     model.undo();
     assert!(model.has_typed());
