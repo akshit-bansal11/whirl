@@ -56,6 +56,11 @@ jobs:
             bash media-build/check.sh media-out/whirl-media
           '
 
+      # The same program on a glibc new enough for Cisco's library: there H.264 has to work.
+      - name: Check, on the runner's own glibc
+        run: bash media-build/check.sh media-out/whirl-media
+
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: whirl-media-${{ env.TARGET }}

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Asks the finished program what it can open, and under which licence it is. On Linux and macOS it
 # then makes and reads back every format the converter writes, and prints size and start time.
+# Every system, Windows too, has to read all pictures of an animated GIF. On Linux, what H.264 does
+# depends on the glibc this runs on, so it is run on the oldest and on a new one.
 #   media-build/check.sh <whirl-media> [wine]
 # No reader that opens other files, no device, no protocol but local files and pipes.
 set -euo pipefail
@@ -25,13 +27,21 @@ grep -q 'GNU Lesser General Public' <<<"$licence"
 grep -q 'version 2.1 of the License' <<<"$licence"
 echo "$name: demuxers, devices, protocols and licence are as they should be."
 
-# The Windows program's encoders are Windows' own; the converter's tests run it there.
-[[ $name != *.exe ]] || exit 0
-
 exe=$(cd "$(dirname "$exe")" && pwd)/$name
 work=$(mktemp -d)
 cd "$work"
-run() { "$exe" -hide_banner -nostdin -loglevel error -y "$@"; }
+run() { $wine "$exe" -hide_banner -nostdin -loglevel error -y "$@"; }
+
+# The GIF demuxer hands over blocks of bytes: only a parser cuts them into pictures.
+run -filter_complex 'testsrc2=s=64x64:r=10:d=1[v]' -map '[v]' -c:v gif moving.gif
+mkdir gif
+run -i moving.gif -fps_mode passthrough -c:v png -f image2 gif/%03d.png
+pictures=$(($(ls gif | wc -l)))
+[ "$pictures" = 10 ] || { echo "failed: $pictures of 10 pictures read from an animated GIF"; exit 1; }
+echo "ok: all 10 pictures of an animated GIF are read"
+# The Windows program's encoders are Windows' own; the converter's tests run it there.
+[[ $name != *.exe ]] || exit 0
+
 # <output> <arguments>: writes the file, then reads all of it back.
 make_file() {
   local out=$1
@@ -72,6 +82,71 @@ printf '1\n00:00:00,000 --> 00:00:01,000\nWhirl\n' > text.srt
 make_file text.vtt -i text.srt
 make_file text.ass -i text.srt
 
+# Pictures as the converter hands them over on Linux and macOS: in on stdin, out on stdout.
+# <input> <output> <input options> -- <output options>
+piped() {
+  local in=$1 out=$2 before=()
+  shift 2
+  while [ "$1" != -- ]; do before+=("$1"); shift; done
+  shift
+  "$exe" -hide_banner -loglevel error -protocol_whitelist pipe "${before[@]}" -i pipe:0 "$@" \
+    -f image2pipe pipe:1 < "$in" > "$out" && [ -s "$out" ]
+}
+# The width and height of a PNG, as hex.
+sides() { od -An -tx1 -j16 -N8 "$1" | tr -d ' \n'; }
+for compression in raw deflate lzw; do
+  piped still.png "$compression.tiff" -f png_pipe -- -c:v tiff -compression_algo "$compression"
+  piped "$compression.tiff" back.png -f tiff_pipe -frame_size "$(($(wc -c < "$compression.tiff")))" \
+    -- -frames:v 1 -c:v png
+  [ "$(sides back.png)" = "$(sides still.png)" ]
+  echo "ok: TIFF, $compression, written to and read from a pipe"
+done
+for format in jpg:jpeg_pipe bmp:bmp_pipe; do
+  piped "still.${format%:*}" back.png -f "${format#*:}" -- -frames:v 1 -c:v png
+  [ "$(sides back.png)" = "$(sides still.png)" ]
+  echo "ok: ${format%:*} read from a pipe"
+done
+
+# An icon of two sizes, put together here: the program writes none. The larger one is to be read.
+# <number> <bytes>: little-endian.
+le() {
+  local n=$1 i
+  for ((i = 0; i < $2; i++)); do
+    printf "\\$(printf '%03o' $((n & 255)))"
+    n=$((n >> 8))
+  done
+}
+icon() {
+  local small=$(($(wc -c < "$1"))) large=$(($(wc -c < "$2")))
+  le 0 2; le 1 2; le 2 2
+  le 16 1; le 16 1; le 0 2; le 1 2; le 32 2; le "$small" 4; le 38 4
+  le 0 1; le 0 1; le 0 2; le 1 2; le 32 2; le "$large" 4; le $((38 + small)) 4
+  cat "$1" "$2"
+}
+# <side> <output> [encoder options]
+square() {
+  local side=$1 out=$2
+  shift 2
+  run -filter_complex "testsrc2=s=${side}x$side:d=1[v]" -map '[v]' -frames:v 1 -c:v png -pix_fmt rgba \
+    "$@" -update 1 "$out"
+}
+square 16 16.png
+square 256 256.png
+square 256 loose.png -compression_level 0
+icon 16.png 256.png > small.ico
+icon 16.png loose.png > large.ico
+piped small.ico back.png -f ico -- -frames:v 1 -c:v png
+[ "$(sides back.png)" = 0000010000000100 ]
+run -f ico -i large.ico -frames:v 1 -c:v png -update 1 back.png
+[ "$(sides back.png)" = 0000010000000100 ]
+echo "ok: the larger picture of an icon, from a pipe and from a file"
+# Not asserted: a pipe cannot be read backwards, and the demuxer goes back to the first picture.
+if piped large.ico piped.png -f ico -- -frames:v 1 -c:v png && [ "$(sides piped.png)" = 0000010000000100 ]; then
+  echo "note: an icon of $(($(wc -c < large.ico))) bytes is read from a pipe"
+else
+  echo "note: an icon of $(($(wc -c < large.ico))) bytes is NOT read from a pipe"
+fi
+
 echo "$name: $(wc -c < "$exe" | tr -d ' ') bytes"
 TIMEFORMAT='20 starts took %R s'
 time (for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do "$exe" -version > /dev/null; done)
@@ -83,7 +158,18 @@ case $(uname -s) in
     ;;
   Linux)
     # With only the stand-in beside the program there is no H.264, and it says so.
-    if run -i source.mp4 -c:v libopenh264 -b:v 1M none.mp4; then echo "the stand-in encoded H.264"; exit 1; fi
+    # <log> <command>: it has to fail with an exit code of its own, not by a signal.
+    fails() {
+      local log=$1 code=0
+      shift
+      "$@" 2> "$log" || code=$?
+      cat "$log"
+      [ "$code" -gt 0 ] && [ "$code" -lt 128 ] || { echo "failed: exit code $code"; exit 1; }
+      echo "exit code $code"
+    }
+    h264=(-i source.mp4 -c:v libopenh264 -b:v 1M -c:a copy)
+    fails stub.log run "${h264[@]}" none.mp4
+    grep -q '\] Unable to create encoder' stub.log
     echo "ok: no H.264 without Cisco's library"
     # Cisco's binary, as a user would add it: a folder of its own, named in LD_LIBRARY_PATH.
     # Fetched here for this test only; it is never packed or shipped.
@@ -98,7 +184,19 @@ case $(uname -s) in
     bunzip2 -c openh264.bz2 > cisco/libopenh264.so.8
     echo "Cisco's library needs:"
     readelf -d cisco/libopenh264.so.8 | grep NEEDED
-    LD_LIBRARY_PATH=$work/cisco make_file h264.mp4 -i source.mp4 -c:v libopenh264 -b:v 1M -c:a copy
+    # Cisco's library asks for glibc 2.34. On an older one the loader stops the whole program as
+    # soon as the library is named, so a caller names it only where the glibc is new enough.
+    glibc=$(getconf GNU_LIBC_VERSION)
+    echo "$glibc"
+    if [ "$(printf '2.34\n%s\n' "${glibc#glibc }" | sort -V | head -n 1)" = 2.34 ]; then
+      LD_LIBRARY_PATH=$work/cisco make_file h264.mp4 "${h264[@]}"
+      made=$("$exe" -hide_banner -i h264.mp4 2>&1 || true)
+      grep 'Video: h264' <<<"$made"
+    else
+      LD_LIBRARY_PATH=$work/cisco fails old.log run "${h264[@]}" h264.mp4
+      grep -q "GLIBC_2.34' not found" old.log
+      echo "ok: on this glibc Cisco's library is refused by the loader, with no crash"
+    fi
     ;;
 esac
 

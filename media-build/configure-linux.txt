@@ -4,3 +4,4 @@
 @own --enable-libopenh264
 @video libopenh264,tiff
 @own --enable-parser=gif
+@own --enable-demuxer=image_tiff_pipe,ico
