@@ -76,13 +76,12 @@ impl Canvas<'_> {
             let brush = self.colour(colour, opacity);
             // SAFETY: drawing on our own target.
             unsafe {
-                self.target
-                    .DrawGeometry(
-                        path,
-                        brush,
-                        look::line_width(weight, pixels),
-                        &self.painter.round,
-                    );
+                self.target.DrawGeometry(
+                    path,
+                    brush,
+                    look::line_width(weight, pixels),
+                    &self.painter.round,
+                );
             }
         }
         Ok(true)

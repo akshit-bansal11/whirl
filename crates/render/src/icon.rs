@@ -83,7 +83,10 @@ fn body(
                 let _ = write!(out, r##"<path fill="#fff" fill-rule="evenodd" d="{d}"/>"##);
             }
             if !strokes.is_empty() {
-                let _ = write!(out, r#"<path {STROKE} stroke-width="{width}" d="{strokes}"/>"#);
+                let _ = write!(
+                    out,
+                    r#"<path {STROKE} stroke-width="{width}" d="{strokes}"/>"#
+                );
             }
             return Some((out, false));
         }
