@@ -475,7 +475,7 @@ mod tests {
     fn every_label_offered_stays_inside_its_slice() {
         use std::collections::BTreeSet;
         use whirl_core::geometry::{
-            child_arc, child_holds, ring_label, slot_holds, slot_label, text_width,
+            child_arc, child_holds, hub_name, ring_label, slot_holds, slot_label, text_width,
         };
 
         fn options(value: &Value, into: &mut BTreeSet<String>) {
@@ -497,6 +497,15 @@ mod tests {
                     }
                 }
             }
+        }
+        // The middle of the wheel shows every name of a slot whole.
+        for label in &slots {
+            let at = hub_name(label, &mut text_width);
+            let shown = format!("{} {}", at.text, at.more);
+            assert_eq!(shown.trim_end(), label);
+        }
+        for label in &children {
+            assert!(hub_name(label, &mut text_width).font >= 11.0);
         }
         for n in 1..=SLOTS {
             let width = 360.0 / n as f64;

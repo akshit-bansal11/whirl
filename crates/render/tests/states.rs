@@ -193,5 +193,12 @@ pub fn pictured() -> Vec<(&'static str, State, &'static [u32])> {
             .into_iter()
             .map(|(name, state)| (name, state, large)),
     );
+    // The middle shows the whole name of what is pointed at.
+    let mut pointed = page(
+        "Convert 2",
+        &["AVI", "WEBP", "Sound as it is", "Pictures", "Subtitles"],
+    );
+    pointed = step(pointed, Event::Hover(Hit::Slot(2))).0;
+    all.push(("labels-mp4-pointed", pointed, large));
     all
 }

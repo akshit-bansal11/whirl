@@ -22,10 +22,12 @@ use whirl_app::look::{
     about, about_centre, chain,
 };
 use whirl_app::motion::{Lit, Pose};
-use whirl_core::geometry::{C, CHAR, HUB, R, SIZE, pt, sector, text_width};
+use whirl_core::geometry::{C, CHAR, HUB, R, SIZE, hub_low_text, hub_name, pt, sector, text_width};
 use whirl_core::picture_icon;
 use whirl_core::view::WheelModel;
-use whirl_core::wheel_state::{Event, State, hub_text, label_width, note_of, shown, step};
+use whirl_core::wheel_state::{
+    Event, State, hub_middle, hub_text, label_width, note_of, shown, step,
+};
 
 pub use tiny_skia;
 pub use whirl_app::frame::Frame;
@@ -503,7 +505,15 @@ impl Scene<'_> {
         if let Some(progress) = state.progress {
             self.hold(progress, colours.text);
         }
-        let [top, middle, low] = hub_text(state);
+        let [top, _, low] = hub_text(state);
+        let middle = hub_middle(state);
+        let fonts = &mut self.renderer.fonts;
+        let mut width = |text: &str, font: f64, medium: bool| {
+            let line = fonts.line(&look::plain(text), Role::Wheel, font as f32, medium);
+            f64::from(line.width).min(text_width(text, font))
+        };
+        let name = hub_name(&middle, &mut |text, font| width(text, font, true));
+        let low = hub_low_text(&low, name.low_y, &mut |text, font| width(text, font, false));
         let c = C as f32;
         self.text(
             &top,
@@ -512,24 +522,16 @@ impl Scene<'_> {
             false,
             ink(colours.sub, 1.0, STILL),
         );
-        self.text(
-            &middle,
-            (c, c + 6.0),
-            18.0,
-            true,
-            ink(colours.text, 1.0, STILL),
-        );
+        for (line, y) in [(&name.text, name.text_y), (&name.more, name.more_y)] {
+            let with = ink(colours.text, 1.0, STILL);
+            self.text(line, (c, y as f32), name.font as f32, true, with);
+        }
+        let low_y = name.low_y as f32;
         let (low, more) = look::hub_low(&low);
-        self.text(
-            low,
-            (c, c + 27.0),
-            13.0,
-            false,
-            ink(colours.sub, 1.0, STILL),
-        );
+        self.text(low, (c, low_y), 13.0, false, ink(colours.sub, 1.0, STILL));
         self.text(
             more,
-            (c, c + 42.0),
+            (c, low_y + 15.0),
             13.0,
             false,
             ink(colours.sub, 1.0, STILL),

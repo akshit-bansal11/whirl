@@ -1,4 +1,4 @@
-//! Whirl for the systems other than Windows. So far here: Linux with X11.
+//! Whirl for the systems other than Windows: macOS, and Linux with X11.
 
 #![cfg_attr(
     not(test),
@@ -7,8 +7,12 @@
 
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "macos")]
+mod mac;
 
 fn main() {
     #[cfg(target_os = "linux")]
     linux::run();
+    #[cfg(target_os = "macos")]
+    mac::run();
 }
