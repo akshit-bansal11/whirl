@@ -106,6 +106,16 @@ pub fn ringed_states() -> Vec<(&'static str, State)> {
     .collect()
 }
 
+/// A page of the converter with these labels, as the converter has them.
+fn page(title: &str, labels: &[&str]) -> State {
+    let items: Vec<_> = labels
+        .iter()
+        .map(|label| serde_json::json!({"id": label, "label": label, "icon": "Image"}))
+        .collect();
+    let menu = serde_json::json!({"pages": [{"title": title, "items": items}]});
+    converting(&menu.to_string(), &[])
+}
+
 /// Name, state and the sides it is pictured at.
 pub fn pictured() -> Vec<(&'static str, State, &'static [u32])> {
     let ringed = [Event::Hover(Hit::Slot(0)), Event::Dwell(0)];
@@ -152,6 +162,32 @@ pub fn pictured() -> Vec<(&'static str, State, &'static [u32])> {
             large,
         ),
     ];
+    let pages: [(&str, &str, &[&str]); 3] = [
+        (
+            "labels-mp4-convert-2",
+            "Convert 2",
+            &["AVI", "WEBP", "Sound as it is", "Pictures", "Subtitles"],
+        ),
+        (
+            "labels-mp3-edit",
+            "Edit",
+            &["Compress", "Mono", "Even loudness", "Speed"],
+        ),
+        (
+            "labels-pdf-edit",
+            "Edit",
+            &[
+                "Split pages",
+                "Compress",
+                "Rotate",
+                "Keep pages",
+                "Remove info",
+                "Greyscale",
+                "Pages a sheet",
+            ],
+        ),
+    ];
+    all.extend(pages.map(|(name, title, labels)| (name, page(title, labels), large)));
     all.extend(
         ringed_states()
             .into_iter()

@@ -4,6 +4,8 @@
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex, PoisonError};
 
+use crate::wheel_state::{clip, label_width};
+
 pub const SIZE: f64 = 520.0;
 pub const C: f64 = 260.0;
 pub const OUTER: f64 = 257.0;
@@ -160,30 +162,56 @@ static OFFSETS: LazyLock<Vec<(i32, i32)>> = LazyLock::new(|| {
     offsets
 });
 
-fn inside(rect: Rect, a0: f64, a1: f64) -> bool {
-    let Rect {
-        left,
-        top,
-        right,
-        bottom,
-    } = rect;
-    // The point of the box nearest the centre clears the inner edge.
-    let near = (C.max(left).min(right) - C).hypot(C.max(top).min(bottom) - C);
-    if near < G + MARGIN {
-        return false;
+/// Where a box may be: between two circles and, `side` away, between two straight edges.
+#[derive(Clone, Copy)]
+struct Room {
+    near: f64,
+    far: f64,
+    side: f64,
+    /// Sine and cosine of the two edges. `None`: the sector is the whole ring.
+    edges: Option<[(f64, f64); 2]>,
+}
+
+impl Room {
+    fn new(near: f64, far: f64, side: f64, a0: f64, a1: f64) -> Room {
+        let edge = |deg: f64| ((deg * std::f64::consts::PI) / 180.0).sin_cos();
+        Room {
+            near,
+            far,
+            side,
+            edges: (a1 - a0 <= 181.0).then(|| [edge(a0), edge(a1)]),
+        }
     }
-    [(left, top), (right, top), (left, bottom), (right, bottom)]
-        .iter()
-        .all(|&(x, y)| {
-            let dx = x - C;
-            let dy = y - C;
-            // Distance clockwise past the edge that starts at `deg`.
-            let past = |deg: f64| {
-                let t = (deg * std::f64::consts::PI) / 180.0;
-                dx * t.cos() + dy * t.sin()
-            };
-            dx.hypot(dy) <= OUTER - MARGIN && past(a0) >= SIDE && past(a1) <= -SIDE
-        })
+
+    fn holds(&self, rect: Rect) -> bool {
+        let Rect {
+            left,
+            top,
+            right,
+            bottom,
+        } = rect;
+        // The point of the box nearest the centre clears the inner edge.
+        let near = (C.max(left).min(right) - C).hypot(C.max(top).min(bottom) - C);
+        if near < self.near {
+            return false;
+        }
+        [(left, top), (right, top), (left, bottom), (right, bottom)]
+            .iter()
+            .all(|&(x, y)| {
+                let dx = x - C;
+                let dy = y - C;
+                // Distance clockwise past an edge.
+                let past = |(sin, cos): (f64, f64)| dx * cos + dy * sin;
+                dx.hypot(dy) <= self.far
+                    && self
+                        .edges
+                        .is_none_or(|[a, b]| past(a) >= self.side && past(b) <= -self.side)
+            })
+    }
+}
+
+fn inside(rect: Rect, a0: f64, a1: f64) -> bool {
+    Room::new(G + MARGIN, OUTER - MARGIN, SIDE, a0, a1).holds(rect)
 }
 
 fn place(x: f64, y: f64, font: f64) -> Label {
@@ -237,6 +265,180 @@ pub fn outer_label(a0: f64, a1: f64, chars: usize) -> Label {
         .unwrap_or_else(PoisonError::into_inner)
         .entry((a0.to_bits(), a1.to_bits(), chars))
         .or_insert_with(|| search_label(a0, a1, chars))
+}
+
+/// The icon of an inner slot.
+pub const SLOT_ICON: f64 = 24.0;
+// From one line of a two-line label to the next, beyond the font.
+const LEADING: f64 = 2.0;
+
+/// An icon over a label of one or two lines.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Fitted {
+    /// The middle of the icon and of every line.
+    pub x: f64,
+    pub icon_y: f64,
+    /// The baseline of the first line.
+    pub text_y: f64,
+    /// From the baseline of the first line to that of the second.
+    pub line: f64,
+    pub font: f64,
+    pub text: String,
+    /// The second line, empty when there is none.
+    pub more: String,
+}
+
+/// How wide a text is at a font size, when nothing better than the wheel font is known.
+pub fn text_width(text: &str, font: f64) -> f64 {
+    label_width(text) as f64 * CHAR * font
+}
+
+type Measure<'a> = &'a mut dyn FnMut(&str, f64) -> f64;
+
+/// The boxes of the lines, or `false` when one of them or the icon leaves the room.
+fn holds(room: &Room, at: &Fitted, icon: f64, width: Measure<'_>) -> bool {
+    let square = Rect {
+        left: at.x - icon / 2.0,
+        top: at.icon_y - icon / 2.0,
+        right: at.x + icon / 2.0,
+        bottom: at.icon_y + icon / 2.0,
+    };
+    [(&at.text, at.text_y), (&at.more, at.text_y + at.line)]
+        .into_iter()
+        .filter(|(text, _)| !text.is_empty())
+        .all(|(text, baseline)| {
+            let half = width(text, at.font) / 2.0;
+            room.holds(Rect {
+                left: at.x - half,
+                top: baseline - at.font * 0.8,
+                right: at.x + half,
+                bottom: baseline + at.font * 0.2,
+            })
+        })
+        && room.holds(square)
+}
+
+/// Whether all of an inner slot's icon and label is inside the slot between `a0` and `a1`.
+pub fn slot_holds(at: &Fitted, a0: f64, a1: f64, width: Measure<'_>) -> bool {
+    // Half of the drawn gap of 1.5, plus the margin.
+    let room = Room::new(HUB + 4.0 + MARGIN, R - MARGIN, 0.75 + MARGIN, a0, a1);
+    holds(&room, at, SLOT_ICON, width)
+}
+
+/// The same for a child of the second level.
+pub fn child_holds(at: &Fitted, a0: f64, a1: f64, width: Measure<'_>) -> bool {
+    let room = Room::new(G + MARGIN, OUTER - MARGIN, SIDE, a0, a1);
+    holds(&room, at, ICON, width)
+}
+
+/// The two parts of `label`, broken at the space that makes the longer one shortest.
+fn halves(label: &str, font: f64, width: Measure<'_>) -> Option<(String, String)> {
+    label
+        .match_indices(' ')
+        .map(|(at, _)| (label[..at].trim_end(), label[at + 1..].trim_start()))
+        .filter(|(a, b)| !a.is_empty() && !b.is_empty())
+        .map(|(a, b)| (width(a, font).max(width(b, font)), a, b))
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, a, b)| (a.to_owned(), b.to_owned()))
+}
+
+/// Tries the label on one line and on two at each font, then cut ever shorter at the smallest.
+/// `place` answers where a pair of lines goes, if it goes anywhere.
+fn shrink(
+    label: &str,
+    width: Measure<'_>,
+    mut place: impl FnMut(&str, &str, f64, Measure<'_>) -> Option<Fitted>,
+) -> Option<Fitted> {
+    for font in FONTS {
+        if let Some(at) = place(label, "", font, &mut *width) {
+            return Some(at);
+        }
+        if let Some((a, b)) = halves(label, font, &mut *width)
+            && let Some(at) = place(&a, &b, font, &mut *width)
+        {
+            return Some(at);
+        }
+    }
+    let font = FONTS[FONTS.len() - 1];
+    let pair = halves(label, font, &mut *width);
+    (1..label_width(label)).rev().find_map(|max| {
+        let two = pair
+            .as_ref()
+            .and_then(|(a, b)| place(&clip(a, max), &clip(b, max), font, &mut *width));
+        two.or_else(|| place(&clip(label, max), "", font, &mut *width))
+    })
+}
+
+/// An inner slot between `a0` and `a1`: the icon and the label where they always are, and only a
+/// label too wide for that is broken, made smaller or cut.
+pub fn slot_label(a0: f64, a1: f64, label: &str, width: Measure<'_>) -> Fitted {
+    let (r0, r1) = (HUB + 4.0, R);
+    let (x, y) = pt((r0 + r1) / 2.0 + r1 * 0.03, (a0 + a1) / 2.0);
+    let at = |text: &str, more: &str, font: f64| {
+        let line = font + LEADING;
+        let up = if more.is_empty() { 0.0 } else { line / 2.0 };
+        Fitted {
+            x,
+            icon_y: y - 10.0 - up,
+            text_y: y + 18.0 - up,
+            line,
+            font,
+            text: text.to_owned(),
+            more: more.to_owned(),
+        }
+    };
+    let fitted = shrink(label, width, |text, more, font, width| {
+        // The first font is today's, where a short label needs no other look.
+        let place = at(text, more, font);
+        slot_holds(&place, a0, a1, width).then_some(place)
+    });
+    fitted.unwrap_or_else(|| at(&clip(label, 1), "", FONTS[0]))
+}
+
+/// A child of the second level between `a0` and `a1`. A short label stays where [`outer_label`]
+/// puts it; a longer one gets two lines, a smaller font or, at last, is cut.
+pub fn ring_label(a0: f64, a1: f64, label: &str, width: Measure<'_>) -> Fitted {
+    let old = |text: &str| {
+        let at = outer_label(a0, a1, label_width(text));
+        Fitted {
+            x: at.x,
+            icon_y: at.icon_y,
+            text_y: at.text_y,
+            line: at.font + LEADING,
+            font: at.font,
+            text: text.to_owned(),
+            more: String::new(),
+        }
+    };
+    if label_width(label) <= LABEL_MAX {
+        let at = old(label);
+        if child_holds(&at, a0, a1, &mut *width) {
+            return at;
+        }
+    }
+    let (px, py) = pt((G + OUTER) / 2.0, (a0 + a1) / 2.0);
+    let fitted = shrink(label, width, |text, more, font, width| {
+        let line = font + LEADING;
+        let below = if more.is_empty() { 0.0 } else { line };
+        let top = -(ICON + ICON_GAP + font + below) / 2.0;
+        let mut at = Fitted {
+            x: px,
+            icon_y: py + top + ICON / 2.0,
+            text_y: py + top + ICON + ICON_GAP + font * 0.8,
+            line,
+            font,
+            text: text.to_owned(),
+            more: more.to_owned(),
+        };
+        let (icon_y, text_y) = (at.icon_y, at.text_y);
+        OFFSETS.iter().find_map(|&(dx, dy)| {
+            at.x = px + f64::from(dx);
+            at.icon_y = icon_y + f64::from(dy);
+            at.text_y = text_y + f64::from(dy);
+            child_holds(&at, a0, a1, &mut *width).then(|| at.clone())
+        })
+    });
+    fitted.unwrap_or_else(|| old(&clip(label, LABEL_MAX)))
 }
 
 /// sRGB `0xRRGGBB` as linear light.
@@ -629,5 +831,93 @@ mod tests {
             let y = (C - r) as f32;
             assert_eq!(hit(C as f32, y, 8, ring), Hit::Child(1), "{r}");
         }
+    }
+
+    /// The angles of slot `i` of `slots`, as the painters have them.
+    fn slot_angles(i: usize, slots: usize) -> (f64, f64) {
+        let width = 360.0 / slots as f64;
+        let shave = if slots > 1 { 0.0 } else { 0.05 };
+        ((i as f64 - 0.5) * width, (i as f64 + 0.5) * width - shave)
+    }
+
+    fn assert_slot(at: &Fitted, a0: f64, a1: f64) {
+        assert!(at.font >= 11.0, "{at:?}");
+        assert!(slot_holds(at, a0, a1, &mut text_width), "{a0} {a1}: {at:?}");
+    }
+
+    fn assert_child(at: &Fitted, a0: f64, a1: f64) {
+        assert!(at.font >= 11.0, "{at:?}");
+        assert!(
+            child_holds(at, a0, a1, &mut text_width),
+            "{a0} {a1}: {at:?}"
+        );
+    }
+
+    #[test]
+    fn every_label_stays_inside_its_slice() {
+        let defaults = crate::defaults::defaults();
+        let slots = defaults.sets.iter().flat_map(|s| s.slots.iter().flatten());
+        let mut labels: Vec<String> = slots.map(|s| s.label.clone()).collect();
+        labels.extend(
+            [
+                "Sound as it is",
+                "Even loudness",
+                "Pages a sheet",
+                "Remove info",
+                "For sharing",
+                "Pneumonoultramicroscopicsilicovolcanoconi",
+                "Звук как есть, без изменений",
+                "音声をそのまま保存します",
+                "الصوت كما هو",
+                "ध्वनि जैसी है वैसी",
+            ]
+            .map(str::to_owned),
+        );
+        for label in &labels {
+            for n in 1..=8 {
+                for i in 0..n {
+                    let (a0, a1) = slot_angles(i, n);
+                    assert_slot(&slot_label(a0, a1, label, &mut text_width), a0, a1);
+                    for count in 1..=8 {
+                        let arc = child_arc(i, n, count);
+                        let (a0, a1) = (arc.start - arc.width / 2.0, arc.start + arc.width / 2.0);
+                        assert_child(&ring_label(a0, a1, label, &mut text_width), a0, a1);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_short_label_is_where_it_was() {
+        for n in 1..=8 {
+            for i in 0..n {
+                let (a0, a1) = slot_angles(i, n);
+                let at = slot_label(a0, a1, "Files", &mut text_width);
+                let (x, y) = pt((HUB + 4.0 + R) / 2.0 + R * 0.03, (a0 + a1) / 2.0);
+                assert_eq!(
+                    (at.x, at.icon_y, at.text_y, at.font, at.text.as_str()),
+                    (x, y - 10.0, y + 18.0, 13.0, "Files")
+                );
+                let arc = child_arc(i, n, 5);
+                let (a0, a1) = (arc.start - arc.width / 2.0, arc.start + arc.width / 2.0);
+                let at = ring_label(a0, a1, "Files", &mut text_width);
+                let was = outer_label(a0, a1, 5);
+                assert_eq!(
+                    (at.x, at.icon_y, at.text_y, at.font, at.more.as_str()),
+                    (was.x, was.icon_y, was.text_y, was.font, "")
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_wide_label_is_broken_at_a_space() {
+        let (a0, a1) = slot_angles(0, 8);
+        let at = slot_label(a0, a1, "Sound as it is", &mut text_width);
+        assert_eq!(
+            (at.text.as_str(), at.more.as_str(), at.font),
+            ("Sound", "as it is", 13.0)
+        );
     }
 }
