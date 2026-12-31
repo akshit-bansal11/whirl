@@ -309,8 +309,8 @@ extern "C-unwind" fn mouse_down(view: *mut AnyObject, _: Sel, event: Id) {
     guard(|| ui::press(location(view, event)));
 }
 
-extern "C-unwind" fn mouse_up(view: *mut AnyObject, _: Sel, event: Id) {
-    guard(|| ui::release(location(view, event)));
+extern "C-unwind" fn mouse_up(_: *mut AnyObject, _: Sel, _: Id) {
+    guard(ui::release);
 }
 
 extern "C-unwind" fn right_down(_: *mut AnyObject, _: Sel, _: Id) {
@@ -336,6 +336,10 @@ extern "C-unwind" fn scroll(_: *mut AnyObject, _: Sel, event: Id) {
 
 extern "C-unwind" fn key_down(_: *mut AnyObject, _: Sel, event: Id) {
     guard(|| ui::key_down(event));
+}
+
+extern "C-unwind" fn key_equivalent(_: *mut AnyObject, _: Sel, event: Id) -> Bool {
+    Bool::new(guard(|| ui::undo_key(event)))
 }
 
 extern "C-unwind" fn key_up(_: *mut AnyObject, _: Sel, event: Id) {
@@ -405,6 +409,10 @@ fn view_class() -> Option<&'static AnyClass> {
         for (selector, function) in events {
             view.add_method(selector, function);
         }
+        view.add_method(
+            sel!(performKeyEquivalent:),
+            key_equivalent as extern "C-unwind" fn(_, _, _) -> _,
+        );
         view.add_method(
             sel!(acceptsFirstResponder),
             yes as extern "C-unwind" fn(_, _) -> _,

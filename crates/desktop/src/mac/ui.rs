@@ -115,12 +115,6 @@ impl Ui {
         ((x * SIZE / size) as f32, (y * SIZE / size) as f32)
     }
 
-    fn on_undo(&self, (x, y): (f32, f32)) -> bool {
-        renderer(|renderer| renderer.undo_button(&self.view.state)).is_some_and(
-            |[left, top, right, bottom]| (left..=right).contains(&x) && (top..=bottom).contains(&y),
-        )
-    }
-
     fn draw(&mut self) {
         let (Some((_, scale)), Some(session)) = (self.bounds, self.view.model_session()) else {
             return;
@@ -309,7 +303,7 @@ fn in_session(app: &AppState, effect: Effect) {
                 let _ = session::activate(app, session, &item);
             } else {
                 // Its release never arrived.
-                run(Input::Release { on_undo: false });
+                run(Input::Release);
             }
         }
         Effect::CancelHold => session::cancel_hold(app),
@@ -421,19 +415,38 @@ pub fn drag_over(at: (f64, f64)) {
 }
 
 pub fn press(at: (f64, f64)) {
-    let Some((x, y)) = with(|ui| ui.units(at)) else {
-        return;
-    };
-    let on_undo = with(|ui| ui.on_undo((x, y))) == Some(true);
-    run(Input::Press { x, y, on_undo });
+    if let Some((x, y)) = with(|ui| ui.units(at)) {
+        run(Input::Press { x, y });
+    }
 }
 
-pub fn release(at: (f64, f64)) {
-    let on_undo = with(|ui| {
-        let at = ui.units(at);
-        ui.on_undo(at)
-    }) == Some(true);
-    run(Input::Release { on_undo });
+pub fn release() {
+    run(Input::Release);
+}
+
+/// Command+Z takes the last conversion back; a held key does it once. False for any other key.
+pub fn undo_key(event: Id) -> bool {
+    // SAFETY: `event` is the key event this call arrived with.
+    let (flags, repeat, typed): (usize, bool, Id) = unsafe {
+        (
+            msg_send![event, modifierFlags],
+            msg_send![event, isARepeat],
+            msg_send![event, charactersIgnoringModifiers],
+        )
+    };
+    let flags = flags as u64;
+    let others = flags & !hotkey::COMMAND;
+    if flags & hotkey::COMMAND == 0
+        || others & hotkey::SHIFT != 0
+        || modified(others)
+        || !text(typed).is_some_and(|it| it.eq_ignore_ascii_case("z"))
+    {
+        return false;
+    }
+    if !repeat {
+        run(Input::Undo);
+    }
+    true
 }
 
 pub fn secondary() {
