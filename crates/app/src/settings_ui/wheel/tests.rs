@@ -57,12 +57,12 @@ fn a_refused_address_goes_with_its_item_out_of_a_submenu() {
 fn a_late_picture_follows_its_item_out_of_a_submenu() {
     let mut model = model();
     model.add(Tile::App, Spot::Child(0, 5));
-    let key = model.key().expect("item");
+    let item = model.key().expect("item");
     key(&mut model, 0x26, true);
     assert!(matches!(model.sel, Spot::Slot(_)));
     let at = model.sel;
     model.select(Spot::Slot(2), false);
-    assert!(model.give_icon(&key, "pic:0123456789abcdef"));
+    assert!(model.give_icon(&item, "pic:0123456789abcdef"));
     let icon = model.face_at(at).map(|f| f.icon.to_owned());
     assert_eq!(icon.as_deref(), Some("pic:0123456789abcdef"));
 }
