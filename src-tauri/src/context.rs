@@ -7,7 +7,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use index_apps::com::ComGuard;
-use whirl_core::config::Config;
+use whirl_app::session::choose;
 use whirl_core::view::{Context, Mode, Session, config_session};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::Win32::UI::Accessibility::{CUIAutomation, IUIAutomation};
@@ -83,17 +83,6 @@ fn uia_reader() -> impl FnMut() -> Option<String> {
             return None;
         }
         win::uia::selected_text_uia().ok().flatten()
-    }
-}
-
-/// Selected text wins, then a listed app, then the everyday wheel.
-fn choose<'a>(cfg: &Config, selection: Option<&str>, exe: Option<&'a str>) -> Context<'a> {
-    if selection.is_some() {
-        return Context::Text;
-    }
-    match exe {
-        Some(exe) if cfg.apps.iter().any(|app| app.exe == exe) => Context::App(exe),
-        _ => Context::Everyday,
     }
 }
 
