@@ -839,11 +839,15 @@ jobs:
         run: cargo build --locked --release -p whirl-desktop -p whirl-convert --features whirl-desktop/e2e --bins
 
       - name: X screen, window manager and the programs that drive it
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb openbox picom xdotool x11-xserver-utils hsetroot imagemagick libglib2.0-bin python3-gi gir1.2-gtk-3.0 fontconfig fonts-dejavu-core python3-xlib xclip xdg-utils jq at-spi2-core
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb openbox picom xdotool x11-xserver-utils hsetroot imagemagick libglib2.0-bin python3-gi gir1.2-gtk-3.0 fontconfig fonts-dejavu-core python3-xlib xclip xdg-utils jq at-spi2-core x11-xkb-utils
 
       - name: Drive the app
         timeout-minutes: 12
         run: dbus-run-session -- bash crates/desktop/ci/x11.sh target/release linux-app-out
+
+      - name: Drive the settings window
+        timeout-minutes: 10
+        run: dbus-run-session -- bash crates/desktop/ci/settings.sh target/release linux-app-out
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

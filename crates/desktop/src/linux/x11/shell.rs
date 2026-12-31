@@ -12,6 +12,7 @@ use whirl_core::store::Loaded;
 use whirl_core::view::{Mode, Session, WheelModel, config_session};
 use x11rb::protocol::xproto::AtomEnum;
 
+use super::super::settings::window as settings;
 use super::super::{files, portal, tray};
 use super::{Msg, drag, keys, launch, send, ui, window, x};
 
@@ -28,7 +29,7 @@ fn say(text: &'static str) {
 
 static APP: std::sync::OnceLock<AppState> = std::sync::OnceLock::new();
 
-/// For the run that drives the app, until a window shows these: what the settings would be told.
+/// For the run that drives the app: what the settings are told.
 #[cfg(feature = "e2e")]
 fn report(app: AppState) {
     use super::super::settings::app::LinuxSettings;
@@ -69,7 +70,9 @@ impl Host for Program {
         if let Some(app) = APP.get() {
             report(app.clone());
         }
-        say(tray::NO_SETTINGS);
+        if let Some(app) = APP.get() {
+            settings::open(app.clone());
+        }
     }
 
     fn open_addons(&self) {
@@ -77,7 +80,8 @@ impl Host for Program {
     }
 
     fn quit(&self) {
-        send(Msg::Quit);
+        // Not before the settings have saved, or been told what to do with what they cannot.
+        settings::close(Box::new(|| send(Msg::Quit)));
     }
 }
 

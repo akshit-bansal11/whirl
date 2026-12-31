@@ -8,8 +8,8 @@ mod launched;
 mod secret;
 mod shell;
 mod ui;
-mod window;
-mod x;
+pub(super) mod window;
+pub(super) mod x;
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -145,6 +145,7 @@ pub fn run(loaded: Loaded, config: PathBuf, socket: PathBuf, settings: bool) {
 fn chosen(app: &AppState, command: tray::Command) {
     match command {
         tray::Command::Open => session::open(app),
+        tray::Command::Settings => app.host().open_settings(),
         tray::Command::Undo => converting::undo(app),
         tray::Command::Cancel => converting::cancel(app),
         tray::Command::Quit => {

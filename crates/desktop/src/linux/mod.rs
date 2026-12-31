@@ -4,15 +4,13 @@
 mod desktop;
 mod files;
 mod portal;
-// The state of the window's controls is only tested until the window is there to draw it.
-#[cfg(any(test, feature = "e2e"))]
 mod settings {
-    #[cfg(feature = "e2e")]
     pub mod app;
-    #[cfg(test)]
+    mod draw;
     mod field;
-    #[cfg(test)]
+    mod keys;
     mod widgets;
+    pub mod window;
 }
 mod sys;
 mod system;

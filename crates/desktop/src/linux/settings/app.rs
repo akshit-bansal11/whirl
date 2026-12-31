@@ -1,6 +1,5 @@
-//! What the settings window will do to the app on Linux: `whirl_app::settings::App`, the list of
-//! installed programs and the start at sign-in. The window is not written yet, so only the build
-//! that the run drives (`e2e`) has this.
+//! What the settings window does to the app on Linux: `whirl_app::settings::App`, the list of
+//! installed programs and the start at sign-in.
 
 use std::collections::HashSet;
 use std::ffi::OsString;

@@ -156,8 +156,10 @@ timeout 10 "$bin/whirl"
 check "a second start leaves" test $? -eq 0
 check "and says so" seen "already running"
 check "and the running copy is asked for its settings" seen "settings asked"
-check "which says it has none yet" seen 'note=Some("The settings window is not on Linux yet'
+check "which opens them" seen "settings open ms="
+sleep 1
 xdotool key Escape
+check "and Escape closes them" seen "settings closed"
 sleep 1
 
 echo "== a file dropped on a slice converts"
