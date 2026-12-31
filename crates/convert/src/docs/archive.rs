@@ -1095,6 +1095,18 @@ mod tests {
                 assert_eq!(read_mark(&out[0]).unwrap().as_deref(), expected, "{to}");
             }
         }
+        // Data and sheets whose usual program can run something from them.
+        let sheet = Bench::new(&[("a.csv", b"a,b\n1,2\n")]);
+        let xlsx = std::fs::read(&sheet.run("xlsx", None).unwrap()[0]).unwrap();
+        for (name, bytes, to) in [
+            ("a.json", &br#"{"a":1}"#[..], "xml"),
+            ("a.xlsx", &xlsx[..], "csv"),
+        ] {
+            let bench = Bench::new(&[(name, bytes)]);
+            mark(&bench.inputs[0], Some(NOTE)).unwrap();
+            let out = bench.run(to, None).unwrap();
+            assert_eq!(read_mark(&out[0]).unwrap().as_deref(), Some(NOTE), "{to}");
+        }
         let dir = tempfile::tempdir().unwrap();
         let deep = dir.path().join("a").join("b");
         fs::create_dir_all(&deep).unwrap();

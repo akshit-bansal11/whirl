@@ -147,26 +147,28 @@ fn choice<'a>(options: &'a [Choice], id: &str) -> Option<&'a Choice> {
     })
 }
 
-/// Whether a result of this format can carry something active, and so gets the mark of its inputs:
-/// archives (CBZ is a ZIP, and so are 3MF and KMZ), HTML, SVG, e-books, Office formats, PDF, and
-/// fonts, whose instructions are copied. Raster pictures, sound, video, subtitles, plain text and
-/// data cannot: Whirl has written every byte of those anew, and a mark would only bring needless
-/// warnings. A new format has to be put here; until then it counts as active.
+/// Whether a result of this format can carry something active, and so gets the mark of its inputs.
+/// The question is whether the program that usually opens it can run something from the content:
+/// in archives (CBZ is a ZIP, and so are 3MF and KMZ), web pages and SVG, XML and what is written
+/// in it, Office formats, sheets as text (Excel runs their formulas), Markdown, PDF, e-books,
+/// fonts (their instructions are copied), SAMI and ASS subtitles, contacts, calendars, maps,
+/// drawings and Windows Media. Where in doubt, it can. Raster pictures, sound, video, other
+/// subtitles, plain text, plain data and meshes cannot: Whirl has written every byte of those anew,
+/// and a mark would only bring needless warnings. A new format has to be put here; until then it
+/// counts as active.
 fn known(format: &str) -> Option<bool> {
     Some(match format {
         "zip" | "7z" | "rar" | "tar" | "tar.gz" | "tgz" | "tar.bz2" | "tar.xz" | "tar.zst"
         | "gz" | "bz2" | "xz" | "zst" | "iso" | "cab" | "cbz" | "3mf" | "kmz" | "html" | "svg"
-        | "svgz" | "epub" | "mobi" | "docx" | "xlsx" | "pptx" | "odt" | "ods" | "odp" | "rtf"
-        | "pdf" | "ttf" | "otf" | "woff" | "woff2" => true,
+        | "svgz" | "xml" | "epub" | "mobi" | "docx" | "xlsx" | "pptx" | "odt" | "ods" | "odp"
+        | "rtf" | "csv" | "tsv" | "md" | "pdf" | "ttf" | "otf" | "woff" | "woff2" | "smi"
+        | "ass" | "ssa" | "ttml" | "vcf" | "ics" | "kml" | "gpx" | "dxf" | "wma" => true,
         "jpg" | "png" | "apng" | "webp" | "gif" | "bmp" | "tiff" | "ico" | "icns" | "jp2"
         | "tga" | "qoi" | "jxl" | "heic" | "avif" => false,
         "mp4" | "m4v" | "mov" | "mkv" | "webm" | "avi" | "mp3" | "m4a" | "m4r" | "wav" | "flac"
-        | "ogg" | "opus" | "aac" | "ac3" | "aiff" | "wma" => false,
-        "srt" | "ass" | "ssa" | "vtt" | "lrc" | "ttml" => false,
-        "txt" | "md" | "csv" | "tsv" | "json" | "jsonl" | "yaml" | "toml" | "xml" | "vcf"
-        | "ics" | "stl" | "obj" | "ply" | "glb" | "gltf" | "geojson" | "kml" | "gpx" | "dxf" => {
-            false
-        }
+        | "ogg" | "opus" | "aac" | "ac3" | "aiff" => false,
+        "srt" | "vtt" | "lrc" | "txt" | "json" | "jsonl" | "yaml" | "toml" | "geojson" | "stl"
+        | "obj" | "ply" | "glb" | "gltf" => false,
         _ => return None,
     })
 }
