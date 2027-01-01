@@ -21,6 +21,7 @@ mod settings {
     mod widgets;
 }
 mod shell;
+mod shortcuts;
 mod sys;
 mod system;
 mod tray;
