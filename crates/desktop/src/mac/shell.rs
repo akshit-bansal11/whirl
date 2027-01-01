@@ -189,9 +189,9 @@ impl Shell for Mac {
         hotkey::is_down(key)
     }
 
+    /// Command is typed while the wheel is held, for Command+Z: it is no reason to close it.
     fn system_down(&self) -> bool {
-        // Command.
-        hotkey::is_down(0x5B)
+        false
     }
 
     fn take_escape(&self, mods: u32, on: bool) {
