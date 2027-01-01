@@ -14,7 +14,7 @@ use whirl_app::session::AppState;
 use whirl_app::settings::App as _;
 use whirl_app::settings_ui::form::{Cmd, Field, Item, Model, Value};
 use whirl_app::settings_ui::layout::{self, Column, Frame, Kind, Rect};
-use whirl_app::settings_ui::session::{Effect, Pick, Session, Timer, View, Work};
+use whirl_app::settings_ui::session::{Effect, Keyboard, Pick, Session, Timer, View, Work};
 use whirl_app::settings_ui::wheel::keys as wheel_keys;
 use whirl_core::editor::{self, Spot};
 use whirl_render::Renderer;
@@ -835,7 +835,7 @@ impl Win {
         #[cfg(feature = "e2e")]
         tracing::info!("settings focus {:?} {:?}", self.zone, self.item());
         if before.is_some() && before != self.edit() && !self.done {
-            let effects = self.session.field_left();
+            let effects = self.session.field_left(Keyboard::Ours(self.edit()));
             self.perform(effects);
         }
         self.dirty = true;

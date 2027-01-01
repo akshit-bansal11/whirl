@@ -23,7 +23,7 @@ output HEADLESS-1 bg #205020 solid_color
 default_border none
 focus_follows_mouse no
 xwayland enable
-exec sh -c 'echo $DISPLAY > $work/display'
+exec sh -c 'echo \$DISPLAY > $work/display'
 bindsym --no-repeat Mod4+q exec $bin/whirl --open
 bindsym --release Mod4+q exec $bin/whirl --release
 CONF
