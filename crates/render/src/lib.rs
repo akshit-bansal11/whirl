@@ -10,6 +10,7 @@
     deny(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro)
 )]
 
+mod editor;
 mod icon;
 mod itemize;
 mod surface;
@@ -33,6 +34,7 @@ use whirl_core::wheel_state::{
     Event, State, hub_middle, hub_text, label_width, note_of, shown, step,
 };
 
+pub use editor::EditorWheel;
 pub use tiny_skia;
 pub use whirl_app::frame::Frame;
 pub use whirl_app::look::Colours;
