@@ -50,5 +50,5 @@ has smoke '^(src-tauri/|crates/(app|convert|core|render|shell-test)/|installer/|
 has build '^(installer/|about\.toml|about\.hbs|scripts/notices\.ps1|scripts/licences/|\.github/workflows/(build|release)\.yml)'
 # The macOS and Linux packages: for their packaging files, macOS also for the drive it runs.
 package='about\.|media-build/|scripts/(notices\.ps1|licences/)|\.github/workflows/(media-unix|release)\.yml'
-has macpack "^($package|scripts/mac/|crates/desktop/ci/|\.github/workflows/build-macos\.yml)"
+has macpack "^($package|scripts/mac/|crates/desktop/ci/(drive|settings)\.sh|\.github/workflows/build-macos\.yml)"
 has linpack "^($package|scripts/linux/|\.github/workflows/build-linux\.yml)"
