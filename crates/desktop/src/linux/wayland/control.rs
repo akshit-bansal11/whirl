@@ -51,9 +51,15 @@ pub type Kept = Vec<(String, Arc<[u8]>)>;
 pub struct Content {
     kinds: Kept,
     replaced: AtomicBool,
+    asked: AtomicBool,
 }
 
 impl Content {
+    /// A program has asked for what is offered.
+    pub fn asked(&self) -> bool {
+        self.asked.load(Ordering::Acquire)
+    }
+
     /// Someone else has copied since.
     pub fn replaced(&self) -> bool {
         self.replaced.load(Ordering::Acquire)
@@ -156,6 +162,7 @@ impl Wayland {
         let content = Arc::new(Content {
             kinds,
             replaced: AtomicBool::new(false),
+            asked: AtomicBool::new(false),
         });
         control.set(&content, &self.globals.queue);
         self.conn.flush().ok()?;
@@ -245,6 +252,7 @@ fn send(fd: OwnedFd, content: &Content, wanted: &str) {
     let Some((_, bytes)) = content.kinds.iter().find(|(kind, _)| kind == wanted) else {
         return;
     };
+    content.asked.store(true, Ordering::Release);
     let bytes = Arc::clone(bytes);
     thread::spawn(move || {
         let _ = File::from(fd).write_all(&bytes);

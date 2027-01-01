@@ -2,7 +2,8 @@
 # selected text. `$typing` is `portal` or `keyboard`: how the desktop types.
 
 echo "== typing into the program in front"
-GDK_BACKEND=wayland python3 "$ci/target.py" typed "$work/typed" > "$out/typed.log" 2>&1 &
+# What passes between the field and the compositor is kept, for a failing run.
+WAYLAND_DEBUG=1 GDK_BACKEND=wayland python3 "$ci/target.py" typed "$work/typed" > "$out/typed.log" 2>&1 &
 target_pid=$!
 sleep 4
 echo "move 500 400" >&9
@@ -52,6 +53,10 @@ sleep 0.5
 sleep 4
 two_lines() { [[ $(cat "$work/typed.text") == *$'one\ntwo'* ]]; }
 check "both lines arrive" two_lines
+if ! two_lines; then
+  echo "the field holds: $(od -An -c "$work/typed.text")"
+  grep -E 'data_device|data_offer|wl_keyboard.*\.(enter|leave|keymap|modifiers|key)\(' "$out/typed.log" | tail -60
+fi
 check "by Ctrl+V" grep -qx 'ctrl+v' "$work/typed.keys"
 no_enter() { ! grep -qE '(return|enter|linefeed)$' "$work/typed.keys"; }
 check "and no Enter" no_enter

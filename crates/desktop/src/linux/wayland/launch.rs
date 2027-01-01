@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::sync::Arc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use whirl_app::run::{Launch, Launched, NOT_HERE, PASSWORD};
 use whirl_core::config::SystemCommand;
@@ -22,6 +22,8 @@ use crate::linux::{desktop, portal, secret, system};
 
 /// For the program in front to read what was pasted.
 const PASTE_WAIT: Duration = Duration::from_millis(400);
+/// How much longer one that has not asked yet is waited for.
+const PASTE_LIMIT: Duration = Duration::from_secs(2);
 
 pub struct Apps;
 
@@ -234,6 +236,11 @@ fn paste_lines(text: &str) -> Result<(), String> {
             };
             if pressed {
                 thread::sleep(PASTE_WAIT);
+                // A program that is slow to ask for the text is not given the old clipboard.
+                let end = Instant::now() + PASTE_LIMIT;
+                while !mine.asked() && Instant::now() < end {
+                    thread::sleep(Duration::from_millis(20));
+                }
             }
             wayland.synced();
             // What someone else copied meanwhile stays.
