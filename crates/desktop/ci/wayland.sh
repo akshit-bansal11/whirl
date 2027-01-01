@@ -101,12 +101,11 @@ WAYLAND_DEBUG=1 "$bin/whirl" 2> "$out/protocol.log" &
 pid=$!
 check "starts again" seen "ready" 2
 
-# sway says where a resting pointer is only when a window loses the keyboard to the wheel, so
-# on an empty workspace the wheel opens in the middle.
+# With nothing under the pointer but the background.
 echo "== an empty workspace"
 move 400 300
 open
-check "opens in the middle there" seen "shown pointer=640,400 x=380 y=140 size=520"
+check "opens at the pointer there" seen "shown pointer=400,300 x=140 y=40 size=520"
 check "draws there too" seen "painted session=1"
 escape
 check "and closes" seen "close reason=esc"
@@ -121,7 +120,7 @@ check "a window is in front" focused
 echo "== opens at the pointer, Escape closes"
 move 400 300
 open
-check "opens at the pointer" seen "shown pointer=400,300 x=140 y=40 size=520"
+check "opens at the pointer" seen "shown pointer=400,300 x=140 y=40 size=520" 2
 check "draws" seen "painted session=2"
 sleep 0.5
 shot wayland-open

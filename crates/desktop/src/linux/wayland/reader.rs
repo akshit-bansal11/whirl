@@ -30,6 +30,8 @@ pub struct State {
     /// The pointer and the keyboard are on the wheel that is up now.
     pub over: bool,
     pub focused: bool,
+    /// The keyboard left the wheel, and has not come back yet.
+    pub lost: bool,
 }
 
 impl State {
@@ -47,6 +49,14 @@ impl State {
         drop(shared);
         self.wayland.changed.notify_all();
         at
+    }
+
+    /// After all that arrived together: sway 1.9 takes the keyboard away and gives it straight
+    /// back when another keyboard types, which is no loss of the wheel's.
+    pub fn settle(&mut self) {
+        if std::mem::take(&mut self.lost) {
+            self.tell(Event::Focus(false));
+        }
     }
 
     fn is_wheel(&self, surface: &wl_surface::WlSurface) -> bool {
@@ -200,13 +210,14 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
             // The keymap is not read: keys are told apart by their places.
             wl_keyboard::Event::Enter { surface, .. } if state.is_wheel(&surface) => {
                 state.focused = true;
+                state.lost = false;
                 state.tell(Event::Focus(true));
             }
             wl_keyboard::Event::Leave { surface, .. } => {
                 state.wayland.shared().enter_down = false;
                 if state.is_wheel(&surface) {
                     state.focused = false;
-                    state.tell(Event::Focus(false));
+                    state.lost = true;
                 }
             }
             wl_keyboard::Event::Modifiers { mods_depressed, .. } => {

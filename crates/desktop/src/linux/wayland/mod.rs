@@ -1,11 +1,12 @@
 //! Whirl on a Wayland compositor that has layer-shell: the wheel lies over the whole output.
-//! It learns the pointer from the first `enter` (sway sends none for a resting pointer on an
-//! empty workspace, where the wheel opens in the middle), and opens by `whirl --open`, which the person
-//! binds to a key in the desktop's settings.
+//! It learns the pointer from the first `enter` (sway is asked for one, see `sway`; where none
+//! comes, the wheel opens in the middle of the output), and opens by `whirl --open`, which the
+//! person binds to a key in the desktop's settings.
 
 mod keys;
 mod launch;
 mod reader;
+mod sway;
 mod window;
 
 use std::cell::Cell;
@@ -145,6 +146,7 @@ pub fn connect() -> Option<&'static dyn Display> {
         keyboard: None,
         over: false,
         focused: false,
+        lost: false,
     };
     *lock(&wayland.queue) = Some((events, state));
     let _ = WAYLAND.set(wayland);
@@ -176,6 +178,21 @@ impl Wayland {
             shared.entered = false;
             shared.overlay = Some(Overlay::new(&self.globals));
             let _ = self.conn.flush();
+            // The size first: the surface is then on screen.
+            shared = self
+                .changed
+                .wait_timeout_while(shared, CONFIGURE, |s| {
+                    s.overlay.as_ref().is_some_and(|o| o.size.is_none())
+                })
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+            if !shared.entered {
+                drop(shared);
+                // Once the compositor has the picture, not before.
+                let _ = self.conn.roundtrip();
+                sway::nudge();
+                shared = self.shared();
+            }
             let ready = |s: &mut Shared| {
                 s.overlay
                     .as_ref()
@@ -184,14 +201,6 @@ impl Wayland {
             shared = self
                 .changed
                 .wait_timeout_while(shared, ENTER, |s| !ready(s))
-                .unwrap_or_else(PoisonError::into_inner)
-                .0;
-            // Without a pointer the size may still be on its way.
-            shared = self
-                .changed
-                .wait_timeout_while(shared, CONFIGURE, |s| {
-                    s.overlay.as_ref().is_some_and(|o| o.size.is_none())
-                })
                 .unwrap_or_else(PoisonError::into_inner)
                 .0;
         }
@@ -217,7 +226,9 @@ impl Display for Wayland {
             return false;
         };
         thread::spawn(move || {
-            while events.blocking_dispatch(&mut state).is_ok() {}
+            while events.blocking_dispatch(&mut state).is_ok() {
+                state.settle();
+            }
             // The compositor is gone.
             send(Msg::Quit);
         });
