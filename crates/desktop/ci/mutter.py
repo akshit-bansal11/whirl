@@ -27,7 +27,12 @@ for line in sys.stdin:
     numbers = [int(n) for n in numbers]
     if word == "move":
         # only relative motion without a screen stream: to the top left corner, then out
-        do("NotifyPointerMotionRelative", "(dd)", -9000.0, -9000.0)
+        # in short steps: Mutter stops a motion that would leave every screen at the edge of
+        # the screen it starts on
+        for _ in range(30):
+            do("NotifyPointerMotionRelative", "(dd)", -100.0, 0.0)
+        for _ in range(30):
+            do("NotifyPointerMotionRelative", "(dd)", 0.0, -100.0)
         time.sleep(0.2)
         do("NotifyPointerMotionRelative", "(dd)", float(numbers[0]), float(numbers[1]))
     elif word in ("down", "up"):
