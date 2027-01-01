@@ -209,14 +209,6 @@ pub fn plain(text: &str) -> String {
         .collect()
 }
 
-/// The low line of the hub as two: "… for more" is wider than the hub at that height.
-pub fn hub_low(low: &str) -> (&str, &str) {
-    match low.strip_suffix(" for more") {
-        Some(low) => (low, "for more"),
-        None => (low, ""),
-    }
-}
-
 /// One drawn sector.
 pub struct Drawn<'a> {
     pub item: Option<&'a ViewItem>,

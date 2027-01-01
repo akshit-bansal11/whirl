@@ -88,8 +88,21 @@
     return st.on !== null ? slots(st)[st.on] || null : null;
   }
 
+  function pageMarks(count) {
+    if (count < 2) return [];
+    const gap = M.min(18, 84 / (count - 1)), first = C - ((count - 1) * gap) / 2;
+    return Array.from({ length: count }, (_, i) => [first + i * gap, C + 46]);
+  }
+  const markCount = (st) => (st.sets.length > 1 && !st.q ? st.sets.length : 0);
+
   function hitAt(st, x, y) {
     const dx = x - C, dy = y - C, r = M.hypot(dx, dy);
+    const mc = markCount(st);
+    if (mc > 1 && r < HUB && y >= C + 34) {
+      let best = 0, dist = Infinity;
+      pageMarks(mc).forEach(([mx], i) => { const d = M.abs(x - mx); if (d < dist) { dist = d; best = i; } });
+      return { kind: "page", index: best };
+    }
     if (r < HUB) return { kind: "hub" };
     const a = ((M.atan2(dy, dx) * 180) / M.PI + 450) % 360, n = slots(st).length;
     if (r <= R && n > 0) { const step = 360 / n; return { kind: "slot", index: M.floor(((a + step / 2) % 360) / step) }; }
@@ -125,13 +138,13 @@
     const set = st.sets[st.set], list = slots(st), picked = curItem(st), count = { n: st.set + 1, total: st.sets.length };
     const top = st.q ? t("ui.find") : st.ttl || (set ? set.name : "");
     const idle = st.q ? (list.length ? st.q : t("ui.noMatch")) : paged(st) ? t("ui.pageOf", count) : t("ui.hubBrand");
-    const low = picked && picked.hold ? t("ui.hold") : !picked && !st.q && st.sets.length > 1 ? t(!paged(st) ? "ui.setOf" : st.dragging ? "ui.dropForMore" : "ui.scrollForMore", count) : "";
+    const low = picked && picked.hold ? t("ui.hold") : "";
     return [clip(top, 14), clip(picked ? picked.label : idle, 11), low];
   }
 
   function createWheel(opts) {
     const { svg, anchor, anim, stage } = opts;
-    const st = { sets: opts.sets || [], set: 0, on: null, ring: null, sub: null, kid: null, q: "", open: opts.startOpen !== false, conv: !!opts.converter, ttl: "", hr: 0, ht: null, hs: 0, dt: 0, di: null, lp: null };
+    const st = { sets: opts.sets || [], set: 0, on: null, ring: null, sub: null, kid: null, mark: null, q: "", open: opts.startOpen !== false, conv: !!opts.converter, ttl: "", hr: 0, ht: null, hs: 0, dt: 0, di: null, lp: null };
     let spinG = null, hArc = null;
     const seen = {};
     // The wheel is redrawn on every change, so an animation resumes where it was.
@@ -220,7 +233,11 @@
         circ(C, C, HUB, COL.hub, RIM), hArc,
         el("text", { x: C, y: C - 16, "text-anchor": "middle", fill: COL.sub, "font-size": 13, class: "hub-top" }, tT),
         el("text", { x: C, y: C + 6, "text-anchor": "middle", fill: COL.text, "font-size": 18, "font-weight": 500, class: "hub-mid" }, mT),
-        ...lT.split(/ (?=for more$)/).map((line, i) => el("text", { x: C, y: C + 27 + 15 * i, "text-anchor": "middle", fill: COL.sub, "font-size": 13, class: "hub-low" }, line))
+        ...(lT ? [el("text", { x: C, y: C + 27, "text-anchor": "middle", fill: COL.sub, "font-size": 13, class: "hub-low" }, lT)] : []),
+        ...pageMarks(markCount(st)).flatMap(([mx, my], i) => {
+          const col = i === st.set ? COL.text : "#7a7a80";
+          return st.mark === i ? [circ(mx, my, 3.5, col), circ(mx, my, 7, 0, col, 1)] : [circ(mx, my, 3.5, col)];
+        })
       );
       svg.append(circ(C, C, R, 0, RIM), hubG);
       tween(spinG.querySelector(".wheel-ring"), "ring", st.ring === null ? null : `${st.set}:${st.ring}`, 130, { transform: "scale(.68) rotate(-8deg)", opacity: 0 });
@@ -243,14 +260,14 @@
       anchor.style.transform = `translate(${clamp(x - sr.left - sr.width / 2, -mx, mx).toFixed(1)}px, ${clamp(y - sr.top - sr.height / 2, -my, my).toFixed(1)}px)`;
     }
     function openWheel(x, y, focusIt) {
-      st.open = true; clrSel(); st.q = "";
+      st.open = true; clrSel(); st.mark = null; st.q = "";
       if (x != null && y != null) posAt(x, y); else if (st.lp) posAt(st.lp[0], st.lp[1]); else anchor.style.transform = "";
       render(); playEnter(x, y);
       if (focusIt) svg.focus(FOC);
       if (opts.onOpenChange) opts.onOpenChange(true);
     }
     function closeWheel() {
-      stopDwell(); stopHold(false); st.open = false; clrSel(); st.q = "";
+      stopDwell(); stopHold(false); st.open = false; clrSel(); st.mark = null; st.q = "";
       render(); if (opts.onOpenChange) opts.onOpenChange(false);
     }
     function switchSet(d, exact) {
@@ -296,21 +313,23 @@
         if (it !== st.ht) stopHold(true);
       }
       // Moving inward is the way back from the third level.
-      const back = st.sub !== null && (hit.kind === "slot" || hit.kind === "hub");
+      const back = st.sub !== null && (hit.kind === "slot" || hit.kind === "hub" || hit.kind === "page");
       if (back) st.sub = null;
-      const nO = hit.kind === "slot" ? hit.index : null, nK = hit.kind === "child" ? hit.index : null;
-      if (back || nO !== st.on || nK !== st.kid) { st.on = nO; st.kid = nK; render(); }
-      let open = null, key = null;
+      const nO = hit.kind === "slot" ? hit.index : null, nK = hit.kind === "child" ? hit.index : null, nM = hit.kind === "page" ? hit.index : null;
+      if (back || nO !== st.on || nK !== st.kid || nM !== st.mark) { st.on = nO; st.kid = nK; st.mark = nM; render(); }
+      let open = null, key = null, ms = TIM.dwellMs;
       if (nO !== null && (slots(st)[nO] || {}).children && st.ring !== nO) {
         key = "s" + nO; open = () => { if (st.on === nO) { st.ring = nO; st.sub = st.kid = null; render(); } };
       } else if (nK !== null && deeper(nK)) {
         key = "k" + nK; open = () => { if (st.kid === nK && st.sub === null) { st.sub = nK; st.kid = 0; render(); } };
+      } else if (nM !== null && nM !== st.set) {
+        key = "p" + nM; ms = 300; open = () => { if (st.mark === nM) switchSet(0, nM); };
       }
       if (!open) return stopDwell();
       if (imm) return open();
       if (st.di === key) return;
       stopDwell(); st.di = key;
-      st.dt = setTimeout(() => { st.dt = 0; st.di = null; if (st.open) open(); }, TIM.dwellMs);
+      st.dt = setTimeout(() => { st.dt = 0; st.di = null; if (st.open) open(); }, ms);
     }
     function svgCoords(cx, cy) { const r = rect(svg), v = svg.viewBox.baseVal; return r.width && r.height ? [v.x + ((cx - r.left) * v.width) / r.width, v.y + ((cy - r.top) * v.height) / r.height] : [-1, -1]; }
 
@@ -318,12 +337,13 @@
     on(svg, "pointerleave", () => {
       if (!st.open) return;
       stopDwell(); if (st.ht) stopHold(true);
-      if (st.on !== null || st.kid !== null) { st.on = st.kid = null; render(); }
+      if (st.on !== null || st.kid !== null || st.mark !== null) { st.on = st.kid = st.mark = null; render(); }
     });
     on(svg, "pointerdown", (e) => {
       if (!st.open || e.button !== 0) return;
       e.stopPropagation(); svg.focus(FOC);
       const hit = hitAt(st, ...svgCoords(e.clientX, e.clientY));
+      if (hit.kind === "page") return switchSet(0, hit.index);
       if (hit.kind === "hub") {
         if (st.ring !== null) { st.on = st.ring; st.ring = st.sub = st.kid = null; render(); return note("ui.ringClosed"); }
         return opts.closable && closeWheel();
@@ -342,7 +362,7 @@
       }
     });
     on(svg, "pointerup", () => { if (st.ht) stopHold(true); });
-    on(svg, "wheel", (e) => { if (st.open && st.sets.length >= 2) { e.preventDefault(); switchSet(e.deltaY > 0 ? 1 : -1); } }, { passive: false });
+    on(svg, "wheel", (e) => { if (st.open && st.sets.length >= 2) { e.preventDefault(); st.mark = null; switchSet(e.deltaY > 0 ? 1 : -1); } }, { passive: false });
     on(svg, "keydown", (e) => {
       if (!st.open || e.altKey || e.ctrlKey || e.metaKey) return;
       const k = e.key;
@@ -352,20 +372,20 @@
       else if (k === "ArrowDown" && st.ring !== null) { e.preventDefault(); st.on = st.ring; st.ring = st.sub = st.kid = null; render(); note("ui.ringClosed"); }
       else if (k === "PageUp" || k === "PageDown") { e.preventDefault(); switchSet(k === "PageDown" ? 1 : -1); }
       else if (k === "Enter" || k === " ") { e.preventDefault(); if (!e.repeat) pick(true); }
-      else if (k === "Backspace" && st.q) { e.preventDefault(); st.q = st.q.slice(0, -1); clrSel(); render(); }
+      else if (k === "Backspace" && st.q) { e.preventDefault(); st.q = st.q.slice(0, -1); clrSel(); st.mark = null; render(); }
       else if (!st.q && /^[0-9]$/.test(k)) {
         e.preventDefault(); if (e.repeat) return;
         // 1 to 9, and 0 for the tenth. Among the options of a child, 1 is the first option.
         const idx = (+k + 9) % 10, inRing = idx + (st.sub === null ? 0 : 1), ch = fan(st).items[inRing];
         if (ch) { st.kid = inRing; render(); if (deeper(inRing)) openSub(inRing, 1); else runOrHold(ch, true); }
         else if (slots(st)[idx]) { st.on = idx; st.ring = st.sub = st.kid = null; pick(true); }
-      } else if (k.length === 1 && !/\s/.test(k) && !e.repeat) { e.preventDefault(); st.q += k; clrSel(); render(); }
+      } else if (k.length === 1 && !/\s/.test(k) && !e.repeat) { e.preventDefault(); st.q += k; clrSel(); st.mark = null; render(); }
     });
     on(svg, "keyup", (e) => { if ((e.key === "Enter" || e.key === " ") && st.ht) stopHold(true); });
     render();
     return {
       state: st, render, openWheel, closeWheel, switchSet, handleHover, stopDwell, svgCoords,
-      setSets(sets, ttl) { st.sets = sets; st.set = 0; clrSel(); st.q = ""; st.ttl = ttl || ""; stopDwell(); stopHold(false); render(); },
+      setSets(sets, ttl) { st.sets = sets; st.set = 0; clrSel(); st.mark = null; st.q = ""; st.ttl = ttl || ""; stopDwell(); stopHold(false); render(); },
       recordPointer(x, y) { st.lp = [x, y]; },
     };
   }
@@ -443,7 +463,9 @@
     if (has(rect(cSvg), e.clientX, e.clientY)) {
       const hit = hitAt(conv.state, ...conv.svgCoords(e.clientX, e.clientY)), list = slots(conv.state);
       conv.state.dragging = false; conv.render();
-      if (hit.kind === "slot" && list[hit.index]) {
+      if (hit.kind === "page") {
+        conv.switchSet(0, hit.index);
+      } else if (hit.kind === "slot" && list[hit.index]) {
         const it = list[hit.index]; conv.state.on = hit.index;
         if (it.choose && it.children && it.children.length) {
           conv.state.ring = hit.index; conv.state.sub = conv.state.kid = null; conv.render(); cOut.textContent = t("ui.convertChoose", { label: it.label });

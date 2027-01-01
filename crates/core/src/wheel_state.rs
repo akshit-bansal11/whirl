@@ -17,6 +17,8 @@ pub struct State {
     /// The child of the open ring whose options have taken the ring's place. The ring then
     /// holds that child, which stays where it was, and its options after it.
     pub sub: Option<usize>,
+    /// The page mark under the pointer.
+    pub mark: Option<usize>,
     pub query: String,
     pub holding: Option<ItemRef>,
     /// The note was closed and the sets behind it are showing.
@@ -65,6 +67,8 @@ pub enum Event {
     Dwell(usize),
     /// The pointer rested on a child that has options.
     DwellChild(usize),
+    /// The pointer rested on a page mark.
+    Turn(usize),
     Press(Hit),
     Release,
     /// Quick mode: the shortcut is no longer held.
@@ -325,8 +329,25 @@ fn paged(model: &WheelModel) -> bool {
     model.sets.len() > 1 && model.sets.iter().all(|s| is_converter(&s.id))
 }
 
+/// How many page marks are on screen.
+pub fn marks(state: &State) -> usize {
+    let Some(model) = state.model.as_ref() else {
+        return 0;
+    };
+    let shown = model.sets.len() > 1
+        && state.query.is_empty()
+        && state.progress.is_none()
+        && !model.waiting
+        && model.loading.is_none()
+        && note_of(state).is_none();
+    if shown { model.sets.len() } else { 0 }
+}
+
 /// What is under the point, in wheel units.
 pub fn hit_at(state: &State, x: f32, y: f32) -> Hit {
+    if let Some(page) = geometry::page_at(marks(state), x, y) {
+        return Hit::Page(page);
+    }
     let items: Vec<_> = shown(state)
         .iter()
         .map(|s| s.as_ref().map(|s| s.item))
@@ -392,7 +413,7 @@ fn hub(state: &State) -> Hub {
     let found = if items.is_empty() { "No match" } else { query };
     if query.is_empty() && set.is_some_and(|s| s.slots.is_empty()) {
         let hint = if model.sets.len() > 1 {
-            "Scroll for more"
+            ""
         } else {
             "Add in settings"
         };
@@ -413,18 +434,10 @@ fn hub(state: &State) -> Hub {
     } else {
         picked.map_or(idle, |p| &p.label)
     };
-    let pages = query.is_empty() && model.sets.len() > 1;
     let hint = if picked.is_some_and(|p| p.hold) {
-        "hold".to_owned()
-    } else if picked.is_some() || !pages {
-        String::new()
-    } else if !paged(model) {
-        format!("set {count}")
-    } else if model.mode == Mode::Drag && !state.dropped && !state.taken {
-        // A drag keeps the mouse wheel and the keys to itself: the drop comes first.
-        "Drop here for more".to_owned()
+        "hold"
     } else {
-        "Scroll for more".to_owned()
+        ""
     };
     let detail = picked
         .and_then(|p| p.detail.clone())
@@ -432,7 +445,9 @@ fn hub(state: &State) -> Hub {
     Hub {
         top: top.to_owned(),
         middle: middle.to_owned(),
-        low: detail.as_deref().map_or(hint, |d| clip(d, 15)),
+        low: detail
+            .as_deref()
+            .map_or_else(|| hint.to_owned(), |d| clip(d, 15)),
         detail,
     }
 }
@@ -654,12 +669,30 @@ fn pick(mut state: State) -> (State, Intent) {
     }
 }
 
+fn turn(mut state: State, page: usize) -> State {
+    if page < marks(&state) && page != state.set {
+        state.set = page;
+        state.on = None;
+        state.ring = None;
+        state.sub = None;
+        state.kid = None;
+        state.holding = None;
+    }
+    state
+}
+
 /// Letting go of the Quick shortcut picks the highlighted item, like a click. A submenu, an item
 /// that must be held and nothing at all only close. A run, a note, a wheel still loading and the
 /// wheel of a drag or a drop stay.
 fn let_go(mut state: State) -> (State, Intent) {
     let loading = state.model.as_ref().is_some_and(|m| m.loading.is_some());
-    if state.progress.is_some() || state.dropped || loading || note_of(&state).is_some() {
+    if state.progress.is_some() || loading || note_of(&state).is_some() {
+        return stay(state);
+    }
+    if let Some(page) = state.mark.filter(|&page| page < marks(&state)) {
+        return stay(turn(state, page));
+    }
+    if state.dropped {
         return stay(state);
     }
     state.holding = None;
@@ -694,6 +727,7 @@ fn press(mut state: State, hit: Hit) -> (State, Intent) {
         Hit::Hub if state.sub.is_some() => return back(state),
         Hit::Hub => return close_ring(state),
         Hit::Outside => return close(state),
+        Hit::Page(page) => return stay(turn(state, page)),
         _ => {}
     }
     if target(&state, hit).is_none() {
@@ -734,6 +768,12 @@ fn drop_on(mut state: State, hit: Hit) -> (State, Intent) {
     }
     // The entries are still coming: the wheel waits for them.
     if state.model.as_ref().is_some_and(|m| m.loading.is_some()) {
+        state.dropped = true;
+        return stay(state);
+    }
+    // Dropped on a mark: that page, and the wheel waits for the pick.
+    if let Hit::Page(page) = hit {
+        let mut state = turn(state, page);
         state.dropped = true;
         return stay(state);
     }
@@ -816,7 +856,7 @@ fn hover(mut state: State, hit: Hit) -> (State, Intent) {
         return if same { stay(state) } else { cancel(state) };
     }
     // Moving inward is the way back from the options of a child.
-    if matches!(hit, Hit::Hub | Hit::Slot(_)) {
+    if matches!(hit, Hit::Hub | Hit::Slot(_) | Hit::Page(_)) {
         state.sub = None;
     }
     state.on = match hit {
@@ -825,6 +865,10 @@ fn hover(mut state: State, hit: Hit) -> (State, Intent) {
     };
     state.kid = match hit {
         Hit::Child(index) => Some(index),
+        _ => None,
+    };
+    state.mark = match hit {
+        Hit::Page(page) => Some(page),
         _ => None,
     };
     stay(state)
@@ -842,6 +886,7 @@ fn spin(mut state: State, delta: f32) -> (State, Intent) {
     let forward = if delta > 0.0 { 1 } else { count - 1 };
     state.set = (state.set + forward) % count;
     state.on = None;
+    state.mark = None;
     drop_ring(&mut state);
     stay(state)
 }
@@ -849,6 +894,7 @@ fn spin(mut state: State, delta: f32) -> (State, Intent) {
 fn search(mut state: State, query: String) -> (State, Intent) {
     state.query = query;
     state.on = None;
+    state.mark = None;
     drop_ring(&mut state);
     stay(state)
 }
@@ -1068,6 +1114,7 @@ pub fn step(mut state: State, event: Event) -> (State, Intent) {
         }
         Event::LetGo => let_go(state),
         Event::Drop(hit) => drop_on(state, hit),
+        Event::Turn(page) => stay(turn(state, page)),
         Event::Took => stay(State {
             taken: true,
             ..state

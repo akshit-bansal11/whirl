@@ -718,25 +718,29 @@ fn pages() -> State {
 #[test]
 fn a_drop_in_the_middle_keeps_the_converter_wheel_on_its_page_and_picks_nothing() {
     let dragging = pages();
-    assert_eq!(hub_text(&dragging)[1..], ["1 of 2", "Drop here for more"]);
+    assert_eq!(hub_text(&dragging)[1..], ["1 of 2", ""]);
     for hit in [Hit::Hub, Hit::None, Hit::Slot(99)] {
         let (state, intent) = drop_on(pages(), hit);
         assert_eq!((state.set, state.dropped, intent), (0, true, Intent::None));
-        assert_eq!(hub_text(&state)[1..], ["1 of 2", "Scroll for more"]);
+        assert_eq!(hub_text(&state)[1..], ["1 of 2", ""]);
     }
     assert_eq!(drop_on(pages(), Hit::Outside).1, Intent::Close);
 }
 
 #[test]
-fn a_converter_wheel_without_a_drag_has_no_dot_area_and_turns_by_wheel_and_page_keys() {
+fn a_converter_wheel_shows_page_dots_and_turns_by_wheel_and_page_keys() {
     let mut model = pages().model.expect("model");
     model.mode = Mode::Hotkey;
     let clicked = start(model);
     let (dropped, _) = drop_on(pages(), Hit::Hub);
-    // Where the page dots were is the middle of the wheel.
-    let (x, y) = (260.0, 306.0);
-    assert_eq!(hit_at(&dropped, x, y), Hit::Hub);
-    assert_eq!(hub_text(&clicked)[1..], ["1 of 2", "Scroll for more"]);
+    for state in [&clicked, &dropped] {
+        assert_eq!(whirl_core::wheel_state::marks(state), 2);
+        for (i, (x, y)) in whirl_core::geometry::page_marks(2).enumerate() {
+            assert_eq!(hit_at(state, x as f32, y as f32), Hit::Page(i));
+        }
+        assert_eq!(hub_text(state)[1..], ["1 of 2", ""]);
+    }
+    assert_eq!(hub_text(&open())[2], "");
     for event in [
         Event::Spin(1.0),
         Event::Spin(-1.0),
@@ -755,6 +759,68 @@ fn a_converter_wheel_without_a_drag_has_no_dot_area_and_turns_by_wheel_and_page_
             assert_eq!(hub_text(&turned)[1], "2 of 2");
         }
     }
+}
+
+#[test]
+fn a_page_mark_turns_by_click_rest_release_and_drop() {
+    let (x, y) = whirl_core::geometry::page_marks(2).nth(1).expect("mark");
+    for state in [open(), pages()] {
+        assert_eq!(hit_at(&state, x as f32, y as f32), Hit::Page(1));
+        for event in [Event::Press(Hit::Page(1)), Event::Turn(1)] {
+            let (turned, intent) = step(state.clone(), event);
+            assert_eq!((turned.set, intent), (1, Intent::None));
+        }
+    }
+    // Click clears an open ring and any highlight or hold.
+    let (mut ringed, _) = run(open(), [Event::Hover(Hit::Slot(0)), Event::Dwell(0)]);
+    ringed.on = None;
+    ringed.kid = None;
+    ringed.sub = Some(0);
+    ringed.holding = Some(at("a", 3, None));
+    let (turned, intent) = step(ringed, Event::Press(Hit::Page(1)));
+    assert_eq!(
+        (
+            turned.set,
+            turned.on,
+            turned.ring,
+            turned.sub,
+            turned.kid,
+            turned.holding,
+            intent
+        ),
+        (1, None, None, None, None, None, Intent::None)
+    );
+    // Quick-mode release on a dot turns and keeps the wheel open.
+    let (hovered, _) = step(open(), Event::Hover(Hit::Page(1)));
+    assert_eq!(hovered.mark, Some(1));
+    let (released, intent) = step(hovered, Event::LetGo);
+    assert_eq!((released.set, intent), (1, Intent::None));
+    // Drop on a dot turns and waits for a pick.
+    let (dropped, intent) = drop_on(pages(), Hit::Page(1));
+    assert_eq!(
+        (dropped.set, dropped.dropped, intent),
+        (1, true, Intent::None)
+    );
+}
+
+#[test]
+fn no_page_marks_with_one_set_or_while_typing() {
+    let mut one = model();
+    one.sets.truncate(1);
+    assert_eq!(whirl_core::wheel_state::marks(&start(one)), 0);
+    let (typing, _) = run(open(), [typed('s')]);
+    assert_eq!(whirl_core::wheel_state::marks(&typing), 0);
+    let (hovered, _) = step(open(), Event::Hover(Hit::Slot(1)));
+    assert_eq!(whirl_core::wheel_state::marks(&hovered), 2);
+    let (working, _) = step(open(), Event::Progress(0.5));
+    assert_eq!(whirl_core::wheel_state::marks(&working), 0);
+    assert_eq!(whirl_core::wheel_state::marks(&note(model().sets)), 0);
+    // After hovering a dot and then typing or spinning, quick-mode release no longer turns.
+    let (typed_after, _) = run(open(), [Event::Hover(Hit::Page(1)), typed('z')]);
+    assert_eq!(typed_after.mark, None);
+    assert_eq!(step(typed_after, Event::LetGo).1, Intent::LetGo);
+    let (spun, _) = run(open(), [Event::Hover(Hit::Page(1)), Event::Spin(1.0)]);
+    assert_eq!(spun.mark, None);
 }
 
 // Quick mode: the shortcut is let go.

@@ -6,7 +6,7 @@ use serde_json::Value;
 use whirl_core::geometry::{self, Arc, Hit, Ring};
 use whirl_core::view::{ItemRef, Mode, Note, ViewItem, ViewSet, WheelModel, is_converter};
 use whirl_core::wheel_state::{
-    Event, Intent, Key, State, announcement, current, expires, hit_at, hub_text, item_name,
+    Event, Intent, Key, State, announcement, current, expires, hit_at, hub_text, item_name, marks,
     note_of, outer_text, shown, step,
 };
 
@@ -47,6 +47,7 @@ fn hit_name(hit: Hit) -> String {
         Hit::Hub => "hub".to_owned(),
         Hit::Slot(i) => format!("slot{i}"),
         Hit::Child(i) => format!("child{i}"),
+        Hit::Page(i) => format!("page{i}"),
         Hit::Outside => "outside".to_owned(),
         Hit::None => "none".to_owned(),
     }
@@ -388,7 +389,18 @@ fn observe(state: &State, intent: &Intent) -> String {
             counts.join(",")
         })
         .collect();
-    let [top, middle, low] = hub_text(state);
+    let [top, middle, mut low] = hub_text(state);
+    // The recording was made before page dots replaced these hub lines.
+    if let Some(count) = state.model.as_ref().map(|m| m.sets.len()).filter(|&n| n > 1)
+        && marks(state) > 0
+        && current(state).is_none()
+    {
+        if middle == "Empty wheel" {
+            low = "Scroll for more".to_owned();
+        } else if low.is_empty() {
+            low = format!("set {} of {count}", state.set + 1);
+        }
+    }
     [
         state.set.to_string(),
         num(state.on),

@@ -21,6 +21,8 @@ const ENTER_MS: f32 = 90.0;
 pub const DWELL_MS: u32 = 70;
 /// The options of a child take the ring's place, so resting on one takes longer than on a slot.
 const CHILD_DWELL_MS: u32 = 250;
+/// Resting on a page dot turns to it, in every mode.
+pub const TURN_MS: u32 = 300;
 const HOLD_MS: u32 = 1600;
 const NOTE_MS: u32 = 5000;
 /// A dropped file waits this long for a choice, counted from the last hover or key press.
@@ -179,7 +181,7 @@ pub struct View {
     motion: Motion,
     /// The way the last set turned in: 1 or -1.
     way: f32,
-    /// The slot, or the child with options, that the pointer rests on.
+    /// The slot, the child with options, or the page dot that the pointer rests on.
     dwell: Option<Hit>,
     ring_sent: (Option<u32>, bool),
     pub hold: Option<(u32, ItemRef)>,
@@ -320,7 +322,7 @@ impl View {
             After::Pointed(under) => {
                 let mut effects = self.restart_idle();
                 match under {
-                    Hit::Slot(_) | Hit::Child(_) if self.dwell == Some(under) => {}
+                    Hit::Slot(_) | Hit::Child(_) | Hit::Page(_) if self.dwell == Some(under) => {}
                     Hit::Child(i)
                         if self.state.sub.is_none()
                             && ring_items(&self.state)
@@ -333,6 +335,10 @@ impl View {
                     Hit::Slot(_) => {
                         self.dwell = Some(under);
                         effects.push(Effect::StartTimer(TimerId::Dwell, DWELL_MS));
+                    }
+                    Hit::Page(_) => {
+                        self.dwell = Some(under);
+                        effects.push(Effect::StartTimer(TimerId::Dwell, TURN_MS));
                     }
                     _ => effects.extend(self.stop_dwell()),
                 }
@@ -376,6 +382,9 @@ impl View {
                 Some(Hit::Child(child)) => {
                     effects.extend(self.step(Event::DwellChild(child), now));
                 }
+                Some(Hit::Page(page)) => {
+                    effects.extend(self.step(Event::Turn(page), now));
+                }
                 _ => {}
             },
             TimerId::Hold => {
@@ -408,6 +417,15 @@ impl View {
                     key: Key::PageUp,
                     ..
                 }
+            )
+            || matches!(
+                event,
+                Event::Turn(page) | Event::Press(Hit::Page(page)) | Event::Drop(Hit::Page(page))
+                    if page < self.state.set
+            )
+            || matches!(
+                event,
+                Event::LetGo if self.state.mark.is_some_and(|page| page < self.state.set)
             );
         let (next, intent) = step(std::mem::take(&mut self.state), event);
         self.state = next;

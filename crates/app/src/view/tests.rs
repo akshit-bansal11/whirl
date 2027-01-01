@@ -154,6 +154,23 @@ fn resting_on_a_slot_opens_its_ring() {
 }
 
 #[test]
+fn resting_on_a_page_dot_turns_in_every_mode() {
+    let (x, y) = whirl_core::geometry::page_marks(2).nth(1).expect("mark");
+    for mode in [Mode::Hotkey, Mode::Drag] {
+        let mut wheel_model = model();
+        wheel_model.mode = mode;
+        let mut wheel = Wheel::open(wheel_model);
+        let effects = wheel.give(Input::Pointer {
+            x: x as f32,
+            y: y as f32,
+        });
+        assert!(effects.contains(&Effect::StartTimer(TimerId::Dwell, TURN_MS)));
+        wheel.give(Input::Timer(TimerId::Dwell));
+        assert_eq!(wheel.view.state.set, 1);
+    }
+}
+
+#[test]
 fn a_hold_runs_only_after_its_time() {
     let mut wheel = Wheel::open(model());
     let effects = wheel.press(Hit::Slot(2));
