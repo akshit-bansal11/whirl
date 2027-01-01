@@ -99,10 +99,22 @@ impl Launch for Apps {
         remote::send_keys(chords, needs_clipboard()).map_err(|why| why.text().to_owned())
     }
 
-    /// Typed, not pasted, so that the clipboard is left alone. Where nothing may type, the text
+    /// Typed, not pasted, where that can be, so that the clipboard is left alone. Where nothing
+    /// may type, the text
     /// is copied for the person to paste.
     fn paste(&self, text: &str, _expected: isize) -> Result<(), String> {
-        let Err(why) = remote::type_text(text, needs_clipboard()) else {
+        // GNOME types only what is on the keyboard's layout: the rest goes by the clipboard,
+        // which then keeps it.
+        let typed = if needs_clipboard() && !text.is_ascii() && remote::copy(text) {
+            let ctrl_v = Chord {
+                mods: vec![0x11],
+                key: 0x56,
+            };
+            remote::send_keys(&[ctrl_v], true)
+        } else {
+            remote::type_text(text, needs_clipboard())
+        };
+        let Err(why) = typed else {
             return Ok(());
         };
         if why == Refused::Password || self.set_clipboard(text).is_err() {
@@ -128,5 +140,5 @@ impl Launch for Apps {
 fn needs_clipboard() -> bool {
     WAYLAND
         .get()
-        .is_some_and(|wayland| wayland.globals.control.is_none())
+        .is_some_and(|wayland| wayland.control.get().is_none())
 }

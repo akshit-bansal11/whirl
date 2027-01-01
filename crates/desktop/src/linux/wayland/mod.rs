@@ -30,9 +30,6 @@ use wayland_client::{Connection, EventQueue, QueueHandle};
 use wayland_protocols::wp::fractional_scale::v1::client::wp_fractional_scale_manager_v1;
 use wayland_protocols::wp::viewporter::client::wp_viewporter;
 use wayland_protocols::xdg::shell::client::xdg_wm_base;
-use wayland_protocols_wlr::data_control::v1::client::{
-    zwlr_data_control_device_v1, zwlr_data_control_manager_v1, zwlr_data_control_offer_v1,
-};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1;
 use whirl_app::run::Launch;
 use whirl_app::session::{AppState, DragStep, quick};
@@ -73,7 +70,6 @@ pub struct Globals {
     /// One clear pixel, stretched over the output where there is a viewporter.
     clear: Option<Buffer>,
     data: Option<wl_data_device_manager::WlDataDeviceManager>,
-    control: Option<zwlr_data_control_manager_v1::ZwlrDataControlManagerV1>,
 }
 
 /// What the reader thread and the thread of the wheel both touch.
@@ -97,7 +93,7 @@ struct Shared {
     /// The files it named when the last wheel went away: an item runs after that.
     copied: Vec<PathBuf>,
     /// The selected text, where the compositor tells it without the keyboard.
-    primary: Option<zwlr_data_control_offer_v1::ZwlrDataControlOfferV1>,
+    primary: Option<control::Offer>,
 }
 
 pub struct Wayland {
@@ -106,7 +102,7 @@ pub struct Wayland {
     shared: Mutex<Shared>,
     changed: Condvar,
     button: AtomicBool,
-    control: OnceLock<zwlr_data_control_device_v1::ZwlrDataControlDeviceV1>,
+    control: OnceLock<control::Control>,
     /// Until the thread that reads it starts.
     queue: Mutex<Option<(EventQueue<State>, State)>>,
 }
@@ -158,7 +154,6 @@ fn bind(conn: &Connection) -> Option<(GlobalList, EventQueue<State>, Globals)> {
         fractional: list.bind(&queue, 1..=1, ()).ok(),
         clear: None,
         data: list.bind(&queue, 1..=3, ()).ok(),
-        control: list.bind(&queue, 1..=2, ()).ok(),
         queue: queue.clone(),
     };
     globals.clear = Buffer::new(&globals, 1, 1);
@@ -201,17 +196,15 @@ pub fn connect() -> Option<&'static dyn Display> {
         dragging: false,
     };
     *lock(&wayland.queue) = Some((events, state));
-    if let Some(manager) = &wayland.globals.control {
-        let _ = wayland
-            .control
-            .set(manager.get_data_device(&seat, &queue, ()));
+    if let Some(control) = control::Control::bind(&list, &seat, &queue) {
+        let _ = wayland.control.set(control);
     }
     let _ = WAYLAND.set(wayland);
     tracing::info!(
         "backend=wayland viewporter={} fractional={} data-control={}",
         wayland.globals.viewporter.is_some(),
         wayland.globals.fractional.is_some(),
-        wayland.globals.control.is_some()
+        wayland.control.get().is_some()
     );
     Some(wayland)
 }
