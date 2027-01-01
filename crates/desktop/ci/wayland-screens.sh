@@ -12,6 +12,7 @@ for wanted in 1.25 1.5 2; do
     scale=$wanted
   else
     scale=$(python3 "$ci/scale.py" "$wanted")
+    send size $(awk "BEGIN {printf \"%.0f %.0f\", 1280 / $scale, 800 / $scale}")
   fi
   sleep 4
   calm
@@ -34,6 +35,7 @@ if [ "$desktop" = kde ]; then
   kscreen-doctor output.Virtual-0.scale.1 output.Virtual-1.position.1280,0 2>&1 | head -5
 else
   python3 "$ci/scale.py" 1 > /dev/null
+  send size 1280 800
 fi
 sleep 4
 calm
