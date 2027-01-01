@@ -4,7 +4,9 @@
 use whirl_app::settings_ui::drag::{Carried, Drag, Rest, SLOP};
 use whirl_app::settings_ui::form::Tile;
 use whirl_app::settings_ui::wheel::{self, Target};
+use whirl_core::config::Look;
 use whirl_core::editor::Spot;
+use whirl_core::view::{Context, Mode, WheelModel, config_session};
 use whirl_render::EditorWheel;
 use x11rb::protocol::xkb::{self, ConnectionExt as _};
 
@@ -19,6 +21,10 @@ const XDND: u32 = 5;
 #[derive(Default)]
 pub(super) struct Editing {
     pub wheel: EditorWheel,
+    /// The picture of the "Look" group, and what it was drawn from.
+    pub preview: Option<(Look, WheelModel, u32, Pixmap)>,
+    /// Its own, so that the look does not change the editor's words and icons.
+    looks: Option<Renderer>,
     drag: Option<Drag>,
     /// The words that follow the pointer, and where it is.
     pub ghost: Option<(String, (i32, i32))>,
@@ -71,6 +77,40 @@ fn dropped_names(list: &str) -> Vec<String> {
 }
 
 impl Win {
+    /// Draws the preview again if the General page shows one and the look or the wheel changed.
+    pub(super) fn draw_preview(&mut self, panel: i32) {
+        let shown = self.view.panel.iter().any(|i| matches!(i, Item::Preview));
+        let Some(config) = self.session.editing().filter(|_| shown) else {
+            self.editing.preview = None;
+            self.editing.looks = None;
+            return;
+        };
+        let look = config.look();
+        // As wide as the layout makes the preview, times the size that is chosen.
+        let inner = panel - (34.0 * self.scale).round() as i32;
+        let width = inner.min((layout::PREVIEW as f32 * self.scale).round() as i32);
+        let width = width.max(1) as u32;
+        let model = config_session(&config, Context::Everyday, 0, Mode::Hotkey).model;
+        if self
+            .editing
+            .preview
+            .as_ref()
+            .is_some_and(|(l, m, w, _)| *l == look && *m == model && *w == width)
+        {
+            return;
+        }
+        let renderer = self.editing.looks.get_or_insert_with(|| {
+            let mut renderer = Renderer::new();
+            renderer.own_dir = files::icons();
+            renderer.pictures_dir = files::icons();
+            renderer
+        });
+        let picture = renderer.look_preview(model.clone(), &look, width, &Colours::slate());
+        self.editing.preview = picture
+            .and_then(|s| s.pixmap().cloned())
+            .map(|picture| (look, model, width, picture));
+    }
+
     /// Where the control of `column` that `of` picks is in the window.
     fn control(&self, column: usize, of: impl Fn(&Item) -> bool) -> Option<Rect> {
         let area = self.area(column);

@@ -780,6 +780,7 @@ impl Win {
         self.frame = at;
         self.view = view;
         self.draw_wheel_again();
+        self.draw_preview(self.frame.panel.w);
         let gone = match self.zone {
             Zone::Top(i) => !self.top(i),
             Zone::Wheel => !self.view.wheels,
@@ -1567,6 +1568,7 @@ impl Win {
             caret: self.caret,
             icon: icon.as_deref(),
             wheel: wheel.as_ref(),
+            preview: self.editing.preview.as_ref().map(|(_, _, _, picture)| picture),
             ghost: self
                 .editing
                 .ghost

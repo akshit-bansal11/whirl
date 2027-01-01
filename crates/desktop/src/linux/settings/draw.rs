@@ -224,6 +224,8 @@ pub struct Scene<'a> {
     pub icon: Option<&'a str>,
     /// The edited wheel, as large as the canvas.
     pub wheel: Option<&'a Pixmap>,
+    /// The wheel in the look that is chosen, for the General page.
+    pub preview: Option<&'a Pixmap>,
     /// What is dragged, and where the pointer is.
     pub ghost: Option<(&'a str, (i32, i32))>,
 }
@@ -572,7 +574,20 @@ impl Painter<'_> {
             }
             Item::Label(_) => {}
             // The picture of the wheel comes with the shared renderer of it.
-            Item::Preview => self.fill(r, 7, pal.soft),
+            Item::Preview => {
+                self.fill(r, 7, pal.soft);
+                // Drawn into a picture of its own, which cuts a large wheel at the frame.
+                let cut = Pixmap::new(r.w.max(0) as u32, r.h.max(0) as u32);
+                if let (Some(picture), Some(mut cut)) = (s.preview, cut) {
+                    let side = picture.width() as i32;
+                    let paint = PixmapPaint::default();
+                    let whole = Transform::identity();
+                    let (x, y) = ((r.w - side) / 2, (r.h - side) / 2);
+                    cut.draw_pixmap(x, y, picture.as_ref(), &paint, whole, None);
+                    self.pix
+                        .draw_pixmap(r.x, r.y, cut.as_ref(), &paint, whole, None);
+                }
+            }
             Item::Hint(text) => self.paragraph(Font::Body, text, r, pal.hint, Align::Left),
             Item::Error(text) => self.paragraph(Font::Body, text, r, pal.error, Align::Left),
             Item::Status { text, error } => {
