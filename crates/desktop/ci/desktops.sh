@@ -197,7 +197,16 @@ typing=portal
 # The desktop asks once whether Whirl may type.
 ask_typing() {
   shot typing-asked
-  if [ "$desktop" = kde ]; then tap 28; fi
+  if [ "$desktop" = kde ]; then
+    tap 28
+  else
+    # "Allow Remote Interaction", then "Share".
+    move 885 323
+    click
+    sleep 1
+    move 925 189
+    click
+  fi
   sleep 3
 }
 . "$ci/wayland-files.sh"

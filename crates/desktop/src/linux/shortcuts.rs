@@ -94,7 +94,13 @@ fn listen(hotkey: &str, said: &(impl Fn(Word) + Send + Clone + 'static)) -> zbus
         ("handle_token", Value::from("whirl_create")),
         ("session_handle_token", Value::from("whirl")),
     ]);
-    let mut made = request(&bus, SHORTCUTS, "whirl_create", "CreateSession", &(options,))?;
+    let mut made = request(
+        &bus,
+        SHORTCUTS,
+        "whirl_create",
+        "CreateSession",
+        &(options,),
+    )?;
     let session = made
         .remove("session_handle")
         .ok_or_else(|| refused("no session"))?;

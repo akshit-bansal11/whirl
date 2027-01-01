@@ -6,15 +6,17 @@ use std::io::Write as _;
 use std::sync::{Arc, PoisonError};
 use std::thread;
 
-use wayland_client::{Connection, Dispatch, Proxy as _, QueueHandle, delegate_noop, event_created_child};
+use wayland_client::{
+    Connection, Dispatch, Proxy as _, QueueHandle, delegate_noop, event_created_child,
+};
 use wayland_protocols_wlr::data_control::v1::client::{
     zwlr_data_control_device_v1 as device, zwlr_data_control_manager_v1 as manager,
     zwlr_data_control_offer_v1 as offer, zwlr_data_control_source_v1 as source,
 };
 
+use super::Wayland;
 use super::data::{self, Mimes};
 use super::reader::State;
-use super::Wayland;
 
 const TEXT: [&str; 4] = [
     "text/plain;charset=utf-8",

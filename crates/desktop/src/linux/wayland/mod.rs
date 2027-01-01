@@ -202,7 +202,9 @@ pub fn connect() -> Option<&'static dyn Display> {
     };
     *lock(&wayland.queue) = Some((events, state));
     if let Some(manager) = &wayland.globals.control {
-        let _ = wayland.control.set(manager.get_data_device(&seat, &queue, ()));
+        let _ = wayland
+            .control
+            .set(manager.get_data_device(&seat, &queue, ()));
     }
     let _ = WAYLAND.set(wayland);
     tracing::info!(

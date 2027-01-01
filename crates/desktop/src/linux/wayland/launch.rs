@@ -10,10 +10,10 @@ use whirl_app::run::{Launch, Launched, NOT_HERE};
 use whirl_core::config::SystemCommand;
 use whirl_core::keys::Chord;
 
+use super::{OTHER, WAYLAND, no_windows};
 use crate::linux::open::{open_named, open_path, start, start_entry};
 use crate::linux::remote::{self, Refused};
 use crate::linux::{desktop, portal, system};
-use super::{OTHER, WAYLAND, no_windows};
 
 pub struct Apps;
 
