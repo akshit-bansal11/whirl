@@ -35,6 +35,8 @@ pub enum Hit {
     Hub,
     Slot(usize),
     Child(usize),
+    /// A page mark in the hub.
+    Page(usize),
     Outside,
     None,
 }
@@ -137,6 +139,38 @@ pub fn hit_fan(x: f32, y: f32, slot_count: usize, fan: Option<(ChildArc, usize)>
         }
     }
     if r > G { Hit::Outside } else { Hit::None }
+}
+
+const MARK_Y: f64 = 46.0;
+const MARK_BAND: f64 = 34.0;
+const MARK_GAP: f64 = 18.0;
+const MARK_SPAN: f64 = 84.0;
+
+/// The centres of `count` page marks, low in the hub. Nothing for fewer than two.
+pub fn page_marks(count: usize) -> impl Iterator<Item = (f64, f64)> {
+    let shown = if count < 2 { 0 } else { count };
+    let gap = if count < 2 {
+        0.0
+    } else {
+        MARK_GAP.min(MARK_SPAN / (count - 1) as f64)
+    };
+    let first = C - (shown.saturating_sub(1)) as f64 * gap / 2.0;
+    (0..shown).map(move |i| (first + i as f64 * gap, C + MARK_Y))
+}
+
+/// The page mark under `(x, y)`: inside the hub's low band, the one nearest in `x`.
+pub fn page_at(count: usize, x: f32, y: f32) -> Option<usize> {
+    if count < 2 {
+        return None;
+    }
+    let (x, y) = (f64::from(x), f64::from(y));
+    if (x - C).hypot(y - C) >= HUB || y < C + MARK_BAND {
+        return None;
+    }
+    page_marks(count)
+        .enumerate()
+        .min_by(|(_, (ax, _)), (_, (bx, _))| (x - ax).abs().total_cmp(&(x - bx).abs()))
+        .map(|(i, _)| i)
 }
 
 /// How large the user has the text and the icons, as a part of the usual size.
@@ -1368,5 +1402,32 @@ mod tests {
         ] {
             assert_hub(name);
         }
+    }
+
+    #[test]
+    fn page_marks_for_two_and_eight_sets_lie_in_the_hub() {
+        assert_eq!(page_marks(0).count(), 0);
+        assert_eq!(page_marks(1).count(), 0);
+        for count in [2, 8] {
+            let dots: Vec<_> = page_marks(count).collect();
+            assert_eq!(dots.len(), count);
+            for &(x, y) in &dots {
+                assert_eq!(y, C + 46.0);
+                assert!((x - C).hypot(y - C) < HUB, "{count}: ({x}, {y})");
+                assert_eq!(
+                    page_at(count, x as f32, y as f32),
+                    dots.iter().position(|&d| d == (x, y))
+                );
+            }
+            let mid = (dots[0].0 + dots[count - 1].0) / 2.0;
+            assert!((mid - C).abs() < 1e-9, "{count}: {mid}");
+            let gap = 18.0_f64.min(84.0 / (count - 1) as f64);
+            assert!((dots[1].0 - dots[0].0 - gap).abs() < 1e-9);
+        }
+        assert_eq!(page_at(2, C as f32, (C + 33.9) as f32), None);
+        assert_eq!(page_at(2, C as f32, (C + 34.0) as f32), Some(0));
+        assert_eq!(page_at(2, (C + 20.0) as f32, (C + 40.0) as f32), Some(1));
+        assert_eq!(page_at(2, (C + HUB) as f32, (C + 46.0) as f32), None);
+        assert_eq!(page_at(1, C as f32, (C + 46.0) as f32), None);
     }
 }
