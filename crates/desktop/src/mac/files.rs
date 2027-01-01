@@ -209,7 +209,7 @@ pub fn clipboard() -> Vec<PathBuf> {
 }
 
 #[cfg(test)]
-type System = Mac;
+use self::Mac as System;
 
 #[cfg(test)]
 #[path = "../download_tests.rs"]

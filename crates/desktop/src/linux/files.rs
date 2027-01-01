@@ -240,7 +240,7 @@ mod tests {
 }
 
 #[cfg(test)]
-type System = Linux;
+use self::Linux as System;
 
 #[cfg(test)]
 #[path = "../download_tests.rs"]
