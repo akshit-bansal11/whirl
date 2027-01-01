@@ -11,6 +11,8 @@ use whirl_core::config::SystemCommand;
 
 use super::input::{self, Media};
 use super::launch;
+use super::sys::on_main;
+use super::ui;
 
 const REFUSED: &str = "macOS would not do it";
 const MUTE: &str = "set volume output muted not (output muted of (get volume settings))";
@@ -101,7 +103,14 @@ pub fn run(command: SystemCommand) -> Result<(), String> {
         SystemCommand::DarkMode => {
             Err("Switch dark mode in System Settings, under Appearance".to_owned())
         }
-        SystemCommand::WhirlSettings => Err(NOT_HERE.to_owned()),
+        SystemCommand::WhirlSettings => {
+            on_main(|| {
+                if let Some(app) = ui::app() {
+                    app.host().open_settings();
+                }
+            });
+            Ok(())
+        }
     }
 }
 
