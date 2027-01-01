@@ -23,7 +23,8 @@ output HEADLESS-1 resolution 1280x800 position 0 0
 output HEADLESS-1 bg #205020 solid_color
 default_border none
 focus_follows_mouse no
-xwayland disable
+xwayland enable
+exec sh -c 'echo \$DISPLAY > $work/display'
 bindsym --no-repeat Mod4+q exec $bin/whirl --open
 bindsym --release Mod4+q exec $bin/whirl --release
 CONF
@@ -241,6 +242,30 @@ sleep 1
 typing=keyboard
 . "$ci/wayland-files.sh"
 . "$ci/wayland-typing.sh"
+
+echo "== the settings, by XWayland"
+# The one that runs has no X display, and a second start would only reach it.
+stop
+start
+before=$(count "ready")
+check "starts without an X display" seen "ready" $((before + 1))
+"$bin/whirl"
+check "says what is missing" seen "needs XWayland"
+escape
+stop
+export DISPLAY=$(cat "$work/display")
+start
+check "starts with one" seen "ready" $((before + 2))
+"$bin/whirl"
+echo "display $DISPLAY"; pgrep -a Xwayland
+check "the settings open" seen "settings open ms="
+grep -E "settings (display|window|failed|open)|no X display" "$log" | tail -6; grep -i xwayland "$out/sway.log" | head; ls -l /tmp/.X11-unix
+sleep 1
+shot wayland-settings
+stop
+unset DISPLAY
+start
+sleep 2
 
 echo "== scale 1.5"
 swaymsg output HEADLESS-1 scale 1.5

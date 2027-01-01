@@ -15,6 +15,8 @@ export XDG_RUNTIME_DIR=$work/run NO_AT_BRIDGE=1 LIBGL_ALWAYS_SOFTWARE=1
 mkdir -p "$XDG_RUNTIME_DIR" "$XDG_DATA_HOME/applications"
 chmod 700 "$XDG_RUNTIME_DIR"
 unset DISPLAY WAYLAND_DISPLAY WHIRL_BACKEND SWAYSOCK
+# Where X servers put their sockets: a container has no such folder, and KWin needs it.
+mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix
 printf '[Desktop Entry]\nType=Application\nName=Whirl\nExec=%s\n' "$bin/whirl" \
   > "$XDG_DATA_HOME/applications/io.github.akshit-bansal11.whirl.desktop"
 log=$XDG_DATA_HOME/whirl/logs/whirl.log
@@ -25,7 +27,7 @@ mkfifo "$work/input"
 if [ "$desktop" = kde ]; then
   export XDG_CURRENT_DESKTOP=KDE XDG_SESSION_TYPE=wayland KDE_FULL_SESSION=true KDE_SESSION_VERSION=6
   export KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1
-  KWIN_COMPOSE=Q kwin_wayland --virtual --output-count 2 --width 1280 --height 800 --socket wayland-1 > "$out/compositor.log" 2>&1 &
+  KWIN_COMPOSE=Q kwin_wayland --xwayland --virtual --output-count 2 --width 1280 --height 800 --socket wayland-1 > "$out/compositor.log" 2>&1 &
   sleep 6
   export WAYLAND_DISPLAY=wayland-1
   dbus-update-activation-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_RUNTIME_DIR XDG_DATA_HOME KDE_FULL_SESSION KDE_SESSION_VERSION
@@ -48,6 +50,20 @@ else
 fi
 exec 9> "$work/input"
 sleep 3
+# The settings are an X11 window: through XWayland.
+socket=$(ls /tmp/.X11-unix 2> /dev/null | head -1)
+export DISPLAY=:${socket#X}
+auth=$(find "$XDG_RUNTIME_DIR" -name 'xauth_*' -o -name '.mutter-Xwaylandauth.*' | head -1)
+[ -n "$auth" ] && export XAUTHORITY=$auth
+# What the X server itself was started with counts, where it is already running.
+for p in /proc/[0-9]*; do
+  [ "$(cat "$p/comm" 2> /dev/null)" = Xwayland ] || continue
+  args=$(tr "\0" " " < "$p/cmdline")
+  echo "Xwayland: $args"
+  [[ $args =~ \ (:[0-9]+)\  ]] && export DISPLAY=${BASH_REMATCH[1]}
+  [[ $args =~ -auth\ ([^ ]+) ]] && export XAUTHORITY=${BASH_REMATCH[1]}
+done
+echo "DISPLAY=$DISPLAY XAUTHORITY=${XAUTHORITY:-}"
 # Mutter loses the first key of a new virtual keyboard: give it one that does nothing.
 if [ "$desktop" = gnome ]; then echo "kd 42" >&9; echo "ku 42" >&9; sleep 1; fi
 
@@ -218,6 +234,7 @@ echo "== tray and second start"
 grep -E "tray registered|no tray" "$log" | tail -1
 timeout 10 "$bin/whirl"
 check "a second start reaches it" seen "settings asked"
+check "the settings open by XWayland" seen "settings open ms="
 sleep 1
 shot note
 tap 1

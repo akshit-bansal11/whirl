@@ -299,6 +299,35 @@ impl Widgets {
             .map(|f| &mut f.1)
     }
 
+    /// Puts the caret of the field that is item `item` at `at`, as a click does.
+    pub fn pointer(&mut self, item: usize, at: usize, extend: bool) {
+        if let Some(field) = self.field_of(item) {
+            field.place(at, extend);
+        }
+    }
+
+    /// The word around `at`, or all of the text.
+    pub fn select(&mut self, item: usize, at: usize, all: bool) {
+        if let Some(field) = self.field_of(item) {
+            if all {
+                field.select_all();
+            } else {
+                field.select_word(at);
+            }
+        }
+    }
+
+    fn field_of(&mut self, item: usize) -> Option<&mut TextField> {
+        let stop = self.stops.iter().find(|s| s.item == item)?;
+        let Control::Edit {
+            field, typed: true, ..
+        } = stop.control
+        else {
+            return None;
+        };
+        self.field_mut(field)
+    }
+
     /// The first row and the place of the grid that is item `item`.
     pub fn place_in_grid(&self, item: usize) -> Option<(usize, usize)> {
         let stop = self.stops.iter().find(|s| s.item == item)?;
@@ -311,7 +340,7 @@ impl Widgets {
         self.scroll
     }
 
-    fn scroll_to(&mut self, to: i32) {
+    pub fn scroll_to(&mut self, to: i32) {
         self.scroll = to.clamp(0, (self.height - self.visible).max(0));
     }
 
