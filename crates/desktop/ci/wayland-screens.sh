@@ -15,7 +15,8 @@ for wanted in 1.25 1.5 2; do
   fi
   sleep 4
   calm
-  side=$(awk "BEGIN {printf \"%.0f\", 520 * $scale}")
+  # Never more than the screen is high: at scale 2 it is 400 logical pixels.
+  side=$(awk "BEGIN {s = 520 * $scale; printf \"%.0f\", (s > 800 ? 800 : s)}")
   move 300 200
   opened=$(count "painted session=")
   "$bin/whirl" --open
