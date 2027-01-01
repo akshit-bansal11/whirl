@@ -1,4 +1,4 @@
-<!-- source: sha256:57fecc0295f4 -->
+<!-- source: sha256:f402dc5482e6 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Een rond menu voor Windows, macOS en Linux dat opent bij je muisaanwijzer: open apps, voer opdrachten uit, doe iets met geselecteerde tekst en converteer bestanden.</p>
@@ -30,8 +30,8 @@ Wat je vaak gebruikt is één toetsdruk en één beweging ver, waar je aanwijzer
 - De cijfers 1 tot 9 en 0 kiezen de tien plaatsen.
 - Ingebouwde converter: sleep bestanden op een formaat.
 - Een ander wiel voor geselecteerde tekst, en een voor elke app die je kiest.
-- Op Windows: pictogrammen in drie lijndiktes, je eigen pictogrammen en die van je apps en websites.
-- Op Windows: een instellingenvenster waarin het wiel zelf de editor is, en de groep **Look** (uiterlijk) voor lettertype, groottes en lijndikte.
+- Pictogrammen in drie lijndiktes, je eigen pictogrammen en die van je websites; op Windows en macOS ook die van je apps.
+- Een instellingenvenster waarin het wiel zelf de editor is, en de groep **Look** (uiterlijk) voor lettertype, groottes en lijndikte.
 
 <details>
 <summary><b>Meer over de functies</b></summary>
@@ -52,7 +52,7 @@ Gemeten op de Windows-machines van GitHub bij commit `4739d12`: installatieprogr
 
 ## Installeren
 
-De versies voor macOS en Linux zijn alleen met automatische tests gecontroleerd, niet door mensen op echte computers. macOS en Linux hebben een instellingenvenster dat de items van het wiel in een lijst toont, zonder de tekening van het wiel.
+De versies voor macOS en Linux zijn alleen met automatische tests gecontroleerd, niet door mensen op echte computers. Alle drie hebben hetzelfde instellingenvenster, waarin het wiel zelf de editor is.
 
 ### Windows
 
@@ -113,15 +113,15 @@ De nieuwe bestanden worden naast de originelen opgeslagen. De originelen worden 
 
 ## Afbeeldingen vergroten
 
-Op Windows en op x64-Linux. Maak een afbeelding 2, 4, 8 of 16 keer zo breed en hoog met een AI-model dat op je pc draait. Download een model in de instellingen, pagina **Add-ons** (uitbreidingen), en kies **Upscale** (opschalen) op de pagina **Edit** (bewerken) van het converterwiel. Hiervoor is een grafische kaart met Vulkan nodig, en het resultaat is hoogstens 268 megapixel.
+Op Windows, macOS en x64-Linux. Maak een afbeelding 2, 4, 8 of 16 keer zo breed en hoog met een AI-model dat op je pc draait. Download een model in de instellingen, pagina **Add-ons** (uitbreidingen), en kies **Upscale** (opschalen) op de pagina **Edit** (bewerken) van het converterwiel. Hiervoor is een grafische kaart met Vulkan nodig, en het resultaat is hoogstens 268 megapixel.
 
 ## Downloaden vanaf een link
 
-Op Windows. Sleep een link en druk op **Alt+Q**: het wiel neemt hem aan. Bewaar de video als MP4, WEBM of MKV, in de kwaliteiten die de link heeft, of alleen het geluid als MP3, M4A of Opus, of de ondertitels. Dit gebruikt yt-dlp, dat je downloadt in de instellingen, pagina **Add-ons**. Download alleen waar je het recht toe hebt; veel sites verbieden het in hun voorwaarden.
+Sleep een link en druk op **Alt+Q**: het wiel neemt hem aan. Bewaar de video als MP4, WEBM of MKV, in de kwaliteiten die de link heeft, of alleen het geluid als MP3, M4A of Opus, of de ondertitels. Dit gebruikt yt-dlp, dat je downloadt in de instellingen, pagina **Add-ons**. Download alleen waar je het recht toe hebt; veel sites verbieden het in hun voorwaarden.
 
 ## Instellingen
 
-Klik op Windows met de rechtermuisknop op het pictogram in het systeemvak en kies **Settings** (instellingen). Je sleept een tegel, zoals App, Website of Submenu, op het wiel of drukt op **Add item** (item toevoegen), sleept items om ze te verplaatsen en laat er een los op **Bin** (prullenbak) om het te verwijderen. Bestanden, programma's en weblinks kun je ook op het wiel slepen. Onder **Look** op de pagina **General** stel je lettertype, lettergrootte, wielgrootte, pictogramgrootte en lijndikte in. Je kunt ook de sneltoets wijzigen, **Start with Windows** (starten met Windows) aanzetten en bepalen hoe geconverteerde bestanden worden opgeslagen. Wijzigingen worden vanzelf opgeslagen, en **Undo** (ongedaan maken) draait wijzigingen aan je wielen een voor een terug.
+Open het menu van het pictogram in het systeemvak (op een Mac in de menubalk) en kies **Settings** (instellingen). Je sleept een tegel, zoals App, Website of Submenu, op het wiel of drukt op **Add item** (item toevoegen), sleept items om ze te verplaatsen en laat er een los op **Bin** (prullenbak) om het te verwijderen. Bestanden, programma's en weblinks kun je ook op het wiel slepen. Onder **Look** op de pagina **General** stel je lettertype, lettergrootte, wielgrootte, pictogramgrootte en lijndikte in. Je kunt ook de sneltoets wijzigen, **Start with Windows** (starten met Windows; op macOS en Linux **Start at login**) aanzetten en bepalen hoe geconverteerde bestanden worden opgeslagen. Wijzigingen worden vanzelf opgeslagen, en **Undo** (ongedaan maken) draait wijzigingen aan je wielen een voor een terug.
 
 Op Windows krijgen bij de eerste start apps op het wiel met het standaardpictogram of een kale cirkel hun eigen pictogram. Een pictogram dat je zelf koos, wordt nooit vervangen.
 
@@ -136,7 +136,7 @@ Op Windows krijgen bij de eerste start apps op het wiel met het standaardpictogr
 
 - Geen account en geen tracking. Whirl werkt zichzelf niet bij; de downloadtools hebben een knop **Update** (Bijwerken).
 - Je bestanden worden op je eigen computer geconverteerd. Ze worden niet geüpload.
-- Whirl gaat uit zichzelf voor één ding online: het pictogram van een website die je op het wiel hebt gezet, opgevraagd bij die website. Op Windows kun je dat in de instellingen uitzetten.
+- Whirl gaat uit zichzelf voor één ding online: het pictogram van een website die je op het wiel hebt gezet, opgevraagd bij die website. Dat kun je in de instellingen uitzetten.
 - Een add-on wordt alleen opgehaald als je op **Download** (Downloaden) of **Update** drukt. Een link wordt pas opgezocht nadat het wiel die heeft overgenomen.
 - **Search** (Zoeken) bij geselecteerde tekst opent je browser op Google met die tekst.
 - `config.json` bevat opdrachten die worden uitgevoerd zodra je ze kiest. Gebruik er geen van iemand die je niet vertrouwt.

@@ -1,4 +1,4 @@
-<!-- source: sha256:57fecc0295f4 -->
+<!-- source: sha256:f402dc5482e6 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Okrągłe menu dla Windows, macOS i Linuksa, które otwiera się przy wskaźniku myszy: uruchamiaj aplikacje i polecenia, działaj na zaznaczonym tekście i konwertuj pliki.</p>
@@ -30,8 +30,8 @@ To, czego często używasz, jest o jedno naciśnięcie i jeden ruch, gdziekolwie
 - Cyfry od 1 do 9 oraz 0 wybierają dziesięć miejsc.
 - Wbudowany konwerter: przeciągnij pliki na format.
 - Osobne koło dla zaznaczonego tekstu i po jednym dla każdej wybranej aplikacji.
-- W Windows: ikony w trzech grubościach linii, własne ikony oraz ikony aplikacji i stron.
-- W Windows: okno ustawień, w którym samo koło jest edytorem, oraz grupa **Look** (wygląd) z czcionką, rozmiarami i grubością ikon.
+- Ikony w trzech grubościach linii, własne ikony oraz ikony stron; w Windows i macOS także ikony aplikacji.
+- Okno ustawień, w którym samo koło jest edytorem, oraz grupa **Look** (wygląd) z czcionką, rozmiarami i grubością ikon.
 
 <details>
 <summary><b>Więcej o funkcjach</b></summary>
@@ -52,7 +52,7 @@ Zmierzone na maszynach Windows w GitHub przy commicie `4739d12`: instalator 8.5 
 
 ## Instalacja
 
-Wersje dla macOS i Linuksa sprawdzono tylko testami automatycznymi, nie przez ludzi na prawdziwych komputerach. macOS i Linux mają okno ustawień, które pokazuje pozycje koła na liście, bez rysunku koła.
+Wersje dla macOS i Linuksa sprawdzono tylko testami automatycznymi, nie przez ludzi na prawdziwych komputerach. Wszystkie trzy systemy mają to samo okno ustawień, w którym samo koło jest edytorem.
 
 ### Windows
 
@@ -113,15 +113,15 @@ Nowe pliki zapisują się obok oryginałów. Oryginały nie są zmieniane i nic 
 
 ## Powiększaj obrazy
 
-W Windows i w Linuksie x64. Powiększ obraz 2, 4, 8 lub 16 razy na szerokość i wysokość modelem AI działającym na Twoim komputerze. Pobierz model w ustawieniach, na stronie **Add-ons** (dodatki), a potem wybierz **Upscale** (powiększ) na stronie **Edit** (edycja) koła konwertera. Potrzebna jest karta graficzna z Vulkan, a wynik ma najwyżej 268 megapikseli.
+W Windows, macOS i w Linuksie x64. Powiększ obraz 2, 4, 8 lub 16 razy na szerokość i wysokość modelem AI działającym na Twoim komputerze. Pobierz model w ustawieniach, na stronie **Add-ons** (dodatki), a potem wybierz **Upscale** (powiększ) na stronie **Edit** (edycja) koła konwertera. Potrzebna jest karta graficzna z Vulkan, a wynik ma najwyżej 268 megapikseli.
 
 ## Pobieraj z linku
 
-W Windows. Przeciągnij link i naciśnij **Alt+Q**: koło go przyjmie. Zapisz film jako MP4, WEBM lub MKV w jakościach dostępnych w linku, albo sam dźwięk jako MP3, M4A lub Opus, albo napisy. Używa to yt-dlp, które pobierasz w ustawieniach, na stronie **Add-ons**. Pobieraj tylko to, do czego masz prawo; wiele serwisów zabrania tego w regulaminie.
+Przeciągnij link i naciśnij **Alt+Q**: koło go przyjmie. Zapisz film jako MP4, WEBM lub MKV w jakościach dostępnych w linku, albo sam dźwięk jako MP3, M4A lub Opus, albo napisy. Używa to yt-dlp, które pobierasz w ustawieniach, na stronie **Add-ons**. Pobieraj tylko to, do czego masz prawo; wiele serwisów zabrania tego w regulaminie.
 
 ## Ustawienia
 
-W Windows kliknij prawym przyciskiem ikonę w zasobniku i wybierz **Settings** (ustawienia). Przeciągasz kafelek, taki jak App, Website lub Submenu (podmenu), na koło albo naciskasz **Add item** (dodaj pozycję), przeciągasz pozycje, aby je przenieść, i upuszczasz jedną na **Bin** (kosz), aby ją usunąć. Na koło możesz też upuszczać pliki, programy i linki. W **Look** na stronie **General** ustawiasz czcionkę, rozmiar tekstu, koła i ikon oraz grubość linii. Możesz też zmienić skrót, włączyć **Start with Windows** (uruchamiaj z Windows) i wybrać sposób zapisu przekonwertowanych plików. Zmiany zapisują się same, a **Undo** (cofnij) cofa zmiany w kołach po jednej.
+Otwórz menu ikony w zasobniku (na Macu na pasku menu) i wybierz **Settings** (ustawienia). Przeciągasz kafelek, taki jak App, Website lub Submenu (podmenu), na koło albo naciskasz **Add item** (dodaj pozycję), przeciągasz pozycje, aby je przenieść, i upuszczasz jedną na **Bin** (kosz), aby ją usunąć. Na koło możesz też upuszczać pliki, programy i linki. W **Look** na stronie **General** ustawiasz czcionkę, rozmiar tekstu, koła i ikon oraz grubość linii. Możesz też zmienić skrót, włączyć **Start with Windows** (uruchamiaj z Windows; w macOS i Linuksie **Start at login**) i wybrać sposób zapisu przekonwertowanych plików. Zmiany zapisują się same, a **Undo** (cofnij) cofa zmiany w kołach po jednej.
 
 W Windows przy pierwszym uruchomieniu aplikacje na kole, które mają ikonę standardową lub zwykłe kółko, dostają własną ikonę. Ikona wybrana przez Ciebie nigdy nie jest zastępowana.
 
@@ -136,7 +136,7 @@ W Windows przy pierwszym uruchomieniu aplikacje na kole, które mają ikonę sta
 
 - Bez konta i bez śledzenia. Whirl sam się nie aktualizuje; narzędzia do pobierania mają przycisk **Update** (Aktualizuj).
 - Pliki są konwertowane na Twoim komputerze. Nie są nigdzie wysyłane.
-- Whirl sam łączy się z siecią tylko w jednym celu: po ikonę strony, którą dodasz do koła, pobieraną z tej strony. W Windows możesz to wyłączyć w ustawieniach.
+- Whirl sam łączy się z siecią tylko w jednym celu: po ikonę strony, którą dodasz do koła, pobieraną z tej strony. Możesz to wyłączyć w ustawieniach.
 - Dodatek jest pobierany dopiero wtedy, gdy naciśniesz **Download** (Pobierz) lub **Update**. Link jest sprawdzany dopiero po przejęciu go przez koło.
 - **Search** (Szukaj) na zaznaczonym tekście otwiera przeglądarkę na Google z tym tekstem.
 - `config.json` zawiera polecenia, które uruchamiają się po ich wybraniu. Nie używaj tego pliku od osoby, której nie ufasz.

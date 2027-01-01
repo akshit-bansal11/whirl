@@ -1,4 +1,4 @@
-<!-- source: sha256:57fecc0295f4 -->
+<!-- source: sha256:f402dc5482e6 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Un menu circulaire pour Windows, macOS et Linux qui s'ouvre sous le pointeur de la souris : ouvrez des applications, lancez des commandes, agissez sur le texte sélectionné et convertissez des fichiers.</p>
@@ -30,8 +30,8 @@ Ce que vous utilisez souvent est à une touche et un mouvement, où que soit le 
 - Les chiffres 1 à 9 et 0 choisissent les dix places.
 - Convertisseur intégré : faites glisser des fichiers sur un format.
 - Une roue différente pour le texte sélectionné et une pour chaque application de votre choix.
-- Sous Windows : des icônes en trois épaisseurs de trait, vos propres icônes et celles de vos applications et sites.
-- Sous Windows : une fenêtre de réglages où la roue elle-même est l'éditeur, et le groupe **Look** (apparence) pour la police, les tailles et l'épaisseur des icônes.
+- Des icônes en trois épaisseurs de trait, vos propres icônes et celles de vos sites ; sous Windows et macOS, aussi celles de vos applications.
+- Une fenêtre de réglages où la roue elle-même est l'éditeur, et le groupe **Look** (apparence) pour la police, les tailles et l'épaisseur des icônes.
 
 <details>
 <summary><b>En savoir plus sur les fonctions</b></summary>
@@ -52,7 +52,7 @@ Mesuré sur les machines Windows de GitHub au commit `4739d12` : installeur de 8
 
 ## Installation
 
-Les versions macOS et Linux n'ont été vérifiées que par des tests automatiques, pas par des personnes sur de vraies machines. macOS et Linux ont une fenêtre de réglages qui présente les éléments de la roue dans une liste, sans le dessin de la roue.
+Les versions macOS et Linux n'ont été vérifiées que par des tests automatiques, pas par des personnes sur de vraies machines. Les trois systèmes ont la même fenêtre de réglages, où la roue elle-même est l'éditeur.
 
 ### Windows
 
@@ -113,15 +113,15 @@ Les nouveaux fichiers sont enregistrés à côté des originaux. Les originaux n
 
 ## Agrandir des images
 
-Sous Windows et sous Linux x64. Rendez une image 2, 4, 8 ou 16 fois plus large et plus haute avec un modèle d'IA qui tourne sur votre PC. Téléchargez un modèle dans les réglages, page **Add-ons** (modules), puis choisissez **Upscale** (agrandir) sur la page **Edit** (modifier) de la roue du convertisseur. Il faut une carte graphique compatible Vulkan, et le résultat fait au plus 268 mégapixels.
+Sous Windows, macOS et Linux x64. Rendez une image 2, 4, 8 ou 16 fois plus large et plus haute avec un modèle d'IA qui tourne sur votre PC. Téléchargez un modèle dans les réglages, page **Add-ons** (modules), puis choisissez **Upscale** (agrandir) sur la page **Edit** (modifier) de la roue du convertisseur. Il faut une carte graphique compatible Vulkan, et le résultat fait au plus 268 mégapixels.
 
 ## Télécharger depuis un lien
 
-Sous Windows. Faites glisser un lien et appuyez sur **Alt+Q** : la roue le prend. Enregistrez la vidéo en MP4, WEBM ou MKV, dans les qualités proposées par le lien, ou seulement le son en MP3, M4A ou Opus, ou ses sous-titres. Cela utilise yt-dlp, que vous téléchargez dans les réglages, page **Add-ons**. Ne téléchargez que ce que vous avez le droit de télécharger ; beaucoup de sites l'interdisent dans leurs conditions.
+Faites glisser un lien et appuyez sur **Alt+Q** : la roue le prend. Enregistrez la vidéo en MP4, WEBM ou MKV, dans les qualités proposées par le lien, ou seulement le son en MP3, M4A ou Opus, ou ses sous-titres. Cela utilise yt-dlp, que vous téléchargez dans les réglages, page **Add-ons**. Ne téléchargez que ce que vous avez le droit de télécharger ; beaucoup de sites l'interdisent dans leurs conditions.
 
 ## Paramètres
 
-Sous Windows, faites un clic droit sur l'icône de la zone de notification et choisissez **Settings** (réglages). Vous faites glisser une tuile, comme App, Website ou Submenu (sous-menu), sur la roue, ou appuyez sur **Add item** (ajouter un élément), vous déplacez les éléments en les faisant glisser et en déposez un sur **Bin** (corbeille) pour le retirer. Fichiers, programmes et liens web peuvent aussi être déposés sur la roue. Sous **Look**, page **General**, vous réglez la police, la taille du texte, la taille de la roue, la taille des icônes et leur épaisseur. Vous pouvez aussi changer le raccourci, activer **Start with Windows** (démarrer avec Windows) et choisir comment les fichiers convertis sont enregistrés. Les changements sont enregistrés automatiquement, et **Undo** (annuler) revient sur les changements de vos roues un par un.
+Ouvrez le menu de l'icône de la zone de notification (celle de la barre des menus sur un Mac) et choisissez **Settings** (réglages). Vous faites glisser une tuile, comme App, Website ou Submenu (sous-menu), sur la roue, ou appuyez sur **Add item** (ajouter un élément), vous déplacez les éléments en les faisant glisser et en déposez un sur **Bin** (corbeille) pour le retirer. Fichiers, programmes et liens web peuvent aussi être déposés sur la roue. Sous **Look**, page **General**, vous réglez la police, la taille du texte, la taille de la roue, la taille des icônes et leur épaisseur. Vous pouvez aussi changer le raccourci, activer **Start with Windows** (démarrer avec Windows ; sous macOS et Linux, **Start at login**) et choisir comment les fichiers convertis sont enregistrés. Les changements sont enregistrés automatiquement, et **Undo** (annuler) revient sur les changements de vos roues un par un.
 
 Sous Windows, au premier lancement de Whirl, les applications de la roue qui ont l'icône standard ou un simple cercle reçoivent leur propre icône. Une icône que vous avez choisie n'est jamais remplacée.
 
@@ -136,7 +136,7 @@ Sous Windows, au premier lancement de Whirl, les applications de la roue qui ont
 
 - Pas de compte et pas de suivi. Whirl ne se met pas à jour tout seul ; les outils de téléchargement ont un bouton **Update** (Mettre à jour).
 - Vos fichiers sont convertis sur votre ordinateur. Ils ne sont pas envoyés en ligne.
-- Whirl ne se connecte de lui-même que pour une chose : l'icône d'un site web que vous avez mis sur la roue, demandée à ce site. Sous Windows, vous pouvez le désactiver dans les réglages.
+- Whirl ne se connecte de lui-même que pour une chose : l'icône d'un site web que vous avez mis sur la roue, demandée à ce site. Vous pouvez le désactiver dans les réglages.
 - Une extension n’est récupérée que lorsque vous appuyez sur **Download** (Télécharger) ou **Update**. Un lien n’est interrogé qu’une fois que la roue l’a pris.
 - **Search** (Rechercher) sur du texte sélectionné ouvre votre navigateur sur Google avec ce texte.
 - `config.json` contient des commandes qui s’exécutent quand vous les choisissez. N’utilisez pas un fichier provenant d’une personne en qui vous n’avez pas confiance.

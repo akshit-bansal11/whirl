@@ -43,7 +43,7 @@ On GNOME the wheel lies on a window of its own, so it starts below the top bar.
 
 ## Settings
 
-Start Whirl again, or pick **Settings** on its tray item. The window is an X11 window: a Wayland desktop shows it through XWayland, which KDE, GNOME and sway normally run. The wheel's picture is not in it yet.
+Start Whirl again, or pick **Settings** on its tray item. The window is an X11 window: a Wayland desktop shows it through XWayland, which KDE, GNOME and sway normally run. The wheel in it is the editor, as on Windows.
 
 ## Files on Wayland
 
@@ -68,25 +68,17 @@ Whirl starts without these. `apt` and `dnf` install them with it unless you have
 | Typing and pasting on Wayland | KDE and GNOME ask for permission once. sway types without asking. Where nothing may type, the text is copied: paste it with Ctrl+V. Whirl types nothing into a password field that the desktop reports as one; not every program reports it. On GNOME, text with characters beyond plain ASCII is pasted through the clipboard, which then keeps it. |
 | The list of open windows on Wayland | sway only. KDE and GNOME do not give it to other programs. |
 | Selected text on Wayland | sway and KDE only. GNOME does not give it to other programs. |
-| Settings window | It lists the items on the wheel, without the wheel's picture. Screen readers cannot read it. |
-| Start at sign-in | No switch in Whirl. See below. |
-| Downloading from links | Not available. The add-ons can be installed in the settings. |
-| Upscaling | Has no engine for arm64. |
-| H.264 and HEVC video | Not written. |
-| Font, sizes and icon weight | Not applied. |
+| Settings window | Screen readers cannot read it. |
+| Upscaling on ARM (arm64) | None: the maker of the engine offers no program for it. On x64, download it on the **Add-ons** page; it needs `libvulkan.so.1` and `libgomp.so.1`. |
+| H.264 video | Made with Cisco's OpenH264 library, which you download on the **Add-ons** page. It needs glibc 2.34 or newer. |
+| HEVC and AV1 video | Not written. |
+| Icons of apps | Apps show a built-in icon, not their own. |
 | RAW photos | Not read. |
 | Tray icon on GNOME | GNOME shows none without an extension. Whirl runs without it. |
 
 ## Start at sign-in
 
-This was not tried by the tests in this form. Copy the menu entry into your autostart folder:
-
-```sh
-mkdir -p ~/.config/autostart
-cp /usr/share/applications/io.github.akshit-bansal11.whirl.desktop ~/.config/autostart/
-```
-
-After a `.tar.gz` install the file to copy is `~/.local/share/applications/io.github.akshit-bansal11.whirl.desktop`. To stop it, delete the copy.
+Switch on **Start at login** on the **General** page of Settings.
 
 ## Updates
 
@@ -110,7 +102,7 @@ Quit Whirl first. Then:
 - `.rpm`: `sudo dnf remove whirl`, or `sudo zypper remove whirl`
 - `.tar.gz`: `sh Whirl-<version>-linux-<processor>/install.sh --uninstall`
 
-Your settings stay in `~/.config/whirl`, and your log and own icons in `~/.local/share/whirl`. Delete those two folders to remove them too. If you made a copy for start at sign-in, delete it.
+Your settings stay in `~/.config/whirl`, and your log and own icons in `~/.local/share/whirl`. Delete those two folders to remove them too. Switch off **Start at login** first.
 
 ## Licences
 

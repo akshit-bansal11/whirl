@@ -1,4 +1,4 @@
-<!-- source: sha256:57fecc0295f4 -->
+<!-- source: sha256:f402dc5482e6 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Um menu circular para Windows, macOS e Linux que abre no ponteiro do mouse: abra aplicativos, execute comandos, aja sobre o texto selecionado e converta arquivos.</p>
@@ -30,8 +30,8 @@ O que você usa muito fica a uma tecla e um movimento, onde quer que o ponteiro 
 - Os dígitos de 1 a 9 e 0 escolhem as dez posições.
 - Conversor embutido: arraste arquivos sobre um formato.
 - Uma roda diferente para o texto selecionado e uma para cada aplicativo que você escolher.
-- No Windows: ícones em três espessuras de linha, seus próprios ícones e os dos seus aplicativos e sites.
-- No Windows: uma janela de configurações em que a própria roda é o editor, e o grupo **Look** (aparência) para fonte, tamanhos e espessura dos ícones.
+- Ícones em três espessuras de linha, seus próprios ícones e os dos seus sites; no Windows e no macOS, também os dos seus aplicativos.
+- Uma janela de configurações em que a própria roda é o editor, e o grupo **Look** (aparência) para fonte, tamanhos e espessura dos ícones.
 
 <details>
 <summary><b>Mais sobre os recursos</b></summary>
@@ -52,7 +52,7 @@ Medido nas máquinas Windows do GitHub no commit `4739d12`: instalador de 8.5 MB
 
 ## Instalação
 
-As versões para macOS e Linux foram verificadas apenas por testes automáticos, não por pessoas em máquinas reais. O macOS e o Linux têm uma janela de configurações que mostra os itens da roda em uma lista, sem o desenho da roda.
+As versões para macOS e Linux foram verificadas apenas por testes automáticos, não por pessoas em máquinas reais. Os três sistemas têm a mesma janela de configurações, em que a própria roda é o editor.
 
 ### Windows
 
@@ -113,15 +113,15 @@ Os novos arquivos são salvos ao lado dos originais. Os originais não são alte
 
 ## Ampliar imagens
 
-No Windows e no Linux x64. Deixe uma imagem 2, 4, 8 ou 16 vezes mais larga e alta com um modelo de IA que roda no seu PC. Baixe um modelo nas configurações, página **Add-ons** (complementos), e escolha **Upscale** (ampliar) na página **Edit** (editar) da roda do conversor. É preciso uma placa de vídeo com Vulkan, e o resultado tem no máximo 268 megapixels.
+No Windows, no macOS e no Linux x64. Deixe uma imagem 2, 4, 8 ou 16 vezes mais larga e alta com um modelo de IA que roda no seu PC. Baixe um modelo nas configurações, página **Add-ons** (complementos), e escolha **Upscale** (ampliar) na página **Edit** (editar) da roda do conversor. É preciso uma placa de vídeo com Vulkan, e o resultado tem no máximo 268 megapixels.
 
 ## Baixar de um link
 
-No Windows. Arraste um link e pressione **Alt+Q**: a roda o recebe. Salve o vídeo como MP4, WEBM ou MKV, nas qualidades que o link tiver, ou só o som como MP3, M4A ou Opus, ou as legendas. Isso usa o yt-dlp, que você baixa nas configurações, página **Add-ons**. Baixe apenas o que você tem direito de baixar; muitos sites proíbem isso nos termos.
+Arraste um link e pressione **Alt+Q**: a roda o recebe. Salve o vídeo como MP4, WEBM ou MKV, nas qualidades que o link tiver, ou só o som como MP3, M4A ou Opus, ou as legendas. Isso usa o yt-dlp, que você baixa nas configurações, página **Add-ons**. Baixe apenas o que você tem direito de baixar; muitos sites proíbem isso nos termos.
 
 ## Configurações
 
-No Windows, clique com o botão direito no ícone da bandeja e escolha **Settings** (configurações). Você arrasta um bloco, como App, Website ou Submenu, para a roda, ou pressiona **Add item** (adicionar item), arrasta itens para movê-los e solta um em **Bin** (lixeira) para removê-lo. Arquivos, programas e links também podem ser soltos na roda. Em **Look**, na página **General**, você define fonte, tamanho da fonte, da roda e dos ícones e a espessura. Também pode mudar o atalho, ativar **Start with Windows** (iniciar com o Windows) e definir como os arquivos convertidos são salvos. As mudanças são salvas sozinhas, e **Undo** (desfazer) reverte mudanças nas rodas uma por vez.
+Abra o menu do ícone da bandeja (o da barra de menus no Mac) e escolha **Settings** (configurações). Você arrasta um bloco, como App, Website ou Submenu, para a roda, ou pressiona **Add item** (adicionar item), arrasta itens para movê-los e solta um em **Bin** (lixeira) para removê-lo. Arquivos, programas e links também podem ser soltos na roda. Em **Look**, na página **General**, você define fonte, tamanho da fonte, da roda e dos ícones e a espessura. Também pode mudar o atalho, ativar **Start with Windows** (iniciar com o Windows; no macOS e no Linux, **Start at login**) e definir como os arquivos convertidos são salvos. As mudanças são salvas sozinhas, e **Undo** (desfazer) reverte mudanças nas rodas uma por vez.
 
 No Windows, na primeira execução, aplicativos na roda com o ícone padrão ou um círculo simples ganham o próprio ícone. Um ícone escolhido por você nunca é substituído.
 
@@ -136,7 +136,7 @@ No Windows, na primeira execução, aplicativos na roda com o ícone padrão ou 
 
 - Sem conta e sem rastreamento. O Whirl não se atualiza sozinho; as ferramentas de download têm um botão **Update** (Atualizar).
 - Seus arquivos são convertidos no seu computador. Eles não são enviados.
-- O Whirl só acessa a internet por conta própria para uma coisa: o ícone de um site que você colocou na roda, pedido a esse site. No Windows você pode desligar isso nas configurações.
+- O Whirl só acessa a internet por conta própria para uma coisa: o ícone de um site que você colocou na roda, pedido a esse site. Você pode desligar isso nas configurações.
 - Um complemento só é obtido quando você pressiona **Download** (Baixar) ou **Update**. Um link só é consultado depois que a roda o pega.
 - **Search** (Pesquisar) no texto selecionado abre o navegador no Google com esse texto.
 - `config.json` contém comandos que são executados quando você os escolhe. Não use um arquivo de alguém em quem você não confia.

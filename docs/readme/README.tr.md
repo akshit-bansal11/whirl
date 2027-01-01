@@ -1,4 +1,4 @@
-<!-- source: sha256:57fecc0295f4 -->
+<!-- source: sha256:f402dc5482e6 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Windows, macOS ve Linux için fare imlecinde açılan yuvarlak bir menü: uygulama açın, komut çalıştırın, seçili metin üzerinde işlem yapın ve dosya dönüştürün.</p>
@@ -30,8 +30,8 @@ Sık kullandıklarınız, imleç nerede olursa olsun bir tuş ve bir hareket uza
 - 1'den 9'a kadar rakamlar ve 0 on yeri seçer.
 - Yerleşik dönüştürücü: dosyaları bir biçimin üzerine sürükleyin.
 - Seçili metin için ayrı bir çark ve seçtiğiniz her uygulama için bir çark.
-- Windows'ta: üç çizgi kalınlığında simgeler, kendi simgeleriniz ve uygulama ile site simgeleri.
-- Windows'ta: çarkın kendisinin düzenleyici olduğu bir ayarlar penceresi ve yazı tipi, boyutlar ve simge kalınlığı için **Look** (görünüm) grubu.
+- Üç çizgi kalınlığında simgeler, kendi simgeleriniz ve site simgeleri; Windows ve macOS'ta uygulama simgeleri de.
+- Çarkın kendisinin düzenleyici olduğu bir ayarlar penceresi ve yazı tipi, boyutlar ve simge kalınlığı için **Look** (görünüm) grubu.
 
 <details>
 <summary><b>Özellikler hakkında daha fazlası</b></summary>
@@ -52,7 +52,7 @@ GitHub'ın Windows makinelerinde `4739d12` commit'inde ölçüldü: yükleyici 8
 
 ## Kurulum
 
-macOS ve Linux sürümleri yalnızca otomatik testlerle denetlendi, gerçek bilgisayarlarda insanlar tarafından değil. macOS ve Linux'ta çarkın öğelerini çark resmi olmadan liste olarak gösteren bir ayarlar penceresi vardır.
+macOS ve Linux sürümleri yalnızca otomatik testlerle denetlendi, gerçek bilgisayarlarda insanlar tarafından değil. Üç sistemde de aynı ayarlar penceresi vardır ve çarkın kendisi düzenleyicidir.
 
 ### Windows
 
@@ -113,15 +113,15 @@ Yeni dosyalar orijinallerin yanına kaydedilir. Orijinaller değiştirilmez ve h
 
 ## Görselleri büyütme
 
-Windows'ta ve x64 Linux'ta. Bir resmi, bilgisayarınızda çalışan bir yapay zekâ modeliyle 2, 4, 8 veya 16 kat geniş ve yüksek yapın. Ayarlarda **Add-ons** (eklentiler) sayfasından bir model indirin, ardından dönüştürücü çarkının **Edit** (düzenle) sayfasında **Upscale** (büyüt) öğesini seçin. Vulkan destekli bir ekran kartı gerekir ve sonuç en fazla 268 megapiksel olur.
+Windows'ta, macOS'ta ve x64 Linux'ta. Bir resmi, bilgisayarınızda çalışan bir yapay zekâ modeliyle 2, 4, 8 veya 16 kat geniş ve yüksek yapın. Ayarlarda **Add-ons** (eklentiler) sayfasından bir model indirin, ardından dönüştürücü çarkının **Edit** (düzenle) sayfasında **Upscale** (büyüt) öğesini seçin. Vulkan destekli bir ekran kartı gerekir ve sonuç en fazla 268 megapiksel olur.
 
 ## Bağlantıdan indirme
 
-Windows'ta. Bir bağlantıyı sürükleyip **Alt+Q**'ya basın: çark onu alır. Videoyu, bağlantıda bulunan kalitelerde MP4, WEBM veya MKV olarak, yalnızca sesini MP3, M4A veya Opus olarak ya da altyazılarını kaydedin. Bunun için ayarların **Add-ons** sayfasından indirdiğiniz yt-dlp kullanılır. Yalnızca hakkınız olanı indirin; birçok site bunu koşullarında yasaklar.
+Bir bağlantıyı sürükleyip **Alt+Q**'ya basın: çark onu alır. Videoyu, bağlantıda bulunan kalitelerde MP4, WEBM veya MKV olarak, yalnızca sesini MP3, M4A veya Opus olarak ya da altyazılarını kaydedin. Bunun için ayarların **Add-ons** sayfasından indirdiğiniz yt-dlp kullanılır. Yalnızca hakkınız olanı indirin; birçok site bunu koşullarında yasaklar.
 
 ## Ayarlar
 
-Windows'ta tepsi simgesine sağ tıklayıp **Settings** (ayarlar) seçin. App, Website veya Submenu (alt menü) gibi bir karoyu çarkın üzerine sürükler ya da **Add item** (öğe ekle) düğmesine basarsınız; öğeleri taşımak için sürükler, kaldırmak için **Bin** (çöp kutusu) üzerine bırakırsınız. Dosyalar, programlar ve web bağlantıları da çarka bırakılabilir. **General** sayfasındaki **Look** altında yazı tipini, yazı boyutunu, çark boyutunu, simge boyutunu ve kalınlığını ayarlarsınız. Kısayolu değiştirebilir, **Start with Windows** (Windows ile başlat) seçeneğini açabilir ve dönüştürülen dosyaların nasıl kaydedileceğini belirleyebilirsiniz. Değişiklikler kendiliğinden kaydedilir ve **Undo** (geri al) çarklardaki değişiklikleri tek tek geri alır.
+Tepsi simgesinin (Mac'te menü çubuğu simgesinin) menüsünü açıp **Settings** (ayarlar) seçin. App, Website veya Submenu (alt menü) gibi bir karoyu çarkın üzerine sürükler ya da **Add item** (öğe ekle) düğmesine basarsınız; öğeleri taşımak için sürükler, kaldırmak için **Bin** (çöp kutusu) üzerine bırakırsınız. Dosyalar, programlar ve web bağlantıları da çarka bırakılabilir. **General** sayfasındaki **Look** altında yazı tipini, yazı boyutunu, çark boyutunu, simge boyutunu ve kalınlığını ayarlarsınız. Kısayolu değiştirebilir, **Start with Windows** (Windows ile başlat; macOS ve Linux'ta **Start at login**) seçeneğini açabilir ve dönüştürülen dosyaların nasıl kaydedileceğini belirleyebilirsiniz. Değişiklikler kendiliğinden kaydedilir ve **Undo** (geri al) çarklardaki değişiklikleri tek tek geri alır.
 
 Windows'ta ilk çalıştırmada, çarkta standart simgesi veya düz dairesi olan uygulamalar kendi simgelerini alır. Sizin seçtiğiniz simge asla değiştirilmez.
 
@@ -136,7 +136,7 @@ Windows'ta ilk çalıştırmada, çarkta standart simgesi veya düz dairesi olan
 
 - Hesap yok ve izleme yok. Whirl kendini güncellemez; indirme araçlarında bir **Update** (Güncelle) düğmesi vardır.
 - Dosyalarınız kendi bilgisayarınızda dönüştürülür. Hiçbir yere yüklenmez.
-- Whirl kendiliğinden yalnızca bir şey için çevrimiçi olur: çarka koyduğunuz bir sitenin simgesi, o siteden istenir. Windows'ta bunu ayarlardan kapatabilirsiniz.
+- Whirl kendiliğinden yalnızca bir şey için çevrimiçi olur: çarka koyduğunuz bir sitenin simgesi, o siteden istenir. Bunu ayarlardan kapatabilirsiniz.
 - Bir eklenti yalnızca **Download** (İndir) veya **Update** düğmesine bastığınızda alınır. Bir bağlantı yalnızca çark onu aldıktan sonra sorgulanır.
 - Seçili metin üzerinde **Search** (Ara), o metinle tarayıcınızda Google'ı açar.
 - `config.json`, seçtiğinizde çalışan komutlar içerir. Güvenmediğiniz birinden gelen dosyayı kullanmayın.

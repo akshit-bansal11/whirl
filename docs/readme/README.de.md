@@ -1,4 +1,4 @@
-<!-- source: sha256:57fecc0295f4 -->
+<!-- source: sha256:f402dc5482e6 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Ein rundes Menü für Windows, macOS und Linux, das sich am Mauszeiger öffnet: Apps öffnen, Befehle ausführen, markierten Text bearbeiten und Dateien umwandeln.</p>
@@ -30,8 +30,8 @@ Die Dinge, die du oft brauchst, sind nur einen Tastendruck und eine Mausbewegung
 - Die Ziffern 1 bis 9 und 0 wählen die zehn Plätze.
 - Eingebauter Konverter: Ziehe Dateien auf ein Format.
 - Ein eigenes Rad für markierten Text und eines für jede App, die du auswählst.
-- Unter Windows: Symbole in drei Strichstärken, eigene Symbole und die Symbole deiner Apps und Websites.
-- Unter Windows: ein Einstellungsfenster, in dem das Rad selbst der Editor ist, und die Gruppe **Look** (Aussehen) für Schrift, Größen und Strichstärke.
+- Symbole in drei Strichstärken, eigene Symbole und die Symbole deiner Websites, unter Windows und macOS auch die deiner Apps.
+- Ein Einstellungsfenster, in dem das Rad selbst der Editor ist, und die Gruppe **Look** (Aussehen) für Schrift, Größen und Strichstärke.
 
 <details>
 <summary><b>Mehr zu den Funktionen</b></summary>
@@ -52,7 +52,7 @@ Gemessen auf GitHubs Windows-Rechnern bei Commit `4739d12`: Installationsprogram
 
 ## Installation
 
-Die Versionen für macOS und Linux wurden nur durch automatische Tests geprüft, nicht von Menschen auf echten Rechnern. macOS und Linux haben ein Einstellungsfenster, das die Einträge des Rads als Liste zeigt, ohne das Bild des Rads.
+Die Versionen für macOS und Linux wurden nur durch automatische Tests geprüft, nicht von Menschen auf echten Rechnern. Alle drei haben dasselbe Einstellungsfenster, in dem das Rad selbst der Editor ist.
 
 ### Windows
 
@@ -113,15 +113,15 @@ Die neuen Dateien werden neben den Originalen gespeichert. Die Originale bleiben
 
 ## Bilder hochskalieren
 
-Unter Windows und Linux auf x64. Mach ein Bild mit einem KI-Modell, das auf deinem PC läuft, 2-, 4-, 8- oder 16-mal so breit und hoch. Lade ein Modell in den Einstellungen auf der Seite **Add-ons** (Erweiterungen) herunter und wähle dann **Upscale** (Hochskalieren) auf der Seite **Edit** (Bearbeiten) des Konverter-Rads. Dafür wird eine Grafikkarte mit Vulkan gebraucht, und das Ergebnis hat höchstens 268 Megapixel.
+Unter Windows, macOS und Linux auf x64. Mach ein Bild mit einem KI-Modell, das auf deinem PC läuft, 2-, 4-, 8- oder 16-mal so breit und hoch. Lade ein Modell in den Einstellungen auf der Seite **Add-ons** (Erweiterungen) herunter und wähle dann **Upscale** (Hochskalieren) auf der Seite **Edit** (Bearbeiten) des Konverter-Rads. Dafür wird eine Grafikkarte mit Vulkan gebraucht, und das Ergebnis hat höchstens 268 Megapixel.
 
 ## Aus einem Link herunterladen
 
-Unter Windows. Ziehe einen Link und drücke **Alt+Q**: Das Rad nimmt ihn an. Speichere das Video als MP4, WEBM oder MKV in den Qualitäten, die der Link bietet, oder nur den Ton als MP3, M4A oder Opus, oder die Untertitel. Das nutzt yt-dlp, das du in den Einstellungen auf der Seite **Add-ons** herunterlädst. Lade nur herunter, wozu du das Recht hast; viele Websites verbieten es in ihren Nutzungsbedingungen.
+Ziehe einen Link und drücke **Alt+Q**: Das Rad nimmt ihn an. Speichere das Video als MP4, WEBM oder MKV in den Qualitäten, die der Link bietet, oder nur den Ton als MP3, M4A oder Opus, oder die Untertitel. Das nutzt yt-dlp, das du in den Einstellungen auf der Seite **Add-ons** herunterlädst. Lade nur herunter, wozu du das Recht hast; viele Websites verbieten es in ihren Nutzungsbedingungen.
 
 ## Einstellungen
 
-Klicke unter Windows mit der rechten Maustaste auf das Symbol im Infobereich und wähle **Settings** (Einstellungen). Du ziehst eine Kachel wie App, Website oder Submenu (Untermenü) auf das Rad oder drückst **Add item** (Eintrag hinzufügen), ziehst Einträge zum Verschieben und lässt einen auf **Bin** (Papierkorb) los, um ihn zu entfernen. Dateien, Programme und Weblinks lassen sich ebenfalls auf das Rad ziehen. Unter **Look** auf der Seite **General** (Allgemein) stellst du Schrift, Schriftgröße, Radgröße, Symbolgröße und Strichstärke ein. Du kannst auch die Tastenkombination ändern, **Start with Windows** (Mit Windows starten) einschalten und festlegen, wie umgewandelte Dateien gespeichert werden. Änderungen werden automatisch gespeichert, und **Undo** (Rückgängig) nimmt Änderungen an deinen Rädern Schritt für Schritt zurück.
+Öffne das Menü des Symbols im Infobereich (auf dem Mac in der Menüleiste) und wähle **Settings** (Einstellungen). Du ziehst eine Kachel wie App, Website oder Submenu (Untermenü) auf das Rad oder drückst **Add item** (Eintrag hinzufügen), ziehst Einträge zum Verschieben und lässt einen auf **Bin** (Papierkorb) los, um ihn zu entfernen. Dateien, Programme und Weblinks lassen sich ebenfalls auf das Rad ziehen. Unter **Look** auf der Seite **General** (Allgemein) stellst du Schrift, Schriftgröße, Radgröße, Symbolgröße und Strichstärke ein. Du kannst auch die Tastenkombination ändern, **Start with Windows** (Mit Windows starten; unter macOS und Linux heißt es **Start at login**) einschalten und festlegen, wie umgewandelte Dateien gespeichert werden. Änderungen werden automatisch gespeichert, und **Undo** (Rückgängig) nimmt Änderungen an deinen Rädern Schritt für Schritt zurück.
 
 Unter Windows bekommen beim ersten Start Apps auf dem Rad, die das Standardsymbol oder einen schlichten Kreis haben, ihr eigenes Symbol. Ein Symbol, das du selbst gewählt hast, wird nie ersetzt.
 
@@ -136,7 +136,7 @@ Unter Windows bekommen beim ersten Start Apps auf dem Rad, die das Standardsymbo
 
 - Kein Konto und kein Tracking. Whirl aktualisiert sich nicht selbst; die Download-Werkzeuge haben eine Schaltfläche **Update** (Aktualisieren).
 - Deine Dateien werden auf deinem Computer umgewandelt. Sie werden nicht hochgeladen.
-- Whirl geht von sich aus nur für eine Sache online: um das Symbol einer Website, die du auf das Rad gelegt hast, von dieser Website abzurufen. Unter Windows kannst du das in den Einstellungen abschalten.
+- Whirl geht von sich aus nur für eine Sache online: um das Symbol einer Website, die du auf das Rad gelegt hast, von dieser Website abzurufen. Das kannst du in den Einstellungen abschalten.
 - Eine Erweiterung wird erst abgerufen, wenn du auf **Download** (Herunterladen) oder **Update** drückst. Ein Link wird erst nachgeschlagen, nachdem das Rad ihn angenommen hat.
 - **Search** (Suchen) auf markiertem Text öffnet deinen Browser mit diesem Text bei Google.
 - `config.json` enthält Befehle, die ausgeführt werden, wenn du sie auswählst. Verwende keine Datei von jemandem, dem du nicht vertraust.

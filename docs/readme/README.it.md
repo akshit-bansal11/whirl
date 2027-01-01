@@ -1,4 +1,4 @@
-<!-- source: sha256:57fecc0295f4 -->
+<!-- source: sha256:f402dc5482e6 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Un menu circolare per Windows, macOS e Linux che si apre al puntatore del mouse: apri app, esegui comandi, agisci sul testo selezionato e converti file.</p>
@@ -30,8 +30,8 @@ Le cose che usi spesso sono a un tasto e un movimento, ovunque sia il puntatore.
 - Le cifre da 1 a 9 e 0 scelgono le dieci posizioni.
 - Convertitore integrato: trascina i file su un formato.
 - Una ruota diversa per il testo selezionato e una per ogni app che scegli.
-- Su Windows: icone in tre spessori di linea, icone tue e quelle delle tue app e dei tuoi siti.
-- Su Windows: una finestra delle impostazioni in cui la ruota stessa è l'editor, e il gruppo **Look** (aspetto) per carattere, dimensioni e spessore delle icone.
+- Icone in tre spessori di linea, icone tue e quelle dei tuoi siti; su Windows e macOS anche quelle delle tue app.
+- Una finestra delle impostazioni in cui la ruota stessa è l'editor, e il gruppo **Look** (aspetto) per carattere, dimensioni e spessore delle icone.
 
 <details>
 <summary><b>Altro sulle funzioni</b></summary>
@@ -52,7 +52,7 @@ Misurato sulle macchine Windows di GitHub al commit `4739d12`: installer di 8.5 
 
 ## Installazione
 
-Le versioni per macOS e Linux sono state controllate solo da test automatici, non da persone su computer veri. macOS e Linux hanno una finestra delle impostazioni che mostra le voci della ruota in un elenco, senza il disegno della ruota.
+Le versioni per macOS e Linux sono state controllate solo da test automatici, non da persone su computer veri. Tutti e tre i sistemi hanno la stessa finestra delle impostazioni, in cui la ruota stessa è l'editor.
 
 ### Windows
 
@@ -113,15 +113,15 @@ I nuovi file vengono salvati accanto agli originali. Gli originali non vengono m
 
 ## Ingrandisci le immagini
 
-Su Windows e su Linux x64. Rendi un'immagine 2, 4, 8 o 16 volte più larga e alta con un modello di IA che gira sul tuo PC. Scarica un modello nelle impostazioni, pagina **Add-ons** (componenti aggiuntivi), poi scegli **Upscale** (ingrandisci) nella pagina **Edit** (modifica) della ruota del convertitore. Serve una scheda grafica con Vulkan, e il risultato ha al massimo 268 megapixel.
+Su Windows, macOS e Linux x64. Rendi un'immagine 2, 4, 8 o 16 volte più larga e alta con un modello di IA che gira sul tuo PC. Scarica un modello nelle impostazioni, pagina **Add-ons** (componenti aggiuntivi), poi scegli **Upscale** (ingrandisci) nella pagina **Edit** (modifica) della ruota del convertitore. Serve una scheda grafica con Vulkan, e il risultato ha al massimo 268 megapixel.
 
 ## Scarica da un link
 
-Su Windows. Trascina un link e premi **Alt+Q**: la ruota lo prende. Salva il video come MP4, WEBM o MKV, nelle qualità offerte dal link, oppure solo l'audio come MP3, M4A o Opus, oppure i sottotitoli. Usa yt-dlp, che scarichi nelle impostazioni, pagina **Add-ons**. Scarica solo ciò che hai il diritto di scaricare; molti siti lo vietano nelle loro condizioni.
+Trascina un link e premi **Alt+Q**: la ruota lo prende. Salva il video come MP4, WEBM o MKV, nelle qualità offerte dal link, oppure solo l'audio come MP3, M4A o Opus, oppure i sottotitoli. Usa yt-dlp, che scarichi nelle impostazioni, pagina **Add-ons**. Scarica solo ciò che hai il diritto di scaricare; molti siti lo vietano nelle loro condizioni.
 
 ## Impostazioni
 
-Su Windows, fai clic destro sull'icona nell'area di notifica e scegli **Settings** (impostazioni). Trascini un riquadro, come App, Website o Submenu (sottomenu), sulla ruota, oppure premi **Add item** (aggiungi voce), trascini le voci per spostarle e ne lasci una su **Bin** (cestino) per toglierla. Sulla ruota puoi lasciare anche file, programmi e link web. In **Look**, nella pagina **General**, imposti carattere, dimensione del testo, della ruota e delle icone e il loro spessore. Puoi anche cambiare la scorciatoia, attivare **Start with Windows** (avvia con Windows) e decidere come salvare i file convertiti. Le modifiche si salvano da sole, e **Undo** (annulla) ripristina le modifiche alle ruote una alla volta.
+Apri il menu dell'icona nell'area di notifica (nella barra dei menu su un Mac) e scegli **Settings** (impostazioni). Trascini un riquadro, come App, Website o Submenu (sottomenu), sulla ruota, oppure premi **Add item** (aggiungi voce), trascini le voci per spostarle e ne lasci una su **Bin** (cestino) per toglierla. Sulla ruota puoi lasciare anche file, programmi e link web. In **Look**, nella pagina **General**, imposti carattere, dimensione del testo, della ruota e delle icone e il loro spessore. Puoi anche cambiare la scorciatoia, attivare **Start with Windows** (avvia con Windows; su macOS e Linux **Start at login**) e decidere come salvare i file convertiti. Le modifiche si salvano da sole, e **Undo** (annulla) ripristina le modifiche alle ruote una alla volta.
 
 Su Windows, al primo avvio di Whirl, le app sulla ruota che hanno l'icona standard o un semplice cerchio ricevono la propria icona. Un'icona scelta da te non viene mai sostituita.
 
@@ -136,7 +136,7 @@ Su Windows, al primo avvio di Whirl, le app sulla ruota che hanno l'icona standa
 
 - Nessun account e nessun tracciamento. Whirl non si aggiorna da solo; gli strumenti di download hanno un pulsante **Update** (Aggiorna).
 - I tuoi file vengono convertiti sul tuo computer. Non vengono caricati da nessuna parte.
-- Whirl va in rete da solo per una sola cosa: l'icona di un sito web che hai messo sulla ruota, chiesta a quel sito. Su Windows puoi disattivarlo nelle impostazioni.
+- Whirl va in rete da solo per una sola cosa: l'icona di un sito web che hai messo sulla ruota, chiesta a quel sito. Puoi disattivarlo nelle impostazioni.
 - Un componente aggiuntivo viene scaricato solo quando premi **Download** (Scarica) o **Update**. Un link viene consultato solo dopo che la ruota lo ha preso.
 - **Search** (Cerca) sul testo selezionato apre il browser su Google con quel testo.
 - `config.json` contiene comandi che vengono eseguiti quando li scegli. Non usarne uno di qualcuno di cui non ti fidi.

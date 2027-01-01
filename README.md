@@ -28,8 +28,8 @@ The things you use often are one key press and one movement away, wherever your 
 - The digits 1 to 9 and 0 pick the ten places.
 - A built-in converter: drag files onto a format.
 - A different wheel for selected text, and one for each app you choose.
-- On Windows: icons in three line weights, your own icons, and the icons of your apps and websites.
-- On Windows: a settings window where the wheel itself is the editor, and a **Look** group for the font, the sizes and the icon weight.
+- Icons in three line weights, your own icons and the icons of your websites; on Windows and macOS also those of your apps.
+- A settings window where the wheel itself is the editor, and a **Look** group for the font, the sizes and the icon weight.
 
 <details>
 <summary><b>More about the features</b></summary>
@@ -50,7 +50,7 @@ Measured on GitHub's Windows machines at commit `4739d12`: installer 8.5 MB (8,4
 
 ## Install
 
-The macOS and Linux versions were checked only by automatic tests, not by people on real machines. macOS and Linux have a settings window that lists the items on the wheel, without the picture of the wheel.
+The macOS and Linux versions were checked only by automatic tests, not by people on real machines. All three have the same settings window, where the wheel itself is the editor.
 
 ### Windows
 
@@ -111,15 +111,15 @@ The new files are saved next to the originals. The originals are not changed, an
 
 ## Upscale pictures
 
-On Windows and x64 Linux. Make a picture 2, 4, 8 or 16 times as wide and high with an AI model that runs on your PC. Download a model in Settings, page **Add-ons**, then choose **Upscale** on the **Edit** page of the converter wheel. It needs a graphics card with Vulkan, and the result has at most 268 megapixels.
+On Windows, macOS and x64 Linux. Make a picture 2, 4, 8 or 16 times as wide and high with an AI model that runs on your PC. Download a model in Settings, page **Add-ons**, then choose **Upscale** on the **Edit** page of the converter wheel. It needs a graphics card with Vulkan, and the result has at most 268 megapixels.
 
 ## Download from a link
 
-On Windows. Drag a link and press **Alt+Q**: the wheel takes it. Save the video as MP4, WEBM or MKV, in the qualities the link has, or only its sound as MP3, M4A or Opus, or its subtitles. This uses yt-dlp, which you download in Settings, page **Add-ons**. Only download what you have the right to; many sites forbid it in their terms.
+Drag a link and press **Alt+Q**: the wheel takes it. Save the video as MP4, WEBM or MKV, in the qualities the link has, or only its sound as MP3, M4A or Opus, or its subtitles. This uses yt-dlp, which you download in Settings, page **Add-ons**. Only download what you have the right to; many sites forbid it in their terms.
 
 ## Settings
 
-On Windows, right-click the tray icon and choose **Settings**. You drag a tile, such as App, Website or Submenu, onto the wheel, or press **Add item**, drag items to move them, and drop one on the **Bin** to remove it. Files, programs and web links can be dropped onto the wheel too. Under **Look** on the **General** page you set the font, the font size, the wheel size, the icon size and the icon weight. You can also change the shortcut, turn on **Start with Windows** and set how converted files are saved. Changes save by themselves, and **Undo** takes back changes to your wheels one at a time.
+Open the menu of the tray icon (the menu bar icon on a Mac) and choose **Settings**. You drag a tile, such as App, Website or Submenu, onto the wheel, or press **Add item**, drag items to move them, and drop one on the **Bin** to remove it. Files, programs and web links can be dropped onto the wheel too. Under **Look** on the **General** page you set the font, the font size, the wheel size, the icon size and the icon weight. You can also change the shortcut, turn on **Start with Windows** (**Start at login** on macOS and Linux) and set how converted files are saved. Changes save by themselves, and **Undo** takes back changes to your wheels one at a time.
 
 On Windows, the first time Whirl runs, apps on the wheel that have the standard icon or a plain circle get their own icon. An icon you chose is never replaced.
 
@@ -134,7 +134,7 @@ On Windows, the first time Whirl runs, apps on the wheel that have the standard 
 
 - No account and no tracking. Whirl does not update itself; the download tools have an **Update** button.
 - Your files are converted on your computer. They are not uploaded.
-- Whirl goes online by itself for one thing: the icon of a website you put on the wheel, asked from that website. On Windows you can switch this off in Settings.
+- Whirl goes online by itself for one thing: the icon of a website you put on the wheel, asked from that website. You can switch this off in Settings.
 - An add-on is fetched only when you press **Download** or **Update**. A link is looked up only after the wheel has taken it.
 - **Search** on selected text opens your browser on Google with that text.
 - `config.json` holds commands that run when you pick them. Do not use one from someone you do not trust.

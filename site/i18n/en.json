@@ -42,7 +42,7 @@
   },
   "drag": {
     "heading": "Drag to convert",
-    "lead": "Drag a file from your file manager, press Alt+Q: the wheel takes it, and you pick a format. Nothing is uploaded, here on this page or in the app. On Windows you can also drag a link, press Alt+Q and save its video, sound or subtitles with yt-dlp, which you download in Settings. Only download what you have the right to; many sites forbid it in their terms.",
+    "lead": "Drag a file from your file manager, press Alt+Q: the wheel takes it, and you pick a format. Nothing is uploaded, here on this page or in the app. You can also drag a link, press Alt+Q and save its video, sound or subtitles with yt-dlp, which you download in Settings. Only download what you have the right to; many sites forbid it in their terms.",
     "privacyNote": "Files are read locally on your PC, and new files are saved next to the originals, or in a folder you choose, without overwriting anything.",
     "chipsLabel": "Sample files to drag or tap",
     "stageLabel": "Converter wheel drop stage",
@@ -62,7 +62,7 @@
   },
   "converts": {
     "heading": "What it converts",
-    "lead": "Whirl ships its own built-in converter. It starts only when you convert a file. The list below is for Windows. On Windows and x64 Linux it can also upscale pictures 2x, 4x, 8x or 16x with a model you download in Settings, page Add-ons; this needs a graphics card with Vulkan, and the result has at most 268 megapixels.",
+    "lead": "Whirl ships its own built-in converter. It starts only when you convert a file. The list below is for Windows. On Windows, macOS and x64 Linux it can also upscale pictures 2x, 4x, 8x or 16x with a model you download in Settings, page Add-ons; this needs a graphics card with Vulkan, and the result has at most 268 megapixels.",
     "filterLabel": "Filter file types or output formats",
     "filterPlaceholder": "For example jpg or pdf",
     "colKind": "Files",
@@ -124,7 +124,7 @@
   },
   "customize": {
     "heading": "Make it yours",
-    "lead": "On Windows, right-click the tray icon and choose Settings. Drag a tile onto the wheel to add an item, drag items to move them, and drop one on the Bin to remove it. Changes save by themselves, and Undo takes them back. Under Look on the General page you set the font, the font size, the wheel size, the icon size and the icon weight.",
+    "lead": "Open the menu of the tray icon (the menu bar icon on a Mac) and choose Settings. Drag a tile onto the wheel to add an item, drag items to move them, and drop one on the Bin to remove it. Changes save by themselves, and Undo takes them back. Under Look on the General page you set the font, the font size, the wheel size, the icon size and the icon weight.",
     "point1Title": "Submenus on any slot",
     "point1Body": "Any of up to 10 items can open a ring of up to 10, and each of those a third level of up to 5.",
     "point2Title": "Wheels per app",
@@ -132,7 +132,7 @@
     "point3Title": "Up to 8 sets and selected text",
     "point3Body": "Keep up to 8 everyday sets and a Selected text wheel, which Alt+Q opens when text is selected.",
     "point4Title": "Your own icons",
-    "point4Body": "Pick a built-in icon in thin, normal or bold lines, or use your own SVG file, pasted SVG code or picture. An item that opens an app gets that app's icon, and one that opens a website gets the site's icon.",
+    "point4Body": "Pick a built-in icon in thin, normal or bold lines, or use your own SVG file, pasted SVG code or picture. An item that opens an app gets that app's icon, and one that opens a website gets the site's icon. App icons are taken on Windows and macOS.",
     "previewAlt": "Whirl settings on Windows: the Everything wheel with Apps selected, the list of wheels on the left, the selected item on the right, and under the wheel the App, File or folder, Website, Command, Shortcut, Text, Submenu and More tiles, Add item and a Bin.",
     "caption": "The settings window, where the wheel itself is the editor."
   },
@@ -170,7 +170,7 @@
     "step3Title": "3. Run anyway if Windows warns",
     "step3Body": "The installer is not code-signed, so Windows may show \"Windows protected your PC\". If you verified the file, choose \"More info\" and then \"Run anyway\". Whirl then sits in the tray: left-click opens the wheel, right-click opens its menu.",
     "otherHeading": "macOS and Linux",
-    "otherBody": "These versions were checked only by automatic tests, not by people on real machines. macOS and Linux have a settings window that lists the items on the wheel; on Linux, screen readers cannot read it. macOS 11 or later: Whirl is not notarized by Apple, so macOS does not open it at once. If you trust the file, try to open it, close the warning, open System Settings, Privacy & Security, click Open Anyway, then click Open. Linux: .deb, .rpm and .tar.gz for x64 and arm64, on X11, or on Wayland with KDE Plasma, GNOME or sway, where some actions do not work yet.",
+    "otherBody": "These versions were checked only by automatic tests, not by people on real machines. All three have the same settings window, where the wheel itself is the editor; on Linux, screen readers cannot read it. macOS 11 or later: Whirl is not notarized by Apple, so macOS does not open it at once. If you trust the file, try to open it, close the warning, open System Settings, Privacy & Security, click Open Anyway, then click Open. Linux: .deb, .rpm and .tar.gz for x64 and arm64, on X11, or on Wayland with KDE Plasma, GNOME or sway, where some actions do not work yet.",
     "macLink": "Install on macOS",
     "linuxLink": "Install on Linux"
   },
@@ -211,7 +211,7 @@
     "sectionWheel": "Wheel & Triggers",
     "sectionWheelBody": "Hold Alt+Q to open a wheel of 1 to 10 items, which fill the circle, at the mouse pointer, point at an item and let go. That is Quick mode; in Manual mode you press Alt+Q once, then click. Submenus hold up to 10 items and a third level up to 5; the digits 1 to 9 and 0 pick a place. On Windows: up to 8 wheel sets, up to 32 per-app wheels (VS Code included), a Selected text wheel, and a configurable shortcut.",
     "sectionConvert": "Built-in Local Converter",
-    "sectionConvertBody": "Drag files onto the wheel (or pick Last file, Copied or Pick file) to convert locally without overwriting originals: pictures, PDF, video, audio, subtitles, documents, slides, sheets, structured data, archives, e-books (no DRM), fonts, 3D models, maps, contacts/calendars, and text DXF drawings. What each system reads and writes differs. On Windows and x64 Linux, add-ons downloaded in Settings upscale pictures (2x to 16x, needs a graphics card with Vulkan). On Windows they also save the video, sound or subtitles of a link dropped on the wheel, with yt-dlp. Only download what you have the right to; many sites forbid it in their terms.",
+    "sectionConvertBody": "Drag files onto the wheel (or pick Last file, Copied or Pick file) to convert locally without overwriting originals: pictures, PDF, video, audio, subtitles, documents, slides, sheets, structured data, archives, e-books (no DRM), fonts, 3D models, maps, contacts/calendars, and text DXF drawings. What each system reads and writes differs. On Windows, macOS and x64 Linux, add-ons downloaded in Settings upscale pictures (2x to 16x, needs a graphics card with Vulkan). On all three, add-ons also save the video, sound or subtitles of a link dropped on the wheel, with yt-dlp. Only download what you have the right to; many sites forbid it in their terms.",
     "sectionNumbers": "Measured Footprint",
     "sectionPrivacy": "Privacy & Security",
     "sectionInstall": "Install & Verification",

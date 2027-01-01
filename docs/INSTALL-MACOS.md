@@ -17,11 +17,14 @@ Whirl is not notarized: it has not been sent to Apple to be checked, so macOS do
 
 macOS saves this choice. Whirl then sits in the menu bar; it has no icon in the Dock.
 
+## Settings and add-ons
+
+Choose **Settings** in the menu bar menu. The wheel in the window is the editor, and **Start at login** is on the **General** page. The settings are the file `~/Library/Application Support/Whirl/config.json`; quit Whirl before you edit it by hand.
+
+Upscaling and downloading from links use tools that you download on the **Add-ons** page. The page says upscaling needs a graphics card with Vulkan; on a Mac the engine brings its own way to Metal, and if it finds no graphics card Whirl says **Needs a graphics card with Vulkan.**
+
 ## What does not work on macOS yet
 
-- The settings window (**Settings** in the menu bar menu) lists the items on the wheel. It does not draw the wheel, and you cannot drag items onto it. The settings are the file `~/Library/Application Support/Whirl/config.json`; quit Whirl before you edit it by hand.
-- The font, sizes and icon weight, set under **Look** or in that file, are not applied to the wheel yet.
-- Upscaling and downloading from links are not available.
 - AV1 video is not written.
 
 ## Updates

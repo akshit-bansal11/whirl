@@ -4,7 +4,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-## [0.1.0] - 2026-12-30
+## [0.1.0] - 2027-01-02
 
 The macOS and Linux versions were checked only by automatic tests, not by people on real machines.
 
@@ -19,23 +19,25 @@ The macOS and Linux versions were checked only by automatic tests, not by people
 - A built-in converter for dragged, copied or picked files, with progress, cancel and undo: pictures, PDF, video, audio, subtitles, documents, slides, sheets, data, archives, e-books, fonts, 3D models, maps, contacts and DXF drawings.
 - **Rotate** for videos, pictures and PDF, and **Flip** for videos and pictures.
 - Text and pasted text are not sent into password fields.
-
-### Added on Windows
-
-- A settings window in which the wheel itself is the editor: drag, insert and reorder items, with undo.
+- A settings window in which the wheel itself is the editor: drag, insert and reorder items, up to the third level, with undo.
 - A **Look** group: font, font size, wheel size, icon size and icon weight (thin, normal, bold), with a preview.
-- Your own icons from SVG files, pasted SVG code and pictures; apps show their own icon and websites their favicon.
+- Your own icons from SVG files, pasted SVG code and pictures; websites show their favicon.
 - Download video, sound and subtitles from a link, with tools from the **Add-ons** page.
-- AI upscaling of pictures, 2x to 16x, with models you download. It needs a graphics card with Vulkan.
+- AI upscaling of pictures, 2x to 16x, with models you download. It needs a graphics card with Vulkan support.
+
+### Windows
+
 - **Ctrl+Z** in File Explorer or on the desktop takes back a conversion.
+- Apps show their own icon.
 - Support for contrast themes, and an installer for 64-bit Windows 10 (version 1607 or later) and 11 that needs no administrator.
 
 ### macOS and Linux
 
-- macOS 11 or later, on Apple silicon and Intel, as a `.dmg` that Apple has not notarized.
+- macOS 11 or later, on Apple silicon and Intel, as a `.dmg` that Apple has not notarized. Apps show their own icon.
 - Linux on x64 and arm64, as `.deb`, `.rpm` and `.tar.gz`, on X11, and on Wayland with KDE Plasma, GNOME or sway.
-- Both have a settings window that lists the items on the wheel, without the picture of the wheel. The Linux one cannot be read by screen readers.
-- AI upscaling of pictures on x64 Linux.
+- Screen readers cannot read the Linux settings window.
+- No AI upscaling on Linux on ARM: the maker of the engine offers none.
+- H.264 video on Linux needs Cisco's OpenH264 library, downloaded on the **Add-ons** page.
 - [macOS](docs/INSTALL-MACOS.md) and [Linux](docs/INSTALL-LINUX.md) list what does not work.
 
 [Unreleased]: https://github.com/akshit-bansal11/whirl/compare/v0.1.0...HEAD

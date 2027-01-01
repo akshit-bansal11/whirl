@@ -1,4 +1,4 @@
-<!-- source: sha256:57fecc0295f4 -->
+<!-- source: sha256:f402dc5482e6 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Un menú circular para Windows, macOS y Linux que se abre donde está el puntero del ratón: abre aplicaciones, ejecuta comandos, actúa sobre el texto seleccionado y convierte archivos.</p>
@@ -30,8 +30,8 @@ Lo que usas a menudo queda a una tecla y un movimiento, esté donde esté el pun
 - Las cifras del 1 al 9 y el 0 eligen las diez posiciones.
 - Conversor integrado: arrastra archivos sobre un formato.
 - Una rueda distinta para el texto seleccionado y una para cada aplicación que elijas.
-- En Windows: iconos con tres grosores de línea, tus propios iconos y los de tus aplicaciones y sitios web.
-- En Windows: una ventana de ajustes donde la propia rueda es el editor, y el grupo **Look** (aspecto) para la fuente, los tamaños y el grosor de los iconos.
+- Iconos con tres grosores de línea, tus propios iconos y los de tus sitios web; en Windows y macOS, también los de tus aplicaciones.
+- Una ventana de ajustes donde la propia rueda es el editor, y el grupo **Look** (aspecto) para la fuente, los tamaños y el grosor de los iconos.
 
 <details>
 <summary><b>Más sobre las funciones</b></summary>
@@ -52,7 +52,7 @@ Medido en las máquinas Windows de GitHub en el commit `4739d12`: instalador de 
 
 ## Instalación
 
-Las versiones para macOS y Linux solo se han comprobado con pruebas automáticas, no por personas en equipos reales. macOS y Linux tienen una ventana de ajustes que muestra los elementos de la rueda en una lista, sin el dibujo de la rueda.
+Las versiones para macOS y Linux solo se han comprobado con pruebas automáticas, no por personas en equipos reales. Los tres sistemas tienen la misma ventana de ajustes, donde la propia rueda es el editor.
 
 ### Windows
 
@@ -113,15 +113,15 @@ Los archivos nuevos se guardan junto a los originales. Los originales no se modi
 
 ## Escalar imágenes
 
-En Windows y en Linux x64. Haz una imagen 2, 4, 8 o 16 veces más ancha y alta con un modelo de IA que se ejecuta en tu PC. Descarga un modelo en los ajustes, página **Add-ons** (complementos), y elige **Upscale** (ampliar) en la página **Edit** (editar) de la rueda del conversor. Necesita una tarjeta gráfica con Vulkan, y el resultado tiene como máximo 268 megapíxeles.
+En Windows, macOS y Linux x64. Haz una imagen 2, 4, 8 o 16 veces más ancha y alta con un modelo de IA que se ejecuta en tu PC. Descarga un modelo en los ajustes, página **Add-ons** (complementos), y elige **Upscale** (ampliar) en la página **Edit** (editar) de la rueda del conversor. Necesita una tarjeta gráfica con Vulkan, y el resultado tiene como máximo 268 megapíxeles.
 
 ## Descargar desde un enlace
 
-En Windows. Arrastra un enlace y pulsa **Alt+Q**: la rueda lo recoge. Guarda el vídeo como MP4, WEBM o MKV, en las calidades que tenga el enlace, o solo el sonido como MP3, M4A u Opus, o sus subtítulos. Usa yt-dlp, que descargas en los ajustes, página **Add-ons**. Descarga solo lo que tengas derecho a descargar; muchos sitios lo prohíben en sus condiciones.
+Arrastra un enlace y pulsa **Alt+Q**: la rueda lo recoge. Guarda el vídeo como MP4, WEBM o MKV, en las calidades que tenga el enlace, o solo el sonido como MP3, M4A u Opus, o sus subtítulos. Usa yt-dlp, que descargas en los ajustes, página **Add-ons**. Descarga solo lo que tengas derecho a descargar; muchos sitios lo prohíben en sus condiciones.
 
 ## Ajustes
 
-En Windows, haz clic derecho en el icono de la bandeja y elige **Settings** (ajustes). Arrastras una ficha, como App, Website o Submenu (submenú), a la rueda, o pulsas **Add item** (añadir elemento), arrastras los elementos para moverlos y sueltas uno en **Bin** (papelera) para quitarlo. También puedes soltar archivos, programas y enlaces web en la rueda. En **Look**, en la página **General**, ajustas la fuente, el tamaño de fuente, el tamaño de la rueda, el de los iconos y su grosor. También puedes cambiar el atajo, activar **Start with Windows** (iniciar con Windows) y decidir cómo se guardan los archivos convertidos. Los cambios se guardan solos, y **Undo** (deshacer) revierte los cambios de tus ruedas uno a uno.
+Abre el menú del icono de la bandeja (el de la barra de menús en un Mac) y elige **Settings** (ajustes). Arrastras una ficha, como App, Website o Submenu (submenú), a la rueda, o pulsas **Add item** (añadir elemento), arrastras los elementos para moverlos y sueltas uno en **Bin** (papelera) para quitarlo. También puedes soltar archivos, programas y enlaces web en la rueda. En **Look**, en la página **General**, ajustas la fuente, el tamaño de fuente, el tamaño de la rueda, el de los iconos y su grosor. También puedes cambiar el atajo, activar **Start with Windows** (iniciar con Windows; en macOS y Linux se llama **Start at login**) y decidir cómo se guardan los archivos convertidos. Los cambios se guardan solos, y **Undo** (deshacer) revierte los cambios de tus ruedas uno a uno.
 
 En Windows, la primera vez que se ejecuta Whirl, las aplicaciones de la rueda que tienen el icono estándar o un círculo liso reciben su propio icono. Un icono que hayas elegido nunca se sustituye.
 
@@ -136,7 +136,7 @@ En Windows, la primera vez que se ejecuta Whirl, las aplicaciones de la rueda qu
 
 - Sin cuenta y sin seguimiento. Whirl no se actualiza solo; las herramientas de descarga tienen un botón **Update** (Actualizar).
 - Tus archivos se convierten en tu ordenador. No se suben a ningún sitio.
-- Whirl se conecta por su cuenta para una sola cosa: el icono de un sitio web que hayas puesto en la rueda, pedido a ese sitio. En Windows puedes desactivarlo en los ajustes.
+- Whirl se conecta por su cuenta para una sola cosa: el icono de un sitio web que hayas puesto en la rueda, pedido a ese sitio. Puedes desactivarlo en los ajustes.
 - Solo se obtiene un complemento cuando pulsas **Download** (Descargar) o **Update**. Solo se consulta un enlace después de que la rueda lo haya tomado.
 - **Search** (Buscar) sobre texto seleccionado abre tu navegador en Google con ese texto.
 - `config.json` contiene comandos que se ejecutan cuando los eliges. No uses uno de alguien en quien no confíes.
