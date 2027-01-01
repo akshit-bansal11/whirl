@@ -33,7 +33,6 @@ struct Active {
 
 static ACTIVE: Mutex<Option<Active>> = Mutex::new(None);
 
-
 /// The drag that is over the window.
 #[derive(Default)]
 struct Over {
@@ -140,7 +139,6 @@ fn feed(event: DragEvent) -> Option<(u32, DragEffect)> {
     let effect = drag.feed(event);
     Some((drag.session, effect))
 }
-
 
 /// Sends the source of the drag an answer.
 fn answer(to: Window, kind: Atom, data: [u32; 5]) {

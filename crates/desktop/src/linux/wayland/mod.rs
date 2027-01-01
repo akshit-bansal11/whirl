@@ -87,6 +87,8 @@ struct Shared {
     outputs: HashMap<ObjectId, i32>,
     /// What is on the clipboard, told while a surface of ours has the keyboard.
     clipboard: Option<wl_data_offer::WlDataOffer>,
+    /// The files it named when the last wheel went away: an item runs after that.
+    copied: Vec<PathBuf>,
 }
 
 pub struct Wayland {
@@ -108,7 +110,11 @@ pub enum Event {
     Secondary,
     Scroll(f32),
     Focus(bool),
-    Key { code: u8, mods: u16, down: bool },
+    Key {
+        code: u8,
+        mods: u16,
+        down: bool,
+    },
     Redraw,
     Closed,
     /// A drag of files or a link came over the wheel.
@@ -327,6 +333,9 @@ impl Display for Wayland {
     }
 
     fn hide(&self) {
+        let offer = self.shared().clipboard.clone();
+        let copied = offer.map(|offer| data::copied_files(&self.conn, &offer));
+        self.shared().copied = copied.unwrap_or_default();
         self.shared().overlay = None;
         self.button.store(false, Ordering::Release);
         // What an action starts next must not find the surface still there.
@@ -432,8 +441,13 @@ impl Display for Wayland {
     }
 
     fn clipboard_files(&self) -> Result<Vec<PathBuf>, String> {
+        // A wheel that has just taken the keyboard is told what is copied.
+        self.synced();
         let offer = self.shared().clipboard.clone();
-        Ok(offer.map_or_else(Vec::new, |offer| data::copied_files(&self.conn, &offer)))
+        let files = offer.map(|offer| data::copied_files(&self.conn, &offer));
+        Ok(files
+            .filter(|files| !files.is_empty())
+            .unwrap_or_else(|| self.shared().copied.clone()))
     }
 
     fn takes_drops(&self) -> bool {

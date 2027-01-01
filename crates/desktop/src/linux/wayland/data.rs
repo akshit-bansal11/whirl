@@ -55,6 +55,7 @@ pub fn copied_files(conn: &Connection, offer: &WlDataOffer) -> Vec<PathBuf> {
         .find(|kind| offers(offer, kind))
         .and_then(|kind| receive(conn, offer, kind))
         .unwrap_or_default();
+    tracing::info!("clipboard list bytes={}", list.len());
     files::addresses(&list)
         .into_iter()
         .filter_map(files::file_path)
