@@ -588,7 +588,7 @@ pub(super) fn fill_grid(win: &Win, view: &AnyObject, item: &Item, width: i32) {
             }
         }
         for (at, icon) in icons.iter().enumerate() {
-            let button = controls::button(Look::Row, &win.target);
+            let button = controls::button(Look::Icon, &win.target);
             set_image(&button, glyph(win, &icon.name, 20, ink).as_ref());
             // SAFETY: a button of ours, which sends `pickIcon:` to the window's target.
             unsafe {
@@ -633,20 +633,25 @@ pub(super) fn fill_grid(win: &Win, view: &AnyObject, item: &Item, width: i32) {
     }
 }
 
-/// A button of the grid was pressed: with Option, an icon of one's own is removed.
+/// A button of the grid was pressed.
 pub(super) fn pick_icon(win: &Rc<Win>, sender: Id) {
-    // SAFETY: the button that sent the action, and the event being handled.
-    let (name, flags) = unsafe {
-        let name: Id = msg_send![sender, identifier];
-        let flags: usize = msg_send![class!(NSEvent), modifierFlags];
-        (text(name), flags)
-    };
-    let Some(name) = name else {
-        return;
-    };
-    if flags & (1 << 19) != 0 {
-        act(win, |session| session.forget_icon(&name));
-    } else {
+    if let Some(name) = icon_of(sender) {
         act(win, |session| session.edit(|m| m.pick_icon(&name)));
+    }
+}
+
+/// Removes the icon of a button of the grid, if it is one of the person's own.
+pub(super) fn forget(win: &Rc<Win>, button: Id) {
+    if let Some(name) = icon_of(button) {
+        act(win, |session| session.forget_icon(&name));
+    }
+}
+
+/// The icon a button of the grid was made for.
+fn icon_of(button: Id) -> Option<String> {
+    // SAFETY: a button of the grid, which has its name as its identifier.
+    unsafe {
+        let name: Id = msg_send![button, identifier];
+        text(name)
     }
 }

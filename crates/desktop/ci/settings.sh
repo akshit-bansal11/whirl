@@ -253,6 +253,74 @@ named editor
 cp "$config" "$out/settings-editor.json"
 shut
 
+echo "== settings: the steps of an item are reordered by the keys"
+use "$pristine_target"
+jq '.sets[0].slots = [{id: "drive-steps", label: "Steps", icon: "lib:folder", body: {action: {kind: "combo", steps: [
+  {kind: "open", target: "https://example.com"}, {kind: "keys", keys: "Win+A"}, {kind: "paste", text: "two"}]}}},
+  .sets[0].slots[1], .sets[0].slots[2]]' "$config" >"$work/combo.json" && cp "$work/combo.json" "$config"
+kinds() { jq -r '[.sets[0].slots[0].body.action.steps[].kind] | join(",")' "$config"; }
+start_settings
+click 'Item 1 of'
+click Address AXTextField
+# Back from the first step's address: its kind, Remove, Add, the list of steps.
+for _ in 1 2 3 4; do "$poke" tap:48:131072 sleep:200; done
+"$poke" tap:125:$opt sleep:1500
+check "Option+Down moves the first step down" test "$(kinds)" = keys,open,paste
+"$poke" tap:125:$opt sleep:1500
+check "and again, the list keeping the keyboard" test "$(kinds)" = keys,paste,open
+"$poke" tap:126:$opt sleep:1500
+check "Option+Up moves it back up" test "$(kinds)" = keys,open,paste
+check "the list says how" there 'Steps, Option+Up or Down moves'
+shot settings-steps
+shut
+start_settings
+check "the order is read back from the file" there 'Steps, Option+Up or Down moves'
+check "and is still in it" test "$(kinds)" = keys,open,paste
+shut
+
+echo "== settings: own icons, set and removed by right click, Control-click and Delete"
+use "$pristine_target"
+icons="$(dirname "$config")/icons"
+own() { find "$icons" -name '*.json' 2>/dev/null | wc -l | tr -d ' '; }
+icon() { jq -r '.sets[0].slots[0].icon' "$config"; }
+had=$(own)
+before=$(icon)
+start_settings
+click 'Item 1 of'
+for r in 3 6 9; do
+  click 'Change icon'
+  printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="%s"/></svg>' "$r" | pbcopy
+  click 'Paste SVG'
+  "$poke" sleep:3000
+done
+check "three own icons are made" test "$(own)" = $((had + 3))
+check "and the item has one" bash -c "jq -e '.sets[0].slots[0].icon | startswith(\"own:\")' '$config'"
+rclick() { # <button: r or c> <start of a name>
+  local x='' y=''
+  read -r x y <<<"$(ax at "$2")"
+  if [ -z "$x" ]; then echo "no element: $2"; failed=1; return 1; fi
+  "$poke" "move:$x:$y" "$1down:$x:$y" "$1up:$x:$y" sleep:1500
+}
+click 'Change icon'
+for _ in 1 2 3; do "$poke" tap:6:$cmd sleep:800; done
+check "undo takes the icon back" test "$(icon)" = "$before"
+# Undo could still bring them back until the window is closed.
+shut
+start_settings
+click 'Item 1 of'
+click 'Change icon'
+rclick r 'Own icon'
+check "a right click removes one" test "$(own)" = $((had + 2))
+rclick c 'Own icon'
+check "a Control-click removes one" test "$(own)" = $((had + 1))
+click 'Search icons' AXTextField
+# Back from the search box: Paste SVG, Choose file, the own icon.
+for _ in 1 2 3; do "$poke" tap:48:131072 sleep:200; done
+"$poke" tap:51:0 sleep:1500
+check "Delete removes the focused one" test "$(own)" = "$had"
+shot settings-own-removed
+shut
+
 echo "== settings: the look"
 use "$pristine_target"
 start_settings
