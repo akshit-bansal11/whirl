@@ -69,9 +69,10 @@ fn pid_of(bus: &Connection, name: &str) -> Option<u32> {
     reply.body().deserialize().ok()
 }
 
-/// True when the program `pid` says that its focused field takes a password.
+/// True when the program `pid`, or where that is not known any program, says that its focused
+/// field takes a password.
 // ponytail: looks at the first few hundred things shown; a field beyond them is not seen.
-pub fn password(pid: u32) -> bool {
+pub fn password(pid: Option<u32>) -> bool {
     let Some(bus) = bus() else {
         return false;
     };
@@ -82,7 +83,7 @@ pub fn password(pid: u32) -> bool {
     let registry = ("org.a11y.atspi.Registry".to_owned(), root);
     let mut todo: Vec<Node> = nodes(&bus, &registry)
         .into_iter()
-        .filter(|app| pid_of(&bus, &app.0) == Some(pid))
+        .filter(|app| pid.is_none_or(|pid| pid_of(&bus, &app.0) == Some(pid)))
         .collect();
     let end = Instant::now() + 4 * WAIT;
     let mut seen = 0;

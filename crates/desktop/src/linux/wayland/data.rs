@@ -5,7 +5,7 @@
 
 use std::cell::RefCell;
 use std::io::Read as _;
-use std::os::fd::AsFd as _;
+use std::os::fd::{AsFd as _, BorrowedFd};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
@@ -36,10 +36,10 @@ pub fn offers(offer: &WlDataOffer, kind: &str) -> bool {
     })
 }
 
-/// What `offer` holds as `kind`. Blocks until the program that has it has written it.
-fn receive(conn: &Connection, offer: &WlDataOffer, kind: &str) -> Option<String> {
+/// What an offer holds, asked for by `ask`. Blocks until the program that has it has written it.
+pub fn receive(conn: &Connection, ask: impl FnOnce(BorrowedFd<'_>)) -> Option<String> {
     let (mine, theirs) = UnixStream::pair().ok()?;
-    offer.receive(kind.to_owned(), theirs.as_fd());
+    ask(theirs.as_fd());
     conn.flush().ok()?;
     drop(theirs);
     mine.set_read_timeout(Some(WAIT)).ok()?;
@@ -53,7 +53,7 @@ pub fn copied_files(conn: &Connection, offer: &WlDataOffer) -> Vec<PathBuf> {
     let list = [URI_LIST, "x-special/gnome-copied-files"]
         .into_iter()
         .find(|kind| offers(offer, kind))
-        .and_then(|kind| receive(conn, offer, kind))
+        .and_then(|kind| receive(conn, |fd| offer.receive(kind.to_owned(), fd)))
         .unwrap_or_default();
     tracing::info!("clipboard list bytes={}", list.len());
     files::addresses(&list)
@@ -65,7 +65,8 @@ pub fn copied_files(conn: &Connection, offer: &WlDataOffer) -> Vec<PathBuf> {
 /// Reads what is dragged on a thread of its own: the source may be slow.
 pub fn fetch(conn: Connection, offer: WlDataOffer, wheel: u32) {
     thread::spawn(move || {
-        let list = receive(&conn, &offer, URI_LIST).unwrap_or_default();
+        let ask = |fd: BorrowedFd<'_>| offer.receive(URI_LIST.to_owned(), fd);
+        let list = receive(&conn, ask).unwrap_or_default();
         send_event(wheel, Event::Carried(list));
     });
 }

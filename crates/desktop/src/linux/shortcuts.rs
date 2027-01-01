@@ -11,8 +11,9 @@ use zbus::zvariant::{ObjectPath, OwnedValue, Value};
 
 use crate::single::Word;
 
-const PORTAL: &str = "org.freedesktop.portal.Desktop";
-const PATH: &str = "/org/freedesktop/portal/desktop";
+pub(super) const PORTAL: &str = "org.freedesktop.portal.Desktop";
+pub(super) const PATH: &str = "/org/freedesktop/portal/desktop";
+const SHORTCUTS: &str = "org.freedesktop.portal.GlobalShortcuts";
 /// As the packages name the desktop file.
 const APP: &str = "io.github.akshit-bansal11.whirl";
 const ID: &str = "open";
@@ -46,8 +47,21 @@ fn refused(why: &str) -> zbus::Error {
 
 /// Calls a portal method that answers through a Request object. Waits as long as the person
 /// takes.
-fn request<B>(
+/// Says who this is, for a program outside a sandbox. Older portals cannot be told.
+pub(super) fn register(bus: &Connection) {
+    let none: HashMap<&str, Value<'_>> = HashMap::new();
+    let registry = "org.freedesktop.host.portal.Registry";
+    if bus
+        .call_method(Some(PORTAL), PATH, Some(registry), "Register", &(APP, none))
+        .is_err()
+    {
+        tracing::info!("portal not told who asks");
+    }
+}
+
+pub(super) fn request<B>(
     bus: &Connection,
+    interface: &str,
     token: &str,
     method: &str,
     body: &B,
@@ -62,8 +76,7 @@ where
     let path = format!("{PATH}/request/{me}/{token}");
     let answer = Proxy::new(bus, PORTAL, path, "org.freedesktop.portal.Request")?;
     let mut answers = answer.receive_signal("Response")?;
-    let portal = "org.freedesktop.portal.GlobalShortcuts";
-    bus.call_method(Some(PORTAL), PATH, Some(portal), method, body)?;
+    bus.call_method(Some(PORTAL), PATH, Some(interface), method, body)?;
     let answer = answers.next().ok_or_else(|| refused("no answer"))?;
     let (code, results): (u32, HashMap<String, OwnedValue>) = answer.body().deserialize()?;
     if code != 0 {
@@ -76,20 +89,12 @@ where
 /// does. None when there is no shortcut to be had.
 fn listen(hotkey: &str, said: &(impl Fn(Word) + Send + Clone + 'static)) -> zbus::Result<()> {
     let bus = Connection::session()?;
-    // Says who this is, for a program outside a sandbox. Older portals cannot be told.
-    let none: HashMap<&str, Value<'_>> = HashMap::new();
-    let registry = "org.freedesktop.host.portal.Registry";
-    if bus
-        .call_method(Some(PORTAL), PATH, Some(registry), "Register", &(APP, none))
-        .is_err()
-    {
-        tracing::info!("portal not told who asks");
-    }
+    register(&bus);
     let options = HashMap::from([
         ("handle_token", Value::from("whirl_create")),
         ("session_handle_token", Value::from("whirl")),
     ]);
-    let mut made = request(&bus, "whirl_create", "CreateSession", &(options,))?;
+    let mut made = request(&bus, SHORTCUTS, "whirl_create", "CreateSession", &(options,))?;
     let session = made
         .remove("session_handle")
         .ok_or_else(|| refused("no session"))?;
@@ -105,7 +110,7 @@ fn listen(hotkey: &str, said: &(impl Fn(Word) + Send + Clone + 'static)) -> zbus
     let options = HashMap::from([("handle_token", Value::from("whirl_bind"))]);
     let shortcuts = vec![(ID, info)];
     let body = (&session, shortcuts, "", options);
-    let bound = request(&bus, "whirl_bind", "BindShortcuts", &body)?;
+    let bound = request(&bus, SHORTCUTS, "whirl_bind", "BindShortcuts", &body)?;
     tracing::info!(shortcuts = ?bound.get("shortcuts"), "shortcut bound by the portal");
     let release = said.clone();
     thread::spawn(move || {

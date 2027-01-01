@@ -8,6 +8,7 @@ mod keys;
 mod launched;
 mod open;
 mod portal;
+mod remote;
 mod run;
 mod secret;
 // The state of the window's controls is only tested until the window is there to draw it.

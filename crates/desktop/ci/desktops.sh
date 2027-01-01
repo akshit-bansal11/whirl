@@ -106,6 +106,9 @@ jq --arg target "$work/open.sh" '.pick = "quick" | .sets[0].slots |=
   ((map(.label?) | index("Snip") // index(null)) as $at | .[$at] =
   {id: "snip", label: "Snip", icon: "Scan", body: {action: {kind: "open", target: $target}}})' \
   "$config" > "$config.new" && mv "$config.new" "$config"
+jq '(.sets[0].slots[] | select(.label? == "Folders")) |=
+  {id: "type", label: "Type", icon: "Play", body: {action: {kind: "paste", text: "hé ✓"}}}' \
+  "$config" > "$config.new" && mv "$config.new" "$config"
 jq '(.sets[0].slots[] | select(.label? == "System")) |=
   {id: "clip", label: "Clip", icon: "Play", body: {action: {kind: "convert", source: "clipboardFiles"}}}' \
   "$config" > "$config.new" && mv "$config.new" "$config"
@@ -190,7 +193,15 @@ sleep 0.5
 shortcut_up
 check "letting them go runs it" seen "run kind=open" 2
 
+typing=portal
+# The desktop asks once whether Whirl may type.
+ask_typing() {
+  shot typing-asked
+  if [ "$desktop" = kde ]; then tap 28; fi
+  sleep 3
+}
 . "$ci/wayland-files.sh"
+. "$ci/wayland-typing.sh"
 
 echo "== tray and second start"
 grep -E "tray registered|no tray" "$log" | tail -1

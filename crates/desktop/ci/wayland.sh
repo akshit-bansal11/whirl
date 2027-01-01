@@ -97,6 +97,9 @@ jq --arg target "$work/open.sh" '.pick = "quick" | .sets[0].slots |=
   ((map(.label?) | index("Snip") // index(null)) as $at | .[$at] =
   {id: "snip", label: "Snip", icon: "Scan", body: {action: {kind: "open", target: $target}}})' \
   "$config" > "$config.new" && mv "$config.new" "$config"
+jq '(.sets[0].slots[] | select(.label? == "Folders")) |=
+  {id: "type", label: "Type", icon: "Play", body: {action: {kind: "paste", text: "hé ✓"}}}' \
+  "$config" > "$config.new" && mv "$config.new" "$config"
 jq '(.sets[0].slots[] | select(.label? == "System")) |=
   {id: "clip", label: "Clip", icon: "Play", body: {action: {kind: "convert", source: "clipboardFiles"}}}' \
   "$config" > "$config.new" && mv "$config.new" "$config"
@@ -232,7 +235,9 @@ check "still running" kill -0 "$pid"
 
 swaymsg "[app_id=foot] kill" > /dev/null
 sleep 1
+typing=copy
 . "$ci/wayland-files.sh"
+. "$ci/wayland-typing.sh"
 
 echo "== scale 1.5"
 swaymsg output HEADLESS-1 scale 1.5
