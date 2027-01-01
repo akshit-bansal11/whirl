@@ -33,10 +33,10 @@ pub fn offers(inputs: &[Kind]) -> Vec<Offer> {
     let mut offers = Vec::new();
     // From a web font the flavour inside decides between TTF and OTF.
     if !inputs.iter().any(sfnt) {
-        offers.push(Offer::format("ttf", "TTF / OTF", "Type"));
+        offers.push(Offer::format("ttf", "TTF / OTF", "lib:text"));
     }
     if !inputs.iter().all(|k| k.ext() == "woff") {
-        offers.push(Offer::format("woff", "WOFF", "Globe"));
+        offers.push(Offer::format("woff", "WOFF", "lib:globe"));
     }
     offers
 }

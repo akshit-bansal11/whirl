@@ -48,17 +48,17 @@ fn installed() -> Vec<&'static Model> {
 
 fn model_icon(key: &str) -> &'static str {
     match key {
-        "photo" => "Camera",
-        "drawings" => "Brush",
-        "fast" => "Zap",
-        _ => "Gem",
+        "photo" => "lib:camera",
+        "drawings" => "lib:brush",
+        "fast" => "lib:bolt",
+        _ => "lib:gem",
     }
 }
 
 /// The entry for these models. Without one it has no options, and whirl.exe opens the Add-ons
 /// page for it.
 fn entry(models: &[&Model]) -> Offer {
-    let mut offer = Offer::tool(OFFER, "Upscale", "Sparkles");
+    let mut offer = Offer::tool(OFFER, "Upscale", "lib:sparkles");
     if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
         offer.off = Some(whirl_core::addons::NO_ENGINE.to_owned());
     }
@@ -68,7 +68,7 @@ fn entry(models: &[&Model]) -> Offer {
     offer.choose = true;
     offer.options = AMOUNTS
         .iter()
-        .zip(["Sparkle", "Sparkles", "Flame", "Rocket"])
+        .zip(["lib:sparkle", "lib:sparkles", "lib:flame", "lib:rocket"])
         .map(|(amount, icon)| {
             let label = format!("{amount}x");
             match models {

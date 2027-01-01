@@ -15,7 +15,7 @@
 <p align="center"><a href="README.md">English</a> · <a href="docs/readme/README.ar.md">العربية</a> · <a href="docs/readme/README.de.md">Deutsch</a> · <a href="docs/readme/README.es.md">Español</a> · <a href="docs/readme/README.fr.md">Français</a> · <a href="docs/readme/README.hi.md">हिन्दी</a> · <a href="docs/readme/README.it.md">Italiano</a> · <a href="docs/readme/README.ja.md">日本語</a> · <a href="docs/readme/README.ko.md">한국어</a> · <a href="docs/readme/README.nl.md">Nederlands</a> · <a href="docs/readme/README.pl.md">Polski</a> · <a href="docs/readme/README.pt-BR.md">Português (Brasil)</a> · <a href="docs/readme/README.ru.md">Русский</a> · <a href="docs/readme/README.tr.md">Türkçe</a> · <a href="docs/readme/README.zh-CN.md">简体中文</a></p>
 <!-- languages:end -->
 
-<p align="center"><img src="assets/wheel-full.png" width="520" alt="The Whirl wheel: eight round places for apps, folders, commands and more."></p>
+<p align="center"><img src="assets/wheel-full.png" width="520" alt="The Whirl wheel: 1 to 10 items that fill the circle, for apps, folders, commands and more."></p>
 
 ## Why Whirl
 
@@ -24,7 +24,7 @@ The things you use often are one key press and one movement away, wherever your 
 ## Features
 
 - Open apps, files, folders and websites, run commands, and press shortcuts.
-- Submenus: one place on the wheel can hold up to eight more.
+- Submenus: an item can hold up to 10 more, and each of those up to 5 on a third level.
 - A different wheel for selected text, and one for each app you choose.
 - A built-in converter: drag files onto a format.
 - Your own icons. Apps show their own icon and websites show theirs.
@@ -148,7 +148,7 @@ A star, a bug report or telling someone about it helps as much.
 
 ## Credits
 
-- Icons from [Lucide](https://lucide.dev) (ISC). Parts of them come from [Feather](https://github.com/feathericons/feather) (MIT).
+- Icons from the project's icon library. Some are redrawn from [Lucide](https://lucide.dev) (ISC), parts of which come from [Feather](https://github.com/feathericons/feather) (MIT).
 - The converter uses [FFmpeg](https://ffmpeg.org), unmodified, under the GNU Lesser General Public License, version 2.1 or later. Its source is [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz), and each release has the sources in `Whirl-<version>-media-sources.zip`.
 - FFmpeg comes with LAME, libopus, libvorbis, libogg, libvpx, libwebp, dav1d, zlib and the mingw-w64 runtime, each under its own licence.
 - The add-ons are not part of the installer; you download them in Settings. They are yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), the Real-ESRGAN models (BSD-3-Clause) and 4xHFA2k by Philip Hofmann (CC BY 4.0, converted to ncnn).

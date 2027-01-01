@@ -694,6 +694,13 @@ fn create(look: &Look, panel: HWND, item: &Item, id: usize) -> Result<Control> {
             text = Some(label(look, panel, size, HINT, id + CHECK_TEXT)?);
             window
         }
+        Item::Preview => {
+            // Its text is its name for a screen reader; the picture is drawn over it.
+            let text = "Preview of the wheel";
+            let window = child(look, panel, w!("STATIC"), text, SS_PLAIN, id, 0)?;
+            subclass(window, super::canvas::preview_procedure);
+            window
+        }
         Item::Progress { .. } => {
             // PBS_SMOOTH
             let window = child(look, panel, w!("msctls_progress32"), "", 1, id, 0)?;
@@ -819,6 +826,7 @@ fn update(item: &Item, control: &Control) {
         Item::Progress { permille, .. } => {
             send(window, PBM_SETPOS, usize::from(*permille), 0);
         }
+        Item::Preview => {}
     }
 }
 

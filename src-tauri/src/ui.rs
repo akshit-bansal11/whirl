@@ -9,6 +9,7 @@ use std::time::Instant;
 #[cfg(feature = "e2e")]
 use whirl_app::view::DWELL_MS;
 use whirl_app::view::{Close, Effect, Input, TimerId, View};
+use whirl_core::config::Look;
 use whirl_core::geometry::SIZE;
 use whirl_core::layout::Bounds;
 use whirl_core::view::WheelModel;
@@ -63,6 +64,8 @@ struct Ui {
     view: View,
     /// Kept once made: the factories and fonts are what make a first draw slow.
     painter: Option<Painter>,
+    /// The look of the wheel that is shown, or was last.
+    look: Look,
     surface: Option<Surface>,
     bounds: Option<Bounds>,
     painted: Option<u32>,
@@ -130,6 +133,16 @@ fn stop(id: usize) {
     }
 }
 
+/// The look of the next wheel.
+pub fn set_look(look: &Look) {
+    let _ = with(|ui| ui.look = look.clone());
+}
+
+/// How many times the usual size the wheel window is.
+pub fn wheel_factor() -> f64 {
+    with(|ui| f64::from(ui.look.wheel_size) / 100.0).unwrap_or(1.0)
+}
+
 /// Windows' "animation effects".
 fn motion() -> bool {
     let mut on = BOOL(1);
@@ -177,12 +190,13 @@ fn warm() {
     if with(|ui| ui.painter.is_some()) != Some(false) {
         return;
     }
-    let Some(model) = app().map(|app| wheel::sample(&app)) else {
+    let Some((model, look)) = app().map(|app| (wheel::sample(&app), app.config().look())) else {
         return;
     };
     let start = Instant::now();
     let _ = with(|ui| {
         let drawn = Painter::new().and_then(|mut painter| {
+            painter.set_look(&look);
             painter.preview(model, 0, None, SIZE as u32, &colours())?;
             Ok(painter)
         });
@@ -474,7 +488,8 @@ pub fn show(bounds: Bounds) -> bool {
                 .map_err(|e| tracing::warn!("no painter: {e}"))
                 .ok();
         }
-        let surface = ui.painter.as_ref().and_then(|painter| {
+        let surface = ui.painter.as_mut().and_then(|painter| {
+            painter.set_look(&ui.look);
             painter
                 .surface(bounds.size)
                 .map_err(|e| tracing::warn!("no surface: {e}"))
@@ -545,6 +560,7 @@ pub fn close() {
         }
         *ui = Ui {
             painter,
+            look: std::mem::take(&mut ui.look),
             ..Ui::default()
         };
     });

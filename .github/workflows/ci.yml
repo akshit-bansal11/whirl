@@ -6,6 +6,7 @@ on:
   push:
     branches: [main, next]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   # release.yml runs all of this as its quality gate.
   workflow_call:
 
@@ -27,7 +28,8 @@ jobs:
   changes:
     name: changes
     # Skipped, and with it all that needs it, on the pull request from next into main.
-    if: ${{ !(github.event_name == 'pull_request' && github.head_ref == 'next' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository) }}
+    # A draft of the branches of the new wheel has the lane of fast.yml instead.
+    if: ${{ !(github.event.pull_request.draft && contains('wheel-ten library-icons icon-motion wheel-editor', github.head_ref)) && !(github.event_name == 'pull_request' && github.head_ref == 'next' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:

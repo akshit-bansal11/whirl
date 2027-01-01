@@ -34,7 +34,7 @@ mod video;
 mod wheel;
 mod window;
 
-pub(crate) use whirl_app::{icons, library_icons, logfile, motion, svg};
+pub(crate) use whirl_app::{library_icons, logfile, motion, svg};
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
