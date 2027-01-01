@@ -430,7 +430,11 @@ mod download_tests {
         let made = fs::read_to_string(staging.join("a title.mp4")).expect("the file");
         assert_eq!(made, "made\n");
         let name = staging.file_name().expect("name").to_string_lossy();
-        assert!(outcome.said.is_some_and(|said| said.contains(name.as_ref())));
+        assert!(
+            outcome
+                .said
+                .is_some_and(|said| said.contains(name.as_ref()))
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
