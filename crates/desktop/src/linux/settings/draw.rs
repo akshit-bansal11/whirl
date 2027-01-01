@@ -222,6 +222,10 @@ pub struct Scene<'a> {
     pub caret: bool,
     /// The icon of the selected item.
     pub icon: Option<&'a str>,
+    /// The edited wheel, as large as the canvas.
+    pub wheel: Option<&'a Pixmap>,
+    /// What is dragged, and where the pointer is.
+    pub ghost: Option<(&'a str, (i32, i32))>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -476,33 +480,36 @@ impl Painter<'_> {
         for part in &s.parts {
             self.popup(part);
         }
+        if let Some((text, (x, y))) = s.ghost {
+            let (w, _) = self.text.measure(Font::Body, text, 0);
+            let r = Rect {
+                x: x + self.px(12),
+                y: y + self.px(12),
+                w: w + self.px(24),
+                h: self.px(28),
+            };
+            self.fill(r, 8, pal.card);
+            self.edge(r, 8, pal.edge, self.px(1));
+            self.label(Font::Body, text, r, pal.text, Align::Centre);
+        }
     }
 
-    /// The places of the wheel, one to a line.
+    /// The wheel and the line under it.
     fn wheel(&mut self, s: &Scene<'_>) {
         let pal = self.pal;
-        let (rows, canvas) = (&s.view.rows, s.frame.canvas);
-        for (i, text) in rows.iter().enumerate() {
-            let r = wheel_row(canvas, rows.len(), i, self.text.scale);
-            if i == s.view.row {
-                self.fill(r, 8, pal.current);
-                let bar = Rect {
-                    x: r.x,
-                    y: r.y + self.px(5),
-                    w: self.px(3),
-                    h: r.h - self.px(10),
-                };
-                self.fill(bar, 0, pal.accent);
-                if s.wheel_focused && s.rings {
-                    self.edge(r, 8, pal.text, self.px(2));
-                }
-            }
-            let inner = Rect {
-                x: r.x + self.px(12),
-                w: r.w - self.px(24),
-                ..r
-            };
-            self.label(Font::Body, text, inner, pal.text, Align::Left);
+        let canvas = s.frame.canvas;
+        if let Some(wheel) = s.wheel {
+            self.pix.draw_pixmap(
+                canvas.x,
+                canvas.y,
+                wheel.as_ref(),
+                &PixmapPaint::default(),
+                Transform::identity(),
+                None,
+            );
+        }
+        if s.wheel_focused && s.rings {
+            self.edge(canvas, 8, pal.text, self.px(2));
         }
         self.label(
             Font::Body,
@@ -916,20 +923,6 @@ pub fn field_frame(r: Rect, lines: u32, scale: f32) -> Rect {
         y: r.y - down,
         w: r.w + px(16),
         h: r.h + 2 * down,
-    }
-}
-
-/// The line of the wheel's list that names place `i` of `count`.
-pub fn wheel_row(canvas: Rect, count: usize, i: usize, scale: f32) -> Rect {
-    let px = |v: i32| (v as f32 * scale).round() as i32;
-    let count = i32::try_from(count.max(1)).unwrap_or(1);
-    let high = (canvas.h / count).min(px(30));
-    let w = canvas.w.min(px(340)) - px(16);
-    Rect {
-        x: canvas.x + (canvas.w - w) / 2,
-        y: canvas.y + (canvas.h - high * count) / 2 + high * i32::try_from(i).unwrap_or(0),
-        w,
-        h: high,
     }
 }
 

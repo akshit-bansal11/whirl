@@ -237,7 +237,7 @@ pub fn under(
     carried: Option<Carried>,
 ) -> Option<Target> {
     // Nothing of the wheel is on screen elsewhere.
-    if model.page != Page::Wheels || model.new_wheel.is_some() {
+    if model.page != Page::Wheels {
         return None;
     }
     let inside = |r: Rect| at.0 >= r.x && at.0 < r.x + r.w && at.1 >= r.y && at.1 < r.y + r.h;

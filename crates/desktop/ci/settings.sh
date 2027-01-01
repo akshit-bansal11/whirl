@@ -244,6 +244,80 @@ grep OpenFile "$out/settings-portal.log"
 close || failed=1
 stop
 
+echo "== the wheel editor, driven"
+jq '.sets[0].slots = (["A", "B", "C"] | map({id: ("drive" + .), label: ., icon: "lib:folder",
+  body: {action: {kind: "open", target: "/tmp"}}}))' "$config" > "$config.new" && mv "$config.new" "$config"
+drag() { # <from> <to>
+  local x y u v
+  sleep 0.6
+  read -r x y <<< "$(at "$1")"
+  read -r u v <<< "$(at "$2")"
+  if [ -z "${x:-}" ] || [ -z "${u:-}" ]; then
+    echo "no control $1 or $2"
+    failed=1
+    return 1
+  fi
+  xdotool mousemove --window "$wid" "$x" "$y" mousedown 1
+  sleep 0.2
+  xdotool mousemove --window "$wid" $((u + 1)) "$v"
+  sleep 0.1
+  xdotool mousemove --window "$wid" "$u" "$v"
+  sleep 0.1
+  [ -z "${3:-}" ] || shot "$3"
+  xdotool mouseup 1
+  sleep 0.6
+}
+names='[.sets[0].slots[].label] | join(",")'
+inside='[.sets[0].slots[3].body.ring[]?.label] | join(",")'
+before=$(count "settings open ms=")
+"$bin/whirl" --settings &
+pid=$!
+check "opens the editor" seen "settings open ms=" $((before + 1))
+opened
+click Command
+check "an item is added" saved "$names" A,B,C,Command
+drag row4 gap1 editor-mark
+check "and dragged between two others" saved "$names" A,Command,B,C
+drag Submenu gap0
+check "a submenu from the row of new items" saved '.sets[0].slots | length' 5
+# It went before A, which is the end of the ring: it is the last or the first.
+sub=$(jq '[.sets[0].slots[].body | has("ring")] | index(true)' "$config")
+echo "the submenu is item $sub"
+inside="[.sets[0].slots[] | .body.ring // empty | .[].label] | join(\",\")"
+command=$(jq '[.sets[0].slots[].label] | index("Command")' "$config")
+drag "row$((command + 1))" "row$((sub + 1))"
+check "an item is dragged into the submenu" saved "$inside | split(\",\") | index(\"Command\") != null" true
+check "and the wheel has one fewer" saved '.sets[0].slots | length' 4
+shot editor-submenu
+sub=$(jq '[.sets[0].slots[].body | has("ring")] | index(true)' "$config")
+drag Submenu "row$((sub + 1))"
+check "a submenu inside the submenu" saved '[.sets[0].slots[].body.ring // empty | .[] | has("items")] | any' true
+nested=$(jq '[.sets[0].slots[].body.ring // empty | .[] | has("items")] | index(true)' "$config")
+inner=$(jq '[.sets[0].slots[].body.ring // empty | .[].label] | index("Command")' "$config")
+drag "kid$inner" "kid$nested"
+third='[.sets[0].slots[].body.ring // empty | .[].items // empty | .[].label] | index("Command") != null'
+check "a third level is made" saved "$third" true
+shot editor-third
+drag row1 Bin
+check "the bin takes an item" saved '.sets[0].slots | length' 3
+xdotool key ctrl+z
+check "undo brings it back" saved '.sets[0].slots | length' 4
+click row1
+xdotool keydown Delete
+sleep 1.5
+xdotool keyup Delete
+check "a held Delete takes one item" saved '.sets[0].slots | length' 3
+xdotool key ctrl+z
+check "and undo brings that back" saved '.sets[0].slots | length' 4
+before_keys=$(jq -r "$names" "$config")
+click row1
+xdotool key ctrl+Down
+sleep 1
+check "Ctrl+Down moves an item" test "$(jq -r "$names" "$config")" != "$before_keys"
+cp "$config" "$out/settings-editor.json"
+close || failed=1
+stop
+
 echo "== at twice the size"
 echo 'Xft.dpi: 192' | xrdb -merge
 before=$(count "settings open ms=")

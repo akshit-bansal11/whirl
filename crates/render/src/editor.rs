@@ -40,7 +40,7 @@ impl EditorWheel {
         side: u32,
         animate: bool,
     ) -> bool {
-        let model = model.filter(|m| m.page == Page::Wheels && m.new_wheel.is_none());
+        let model = model.filter(|m| m.page == Page::Wheels);
         let (Some(model), true) = (model, side > 0) else {
             *self = Self::default();
             return false;
