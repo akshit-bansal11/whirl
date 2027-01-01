@@ -55,7 +55,9 @@ fn request<B>(
 where
     B: zbus::export::serde::Serialize + zbus::zvariant::DynamicType,
 {
-    let me = bus.unique_name().map(|name| name.trim_start_matches(':').replace('.', "_"));
+    let me = bus
+        .unique_name()
+        .map(|name| name.trim_start_matches(':').replace('.', "_"));
     let me = me.ok_or_else(|| refused("no name on the bus"))?;
     let path = format!("{PATH}/request/{me}/{token}");
     let answer = Proxy::new(bus, PORTAL, path, "org.freedesktop.portal.Request")?;
@@ -88,7 +90,9 @@ fn listen(hotkey: &str, said: &(impl Fn(Word) + Send + Clone + 'static)) -> zbus
         ("session_handle_token", Value::from("whirl")),
     ]);
     let mut made = request(&bus, "whirl_create", "CreateSession", &(options,))?;
-    let session = made.remove("session_handle").ok_or_else(|| refused("no session"))?;
+    let session = made
+        .remove("session_handle")
+        .ok_or_else(|| refused("no session"))?;
     let session = String::try_from(session)?;
     let session = ObjectPath::try_from(session)?;
     let portal = Proxy::new(&bus, PORTAL, PATH, "org.freedesktop.portal.GlobalShortcuts")?;

@@ -83,12 +83,14 @@ onto() {
   move $((x - 3)) $((y + top))
   move "$x" $((y + top))
 }
-# GNOME starts in its overview of all windows.
-if [ "$desktop" = gnome ]; then
+# GNOME starts in its overview of all windows, and a virtual mouse or key can bring it back.
+calm() {
+  [ "$desktop" = gnome ] || return 0
   gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell \
-    --method org.freedesktop.DBus.Properties.Set org.gnome.Shell OverviewActive "<false>"
+    --method org.freedesktop.DBus.Properties.Set org.gnome.Shell OverviewActive "<false>" > /dev/null
   sleep 2
-fi
+}
+calm
 
 printf '#!/bin/sh\ntouch %s/opened\n' "$work" > "$work/open.sh"
 chmod +x "$work/open.sh"
@@ -97,6 +99,7 @@ pid=$!
 seen "ready"
 kill "$pid"
 wait "$pid" 2> /dev/null
+mv "$log" "$out/first.log"
 jq --arg target "$work/open.sh" '.pick = "quick" | .sets[0].slots |=
   ((map(.label?) | index("Snip") // index(null)) as $at | .[$at] =
   {id: "snip", label: "Snip", icon: "Scan", body: {action: {kind: "open", target: $target}}})' \
@@ -105,7 +108,7 @@ jq --arg target "$work/open.sh" '.pick = "quick" | .sets[0].slots |=
 
 "$bin/whirl" &
 pid=$!
-check "starts" seen "ready" 2
+check "starts" seen "ready"
 check "on the Wayland backend by itself" seen "backend=wayland"
 echo "== the shortcut, by the portal"
 typed() { # <what the field holds after one more "a">
@@ -117,28 +120,28 @@ typed() { # <what the field holds after one more "a">
   echo "field holds: $(cat "$work/front.text" 2> /dev/null)"
   return 1
 }
-# GNOME asks the person first, in a window whose Add button is at these places.
-if [ "$desktop" = gnome ]; then
-  for _ in $(seq 5); do
-    sleep 4
-    grep -qE "shortcut bound|no shortcut" "$log" && break
+# The desktop asks the person first: KDE takes Return, GNOME has an Add button at this place.
+for _ in $(seq 6); do
+  sleep 4
+  grep -qE "shortcut bound|no shortcut from" "$log" && break
+  if [ "$desktop" = gnome ]; then
+    calm
     shot asked
     move 841 331
     click
-  done
-fi
-for _ in $(seq 60); do
-  grep -qE "shortcut bound|no shortcut from.*" "$log" && [ "$(count "backend=wayland")" -ge 2 ] && seen "shortcut" && break
-  sleep 0.5
+  else
+    tap 28
+  fi
 done
 check "the portal binds it" seen "shortcut bound by the portal"
+grep -F "shortcut bound" "$log"
 shot bound
-tap 1
-sleep 1
+calm
 # A program in front, to see that it gets the keyboard back.
 GDK_BACKEND=wayland python3 "$ci/target.py" front "$work/front" > "$out/target.log" 2>&1 &
 front=$!
 sleep 4
+calm
 check "the program in front takes keys" typed a
 
 # Where the window starts: 0, or below GNOME's top bar.
