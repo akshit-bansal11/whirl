@@ -40,6 +40,8 @@ else
   dbus-update-activation-environment WAYLAND_DISPLAY=wayland-1 XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_RUNTIME_DIR XDG_DATA_HOME GDK_BACKEND=wayland
   gsettings set org.gnome.desktop.interface enable-hot-corners false
   gsettings set org.gnome.mutter experimental-features "['scale-monitor-framebuffer']"
+  # The input tool finds its place from the top left corner, which would else open the overview.
+  gsettings set org.gnome.desktop.interface enable-hot-corners false
   gnome-shell --headless --unsafe-mode --virtual-monitor 1280x800 --virtual-monitor 1280x800 --wayland-display wayland-1 > "$out/compositor.log" 2>&1 &
   sleep 25
   export WAYLAND_DISPLAY=wayland-1
