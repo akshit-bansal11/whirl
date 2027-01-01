@@ -20,6 +20,102 @@ pub const HOSTS: &[&str] = &[
     "ciscobinary.openh264.org",
 ];
 
+const PHOTO: AddOn = AddOn {
+    id: "upscale-photo",
+    group: Group::Upscaling,
+    name: "Photo and drawings",
+    help: "Two models: Photo and Drawings.",
+    credit: "Real-ESRGAN, BSD-3, (c) 2021 Xintao Wang.",
+    needs: Some("realesrgan"),
+    files: &[Download {
+        source: Source::Pinned {
+            url: "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-windows.zip",
+            size: 45_474_481,
+            sha256: sha256("abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d"),
+        },
+        keep: Keep::Unzip(&[
+            Member {
+                path: "models/realesrgan-x4plus.bin",
+                name: "realesrgan-x4plus.bin",
+                size: 33_424_520,
+                sha256: sha256("713ee713b0353afaa27976f0563a64a5043bd70b9bd8936c2e26e25ebcdbcddf"),
+            },
+            Member {
+                path: "models/realesrgan-x4plus.param",
+                name: "realesrgan-x4plus.param",
+                size: 116_029,
+                sha256: sha256("35330ececcea33b6c397a72548e788d5d53becee4734c50b7fada36e89f10a86"),
+            },
+            Member {
+                path: "models/realesrgan-x4plus-anime.bin",
+                name: "realesrgan-x4plus-anime.bin",
+                size: 8_943_500,
+                sha256: sha256("fe01c269cfd10cdef8e018ab66ebe750cf79c7af4d1f9c16c737e1295229bacc"),
+            },
+            Member {
+                path: "models/realesrgan-x4plus-anime.param",
+                name: "realesrgan-x4plus-anime.param",
+                size: 30_290,
+                sha256: sha256("2b8fb6e0ae4d2d85704ca08c119a2f5ea40add4f2ecd512eb7f4cd44b6127ed4"),
+            },
+        ]),
+    }],
+};
+
+const FAST: AddOn = AddOn {
+    id: "upscale-fast",
+    group: Group::Upscaling,
+    name: "Fast",
+    help: "Small and quick.",
+    credit: "Real-ESRGAN, BSD-3, (c) Xintao Wang.",
+    needs: Some("realesrgan"),
+    files: &[
+        Download {
+            source: Source::Pinned {
+                url: "https://raw.githubusercontent.com/upscayl/custom-models/4b6d2cfa59c7442af115dfc6e50fd8d7d40b96ef/models/RealESRGAN_General_x4_v3.bin",
+                size: 2_435_272,
+                sha256: sha256("85ee266b632a765a725425ba6a5620c088c8aa2939a03063b2d83b3462724cc1"),
+            },
+            keep: Keep::File("RealESRGAN_General_x4_v3.bin"),
+        },
+        Download {
+            source: Source::Pinned {
+                url: "https://raw.githubusercontent.com/upscayl/custom-models/4b6d2cfa59c7442af115dfc6e50fd8d7d40b96ef/models/RealESRGAN_General_x4_v3.param",
+                size: 5_019,
+                sha256: sha256("22174924330297357434ad21ed0af7f4b820008d2a502b492754d130d4142714"),
+            },
+            keep: Keep::File("RealESRGAN_General_x4_v3.param"),
+        },
+    ],
+};
+
+const HIFI: AddOn = AddOn {
+    id: "upscale-hifi",
+    group: Group::Upscaling,
+    name: "High Fidelity",
+    help: "Keeps close to the original.",
+    credit: "4xHFA2k by Philip Hofmann (Phhofm), CC BY 4.0, converted to ncnn.",
+    needs: Some("realesrgan"),
+    files: &[
+        Download {
+            source: Source::Pinned {
+                url: "https://raw.githubusercontent.com/upscayl/custom-models/4b6d2cfa59c7442af115dfc6e50fd8d7d40b96ef/models/4xHFA2k.bin",
+                size: 33_424_520,
+                sha256: sha256("8a135402b4f39286121b76abb47601a6b7b7e8d4f3e999a5aaa45ed277824fb4"),
+            },
+            keep: Keep::File("4xHFA2k.bin"),
+        },
+        Download {
+            source: Source::Pinned {
+                url: "https://raw.githubusercontent.com/upscayl/custom-models/4b6d2cfa59c7442af115dfc6e50fd8d7d40b96ef/models/4xHFA2k.param",
+                size: 108_039,
+                sha256: sha256("4576ed5c2fc5fa250d3c3d585ef02248f26abdfc1867088078f501fe71e5d61e"),
+            },
+            keep: Keep::File("4xHFA2k.param"),
+        },
+    ],
+};
+
 /// Every add-on Whirl offers. A file name that a later version takes out must be added to
 /// `sweep` and to the uninstaller: an old program or library left in the folder stops the use of
 /// every add-on.
@@ -57,115 +153,9 @@ pub const ADDONS: &[AddOn] = &[
             ]),
         }],
     },
-    AddOn {
-        id: "upscale-photo",
-        group: Group::Upscaling,
-        name: "Photo and drawings",
-        help: "Two models: Photo and Drawings.",
-        credit: "Real-ESRGAN, BSD-3, (c) 2021 Xintao Wang.",
-        needs: Some("realesrgan"),
-        files: &[Download {
-            source: Source::Pinned {
-                url: "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-windows.zip",
-                size: 45_474_481,
-                sha256: sha256("abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d"),
-            },
-            keep: Keep::Unzip(&[
-                Member {
-                    path: "models/realesrgan-x4plus.bin",
-                    name: "realesrgan-x4plus.bin",
-                    size: 33_424_520,
-                    sha256: sha256(
-                        "713ee713b0353afaa27976f0563a64a5043bd70b9bd8936c2e26e25ebcdbcddf",
-                    ),
-                },
-                Member {
-                    path: "models/realesrgan-x4plus.param",
-                    name: "realesrgan-x4plus.param",
-                    size: 116_029,
-                    sha256: sha256(
-                        "35330ececcea33b6c397a72548e788d5d53becee4734c50b7fada36e89f10a86",
-                    ),
-                },
-                Member {
-                    path: "models/realesrgan-x4plus-anime.bin",
-                    name: "realesrgan-x4plus-anime.bin",
-                    size: 8_943_500,
-                    sha256: sha256(
-                        "fe01c269cfd10cdef8e018ab66ebe750cf79c7af4d1f9c16c737e1295229bacc",
-                    ),
-                },
-                Member {
-                    path: "models/realesrgan-x4plus-anime.param",
-                    name: "realesrgan-x4plus-anime.param",
-                    size: 30_290,
-                    sha256: sha256(
-                        "2b8fb6e0ae4d2d85704ca08c119a2f5ea40add4f2ecd512eb7f4cd44b6127ed4",
-                    ),
-                },
-            ]),
-        }],
-    },
-    AddOn {
-        id: "upscale-fast",
-        group: Group::Upscaling,
-        name: "Fast",
-        help: "Small and quick.",
-        credit: "Real-ESRGAN, BSD-3, (c) Xintao Wang.",
-        needs: Some("realesrgan"),
-        files: &[
-            Download {
-                source: Source::Pinned {
-                    url: "https://raw.githubusercontent.com/upscayl/custom-models/4b6d2cfa59c7442af115dfc6e50fd8d7d40b96ef/models/RealESRGAN_General_x4_v3.bin",
-                    size: 2_435_272,
-                    sha256: sha256(
-                        "85ee266b632a765a725425ba6a5620c088c8aa2939a03063b2d83b3462724cc1",
-                    ),
-                },
-                keep: Keep::File("RealESRGAN_General_x4_v3.bin"),
-            },
-            Download {
-                source: Source::Pinned {
-                    url: "https://raw.githubusercontent.com/upscayl/custom-models/4b6d2cfa59c7442af115dfc6e50fd8d7d40b96ef/models/RealESRGAN_General_x4_v3.param",
-                    size: 5_019,
-                    sha256: sha256(
-                        "22174924330297357434ad21ed0af7f4b820008d2a502b492754d130d4142714",
-                    ),
-                },
-                keep: Keep::File("RealESRGAN_General_x4_v3.param"),
-            },
-        ],
-    },
-    AddOn {
-        id: "upscale-hifi",
-        group: Group::Upscaling,
-        name: "High Fidelity",
-        help: "Keeps close to the original.",
-        credit: "4xHFA2k by Philip Hofmann (Phhofm), CC BY 4.0, converted to ncnn.",
-        needs: Some("realesrgan"),
-        files: &[
-            Download {
-                source: Source::Pinned {
-                    url: "https://raw.githubusercontent.com/upscayl/custom-models/4b6d2cfa59c7442af115dfc6e50fd8d7d40b96ef/models/4xHFA2k.bin",
-                    size: 33_424_520,
-                    sha256: sha256(
-                        "8a135402b4f39286121b76abb47601a6b7b7e8d4f3e999a5aaa45ed277824fb4",
-                    ),
-                },
-                keep: Keep::File("4xHFA2k.bin"),
-            },
-            Download {
-                source: Source::Pinned {
-                    url: "https://raw.githubusercontent.com/upscayl/custom-models/4b6d2cfa59c7442af115dfc6e50fd8d7d40b96ef/models/4xHFA2k.param",
-                    size: 108_039,
-                    sha256: sha256(
-                        "4576ed5c2fc5fa250d3c3d585ef02248f26abdfc1867088078f501fe71e5d61e",
-                    ),
-                },
-                keep: Keep::File("4xHFA2k.param"),
-            },
-        ],
-    },
+    PHOTO,
+    FAST,
+    HIFI,
     AddOn {
         id: VIDEO,
         group: Group::Video,
@@ -222,10 +212,7 @@ const CISCO: (&str, u64, &str, u64, &str) = (
 /// The id of the H.264 add-on of Linux.
 pub const OPENH264: &str = "openh264";
 
-/// What Linux offers. Cisco's licence asks that the library comes from Cisco to the person's own
-/// computer, that it can be switched on and off (Download and Remove), and that its sentence is
-/// shown where that is done. Its whole text is in the notices and beside `whirl-media`.
-pub const LINUX: &[AddOn] = &[AddOn {
+const H264: AddOn = AddOn {
     id: OPENH264,
     group: Group::Codec,
     name: "H.264 video",
@@ -244,16 +231,122 @@ pub const LINUX: &[AddOn] = &[AddOn {
             sha256: sha256(CISCO.4),
         },
     }],
-}];
+};
+
+/// yt-dlp and QuickJS-NG as their makers build them for this processor of Linux.
+#[cfg(not(target_arch = "aarch64"))]
+const TOOLS: (&str, u64, u64, &str, &str) = (
+    "yt-dlp_linux",
+    41_400_000,
+    2_813_896,
+    "https://github.com/quickjs-ng/quickjs/releases/download/v0.19.0/qjs-linux-x86_64",
+    "a3ccc5e977de30b9441a9100fa07479f2e307330d9df6cd62dec0ea7e14393cb",
+);
+#[cfg(target_arch = "aarch64")]
+const TOOLS: (&str, u64, u64, &str, &str) = (
+    "yt-dlp_linux_aarch64",
+    40_900_000,
+    2_795_320,
+    "https://github.com/quickjs-ng/quickjs/releases/download/v0.19.0/qjs-linux-aarch64",
+    "c2169b136a273bd2663285eced4f6a192ed2d1786bc29e3e24b723dbd4ddbf12",
+);
+
+const LINUX_VIDEO: AddOn = AddOn {
+    id: VIDEO,
+    group: Group::Video,
+    name: "Download tools",
+    help: "yt-dlp, always its newest release, and QuickJS-NG. Needed to download from a link.",
+    credit: "yt-dlp, GPL-3.0-or-later. QuickJS-NG, MIT, Fabrice Bellard, Charlie Gordon, Ben Noordhuis and Saúl Ibarra Corretgé.",
+    needs: None,
+    files: &[
+        Download {
+            source: Source::Latest {
+                releases: "https://github.com/yt-dlp/yt-dlp/releases",
+                asset: TOOLS.0,
+                most: 80 << 20,
+                about: TOOLS.1,
+            },
+            keep: Keep::File("yt-dlp"),
+        },
+        Download {
+            source: Source::Pinned {
+                url: TOOLS.3,
+                size: TOOLS.2,
+                sha256: sha256(TOOLS.4),
+            },
+            keep: Keep::File("qjs"),
+        },
+    ],
+};
+
+/// The maker of the upscaling engine builds it for x86-64 only.
+#[cfg(not(target_arch = "aarch64"))]
+const LINUX_ENGINE: AddOn = AddOn {
+    id: "realesrgan",
+    group: Group::Shared,
+    name: "Upscaling engine",
+    help: "Runs the upscaling models. Needs libvulkan.so.1 and libgomp.so.1 of your system.",
+    credit: "Real-ESRGAN-ncnn-vulkan, MIT, (c) 2021 Xintao Wang, (c) 2019 nihui.",
+    needs: None,
+    files: &[Download {
+        source: Source::Pinned {
+            url: "https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan/releases/download/v0.2.0/realesrgan-ncnn-vulkan-v0.2.0-ubuntu.zip",
+            size: 3_654_741,
+            sha256: sha256("d0e8e1cf954f5cde11be4745dd912cc3774bef36f71c5b1cb8f74c4112b6e919"),
+        },
+        keep: Keep::Unzip(&[Member {
+            path: "realesrgan-ncnn-vulkan-v0.2.0-ubuntu/realesrgan-ncnn-vulkan",
+            name: "realesrgan-ncnn-vulkan",
+            size: 11_399_776,
+            sha256: sha256("22c2296a39b40cc43ac92615c827ab6d4b60b7142e8cee59f718e3f8e2cdbda9"),
+        }]),
+    }],
+};
+
+/// Why a processor of Linux has no upscaling.
+pub const NO_ENGINE: &str =
+    "The maker of the upscaling engine offers no program for this processor (ARM64).";
+
+/// In the place of the models: a row that says why there are none.
+#[cfg(target_arch = "aarch64")]
+const NO_UPSCALING: AddOn = AddOn {
+    id: "upscaling",
+    group: Group::Upscaling,
+    name: "Upscaling",
+    help: NO_ENGINE,
+    credit: "",
+    needs: None,
+    files: &[],
+};
+
+macro_rules! linux {
+    ($($more:expr),*) => {{
+        #[cfg(not(target_arch = "aarch64"))]
+        const LIST: &[AddOn] = &[LINUX_ENGINE, PHOTO, FAST, HIFI, LINUX_VIDEO, $($more),*];
+        #[cfg(target_arch = "aarch64")]
+        const LIST: &[AddOn] = &[NO_UPSCALING, LINUX_VIDEO, $($more),*];
+        LIST
+    }};
+}
+
+/// What Linux offers. Cisco's licence asks that the library comes from Cisco to the person's own
+/// computer, that it can be switched on and off (Download and Remove), and that its sentence is
+/// shown where that is done. Its whole text is in the notices and beside `whirl-media`.
+pub const LINUX: &[AddOn] = linux!(H264);
+
+/// The same where Cisco's library cannot be used.
+const LINUX_OLD: &[AddOn] = linux!();
 
 /// The add-ons this system offers.
 pub fn here() -> &'static [AddOn] {
     if cfg!(windows) {
         ADDONS
+    } else if !cfg!(target_os = "linux") {
+        &[]
     } else if h264_possible() {
         LINUX
     } else {
-        &[]
+        LINUX_OLD
     }
 }
 
@@ -814,6 +907,28 @@ mod tests {
                     script.contains(&format!("\"$INSTDIR\\addons\\{name}\"")),
                     "whirl.nsi does not remove {name}"
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn the_list_of_linux_is_safe_to_download_from() {
+        for addon in LINUX {
+            if let Some(needed) = addon.needs {
+                assert!(find(LINUX, needed).is_some(), "{needed} is not listed");
+            }
+            for download in addon.files {
+                let url = match download.source {
+                    Source::Pinned { url, .. } => url,
+                    Source::Latest { releases, .. } => releases,
+                };
+                let host = url
+                    .strip_prefix("https://")
+                    .and_then(|u| u.split('/').next());
+                assert!(host.is_some_and(|h| HOSTS.contains(&h)), "{url}");
+            }
+            for name in addon.names() {
+                assert!(!name.contains(['/', '\\', ':']), "{name}");
             }
         }
     }

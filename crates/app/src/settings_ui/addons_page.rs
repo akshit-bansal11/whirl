@@ -193,6 +193,15 @@ impl Addons {
 
     fn row(&self, out: &mut Vec<Item>, i: usize, addon: &AddOn) {
         let name = addon.name;
+        // Nothing for this processor: only the reason, and no button.
+        if addon.files.is_empty() {
+            out.push(Item::Title {
+                name: name.to_owned(),
+                size: String::new(),
+            });
+            out.push(Item::Hint(addon.help.to_owned()));
+            return;
+        }
         let size = megabytes(addon.size());
         out.push(Item::Title {
             name: name.to_owned(),

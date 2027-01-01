@@ -11,11 +11,11 @@ pub(crate) mod svg;
 pub(crate) mod system;
 #[cfg(test)]
 mod tests;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub(crate) mod upscale;
 
 /// Upscaling is not on this system yet: it needs the download of the engine.
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 pub(crate) mod upscale {
     use std::path::PathBuf;
 
@@ -249,7 +249,7 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
             ("long", "Long picture", "GalleryVertical"),
         ]));
     }
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     all.push(upscale::offer());
     all.push(Offer::tool("clean", "Remove info", "Trash2"));
     all.push(Offer::tool("trim", "Trim edges", "Crop"));

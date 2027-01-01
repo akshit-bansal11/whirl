@@ -306,11 +306,89 @@ fn other(file: &[u8], _: bool, max_pixels: u64) -> Result<(Img, Vec<u8>), Error>
 }
 
 #[cfg(not(target_os = "macos"))]
+const TURNED_TILES: &str =
+    "This picture is made of turned tiles, which would come out wrong. It was not converted";
+
+/// The boxes that follow one another in `data`: the name and the inside of each.
+#[cfg(not(target_os = "macos"))]
+fn boxes(mut data: &[u8]) -> impl Iterator<Item = (&[u8], &[u8])> {
+    std::iter::from_fn(move || {
+        let size = u32::from_be_bytes(data.get(..4)?.try_into().ok()?) as usize;
+        // 0 is "to the end"; the long form of a size is not used by what is looked for here.
+        let size = if size == 0 { data.len() } else { size };
+        let one = data.get(..size)?;
+        data = &data[size..];
+        Some((one.get(4..8)?, one.get(8..)?))
+    })
+}
+
+/// Whether a tile of a grid has a turn or a mirror of its own. FFmpeg applies it, and then that
+/// of the whole picture again.
+#[cfg(not(target_os = "macos"))]
+fn turns_tiles(file: &[u8]) -> bool {
+    turned_tile(file).is_some()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn turned_tile(file: &[u8]) -> Option<()> {
+    fn inside<'a>(data: &'a [u8], name: &[u8]) -> Option<&'a [u8]> {
+        boxes(data).find(|b| b.0 == name).map(|b| b.1)
+    }
+    // A number of `long` bytes, taken off the front.
+    let take = |data: &mut &[u8], long: usize| {
+        let all: &[u8] = data;
+        let (head, rest) = all.split_at_checked(long)?;
+        *data = rest;
+        Some(head.iter().fold(0_u32, |n, &b| n << 8 | u32::from(b)))
+    };
+    // These two have a version and flags before what they hold.
+    let meta = inside(file, b"meta")?.get(4..)?;
+    let mut iref = inside(meta, b"iref")?;
+    let long = if take(&mut iref, 4)? >> 24 == 0 { 2 } else { 4 };
+    let mut tiles = Vec::new();
+    for (name, mut body) in boxes(iref) {
+        if name == b"dimg" {
+            take(&mut body, long)?;
+            for _ in 0..take(&mut body, 2)? {
+                tiles.push(take(&mut body, long)?);
+            }
+        }
+    }
+    let iprp = inside(meta, b"iprp")?;
+    // Counted from 1, as the items name them.
+    let turns: Vec<u32> = boxes(inside(iprp, b"ipco")?)
+        .zip(1..)
+        .filter(|((name, body), _)| {
+            *name == b"imir" || (*name == b"irot" && body.first().is_some_and(|a| a & 3 != 0))
+        })
+        .map(|(_, at)| at)
+        .collect();
+    let mut ipma = inside(iprp, b"ipma")?;
+    let head = take(&mut ipma, 4)?;
+    let item = if head >> 24 == 0 { 2 } else { 4 };
+    let wide = if head & 1 == 0 { 1 } else { 2 };
+    for _ in 0..take(&mut ipma, 4)? {
+        let tile = tiles.contains(&take(&mut ipma, item)?);
+        for _ in 0..take(&mut ipma, 1)? {
+            // The top bit says whether the property has to be understood.
+            let at = take(&mut ipma, wide)? & !(1 << (8 * wide - 1));
+            if tile && turns.contains(&at) {
+                return Some(());
+            }
+        }
+    }
+    None
+}
+
+#[cfg(not(target_os = "macos"))]
 /// HEIC and AVIF. `whirl-media` puts the tiles of a grid together, turns and mirrors as the file
 /// says, adds the transparency and keeps the colour profile.
 fn heif(file: &[u8], max_pixels: u64) -> Result<(Img, Vec<u8>), Error> {
     if states_more_than(file, max_pixels) {
         return Err(too_large());
+    }
+    if turns_tiles(file) {
+        return Err(Error::new(TURNED_TILES));
     }
     let pixels = max_pixels.to_string();
     let before = ["-max_pixels", &pixels, "-f", "mov"];
