@@ -29,11 +29,18 @@ fn open(dir: &Path, limit: u64) -> Option<File> {
         // A failed rotation only means the log keeps growing until the next start.
         let _ = fs::rename(&path, dir.join("whirl.old.log"));
     }
-    fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path)
-        .ok()
+    let mut options = fs::OpenOptions::new();
+    options.create(true).append(true);
+    // The log may name the user's files: nobody else reads it, nor one an older build left.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
+        options.mode(0o600);
+        for file in [&path, &dir.join("whirl.old.log")] {
+            let _ = fs::set_permissions(file, fs::Permissions::from_mode(0o600));
+        }
+    }
+    options.open(path).ok()
 }
 
 struct Log(Mutex<File>);
@@ -125,6 +132,22 @@ impl Subscriber for Log {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn only_the_user_can_read_the_log() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = std::env::temp_dir().join(format!("whirl-logmode-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let log = dir.join("logs").join("whirl.log");
+        let mode = || fs::metadata(&log).expect("log").permissions().mode() & 0o777;
+        drop(open(&dir, LIMIT).expect("new"));
+        assert_eq!(mode(), 0o600);
+        fs::set_permissions(&log, fs::Permissions::from_mode(0o644)).expect("mode");
+        drop(open(&dir, LIMIT).expect("again"));
+        assert_eq!(mode(), 0o600);
+        let _ = fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn times_are_utc_dates() {

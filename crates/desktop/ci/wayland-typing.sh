@@ -2,7 +2,8 @@
 # selected text. `$typing` is `portal` or `keyboard`: how the desktop types.
 
 echo "== typing into the program in front"
-GDK_BACKEND=wayland python3 "$ci/target.py" typed "$work/typed" > "$out/typed.log" 2>&1 &
+# What passes between the field and the compositor is kept, for a failing run.
+WAYLAND_DEBUG=1 GDK_BACKEND=wayland python3 "$ci/target.py" typed "$work/typed" > "$out/typed.log" 2>&1 &
 target_pid=$!
 sleep 4
 echo "move 500 400" >&9
@@ -21,7 +22,6 @@ if [ "$typing" = portal ]; then
 else
   sleep 3
   check "types every character" grep -qxF 'aB äÖü 😀' "$work/typed.text"
-  check "and the line break" grep -qx return "$work/typed.keys"
   echo "move 500 400" >&9
   opened=$(count "painted session=")
   "$bin/whirl" --open
@@ -34,6 +34,62 @@ else
   check "presses the shortcut" grep -qx 'ctrl+shift+t' "$work/typed.keys"
 fi
 "$bin/whirl" --release
+
+echo "== a text of two lines is pasted, and Enter is never pressed"
+sleep 1
+jq '(.sets[0].slots[] | select(.label? == "Type")) |= (.body.action.text = "one\ntwo")' \
+  "$config" > "$config.new" && mv "$config.new" "$config"
+sleep 3
+timeout 10 wl-copy kept-before
+echo "move 500 400" >&9
+sleep 0.3
+opened=$(count "painted session=")
+"$bin/whirl" --open
+check "opens for two lines" seen "painted session=" $((opened + 1))
+sleep 0.7
+onto Type
+sleep 0.5
+"$bin/whirl" --release
+sleep 4
+two_lines() { [[ $(cat "$work/typed.text") == *$'one\ntwo'* ]]; }
+check "both lines arrive" two_lines
+arrived=false
+two_lines && arrived=true
+if ! $arrived; then
+  echo "the field holds: $(od -An -c "$work/typed.text")"
+  grep -E 'data_device|data_offer|wl_keyboard.*\.(enter|leave|keymap|modifiers|key)\(' "$out/typed.log" | tail -60
+fi
+check "by Ctrl+V" grep -qx 'ctrl+v' "$work/typed.keys"
+no_enter() { ! grep -qE '(return|enter|linefeed)$' "$work/typed.keys"; }
+check "and no Enter" no_enter
+# GNOME keeps the pasted text: its clipboard cannot be read this way.
+if [ "${XDG_CURRENT_DESKTOP:-}" != GNOME ]; then
+  clipboard_back() { [ "$(timeout 5 wl-paste -n)" = kept-before ]; }
+  check "the clipboard is put back" clipboard_back
+fi
+# Why not: whether the field was offered a text before the key, and whether the same field
+# takes a paste that is none of Whirl's doing.
+if ! $arrived; then
+  awk '
+    /data_offer[@#][0-9]+\.offer\("text\/plain/ { match($0, /data_offer[@#][0-9]+/); text[substr($0, RSTART, RLENGTH)] = 1 }
+    /data_device[@#][0-9]+\.selection\(/ { sel = $0 }
+    /wl_keyboard[@#][0-9]+\.key\([0-9]+, [0-9]+, 47, 1\)/ { key = 1; at = sel }
+    END {
+      offered = match(at, /data_offer[@#][0-9]+/) && (substr(at, RSTART, RLENGTH) in text)
+      print "key 47 seen: " (key ? "yes" : "no") ", a text offered before it: " (offered ? "yes" : "no") ": " at
+    }' "$out/typed.log"
+  if command -v wtype > /dev/null; then
+    printf 'control-paste' | timeout 10 wl-copy
+    sleep 1
+    wtype -M ctrl v -m ctrl
+    sleep 2
+    if grep -q control-paste "$work/typed.text"; then
+      echo "control paste by wtype: arrives"
+    else
+      echo "control paste by wtype: does not arrive"
+    fi
+  fi
+fi
 kill "$target_pid" 2> /dev/null
 sleep 5
 

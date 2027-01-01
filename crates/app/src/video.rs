@@ -32,6 +32,10 @@ const ASK_LIMIT: Duration = Duration::from_secs(60);
 pub const SILENT: Duration = Duration::from_secs(120);
 /// The start of the name of a folder made to ask in.
 const ASKED: &str = "whirl-ask-";
+/// How many taken names are passed over.
+#[cfg(unix)]
+const TRIES: u32 = 100;
+const NO_FOLDER: &str = "Could not make a temporary folder";
 const NO_ANSWER: &str = "The site did not answer in time";
 pub const STOPPED: &str = "The download stopped responding";
 pub const CANCELLED: &str = "Download cancelled";
@@ -270,10 +274,33 @@ struct Scratch(PathBuf);
 impl Scratch {
     fn new() -> Option<Scratch> {
         static NEXT: AtomicU32 = AtomicU32::new(0);
-        let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!("{ASKED}{}-{n}", std::process::id()));
+        let prefix = format!("{ASKED}{}-", std::process::id());
+        own_folder(&std::env::temp_dir(), &prefix, &NEXT).map(Scratch)
+    }
+}
+
+/// A new folder `<parent>/<prefix><n>` for this user alone. Where others can write to `parent`, a
+/// name that is there already may be anyone's, so it is passed over and never used.
+fn own_folder(parent: &Path, prefix: &str, next: &AtomicU32) -> Option<PathBuf> {
+    let name = || parent.join(format!("{prefix}{}", next.fetch_add(1, Ordering::Relaxed)));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt as _;
+        for _ in 0..TRIES {
+            let dir = name();
+            match fs::DirBuilder::new().mode(0o700).create(&dir) {
+                Ok(()) => return Some(dir),
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(_) => return None,
+            }
+        }
+        None
+    }
+    #[cfg(not(unix))]
+    {
+        let dir = name();
         fs::create_dir_all(&dir).ok()?;
-        Some(Scratch(dir))
+        Some(dir)
     }
 }
 
@@ -301,7 +328,7 @@ pub fn ask(
     url: &str,
     cancelled: &AtomicBool,
 ) -> Result<Listing, String> {
-    let scratch = Scratch::new().ok_or(FAILED)?;
+    let scratch = Scratch::new().ok_or(NO_FOLDER)?;
     let mut json = String::new();
     let ran = run(
         system,
@@ -423,6 +450,7 @@ fn steps(
     dest: &Path,
     cancelled: &AtomicBool,
     on: &mut dyn FnMut(f64, String),
+    kept: &mut bool,
 ) -> Result<PathBuf, String> {
     let temp = staging.join("tmp");
     fs::create_dir(&temp).map_err(|_| links::message("errno 28").to_owned())?;
@@ -468,15 +496,25 @@ fn steps(
         _ => format!("{}.{extension}", file_name(title)),
     };
     system.mark_downloaded(&out);
-    system
-        .place(&[(out, dest.to_path_buf(), name)])
-        .pop()
-        .flatten()
-        .ok_or_else(|| "Could not move the downloaded file".to_owned())
+    let placed = system.place(&[(out.clone(), dest.to_path_buf(), name.clone())]);
+    if let Some(path) = placed.into_iter().next().flatten() {
+        return Ok(path);
+    }
+    // The download is finished and stays, under its own name and without what it was made from.
+    *kept = true;
+    let _ = fs::rename(&out, staging.join(&name));
+    let _ = fs::remove_dir_all(&temp);
+    for input in inputs {
+        let _ = fs::remove_file(input);
+    }
+    Err(format!(
+        "Could not move the downloaded file. It is kept in {}",
+        converter::named(staging)
+    ))
 }
 
-/// Downloads what `plan` says into `dest`, never over a file that is there. Whatever happens, no
-/// half file stays.
+/// Downloads what `plan` says into `dest`, never over a file that is there. No half file stays; a
+/// finished one that could not be moved is kept and named.
 #[allow(clippy::too_many_arguments)]
 pub fn fetch(
     system: &impl Downloader,
@@ -490,10 +528,14 @@ pub fn fetch(
 ) -> Outcome {
     let mut outcome = Outcome::default();
     let made = converter::create_staging(system, dest).and_then(|(staging, record)| {
+        let mut kept = false;
         let made = steps(
-            system, tools, url, title, plan, &staging, dest, cancelled, on,
+            system, tools, url, title, plan, &staging, dest, cancelled, on, &mut kept,
         );
-        if remove(&staging) {
+        if kept {
+            // Without its record no later start touches it.
+            let _ = fs::remove_file(record);
+        } else if remove(&staging) {
             let _ = fs::remove_file(record);
         } else {
             // A later start recycles it.
@@ -522,6 +564,25 @@ pub fn fetch(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_is_there_already_is_never_used() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let root = std::env::temp_dir().join(format!("whirl-taken-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("ask-0")).expect("folder");
+        std::os::unix::fs::symlink(root.join("ask-0"), root.join("ask-1")).expect("link");
+        let made = own_folder(&root, "ask-", &AtomicU32::new(0)).expect("another name");
+        assert_eq!(made, root.join("ask-2"));
+        let mode = fs::metadata(&made).expect("there").permissions().mode();
+        assert_eq!(mode & 0o777, 0o700);
+        for n in 3..TRIES {
+            fs::create_dir(root.join(format!("ask-{n}"))).expect("folder");
+        }
+        assert_eq!(own_folder(&root, "ask-", &AtomicU32::new(0)), None);
+        let _ = fs::remove_dir_all(root);
+    }
 
     #[test]
     fn variables_that_steer_python_or_the_tool_are_taken_away() {

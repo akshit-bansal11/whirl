@@ -145,8 +145,9 @@ fn pieces(spans: &[Span]) -> Vec<Vec<Span>> {
             let cut = if end == rest.len() {
                 end
             } else {
-                match rest[..end].rfind(char::is_whitespace) {
-                    Some(i) => i + 1,
+                let mut before = rest[..end].char_indices();
+                match before.rfind(|(_, c)| c.is_whitespace()) {
+                    Some((i, c)) => i + c.len_utf8(),
                     None => end,
                 }
             };
@@ -332,6 +333,23 @@ mod tests {
             "",
         ] {
             assert!(lines(&mut shaper, text).is_ok(), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_long_text_is_cut_after_a_space_of_several_bytes() {
+        for space in ['\u{a0}', '\u{3000}'] {
+            let text = format!("{}{space}{}", "a".repeat(PIECE - 2), "b".repeat(9));
+            let span = Span {
+                text: text.clone(),
+                bold: false,
+                italic: false,
+                link: None,
+            };
+            let cut = pieces(&[span]);
+            assert_eq!(cut.len(), 2);
+            let joined: String = cut.iter().flatten().map(|s| s.text.as_str()).collect();
+            assert_eq!(joined, text);
         }
     }
 
