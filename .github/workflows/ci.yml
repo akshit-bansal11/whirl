@@ -899,6 +899,12 @@ jobs:
     if: ${{ !cancelled() && github.workflow == 'CI' && needs.changes.outputs.macpack == 'true' && needs.media-unix.result == 'success' }}
     uses: ./.github/workflows/build-macos.yml
 
+  # The Linux packages as they ship. A release has its own job for them.
+  installer-linux:
+    needs: [changes, media-unix]
+    if: ${{ !cancelled() && github.workflow == 'CI' && needs.changes.outputs.linpack == 'true' && needs.media-unix.result == 'success' }}
+    uses: ./.github/workflows/build-linux.yml
+
   # Three checks of a few seconds each, on one machine.
   checks:
     name: checks (release scripts, translations, title)
@@ -941,7 +947,7 @@ jobs:
     # the one of the push run.
     name: ${{ (github.event_name == 'pull_request' && github.head_ref == 'next' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository) && 'NOT TESTED HERE, the push run of next decides' || 'ci-ok' }}
     if: always()
-    needs: [changes, secrets, core, macos, mac-app, render, ffmpeg, media-unix, linux-app, convert, convert-unix, convert-oldest, convert-media, audit, shell, link-media, links, shell-lite, site, smoke, installer, installer-macos, checks, upscale]
+    needs: [changes, secrets, core, macos, mac-app, render, ffmpeg, media-unix, linux-app, convert, convert-unix, convert-oldest, convert-media, audit, shell, link-media, links, shell-lite, site, smoke, installer, installer-macos, installer-linux, checks, upscale]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
