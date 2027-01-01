@@ -248,7 +248,7 @@ echo "== the settings, by XWayland"
 stop
 start
 before=$(count "ready")
-check "starts without an X display" seen "ready" 3
+check "starts without an X display" seen "ready" $((before + 1))
 "$bin/whirl"
 check "says what is missing" seen "needs XWayland"
 escape
