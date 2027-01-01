@@ -31,42 +31,32 @@ const PHOTO: AddOn = AddOn {
         source: Source::Pinned {
             url: "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-windows.zip",
             size: 45_474_481,
-            sha256: sha256(
-                "abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d",
-            ),
+            sha256: sha256("abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d"),
         },
         keep: Keep::Unzip(&[
             Member {
                 path: "models/realesrgan-x4plus.bin",
                 name: "realesrgan-x4plus.bin",
                 size: 33_424_520,
-                sha256: sha256(
-                    "713ee713b0353afaa27976f0563a64a5043bd70b9bd8936c2e26e25ebcdbcddf",
-                ),
+                sha256: sha256("713ee713b0353afaa27976f0563a64a5043bd70b9bd8936c2e26e25ebcdbcddf"),
             },
             Member {
                 path: "models/realesrgan-x4plus.param",
                 name: "realesrgan-x4plus.param",
                 size: 116_029,
-                sha256: sha256(
-                    "35330ececcea33b6c397a72548e788d5d53becee4734c50b7fada36e89f10a86",
-                ),
+                sha256: sha256("35330ececcea33b6c397a72548e788d5d53becee4734c50b7fada36e89f10a86"),
             },
             Member {
                 path: "models/realesrgan-x4plus-anime.bin",
                 name: "realesrgan-x4plus-anime.bin",
                 size: 8_943_500,
-                sha256: sha256(
-                    "fe01c269cfd10cdef8e018ab66ebe750cf79c7af4d1f9c16c737e1295229bacc",
-                ),
+                sha256: sha256("fe01c269cfd10cdef8e018ab66ebe750cf79c7af4d1f9c16c737e1295229bacc"),
             },
             Member {
                 path: "models/realesrgan-x4plus-anime.param",
                 name: "realesrgan-x4plus-anime.param",
                 size: 30_290,
-                sha256: sha256(
-                    "2b8fb6e0ae4d2d85704ca08c119a2f5ea40add4f2ecd512eb7f4cd44b6127ed4",
-                ),
+                sha256: sha256("2b8fb6e0ae4d2d85704ca08c119a2f5ea40add4f2ecd512eb7f4cd44b6127ed4"),
             },
         ]),
     }],
@@ -84,9 +74,7 @@ const FAST: AddOn = AddOn {
             source: Source::Pinned {
                 url: "https://raw.githubusercontent.com/upscayl/custom-models/4b6d2cfa59c7442af115dfc6e50fd8d7d40b96ef/models/RealESRGAN_General_x4_v3.bin",
                 size: 2_435_272,
-                sha256: sha256(
-                    "85ee266b632a765a725425ba6a5620c088c8aa2939a03063b2d83b3462724cc1",
-                ),
+                sha256: sha256("85ee266b632a765a725425ba6a5620c088c8aa2939a03063b2d83b3462724cc1"),
             },
             keep: Keep::File("RealESRGAN_General_x4_v3.bin"),
         },
@@ -94,9 +82,7 @@ const FAST: AddOn = AddOn {
             source: Source::Pinned {
                 url: "https://raw.githubusercontent.com/upscayl/custom-models/4b6d2cfa59c7442af115dfc6e50fd8d7d40b96ef/models/RealESRGAN_General_x4_v3.param",
                 size: 5_019,
-                sha256: sha256(
-                    "22174924330297357434ad21ed0af7f4b820008d2a502b492754d130d4142714",
-                ),
+                sha256: sha256("22174924330297357434ad21ed0af7f4b820008d2a502b492754d130d4142714"),
             },
             keep: Keep::File("RealESRGAN_General_x4_v3.param"),
         },
@@ -115,9 +101,7 @@ const HIFI: AddOn = AddOn {
             source: Source::Pinned {
                 url: "https://raw.githubusercontent.com/upscayl/custom-models/4b6d2cfa59c7442af115dfc6e50fd8d7d40b96ef/models/4xHFA2k.bin",
                 size: 33_424_520,
-                sha256: sha256(
-                    "8a135402b4f39286121b76abb47601a6b7b7e8d4f3e999a5aaa45ed277824fb4",
-                ),
+                sha256: sha256("8a135402b4f39286121b76abb47601a6b7b7e8d4f3e999a5aaa45ed277824fb4"),
             },
             keep: Keep::File("4xHFA2k.bin"),
         },
@@ -125,9 +109,7 @@ const HIFI: AddOn = AddOn {
             source: Source::Pinned {
                 url: "https://raw.githubusercontent.com/upscayl/custom-models/4b6d2cfa59c7442af115dfc6e50fd8d7d40b96ef/models/4xHFA2k.param",
                 size: 108_039,
-                sha256: sha256(
-                    "4576ed5c2fc5fa250d3c3d585ef02248f26abdfc1867088078f501fe71e5d61e",
-                ),
+                sha256: sha256("4576ed5c2fc5fa250d3c3d585ef02248f26abdfc1867088078f501fe71e5d61e"),
             },
             keep: Keep::File("4xHFA2k.param"),
         },
@@ -149,9 +131,7 @@ pub const ADDONS: &[AddOn] = &[
             source: Source::Pinned {
                 url: "https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan/releases/download/v0.2.0/realesrgan-ncnn-vulkan-v0.2.0-windows.zip",
                 size: 2_159_606,
-                sha256: sha256(
-                    "1bbbdb12d470af80b035c773682e144c6c2f6ece9210832a289af0a48ce3fa9a",
-                ),
+                sha256: sha256("1bbbdb12d470af80b035c773682e144c6c2f6ece9210832a289af0a48ce3fa9a"),
             },
             keep: Keep::Unzip(&[
                 Member {
@@ -312,17 +292,13 @@ const LINUX_ENGINE: AddOn = AddOn {
         source: Source::Pinned {
             url: "https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan/releases/download/v0.2.0/realesrgan-ncnn-vulkan-v0.2.0-ubuntu.zip",
             size: 3_654_741,
-            sha256: sha256(
-                "d0e8e1cf954f5cde11be4745dd912cc3774bef36f71c5b1cb8f74c4112b6e919",
-            ),
+            sha256: sha256("d0e8e1cf954f5cde11be4745dd912cc3774bef36f71c5b1cb8f74c4112b6e919"),
         },
         keep: Keep::Unzip(&[Member {
             path: "realesrgan-ncnn-vulkan-v0.2.0-ubuntu/realesrgan-ncnn-vulkan",
             name: "realesrgan-ncnn-vulkan",
             size: 11_399_776,
-            sha256: sha256(
-                "22c2296a39b40cc43ac92615c827ab6d4b60b7142e8cee59f718e3f8e2cdbda9",
-            ),
+            sha256: sha256("22c2296a39b40cc43ac92615c827ab6d4b60b7142e8cee59f718e3f8e2cdbda9"),
         }]),
     }],
 };
