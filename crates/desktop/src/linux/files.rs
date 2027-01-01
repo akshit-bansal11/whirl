@@ -391,7 +391,8 @@ mod download_tests {
             "echo video > \"$TMPDIR/../part.v.mp4\"\n\
              echo \"DONE|$(cd \"$TMPDIR/..\" && pwd -P)/part.v.mp4\"",
         );
-        // Once the result is made, nothing can be put into the folder any more.
+        // Once the result is made, nothing can be put into the folder any more. The tools get no
+        // `PATH`, so the program is named in full.
         let media = fake(
             &dir,
             "whirl-media",
