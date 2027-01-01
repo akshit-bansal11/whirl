@@ -1,0 +1,63 @@
+name: Measure
+
+# Run by hand only. Numbers in the log; nothing is published.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Kando's latest official Windows release, measured like Whirl.
+  kando:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # One release, pinned. To update: run
+      #   gh api repos/kando-menu/kando/releases/latest --jq '.tag_name, (.assets[]|[.name,.digest]|@tsv)'
+      # and copy the tag and the SHA-256 of the Setup-x64.exe line into the two values below.
+      # No token is in the environment anywhere in this job: the download is public.
+      - name: Download Kando
+        shell: pwsh
+        env:
+          TAG: v3.0.1
+          SHA256: a486509456ff2325ab2f473e3a74f552d352ebba0eed6c76c06aa79521c764bf
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'kando-download'
+          New-Item -ItemType Directory $dir | Out-Null
+          $name = "Kando-$($env:TAG.TrimStart('v')).Setup-x64.exe"
+          $setup = Join-Path $dir $name
+          curl.exe -sSfL --retry 3 -o $setup "https://github.com/kando-menu/kando/releases/download/$env:TAG/$name"
+          if ($LASTEXITCODE -ne 0) { throw 'the download failed' }
+          $found = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash
+          if (-not $env:SHA256 -or $found -ne $env:SHA256) { throw "the download's hash is $found, not the pinned one" }
+          Write-Host "Kando $($env:TAG): $name, $((Get-Item -LiteralPath $setup).Length) bytes"
+          "KANDO_SETUP=$setup" >> $env:GITHUB_ENV
+          "KANDO_TAG=$env:TAG" >> $env:GITHUB_ENV
+
+      - name: Measure Kando
+        shell: pwsh
+        run: |
+          . ./e2e/footprint.ps1
+          Start-Process $env:KANDO_SETUP -ArgumentList '--silent' -Wait
+          $root = Join-Path $env:LOCALAPPDATA 'kando'
+          $exe = $null
+          for ($i = 0; $i -lt 120 -and -not $exe; $i++) {
+            Start-Sleep -Seconds 1
+            $exe = Get-ChildItem $root -Filter Kando.exe -Recurse -ErrorAction SilentlyContinue | Where-Object DirectoryName -match 'app-' | Select-Object -First 1
+          }
+          if (-not $exe) { throw 'Kando did not install' }
+          # The setup starts Kando by itself; measure a normal start instead.
+          Start-Sleep -Seconds 15
+          Get-Process Kando -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep -Seconds 5
+          Show-Size 'installed program folder' $exe.DirectoryName
+          Show-Size 'everything the installer leaves' $root
+          $app = Start-Process $exe.FullName -PassThru
+          Start-Sleep -Seconds 20
+          Show-Footprint "Kando $env:KANDO_TAG, 20 s after start" $app.Id
+          Get-Process Kando -ErrorAction SilentlyContinue | Stop-Process -Force

@@ -1,0 +1,23 @@
+RUST CRATES
+{{#each licenses}}
+
+================================================================================
+{{{name}}} ({{id}})
+Used by:
+{{#each used_by}}
+  {{crate.name}} {{crate.version}} {{{crate.repository}}}
+{{/each}}
+
+{{#if source_path}}
+{{{text}}}
+{{else}}
+@@NO-LICENCE-FILE@@{{#each used_by}} {{crate.name}}@{{crate.version}}{{/each}}
+{{/if}}
+{{/each}}
+
+================================================================================
+NOT PART OF WHIRL: downloaded from the Add-ons page only when you ask
+
+yt-dlp (GPL-3.0-or-later as an executable)  https://github.com/yt-dlp/yt-dlp
+QuickJS-NG (MIT)  https://github.com/quickjs-ng/quickjs
+(c) Fabrice Bellard, Charlie Gordon, Ben Noordhuis, Saúl Ibarra Corretgé

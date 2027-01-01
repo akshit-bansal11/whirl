@@ -1,0 +1,39 @@
+name: Package
+
+# A pull request with the "package" label builds the installer as an artifact. One that changes what
+# goes into the installer has it built by ci.yml instead, so it is not built twice. Releases are made
+# by release.yml alone, which runs the same build.yml.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.f.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - id: f
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          bash scripts/changes.sh "$BASE" >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+
+  build:
+    needs: changes
+    if: contains(github.event.pull_request.labels.*.name, 'package') && needs.changes.outputs.build != 'true'
+    uses: ./.github/workflows/build.yml

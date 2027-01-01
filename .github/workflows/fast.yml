@@ -1,0 +1,111 @@
+name: Fast
+
+# A short lane for the branches of the new wheel: first errors in minutes, and a Windows installer.
+# The whole of CI still runs on the combined branch and on next.
+on:
+  push:
+    branches: [wheel-ten, library-icons, icon-motion, wheel-editor, look-settings, look-unix, own-icons]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fast-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+
+jobs:
+  linux:
+    name: format, core, app, render
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - run: cargo fmt --all --check
+      - name: Fonts
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fontconfig fonts-dejavu-core fonts-noto-core fonts-noto-cjk
+      - name: Clippy
+        run: cargo clippy --locked -p whirl-core -p whirl-app -p whirl-render --all-targets -- -D warnings
+      - name: Clippy (desktop app as shipped)
+        run: cargo clippy --locked -p whirl-desktop --features app -- -D warnings
+      - name: Tests
+        run: cargo test --locked --no-fail-fast -p whirl-core -p whirl-app -p whirl-render
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: wheel-pictures-portable
+          path: target/pictures-portable/
+
+  windows:
+    name: windows app and pictures
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: Clippy
+        run: cargo clippy --locked -p whirl --all-targets -- -D warnings
+      # The settings window is driven by the whole of CI.
+      - name: Tests and wheel pictures
+        run: cargo test --locked -p whirl -- --skip settings_ui --skip own_icons
+      - name: Settings pictures
+        if: ${{ !cancelled() }}
+        timeout-minutes: 20
+        env:
+          WHIRL_SHOTS: ${{ github.workspace }}/shots
+        run: cargo test --locked -p whirl settings_ui -- --test-threads=1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: wheel-pictures
+          path: target/pictures/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: settings-shots
+          path: shots/
+
+  # Built, installed, started and removed by the same steps as a release.
+  build:
+    uses: ./.github/workflows/build.yml
+
+  # Temporary: the usual frame before and after, on one machine.
+  speed:
+    name: speed compare
+    if: github.ref_name != 'own-icons'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - name: Fonts
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fontconfig fonts-dejavu-core fonts-noto-core fonts-noto-cjk
+      - name: Alternate before and after
+        run: |
+          before=48a8ef5
+          git fetch -q --depth 50 origin next
+          git worktree add -q ../before "$before"
+          cp crates/render/tests/speed.rs ../before/crates/render/tests/speed.rs
+          for turn in 1 2 3; do
+            for dir in ../before .; do
+              echo "== $dir turn $turn"
+              (cd "$dir" && cargo test --release -q --locked -p whirl-render --test speed -- --nocapture | grep usual)
+            done
+          done

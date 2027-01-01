@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="{{build.lang}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {{build.csp}}
+  <title>{{meta.title}}</title>
+  <meta name="description" content="{{meta.description}}">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{{meta.ogTitle}}">
+  <meta property="og:description" content="{{meta.ogDescription}}">
+  <meta property="og:url" content="{{build.canonical}}">
+  <meta property="og:image" content="{{facts.base}}img/social.png">
+  <meta property="og:image:alt" content="{{meta.ogImageAlt}}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{{meta.ogTitle}}">
+  <meta name="twitter:description" content="{{meta.ogDescription}}">
+  <meta name="twitter:image" content="{{facts.base}}img/social.png">
+  <link rel="canonical" href="{{build.canonical}}">
+  {{build.hreflangs}}
+  <link rel="icon" href="{{build.prefix}}favicon.svg" type="image/svg+xml">
+  <style>{{build.css}}</style>
+  <script type="application/ld+json">{{build.jsonLd}}</script>
+</head>
+<body>
+  <a class="skip-link" href="#main">{{meta.skipToContent}}</a>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand-link" href="{{build.prefix}}">
+        <svg class="brand-mark" viewBox="0 0 512 512" width="26" height="26" aria-hidden="true">
+          <circle cx="256" cy="256" r="240" fill="#1d1d1f"/>
+          <circle cx="256" cy="256" r="196" fill="none" stroke-width="56" stroke-dasharray="138 1093.5" stroke="#f2b632" transform="rotate(0 256 256)"/>
+          <circle cx="256" cy="256" r="196" fill="none" stroke-width="56" stroke-dasharray="138 1093.5" stroke="#35c3cf" transform="rotate(45 256 256)"/>
+          <circle cx="256" cy="256" r="196" fill="none" stroke-width="56" stroke-dasharray="138 1093.5" stroke="#a98af5" transform="rotate(90 256 256)"/>
+          <circle cx="256" cy="256" r="196" fill="none" stroke-width="56" stroke-dasharray="138 1093.5" stroke="#7ac83c" transform="rotate(135 256 256)"/>
+          <circle cx="256" cy="256" r="196" fill="none" stroke-width="56" stroke-dasharray="138 1093.5" stroke="#2fbf9a" transform="rotate(180 256 256)"/>
+          <circle cx="256" cy="256" r="196" fill="none" stroke-width="56" stroke-dasharray="138 1093.5" stroke="#f0883c" transform="rotate(225 256 256)"/>
+          <circle cx="256" cy="256" r="196" fill="none" stroke-width="56" stroke-dasharray="138 1093.5" stroke="#f4655d" transform="rotate(270 256 256)"/>
+          <circle cx="256" cy="256" r="196" fill="none" stroke-width="56" stroke-dasharray="138 1093.5" stroke="#8b8df6" transform="rotate(315 256 256)"/>
+          <circle cx="256" cy="256" r="96" fill="#060607"/>
+        </svg>
+        <span>{{nav.brand}}</span>
+      </a>
+
+      <nav class="site-nav" aria-label="{{nav.ariaLabel}}">
+        <a class="nav-link" href="#convert">{{nav.convert}}</a>
+        <a class="nav-link" href="#formats">{{nav.formats}}</a>
+        <a class="nav-link" href="#customize">{{nav.customize}}</a>
+        <a class="nav-link" href="#light">{{nav.light}}</a>
+        <a class="nav-link" href="#private">{{nav.private}}</a>
+        <a class="nav-link" href="#install">{{nav.install}}</a>
+        <a class="nav-link" href="#questions">{{nav.questions}}</a>
+        {{build.langSwitcher}}
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero-section" aria-labelledby="hero-title">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <h1 id="hero-title">{{hero.h1}}</h1>
+          <p class="lead">{{hero.subtitle}}</p>
+
+          <div class="hero-actions">
+            {{release.actions}}
+          </div>
+
+          <div class="release-meta">
+            {{release.metaHtml}}
+          </div>
+
+        </div>
+
+        <div class="hero-demo">
+          <div class="wheel-stage" id="hero-stage" aria-label="{{hero.stageLabel}}">
+            <div class="stage-crosshair" aria-hidden="true"></div>
+            <div class="wheel-anchor" id="hero-anchor">
+              <div class="wheel-anim" id="hero-anim">
+                <svg class="wheel-svg" id="hero-wheel" viewBox="0 0 520 520" role="application" aria-label="{{hero.wheelAriaLabel}}" tabindex="0"></svg>
+              </div>
+            </div>
+          </div>
+          <p class="status-line" id="hero-output" role="status" aria-live="polite">{{hero.actionDefault}}</p>
+          <div class="demo-foot">
+            <p class="controls-hint">{{hero.controlsHint}}</p>
+            <button type="button" class="btn btn-quiet" id="hero-toggle" aria-expanded="true" aria-controls="hero-wheel">{{app.ui.closeWheelBtn}}</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="convert" aria-labelledby="convert-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="convert-title">{{drag.heading}}</h2>
+          <p class="lead">{{drag.lead}}</p>
+          <p class="subtext">{{drag.privacyNote}}</p>
+        </div>
+
+        <div class="convert-layout">
+          <div>
+            <div class="chip-rack" role="group" aria-label="{{drag.chipsLabel}}">
+              <button type="button" class="file-chip" data-preset="photo" aria-pressed="false">
+                <span class="chip-main">
+                  <span class="chip-bar chip-bar-0" aria-hidden="true"></span>
+                  <span class="chip-name">{{drag.chipPhoto}}</span>
+                </span>
+                <span class="chip-meta">{{drag.chipPhotoMeta}}</span>
+              </button>
+              <button type="button" class="file-chip" data-preset="pdf" aria-pressed="false">
+                <span class="chip-main">
+                  <span class="chip-bar chip-bar-6" aria-hidden="true"></span>
+                  <span class="chip-name">{{drag.chipPdf}}</span>
+                </span>
+                <span class="chip-meta">{{drag.chipPdfMeta}}</span>
+              </button>
+              <button type="button" class="file-chip" data-preset="video" aria-pressed="false">
+                <span class="chip-main">
+                  <span class="chip-bar chip-bar-1" aria-hidden="true"></span>
+                  <span class="chip-name">{{drag.chipVideo}}</span>
+                </span>
+                <span class="chip-meta">{{drag.chipVideoMeta}}</span>
+              </button>
+              <button type="button" class="file-chip" data-preset="three" aria-pressed="false">
+                <span class="chip-main">
+                  <span class="chip-bar chip-bar-3" aria-hidden="true"></span>
+                  <span class="chip-name">{{drag.chipThree}}</span>
+                </span>
+                <span class="chip-meta">{{drag.chipThreeMeta}}</span>
+              </button>
+            </div>
+            <p class="controls-hint">{{drag.dragHint}}</p>
+          </div>
+
+          <div>
+            <div class="wheel-stage" id="convert-stage" aria-label="{{drag.stageLabel}}">
+              <div class="stage-crosshair" aria-hidden="true"></div>
+              <div class="wheel-anchor" id="convert-anchor">
+                <div class="wheel-anim" id="convert-anim">
+                  <svg class="wheel-svg" id="convert-wheel" viewBox="0 0 520 520" role="application" aria-label="{{drag.wheelAriaLabel}}" tabindex="0"></svg>
+                </div>
+              </div>
+            </div>
+
+            <div class="convert-controls">
+              <div class="page-pills" id="convert-pages" role="group" aria-label="{{drag.pagesLabel}}"></div>
+              <button type="button" class="btn" id="convert-reset">{{drag.clearBtn}}</button>
+            </div>
+
+            <p class="status-line" id="convert-result" role="status" aria-live="polite">{{drag.initialResult}}</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="formats" aria-labelledby="formats-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="formats-title">{{converts.heading}}</h2>
+          <p class="lead">{{converts.lead}}</p>
+        </div>
+
+        <div class="filter-bar">
+          <label class="filter-label" for="format-filter">{{converts.filterLabel}}</label>
+          <input class="filter-input" type="search" id="format-filter" placeholder="{{converts.filterPlaceholder}}">
+          <p class="subtext" id="format-count" aria-live="polite"></p>
+        </div>
+
+        <div class="format-head" aria-hidden="true">
+          <span>{{converts.colKind}}</span>
+          <span>{{converts.colInputs}}</span>
+          <span>{{converts.colOutputs}}</span>
+        </div>
+        <ul class="format-list" id="format-list">
+          <li class="format-row">
+            <div class="format-kind">{{converts.groups.pictures.name}}</div>
+            <div>
+              <span class="format-cell-label">{{converts.colInputs}}</span>
+              <span class="format-inputs">{{converts.groups.pictures.inputs}}</span>
+            </div>
+            <div>
+              <span class="format-cell-label">{{converts.colOutputs}}</span>
+              <span class="format-outputs">{{converts.groups.pictures.outputs}}</span>
+            </div>
+          </li>
+          <li class="format-row">
+            <div class="format-kind">{{converts.groups.pdf.name}}</div>
+            <div>
+              <span class="format-cell-label">{{converts.colInputs}}</span>
+              <span class="format-inputs">{{converts.groups.pdf.inputs}}</span>
+            </div>
+            <div>
+              <span class="format-cell-label">{{converts.colOutputs}}</span>
+              <span class="format-outputs">{{converts.groups.pdf.outputs}}</span>
+            </div>
+          </li>
+          <li class="format-row">
+            <div class="format-kind">{{converts.groups.video.name}}</div>
+            <div>
+              <span class="format-cell-label">{{converts.colInputs}}</span>
+              <span class="format-inputs">{{converts.groups.video.inputs}}</span>
+            </div>
+            <div>
+              <span class="format-cell-label">{{converts.colOutputs}}</span>
+              <span class="format-outputs">{{converts.groups.video.outputs}}</span>
+            </div>
+          </li>
+          <li class="format-row">
+            <div class="format-kind">{{converts.groups.audio.name}}</div>
+            <div>
+              <span class="format-cell-label">{{converts.colInputs}}</span>
+              <span class="format-inputs">{{converts.groups.audio.inputs}}</span>
+            </div>
+            <div>
+              <span class="format-cell-label">{{converts.colOutputs}}</span>
+              <span class="format-outputs">{{converts.groups.audio.outputs}}</span>
+            </div>
+          </li>
+          <li class="format-row">
+            <div class="format-kind">{{converts.groups.subtitles.name}}</div>
+            <div>
+              <span class="format-cell-label">{{converts.colInputs}}</span>
+              <span class="format-inputs">{{converts.groups.subtitles.inputs}}</span>
+            </div>
+            <div>
+              <span class="format-cell-label">{{converts.colOutputs}}</span>
+              <span class="format-outputs">{{converts.groups.subtitles.outputs}}</span>
+            </div>
+          </li>
+          <li class="format-row">
+            <div class="format-kind">{{converts.groups.docs.name}}</div>
+            <div>
+              <span class="format-cell-label">{{converts.colInputs}}</span>
+              <span class="format-inputs">{{converts.groups.docs.inputs}}</span>
+            </div>
+            <div>
+              <span class="format-cell-label">{{converts.colOutputs}}</span>
+              <span class="format-outputs">{{converts.groups.docs.outputs}}</span>
+            </div>
+          </li>
+          <li class="format-row">
+            <div class="format-kind">{{converts.groups.sheets.name}}</div>
+            <div>
+              <span class="format-cell-label">{{converts.colInputs}}</span>
+              <span class="format-inputs">{{converts.groups.sheets.inputs}}</span>
+            </div>
+            <div>
+              <span class="format-cell-label">{{converts.colOutputs}}</span>
+              <span class="format-outputs">{{converts.groups.sheets.outputs}}</span>
+            </div>
+          </li>
+          <li class="format-row">
+            <div class="format-kind">{{converts.groups.archives.name}}</div>
+            <div>
+              <span class="format-cell-label">{{converts.colInputs}}</span>
+              <span class="format-inputs">{{converts.groups.archives.inputs}}</span>
+            </div>
+            <div>
+              <span class="format-cell-label">{{converts.colOutputs}}</span>
+              <span class="format-outputs">{{converts.groups.archives.outputs}}</span>
+            </div>
+          </li>
+          <li class="format-row">
+            <div class="format-kind">{{converts.groups.ebooks.name}}</div>
+            <div>
+              <span class="format-cell-label">{{converts.colInputs}}</span>
+              <span class="format-inputs">{{converts.groups.ebooks.inputs}}</span>
+            </div>
+            <div>
+              <span class="format-cell-label">{{converts.colOutputs}}</span>
+              <span class="format-outputs">{{converts.groups.ebooks.outputs}}</span>
+            </div>
+          </li>
+          <li class="format-row">
+            <div class="format-kind">{{converts.groups.more.name}}</div>
+            <div>
+              <span class="format-cell-label">{{converts.colInputs}}</span>
+              <span class="format-inputs">{{converts.groups.more.inputs}}</span>
+            </div>
+            <div>
+              <span class="format-cell-label">{{converts.colOutputs}}</span>
+              <span class="format-outputs">{{converts.groups.more.outputs}}</span>
+            </div>
+          </li>
+        </ul>
+
+        <p class="subtext is-hidden" id="format-empty"></p>
+        <p class="limits-note">{{converts.limits}}</p>
+      </div>
+    </section>
+
+    <section class="section" id="customize" aria-labelledby="customize-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="customize-title">{{customize.heading}}</h2>
+          <p class="lead">{{customize.lead}}</p>
+        </div>
+
+        <div class="customize-layout">
+          <ul class="feature-list">
+            <li class="feature-item">
+              <h3>{{customize.point1Title}}</h3>
+              <p>{{customize.point1Body}}</p>
+            </li>
+            <li class="feature-item">
+              <h3>{{customize.point2Title}}</h3>
+              <p>{{customize.point2Body}}</p>
+            </li>
+            <li class="feature-item">
+              <h3>{{customize.point3Title}}</h3>
+              <p>{{customize.point3Body}}</p>
+            </li>
+            <li class="feature-item">
+              <h3>{{customize.point4Title}}</h3>
+              <p>{{customize.point4Body}}</p>
+            </li>
+          </ul>
+
+          <figure class="settings-figure">
+            <div class="settings-frame">
+              <picture>
+                <source media="(max-width: 899px)" srcset="{{build.prefix}}img/settings-narrow.png" width="616" height="557">
+                <img class="settings-shot" src="{{build.prefix}}img/settings.png" alt="{{customize.previewAlt}}" width="1440" height="932" loading="lazy">
+              </picture>
+            </div>
+            <figcaption class="settings-caption">{{customize.caption}}</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="light" aria-labelledby="light-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="light-title">{{light.heading}}</h2>
+          <p class="lead">{{light.lead}}</p>
+        </div>
+
+        <dl class="metrics-strip">
+          <div class="metric-cell">
+            <dt class="metric-name">{{light.installerLabel}}</dt>
+            <dd class="metric-val">{{facts.metrics.installer.value}}</dd>
+          </div>
+          <div class="metric-cell">
+            <dt class="metric-name">{{light.installedLabel}}</dt>
+            <dd class="metric-val">{{facts.metrics.installed.value}}</dd>
+          </div>
+          <div class="metric-cell">
+            <dt class="metric-name">{{light.memoryLabel}}</dt>
+            <dd class="metric-val">{{facts.metrics.memory.value}}</dd>
+          </div>
+          <div class="metric-cell">
+            <dt class="metric-name">{{light.openTimeLabel}}</dt>
+            <dd class="metric-val">{{facts.metrics.openTime.value}}</dd>
+          </div>
+        </dl>
+
+        <p class="subtext">{{light.measuredPrefix}} <code class="mono">{{facts.metrics.commit}}</code>{{light.measuredSuffix}}</p>
+      </div>
+    </section>
+
+    <section class="section" id="private" aria-labelledby="private-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="private-title">{{private.heading}}</h2>
+          <p class="lead">{{private.lead}}</p>
+        </div>
+
+        <ul class="privacy-list">
+          <li class="privacy-item">
+            <h3>{{private.item1Title}}</h3>
+            <p>{{private.item1Body}}</p>
+          </li>
+          <li class="privacy-item">
+            <h3>{{private.item2Title}}</h3>
+            <p>{{private.item2Body}}</p>
+          </li>
+          <li class="privacy-item">
+            <h3>{{private.item3Title}}</h3>
+            <p>{{private.item3Body}}</p>
+          </li>
+          <li class="privacy-item">
+            <h3>{{private.item4Title}}</h3>
+            <p>{{private.item4Body}}</p>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="section" id="install" aria-labelledby="install-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="install-title">{{install.heading}}</h2>
+          <p class="lead">{{install.lead}}</p>
+        </div>
+
+        <ol class="install-steps">
+          <li class="install-step">
+            <h3>{{install.step1Title}}</h3>
+            <p>{{install.step1Body}}</p>
+          </li>
+          <li class="install-step">
+            <h3>{{install.step2Title}}</h3>
+            <p>{{install.step2Body}}</p>
+            <pre class="code-block"><code>{{install.step2CodePrefix}}{{release.installerName}}{{install.step2CodeSuffix}}</code></pre>
+          </li>
+          <li class="install-step">
+            <h3>{{install.step3Title}}</h3>
+            <p>{{install.step3Body}}</p>
+          </li>
+        </ol>
+        <h3>{{install.otherHeading}}</h3>
+        <p>{{install.otherBody}}</p>
+        <p><a href="{{facts.macUrl}}">{{install.macLink}}</a> · <a href="{{facts.linuxUrl}}">{{install.linuxLink}}</a></p>
+      </div>
+    </section>
+
+    <section class="section" id="questions" aria-labelledby="questions-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="questions-title">{{faq.heading}}</h2>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-item">
+            <summary class="faq-summary">{{faq.q1q}}</summary>
+            <p class="faq-answer">{{faq.q1a}}</p>
+          </details>
+          <details class="faq-item">
+            <summary class="faq-summary">{{faq.q2q}}</summary>
+            <p class="faq-answer">{{faq.q2a}}</p>
+          </details>
+          <details class="faq-item">
+            <summary class="faq-summary">{{faq.q3q}}</summary>
+            <p class="faq-answer">{{faq.q3a}}</p>
+          </details>
+          <details class="faq-item">
+            <summary class="faq-summary">{{faq.q4q}}</summary>
+            <p class="faq-answer">{{faq.q4a}}</p>
+          </details>
+          <details class="faq-item">
+            <summary class="faq-summary">{{faq.q5q}}</summary>
+            <p class="faq-answer">{{faq.q5a}}</p>
+          </details>
+          <details class="faq-item">
+            <summary class="faq-summary">{{faq.q6q}}</summary>
+            <p class="faq-answer">{{faq.q6a}}</p>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <nav class="footer-links" aria-label="{{footer.ariaLabel}}">
+        <a class="footer-link" href="{{facts.licenseUrl}}">{{footer.mit}}</a>
+        <a class="footer-link" href="{{facts.repo}}">{{footer.github}}</a>
+        <a class="footer-link" href="{{facts.securityUrl}}">{{footer.security}}</a>
+        <a class="footer-link" href="{{facts.changelogUrl}}">{{footer.changelog}}</a>
+      </nav>
+      <div class="footer-notes">
+        <p>{{footer.credits}}</p>
+        <p>{{footer.affiliation}}</p>
+      </div>
+    </div>
+  </footer>
+
+  <div class="drag-ghost is-hidden" id="drag-ghost" aria-hidden="true"></div>
+  <script type="application/json" id="whirl-i18n">{{build.i18nJson}}</script>
+  <script type="application/json" id="whirl-data">{{build.dataJson}}</script>
+  <script src="{{build.prefix}}app.js" defer></script>
+</body>
+</html>

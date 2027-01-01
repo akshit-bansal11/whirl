@@ -1,0 +1,7 @@
+@arch --arch=ARCH
+@arch --target-os=darwin
+@threads --enable-pthreads
+@own --enable-videotoolbox
+@video h264_videotoolbox,hevc_videotoolbox,tiff
+@own --enable-parser=gif
+@own --enable-demuxer=image_tiff_pipe,ico

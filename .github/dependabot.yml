@@ -1,0 +1,31 @@
+version: 2
+# One group per ecosystem, so each opens one pull request a week. The title prefix keeps it a
+# Conventional Commit, which CI checks.
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore(deps)
+    labels: [dependencies]
+    # Pinned with "=" in a Cargo.toml: moved by hand. scripts/changes-test.sh checks the list.
+    ignore:
+      - dependency-name: yaml-rust2
+      - dependency-name: wayland-protocols-misc
+    groups:
+      windows:
+        patterns: ["windows", "windows-*"]
+      all:
+        patterns: ["*"]
+        exclude-patterns: ["windows", "windows-*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore(deps)
+    labels: [dependencies, github_actions]
+    groups:
+      all:
+        patterns: ["*"]
