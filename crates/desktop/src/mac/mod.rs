@@ -12,11 +12,7 @@ mod launch;
 mod launched;
 mod panel;
 mod picker;
-#[cfg(feature = "e2e")]
-mod settings {
-    pub mod app;
-    mod login;
-}
+mod settings;
 mod shell;
 mod sys;
 mod system;
