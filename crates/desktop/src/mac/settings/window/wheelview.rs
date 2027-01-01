@@ -269,7 +269,9 @@ fn under(win: &Win, at: (i32, i32), carried: Option<Carried>) -> Option<Target> 
     if !win.shown.get().0 {
         return None;
     }
-    let bin = control(win, TRAY, |i| matches!(i, Item::Button { cmd: Cmd::Bin, .. }));
+    let bin = control(win, TRAY, |i| {
+        matches!(i, Item::Button { cmd: Cmd::Bin, .. })
+    });
     let canvas = win.editing.try_borrow().ok()?.canvas;
     let session = win.session.try_borrow().ok()?;
     wheel::under(session.model()?, at, canvas, bin, carried)
@@ -465,9 +467,17 @@ fn outside(win: &Rc<Win>, info: Id) -> (Option<Target>, bool) {
     let at: NSPoint = unsafe { msg_send![info, draggingLocation] };
     let at = point(win, at);
     let target = under(win, at, None);
-    let icon = control(win, PANEL, |i| matches!(i, Item::Button { cmd: Cmd::Icons, .. }));
-    let on_icon = icon
-        .is_some_and(|r| at.0 >= r.x && at.0 < r.x + r.w && at.1 >= r.y && at.1 < r.y + r.h);
+    let icon = control(win, PANEL, |i| {
+        matches!(
+            i,
+            Item::Button {
+                cmd: Cmd::Icons,
+                ..
+            }
+        )
+    });
+    let on_icon =
+        icon.is_some_and(|r| at.0 >= r.x && at.0 < r.x + r.w && at.1 >= r.y && at.1 < r.y + r.h);
     (target, on_icon)
 }
 

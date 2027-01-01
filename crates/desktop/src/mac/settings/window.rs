@@ -631,12 +631,7 @@ fn refresh(win: &Rc<Win>) {
         } else {
             Vec::new()
         };
-        let all = [
-            view.nav,
-            rows,
-            view.tray,
-            panel_items(view.panel),
-        ];
+        let all = [view.nav, rows, view.tray, panel_items(view.panel)];
         for (at, (column, items)) in columns.iter_mut().zip(all).enumerate() {
             sync(win, at, column, items);
         }
