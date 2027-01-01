@@ -540,7 +540,7 @@ jobs:
               dnf install -y -q gcc >/dev/null
               export PATH="/rust/bin:$PATH"
               cargo test --locked -p whirl-convert --lib --no-run
-              find /tmp/target/debug/deps -type f -name "whirl_convert-*" -perm -u+x | while read -r exe; do
+              find /tmp/target/debug -type f -name "whirl_convert-*" -perm -u+x | while read -r exe; do
                 ln -sf /src/media-out/whirl-media "$(dirname "$exe")/whirl-media"
               done
               cargo test --locked -p whirl-convert --lib -- addon:: item_icon:: curl:: net:: heif_tests::'

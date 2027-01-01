@@ -180,6 +180,44 @@ fn states_more_than(file: &[u8], max_pixels: u64) -> bool {
         })
 }
 
+/// Whether the file states Display P3 by its numbers only (`colr` of kind `nclx`: primaries 12
+/// with the curve of sRGB), as AVIF often does. Nothing after this reads those numbers.
+#[cfg(not(target_os = "macos"))]
+fn states_p3(file: &[u8]) -> bool {
+    file.windows(12).any(|b| b.starts_with(b"colrnclx\0\x0c\0\x0d"))
+}
+
+/// Display P3 to sRGB, which is what a picture without a profile is taken for. Both have the
+/// same curve; a colour sRGB does not have is cut to the nearest it has.
+#[cfg(not(target_os = "macos"))]
+fn p3_to_srgb(img: &mut Img) {
+    let linear: Vec<f32> = (0..=255u8)
+        .map(|v| {
+            let v = f32::from(v) / 255.0;
+            if v <= 0.04045 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        })
+        .collect();
+    let curved = |v: f32| {
+        let v = v.clamp(0.0, 1.0);
+        let v = if v <= 0.003_130_8 {
+            v * 12.92
+        } else {
+            1.055 * v.powf(1.0 / 2.4) - 0.055
+        };
+        (v * 255.0).round() as u8
+    };
+    for px in img.px.as_chunks_mut::<4>().0 {
+        let [r, g, b] = [0, 1, 2].map(|i| linear[usize::from(px[i])]);
+        px[0] = curved(1.224_940_1 * r - 0.224_940_4 * g);
+        px[1] = curved(-0.042_056_9 * r + 1.042_057_1 * g);
+        px[2] = curved(-0.019_637_6 * r - 0.078_636_1 * g + 1.098_273_5 * b);
+    }
+}
+
 fn png(file: &[u8], max_pixels: u64) -> Result<(Img, Vec<u8>), Error> {
     let broken = |_| Error::new("This picture is damaged");
     let mut decoder = png::Decoder::new(Cursor::new(file));
@@ -277,7 +315,11 @@ fn heif(file: &[u8], max_pixels: u64) -> Result<(Img, Vec<u8>), Error> {
     let before = ["-max_pixels", &pixels, "-f", "mov"];
     let after = ["-frames:v", "1", "-c:v", "png"];
     let made = media(&before, &after, file, true, max_pixels.saturating_mul(8))?;
-    png(&made, max_pixels)
+    let (mut img, icc) = png(&made, max_pixels)?;
+    if icc.is_empty() && states_p3(file) {
+        p3_to_srgb(&mut img);
+    }
+    Ok((img, icc))
 }
 
 #[cfg(not(target_os = "macos"))]

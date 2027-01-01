@@ -88,3 +88,16 @@ fn a_cut_heic_is_refused() {
     };
     assert!(encode(&img, &options).is_ok());
 }
+
+/// The file gives Display P3 as numbers only, and its pixels are P3: they come out as sRGB.
+#[test]
+fn display_p3_given_as_numbers_becomes_srgb() {
+    let file = include_bytes!("../testdata/heif/p3.avif");
+    let (img, icc) = decode(file, false, MOST).expect("decodes");
+    assert!(icc.is_empty());
+    // A pixel of the red quarter: 204, 26, 26 in P3.
+    let at = (40 * img.w as usize + 80) * 4;
+    for (got, want) in img.px[at..at + 3].iter().zip([223u8, 0, 0]) {
+        assert!(got.abs_diff(want) <= 4, "{:?}", &img.px[at..at + 3]);
+    }
+}
