@@ -26,9 +26,7 @@ use whirl_app::look::{
 };
 use whirl_app::motion::{Lit, Pose};
 use whirl_core::config::{IconWeight, Look, MAX_CHILDREN, SLOTS};
-use whirl_core::geometry::{
-    C, CHAR, HUB, R, SIZE, hub_low_text, hub_name_sized, pt, sector,
-};
+use whirl_core::geometry::{C, CHAR, HUB, R, SIZE, hub_low_text, hub_name_sized, pt, sector};
 use whirl_core::picture_icon;
 use whirl_core::view::WheelModel;
 use whirl_core::wheel_state::{
