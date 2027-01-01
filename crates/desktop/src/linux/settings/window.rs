@@ -954,11 +954,7 @@ impl Win {
         };
         // Asked of itself, this thread would wait for itself.
         if x.owner(selection) == self.window {
-            let held = if primary {
-                &self.primary
-            } else {
-                &self.copied
-            };
+            let held = if primary { &self.primary } else { &self.copied };
             return held.clone();
         }
         let bytes = x.selection(selection, x.atoms.UTF8_STRING);
@@ -1043,7 +1039,7 @@ impl Win {
                     e.requestor,
                     property,
                     e.target,
-X
+                    held.as_bytes(),
                 )
                 .is_ok()
         } else {
@@ -1661,7 +1657,6 @@ X
         }
     }
 }
-
 
 /// Without a file chooser there is no button that would ask for one: the fields stay.
 fn without_chooser(panel: &mut Vec<Item>) {
