@@ -180,8 +180,9 @@ case $(uname -s) in
       aarch64) cisco=linux-arm64 sum=a78aea7970150f46bcd3bb7994c9e6dd90bd7a9ea785920f5a73f6964e3fcda7 ;;
     esac
     mkdir cisco
-    curl -sSfL --retry 5 --retry-delay 3 -o openh264.bz2 \
-      "http://ciscobinary.openh264.org/libopenh264-2.6.0-$cisco.8.so.bz2"
+    # CI fetches it once and caches it; by hand it is fetched here.
+    if [ -n "${OPENH264_BZ2:-}" ]; then cp "$OPENH264_BZ2" openh264.bz2; else curl -sSfL --retry 5 --retry-delay 3 -o openh264.bz2 \
+      "https://ciscobinary.openh264.org/libopenh264-2.6.0-$cisco.8.so.bz2"; fi
     echo "$sum  openh264.bz2" | sha256sum --strict -c -
     bunzip2 -c openh264.bz2 > cisco/libopenh264.so.8
     echo "Cisco's library needs:"

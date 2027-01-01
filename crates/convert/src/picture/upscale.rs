@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-use whirl_core::addons::{ADDONS, present};
+use whirl_core::addons::{ADDONS, folder, present};
 use whirl_core::upscale::{
     AMOUNTS, ENGINE, MAX_PIXELS, MODELS, Model, NO_PICTURE, NO_VULKAN, OFFER, Step, args, check,
     option, overall, passes, percent, steps, why,
@@ -32,12 +32,6 @@ const QUIET: Duration = Duration::from_secs(30 * 60);
 /// The most time the sizes of all files together may take, while the wheel waits.
 const PROBE: Duration = Duration::from_secs(1);
 const FULL: &str = "The disk is full.";
-
-/// The add-ons folder, as whirl.exe has it.
-fn folder() -> Option<PathBuf> {
-    let local = std::env::var_os("LOCALAPPDATA")?;
-    Some(PathBuf::from(local).join("Whirl").join("addons"))
-}
 
 fn installed() -> Vec<&'static Model> {
     let Some(dir) = folder() else {

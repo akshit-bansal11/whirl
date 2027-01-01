@@ -12,10 +12,11 @@ mod system;
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use whirl_core::addons::{
-    AddOn, HOSTS, Installed, Keep, LINKED, PART, RECORD, Record, Source, Swap, find, linked, stray,
-    sweep,
+    AddOn, HOSTS, Installed, Keep, LINKED, OPENH264, PART, RECORD, Record, Source, Swap, find,
+    folder, h264_possible, here, linked, stray, sweep,
 };
 
 use crate::Error;
@@ -200,6 +201,7 @@ fn fetch<'a>(
         };
         let name = match download.keep {
             Keep::File(name) => name.to_owned(),
+            Keep::Bunzip2 { .. } => format!("{}.bz2", addon.id),
             Keep::Unzip(_) => format!("{}.zip", addon.id),
         };
         let (path, mut file) = part(dir, &name)?;
@@ -219,6 +221,22 @@ fn fetch<'a>(
                 size: length,
                 sha256: got,
             }),
+            Keep::Bunzip2 { name, size, sha256 } => {
+                let packed = File::open(&path).map_err(not_saved)?;
+                let mut from = bzip2::read::BzDecoder::new(packed);
+                let (_, mut to) = part(dir, name)?;
+                let got = receive(&mut from, &mut to, size, &mut |_| {})
+                    .map_err(|_| Error::new(WRONG))?;
+                if got != (size, sha256) {
+                    return Err(Error::new(WRONG));
+                }
+                record.files.push(Installed {
+                    name: name.to_owned(),
+                    size,
+                    sha256,
+                });
+                fs::remove_file(&path).map_err(not_saved)?;
+            }
             Keep::Unzip(members) => {
                 let unreadable = |_| Error::new(WRONG);
                 let zip = File::open(&path).map_err(not_saved)?;
@@ -336,6 +354,17 @@ pub fn check(list: &[AddOn], id: &str, dir: &Path) -> Result<(), Error> {
         Some(needed) => check(list, needed, dir),
         None => Ok(()),
     }
+}
+
+/// The folder of Cisco's H.264 library, where it is installed, whole, and can be used. Looked for
+/// once in the life of the program.
+pub(crate) fn openh264() -> Option<&'static Path> {
+    static FOUND: OnceLock<Option<PathBuf>> = OnceLock::new();
+    let found = FOUND.get_or_init(|| {
+        let dir = folder()?;
+        (h264_possible() && check(here(), OPENH264, &dir).is_ok()).then_some(dir)
+    });
+    found.as_deref()
 }
 
 #[cfg(test)]
