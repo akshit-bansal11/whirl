@@ -694,12 +694,14 @@ impl Painter<'_> {
                         self.label(Font::Body, text, inner, ink, Align::Left);
                     }
                     Style::Tile(_) => {
+                        // While something is dragged the bin says what a drop on it does.
+                        let removing = *cmd == Cmd::Bin && s.ghost.is_some();
                         let (name, tint) = match cmd {
                             Cmd::Add(tile) => {
                                 let at = TILES.iter().position(|(t, _)| t == tile).unwrap_or(0);
                                 (tile.icon(), shade(HUE[at % HUE.len()], pal.tint))
                             }
-                            Cmd::Bin => ("Trash2", pal.hint),
+                            Cmd::Bin => ("Trash2", if removing { pal.error } else { pal.hint }),
                             _ => ("lib:dial", pal.hint),
                         };
                         if *cmd != Cmd::Bin || hot {
@@ -710,6 +712,9 @@ impl Painter<'_> {
                             };
                             self.fill(body, 8, back);
                         }
+                        if removing {
+                            self.edge(r, 8, pal.error, two);
+                        }
                         let middle = (r.x + r.w / 2, r.y + self.px(18));
                         self.icon(name, middle, self.px(20), tint);
                         let words = Rect {
@@ -717,6 +722,7 @@ impl Painter<'_> {
                             h: r.h - self.px(30),
                             ..r
                         };
+                        let text = if removing { "Remove" } else { text };
                         self.label(Font::Small, text, words, ink, Align::Centre);
                     }
                     Style::Icon => {
