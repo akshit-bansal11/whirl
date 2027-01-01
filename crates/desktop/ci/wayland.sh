@@ -22,7 +22,8 @@ output HEADLESS-1 resolution 1280x800 position 0 0
 output HEADLESS-1 bg #205020 solid_color
 default_border none
 focus_follows_mouse no
-xwayland disable
+xwayland enable
+exec sh -c 'echo \$DISPLAY > $work/display'
 bindsym --no-repeat Mod4+q exec $bin/whirl --open
 bindsym --release Mod4+q exec $bin/whirl --release
 CONF
@@ -225,6 +226,23 @@ awk '/^VmRSS/ {printf "idle rss MB=%.1f\n", $2/1024}' "/proc/$pid/status"
 awk '/^Private_(Clean|Dirty)/ {kb += $2} END {printf "idle private MB=%.1f\n", kb/1024}' "/proc/$pid/smaps_rollup"
 grep -F -e 'painted session=' -e 'warmed ms=' "$log"
 check "still running" kill -0 "$pid"
+
+echo "== the settings, by XWayland"
+start
+check "starts without an X display" seen "ready" 3
+"$bin/whirl"
+check "says what is missing" seen "needs XWayland"
+escape
+stop
+export DISPLAY=$(cat "$work/display")
+start
+check "starts with one" seen "ready" 4
+"$bin/whirl"
+check "the settings open" seen "settings open ms="
+sleep 1
+shot wayland-settings
+stop
+unset DISPLAY
 
 echo "== scale 1.5"
 swaymsg output HEADLESS-1 scale 1.5

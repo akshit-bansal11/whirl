@@ -16,6 +16,8 @@ use whirl_core::view::{Mode, Session, WheelModel, config_session};
 
 use super::display::get as display;
 use super::run::{Msg, send};
+use super::settings::window as settings;
+use super::x11::x;
 use super::{files, portal, tray, ui};
 
 /// A held key makes a desktop run `--open` again and again; those this close together are one.
@@ -75,6 +77,10 @@ pub fn release_word() {
     words(|w| w.release(Instant::now()));
 }
 
+/// A Wayland desktop shows the settings through `XWayland`.
+const NO_WINDOW: &str =
+    "The settings window needs XWayland, which this desktop does not run. Edit config.json instead";
+
 struct Program {
     tray: tray::Tray,
 }
@@ -88,7 +94,7 @@ fn say(text: &'static str) {
     }
 }
 
-/// For the run that drives the app, until a window shows these: what the settings would be told.
+/// For the run that drives the app: what the settings are told.
 #[cfg(feature = "e2e")]
 fn report(app: AppState) {
     use super::settings::app::LinuxSettings;
@@ -129,15 +135,25 @@ impl Host for Program {
         if let Some(app) = APP.get() {
             report(app.clone());
         }
-        say(tray::NO_SETTINGS);
+        if let Some(app) = APP.get() {
+            if x::ready() {
+                settings::open(app.clone());
+            } else {
+                say(NO_WINDOW);
+            }
+        }
     }
 
     fn open_addons(&self) {
-        say("The settings window with the Add-ons page is not on Linux yet");
+        match APP.get() {
+            Some(app) if x::ready() => settings::open_addons(app.clone()),
+            _ => say(NO_WINDOW),
+        }
     }
 
     fn quit(&self) {
-        send(Msg::Quit);
+        // Not before the settings have saved, or been told what to do with what they cannot.
+        settings::close(Box::new(|| send(Msg::Quit)));
     }
 }
 

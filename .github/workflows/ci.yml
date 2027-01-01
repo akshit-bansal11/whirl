@@ -937,15 +937,19 @@ jobs:
         run: cargo build --locked --release -p whirl-desktop --example vpointer
 
       - name: X screen, window manager and the programs that drive it
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb openbox picom xdotool x11-xserver-utils hsetroot imagemagick libglib2.0-bin python3-gi gir1.2-gtk-3.0 fontconfig fonts-dejavu-core python3-xlib xclip xdg-utils jq at-spi2-core
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb openbox picom xdotool x11-xserver-utils hsetroot imagemagick libglib2.0-bin python3-gi gir1.2-gtk-3.0 fontconfig fonts-dejavu-core python3-xlib xclip xdg-utils jq at-spi2-core x11-xkb-utils
 
       - name: Drive the app
         timeout-minutes: 12
         run: dbus-run-session -- bash crates/desktop/ci/x11.sh target/release linux-app-out
 
+      - name: Drive the settings window
+        timeout-minutes: 10
+        run: dbus-run-session -- bash crates/desktop/ci/settings.sh target/release linux-app-out
+
       - name: A Wayland compositor without a screen
         if: ${{ !cancelled() }}
-        run: sudo apt-get install -y --no-install-recommends sway grim wtype foot
+        run: sudo apt-get install -y --no-install-recommends sway xwayland grim wtype foot
 
       - name: Drive the app on Wayland
         if: ${{ !cancelled() }}
@@ -988,7 +992,7 @@ jobs:
 
       - name: The desktop and what drives it
         run: |
-          common="gcc dbus-daemon dbus-tools glib2 python3-gobject gtk3 gdk-pixbuf2 mesa-dri-drivers xdg-desktop-portal xdg-desktop-portal-gtk jq dejavu-sans-fonts"
+          common="gcc dbus-daemon dbus-tools glib2 python3-gobject gtk3 gdk-pixbuf2 mesa-dri-drivers xdg-desktop-portal xdg-desktop-portal-gtk jq dejavu-sans-fonts xorg-x11-server-Xwayland"
           if [ ${{ matrix.desktop }} = kde ]; then
             dnf install -y -q $common kwin kwin-wayland kglobalacceld kf6-kded plasma-workspace xdg-desktop-portal-kde
           else

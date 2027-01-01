@@ -156,8 +156,10 @@ timeout 10 "$bin/whirl"
 check "a second start leaves" test $? -eq 0
 check "and says so" seen "already running"
 check "and the running copy is asked for its settings" seen "settings asked"
-check "which says it has none yet" seen 'note=Some("The settings window is not on Linux yet'
+check "which opens them" seen "settings open ms="
+sleep 1
 xdotool key Escape
+check "and Escape closes them" seen "settings closed"
 sleep 1
 
 echo "== a file dropped on a slice converts"
@@ -233,7 +235,7 @@ awk '/^Private_(Clean|Dirty)/ {kb += $2} END {printf "idle private MB=%.1f\n", k
 grep -F -e 'painted session=' -e 'warmed ms=' "$log"
 check "still running" kill -0 "$pid"
 . "$ci/x11-actions.sh"
-gdbus call --session --dest "$item" --object-path /MenuBar --method com.canonical.dbusmenu.Event 6 clicked "<0>" 0 > /dev/null
+gdbus call --session --dest "$item" --object-path /MenuBar --method com.canonical.dbusmenu.Event 5 clicked "<0>" 0 > /dev/null
 check "Quit ends it" seen "quit"
 stop
 

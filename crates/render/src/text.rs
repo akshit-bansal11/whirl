@@ -52,7 +52,7 @@ fn families(_: Role) -> &'static [&'static str] {
 }
 
 /// One line of text, its baseline at 0 and starting at 0.
-pub(crate) struct Line {
+pub struct Line {
     /// `None` when there is nothing to fill: no font, or only blanks.
     pub path: Option<Path>,
     pub width: f32,

@@ -42,6 +42,7 @@ pub use whirl_app::look::Colours;
 use icon::Icons;
 use surface::Item;
 pub use surface::{Order, Rect, Surface};
+pub use text::Line;
 use text::{Fonts, Role};
 
 /// Pieces of the hold ring and of the arcs of sectors.
@@ -722,6 +723,16 @@ impl Renderer {
                 .map(|(line, i)| (line, top + f32::from(i) * NOTE_LINE + NOTE_BASELINE))
                 .collect(),
         }
+    }
+
+    /// `text` on one line, `size` pixels high, for a window drawn elsewhere.
+    pub fn text(&mut self, text: &str, size: f32, medium: bool) -> std::sync::Arc<Line> {
+        self.fonts.line(text, Role::Ui, size, medium)
+    }
+
+    /// `text`, without line breaks of its own, in lines at most `width` wide.
+    pub fn text_wrapped(&mut self, text: &str, size: f32, width: f32) -> Vec<std::sync::Arc<Line>> {
+        self.fonts.wrap(text, Role::Ui, size, width)
     }
 
     /// Frees what only an open wheel needs. The pixels of a surface are freed by dropping it or

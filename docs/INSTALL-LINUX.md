@@ -41,6 +41,10 @@ bindsym --release Mod4+q exec whirl --release
 
 On GNOME the wheel lies on a window of its own, so it starts below the top bar.
 
+## Settings
+
+Start Whirl again, or pick **Settings** on its tray item. The window is an X11 window: a Wayland desktop shows it through XWayland, which KDE, GNOME and sway normally run. The wheel's picture is not in it yet.
+
 ## Programs that add to it
 
 Whirl starts without these. `apt` and `dnf` install them with it unless you have told them not to; with the `.tar.gz`, install them yourself.
@@ -58,9 +62,8 @@ Whirl starts without these. `apt` and `dnf` install them with it unless you have
 | What | Today |
 | --- | --- |
 | On Wayland | Not yet: typing and pasting into other programs, the list of open windows, the clipboard, dropping files on the wheel. Choose an X11 (Xorg) session where you need these. |
-| Settings window | None. The settings are the file `~/.config/whirl/config.json`; quit Whirl before you edit it. |
 | Start at sign-in | No switch in Whirl. See below. |
-| Add-ons (downloading from links, upscaling) | Not available. |
+| Downloading from links | Not available. The add-ons can be installed in the settings. |
 | H.264 and HEVC video | Not written. |
 | RAW photos | Not read. |
 | Tray icon on GNOME | GNOME shows none without an extension. Whirl runs without it. |

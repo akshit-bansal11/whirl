@@ -114,7 +114,7 @@ fn composited() -> bool {
 }
 
 /// The pixels of one unit of the wheel: the desktop's text scale.
-fn scale() -> f64 {
+pub fn scale() -> f64 {
     let x = x::get();
     let resources = x.bytes(x.root, AtomEnum::RESOURCE_MANAGER);
     let dpi = String::from_utf8_lossy(&resources)
