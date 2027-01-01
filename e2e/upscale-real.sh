@@ -70,15 +70,6 @@ if [ -n "$mac" ]; then
     out=$(mktemp -d "$work/out.XXXX")
     if ! run 2x:fast "$out" > "$work/said" 2>&1; then
         cat "$work/said"
-        # What the engine itself says, to be read in the log.
-        direct() {
-            "$addons/realesrgan-ncnn-vulkan" -v -i "$work/small.png" -o "$work/direct.png" \
-                -n RealESRGAN_General_x4_v3 -s 4 -m "$addons/models/.." -f png || echo "engine status $?"
-        }
-        direct
-        mkdir "$addons/models"
-        echo 'with a models folder there:'
-        direct
         grep 'Needs a graphics card with Vulkan.' "$work/said"
         test -z "$(ls -A "$out")"
         echo 'DECLARED ONLY: no usable graphics card here, so no picture was upscaled.'

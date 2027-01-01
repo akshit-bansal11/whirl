@@ -368,6 +368,11 @@ fn upscale(
     write_png(&input, &img).map_err(|e| or_full(ctx.out, raw, e))?;
     drop(img);
 
+    // The engine is given `models/..`, which Windows reads by the text alone. Elsewhere the
+    // folder has to be there: the engine of macOS crashes without it. A failure is the engine's
+    // to report.
+    #[cfg(unix)]
+    let _ = std::fs::create_dir(dir.join("models"));
     let sizes = passes(w, h, amount);
     let (mut pass, mut made) = (0, input.clone());
     for (i, step) in steps(amount).iter().enumerate() {
