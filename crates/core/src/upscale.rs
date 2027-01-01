@@ -266,16 +266,23 @@ mod tests {
         assert_eq!(why(None, false), FAILED);
     }
 
+    // The list of this system's kind; a processor without an engine has none.
+    #[cfg(any(windows, not(target_arch = "aarch64")))]
     #[test]
     fn every_model_is_in_the_list_of_add_ons() {
+        let list = if cfg!(windows) {
+            crate::addons::ADDONS
+        } else {
+            crate::addons::LINUX
+        };
         for model in MODELS {
-            let addon = crate::addons::find(crate::addons::ADDONS, model.addon).expect("listed");
+            let addon = crate::addons::find(list, model.addon).expect("listed");
             let names = addon.names();
             for end in ["bin", "param"] {
                 assert!(names.contains(&format!("{}.{end}", model.file).as_str()));
             }
             let engine = addon.needs.expect("an engine");
-            let engine = crate::addons::find(crate::addons::ADDONS, engine).expect("listed");
+            let engine = crate::addons::find(list, engine).expect("listed");
             assert!(engine.names().contains(&ENGINE));
         }
     }
