@@ -16,9 +16,9 @@ use whirl_app::settings_ui::form::{Cmd, Field, Item, Model, Value};
 use whirl_app::settings_ui::layout::{self, Column, Frame, Kind, Rect};
 use whirl_app::settings_ui::session::{Effect, Keyboard, Pick, Session, Timer, View, Work};
 use whirl_app::settings_ui::wheel::keys as wheel_keys;
-use whirl_core::editor::{self, Spot};
-use whirl_render::Renderer;
+use whirl_core::editor;
 use whirl_render::tiny_skia::Pixmap;
+use whirl_render::{Colours, Renderer};
 use x11rb::connection::{Connection as _, RequestConnection as _};
 use x11rb::properties::{WmHints, WmSizeHints};
 use x11rb::protocol::Event;
@@ -55,11 +55,24 @@ x11rb::atom_manager! {
         _NET_WM_PID,
         _NET_ACTIVE_WINDOW,
         CLIPBOARD,
+        XdndAware,
+        XdndEnter,
+        XdndPosition,
+        XdndStatus,
+        XdndLeave,
+        XdndDrop,
+        XdndFinished,
+        XdndActionCopy,
+        XdndSelection,
+        URI_LIST: b"text/uri-list",
+        WHIRL_DROP,
         TARGETS,
         UTF8_STRING,
         TEXT_PLAIN: b"text/plain;charset=utf-8",
     }
 }
+
+mod wheelview;
 
 /// What wakes the window's thread.
 enum Msg {
@@ -214,6 +227,7 @@ struct Win {
     columns: [Column; 3],
     widgets: [Widgets; 3],
     renderer: Renderer,
+    editing: wheelview::Editing,
     size: (i32, i32),
     scale: f32,
     dark: bool,
@@ -323,6 +337,7 @@ impl Win {
         let events = EventMask::EXPOSURE
             | EventMask::STRUCTURE_NOTIFY
             | EventMask::KEY_PRESS
+            | EventMask::KEY_RELEASE
             | EventMask::BUTTON_PRESS
             | EventMask::BUTTON_RELEASE
             | EventMask::POINTER_MOTION
@@ -380,6 +395,7 @@ impl Win {
         let mut hints = WmHints::new();
         hints.input = Some(true);
         hints.set(&*conn, window)?;
+        wheelview::prepare(&conn, window, &atoms)?;
         let font = conn.generate_id()?;
         conn.open_font(font, b"cursor")?;
         let ibeam = conn.generate_id()?;
@@ -442,6 +458,7 @@ impl Win {
             columns: Default::default(),
             widgets: Default::default(),
             renderer,
+            editing: wheelview::Editing::default(),
             size: (width, height),
             scale,
             dark: true,
@@ -501,7 +518,15 @@ impl Win {
                     }
                 }
                 let _ = self.conn.flush();
-                let at = self.save_at.into_iter().chain(self.blink_at).min();
+                let at = [
+                    self.save_at,
+                    self.blink_at,
+                    self.editing.rest_at,
+                    self.editing.frame_at,
+                ]
+                .into_iter()
+                .flatten()
+                .min();
                 next = match at {
                     Some(at) => {
                         match queue.recv_timeout(at.saturating_duration_since(Instant::now())) {
@@ -590,6 +615,7 @@ impl Win {
 
     fn timers(&mut self) {
         let now = Instant::now();
+        self.wheel_timers(now);
         if self.save_at.is_some_and(|at| at <= now) {
             self.save_at = None;
             let effects = self.session.timer(Timer::Save);
@@ -753,6 +779,8 @@ impl Win {
         self.columns = columns;
         self.frame = at;
         self.view = view;
+        self.draw_wheel_again();
+        self.draw_preview(self.frame.panel.w);
         let gone = match self.zone {
             Zone::Top(i) => !self.top(i),
             Zone::Wheel => !self.view.wheels,
@@ -1071,6 +1099,8 @@ impl Win {
                     self.stale = true;
                 }
             }
+            Event::SelectionNotify(e) => self.drop_data(&e),
+            Event::ClientMessage(e) if e.type_ != self.atoms.WM_PROTOCOLS => self.xdnd(&e),
             Event::ClientMessage(e) if e.type_ == self.atoms.WM_PROTOCOLS => {
                 let data = e.data.as_data32();
                 if data[0] == self.atoms.WM_DELETE_WINDOW {
@@ -1089,6 +1119,7 @@ impl Win {
             }
             Event::FocusOut(_) => {
                 self.focused = false;
+                self.editing.down = None;
                 self.caret = true;
                 self.blink_at = None;
                 self.dirty = true;
@@ -1103,8 +1134,14 @@ impl Win {
             Event::SelectionClear(_) => self.primary.clear(),
             Event::KeyPress(e) if !self.modal => {
                 self.touched();
-                self.moving(|win| win.key(e.detail, u16::from(e.state)));
+                let repeated = self.editing.down.replace(e.detail) == Some(e.detail);
+                self.moving(|win| win.key(e.detail, u16::from(e.state), repeated));
                 self.own_primary();
+            }
+            Event::KeyRelease(e) => {
+                if self.editing.down == Some(e.detail) {
+                    self.editing.down = None;
+                }
             }
             Event::ButtonPress(e) if !self.modal => {
                 self.touched();
@@ -1135,7 +1172,7 @@ impl Win {
         }
     }
 
-    fn key(&mut self, code: u8, state: u16) {
+    fn key(&mut self, code: u8, state: u16, repeated: bool) {
         let sym = self.keymap.sym(code, state);
         // Shift and its like, and the keys that change the layout.
         if matches!(sym, 0 | 0xffe1..=0xffee | 0xfe01..=0xfe0f | 0xff7e | 0xff7f) {
@@ -1172,6 +1209,9 @@ impl Win {
             .item()
             .is_some_and(|(column, _)| self.widgets[column].popup().is_some());
         if escape && !open {
+            if self.cancel_drag() {
+                return;
+            }
             if self.dead.take().is_none() {
                 self.hold = None;
                 let effects = self.session.escape();
@@ -1217,7 +1257,10 @@ impl Win {
                     Some((Key::Right, _)) => wheel_keys::RIGHT,
                     Some((Key::Down, _)) => wheel_keys::DOWN,
                     Some((Key::Home, _)) => wheel_keys::HOME,
-                    Some((Key::Delete, _)) => wheel_keys::DELETE,
+                    // A key held down deletes one item, not the wheel.
+                    Some((Key::Delete, _)) if !repeated => wheel_keys::DELETE,
+                    Some((Key::PageUp, _)) => wheel_keys::PAGE_UP,
+                    Some((Key::PageDown, _)) => wheel_keys::PAGE_DOWN,
                     Some((Key::Letter('d'), _)) => wheel_keys::D,
                     _ => return,
                 };
@@ -1326,24 +1369,14 @@ impl Win {
             return self.act(i, act);
         }
         if button == 1 {
+            self.cancel_drag();
             if let Some(i) = (0..4).find(|&i| self.top(i) && inside(self.top_rect(i), x, y)) {
                 self.blur();
                 self.zone = Zone::Top(i);
                 return self.press_top(i);
             }
-            let rows = self.view.rows.len();
-            if self.view.wheels
-                && let Some(row) = (0..rows).find(|&i| {
-                    inside(
-                        draw::wheel_row(self.frame.canvas, rows, i, self.scale),
-                        x,
-                        y,
-                    )
-                })
-            {
-                self.blur();
-                self.zone = Zone::Wheel;
-                return self.choose_row(row);
+            if self.press_canvas(at) {
+                return;
             }
         }
         let Some((column, lx, ly)) = self.column_at(at) else {
@@ -1379,6 +1412,16 @@ impl Win {
         }
         self.zone = Zone::Column(column);
         let act = self.widgets[column].click(lx, ly);
+        if button == 1
+            && column == 1
+            && let Some(Item::Button {
+                cmd: Cmd::Add(tile),
+                ..
+            }) = self.items(column).get(item)
+        {
+            let tile = *tile;
+            return self.press_tile(tile, at);
+        }
         match self.items(column).get(item) {
             Some(Item::Edit { .. }) => {
                 if let Some(caret) = self.caret_at(column, item, at) {
@@ -1406,24 +1449,10 @@ impl Win {
         }
     }
 
-    /// A click on a line of the wheel's list.
-    fn choose_row(&mut self, row: usize) {
-        self.model(|m| match row {
-            0 => m.hub = true,
-            1..=8 => {
-                let slot = row - 1;
-                m.select(Spot::Slot(slot), false);
-                m.ring = editor::ring(m.config(), &m.wheel, slot).map(|_| slot);
-            }
-            _ => {
-                if let Some(slot) = m.ring {
-                    m.select(Spot::Child(slot, row - 9), false);
-                }
-            }
-        });
-    }
-
     fn motion(&mut self, at: (i32, i32)) {
+        if self.drag_to(at) {
+            return;
+        }
         match self.hold {
             Some(Hold::Text(column, item)) => {
                 if let Some(caret) = self.caret_at(column, item, at) {
@@ -1459,6 +1488,9 @@ impl Win {
     }
 
     fn release(&mut self, at: (i32, i32)) {
+        if self.drop_drag(at) {
+            return;
+        }
         match self.hold.take() {
             Some(Hold::Step(column, item, from)) => {
                 let y = at.1 - self.area(column).y + self.widgets[column].scroll();
@@ -1499,6 +1531,14 @@ impl Win {
         } else if !typing {
             self.blink_at = None;
         }
+        let pal = if self.dark { DARK } else { LIGHT };
+        let wheel = self.editing.wheel.picture(
+            &mut self.renderer,
+            &Colours::slate(),
+            whirl_app::look::rgb(pal.text),
+            self.scale,
+        );
+        self.next_frame();
         let icon = self
             .session
             .model()
@@ -1527,6 +1567,17 @@ impl Win {
             rings: self.rings,
             caret: self.caret,
             icon: icon.as_deref(),
+            wheel: wheel.as_ref(),
+            preview: self
+                .editing
+                .preview
+                .as_ref()
+                .map(|(_, _, _, picture)| picture),
+            ghost: self
+                .editing
+                .ghost
+                .as_ref()
+                .map(|(text, at)| (text.as_str(), *at)),
         };
         let mut painter = Painter {
             pix,
@@ -1534,7 +1585,7 @@ impl Win {
                 renderer: &mut self.renderer,
                 scale: self.scale,
             },
-            pal: if self.dark { DARK } else { LIGHT },
+            pal,
         };
         painter.scene(&scene);
         let mut pixels = painter.pix.take();
@@ -1605,17 +1656,7 @@ impl Win {
                 put(name, self.top_rect(i));
             }
         }
-        let rows = if self.view.wheels {
-            self.view.rows.len()
-        } else {
-            0
-        };
-        for i in 0..rows {
-            put(
-                &format!("row{i}"),
-                draw::wheel_row(self.frame.canvas, rows, i, self.scale),
-            );
-        }
+        self.report_wheel(&mut put);
         for i in 0..3 {
             let area = self.area(i);
             for place in self.columns[i]

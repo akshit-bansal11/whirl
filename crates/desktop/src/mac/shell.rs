@@ -12,6 +12,7 @@ use whirl_app::addons::Held;
 use whirl_app::run::Launch;
 use whirl_app::session::{self, AppState, DragStep, Shell};
 use whirl_app::video::{self, Downloader, Tools, Unready};
+use whirl_core::config::Look;
 use whirl_core::layout::Bounds;
 use whirl_core::store::Loaded;
 use whirl_core::view::{Context, Mode, Session, WheelModel, config_session};
@@ -122,6 +123,10 @@ impl Shell for Mac {
                 app.run_queued();
             }
         });
+    }
+
+    fn set_look(&self, look: &Look) {
+        ui::set_look(look);
     }
 
     fn show(&self) -> bool {

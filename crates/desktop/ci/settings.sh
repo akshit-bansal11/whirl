@@ -175,8 +175,8 @@ click 'Third level item 2 of'
 check "Option+Up moves it" test "$(first_item)" = Apps,TextEdit,Website,TextEdit,Calc,Terminal,Tasks,Finder
 "$poke" tap:51:0 sleep:1500
 check "Backspace deletes it" test "$(first_item)" = Apps,TextEdit,TextEdit,Calc,Terminal,Tasks,Finder
-# Left goes out to the item of the second level, which can be a single item again.
-"$poke" tap:123:0 sleep:800
+# Down goes out to the item of the second level, which can be a single item again.
+"$poke" tap:125:0 sleep:800
 click 'Make it a single item'
 "$poke" sleep:1500
 check "and a single item again" test "$(first_item)" = Apps,TextEdit,Calc,Terminal,Tasks,Finder
@@ -188,6 +188,69 @@ click 'Keep the submenu'
 click 'Add item'
 "$poke" sleep:1500
 check "Add item adds to the level that is chosen" test "$(jq '.sets[0].slots | length' "$config")" = 9
+shut
+
+echo "== settings: the wheel editor, driven by the mouse"
+jq '.sets[0].slots = (["A", "B", "C"] | map({id: ("drive-" + ascii_downcase), label: ., icon: "lib:folder",
+  body: {action: {kind: "open", target: "https://example.com"}}}))' "$config" >"$work/three.json" &&
+  cp "$work/three.json" "$config"
+start_settings
+# The middle of the first element whose whole name matches.
+pos() {
+  ax dump | grep -m1 -E "name=\"$1\"" |
+    sed -E 's/.* at=(-?[0-9.]+),(-?[0-9.]+) ([0-9.]+)x([0-9.]+).*/\1 \2 \3 \4/' |
+    awk '{printf "%d %d", $1 + $3 / 2, $2 + $4 / 2}'
+}
+item() { pos "Item [0-9]+ of [0-9]+, $1[^\"]*"; }
+sub() { pos "Submenu item [0-9]+ of [0-9]+, $1[^\"]*"; }
+between() { awk -v a="$1" -v b="$2" 'BEGIN {split(a, p); split(b, q); printf "%d %d", (p[1] + q[1]) / 2, (p[2] + q[2]) / 2}'; }
+drag() { # <"x y"> <"x y"> [picture]
+  local x y u v
+  read -r x y <<<"$1"
+  read -r u v <<<"$2"
+  if [ -z "${x:-}" ] || [ -z "${u:-}" ]; then
+    echo "nothing to drag: '$1' to '$2'"
+    failed=1
+    return 1
+  fi
+  "$poke" "move:$x:$y" "down:$x:$y" sleep:200 "drag:$((u + 1)):$v" "drag:$u:$v" sleep:100
+  [ -z "${3:-}" ] || shot "$3"
+  "$poke" "up:$u:$v" sleep:900
+}
+names() { jq -r '[.sets[0].slots[].label] | join(",")' "$config"; }
+deep() { jq -e "$1" "$config" >/dev/null; }
+click Command AXButton
+"$poke" sleep:1500
+check "an item is added" test "$(names)" = A,B,C,Command
+drag "$(item Command)" "$(between "$(item A)" "$(item B)")" settings-editor-mark
+check "and dragged between two others" test "$(names)" = A,Command,B,C
+drag "$(pos Submenu)" "$(between "$(item A)" "$(item C)")"
+check "a submenu from the row of new items" deep '.sets[0].slots | length == 5'
+drag "$(item Command)" "$(item Submenu)"
+check "an item is dragged into the submenu" deep '[.sets[0].slots[].body.ring // empty | .[].label] | index("Command") != null'
+shot settings-editor-submenu
+# B and C are neighbours here; A and B are not once the submenu sits between them.
+drag "$(sub Command)" "$(between "$(item B)" "$(item C)")"
+check "and out of it again" deep '[.sets[0].slots[].label] | index("Command") != null'
+"$poke" tap:6:$cmd sleep:1500
+check "undo puts it back" deep '[.sets[0].slots[].label] | index("Command") == null'
+drag "$(pos Submenu)" "$(item Submenu)"
+check "a submenu inside the submenu" deep '[.sets[0].slots[].body.ring // empty | .[] | has("items")] | any'
+# The new submenu shows its own level: closed, so that its neighbours are on the ring again.
+click 'Submenu item 3 of'
+drag "$(sub Command)" "$(sub Submenu)"
+check "a third level is made" deep '[.sets[0].slots[].body.ring // empty | .[].items // empty | .[].label] | index("Command") != null'
+shot settings-editor-third
+drag "$(item B)" "$(pos Bin)"
+check "the bin takes an item" deep '.sets[0].slots | length == 3'
+"$poke" tap:6:$cmd sleep:1500
+check "undo brings it back" deep '.sets[0].slots | length == 4'
+click 'Change icon'
+check "the icon box opens the library" there 'Search icons'
+shot settings-editor-icons
+click 'Change icon'
+named editor
+cp "$config" "$out/settings-editor.json"
 shut
 
 echo "== settings: the look"

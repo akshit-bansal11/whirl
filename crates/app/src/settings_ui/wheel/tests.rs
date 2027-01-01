@@ -274,3 +274,46 @@ fn a_full_third_level_refuses_every_way_in() {
     model.select(Spot::Child(0, 0), false);
     assert_eq!(model.full_line().map(|f| f.text()), Some(text));
 }
+
+#[test]
+fn a_pointer_is_over_the_wheel_the_bin_or_nothing() {
+    use crate::settings_ui::layout::Rect;
+    let mut model = model();
+    let canvas = Rect {
+        x: 100,
+        y: 50,
+        w: SIZE as i32,
+        h: SIZE as i32,
+    };
+    let bin = Some(Rect {
+        x: 0,
+        y: 0,
+        w: 20,
+        h: 20,
+    });
+    let middle = (100 + canvas.w / 2, 50 + canvas.h / 2);
+    assert_eq!(under(&model, middle, canvas, bin, None), Some(Target::Hub));
+    assert_eq!(under(&model, (5, 5), canvas, bin, None), Some(Target::Bin));
+    assert_eq!(under(&model, (50, 50), canvas, bin, None), None);
+    assert_eq!(Target::Hub.dest(), None);
+    let spot = Spot::Slot(0);
+    assert_eq!(Target::Gap(spot).dest(), Some(Dest::Before(spot)));
+    model.page = Page::General;
+    assert_eq!(under(&model, middle, canvas, bin, None), None);
+}
+
+#[test]
+fn every_row_has_its_own_place_on_the_picture() {
+    let mut model = model();
+    model.select(Spot::Slot(0), false);
+    model.select(Spot::Child(0, 0), false);
+    let (rows, _) = model.rows();
+    let spots = spots(&model);
+    assert_eq!(rows.len(), spots.len());
+    let side = SIZE as i32;
+    let at = |(x, y): (f64, f64)| hit(&model, x as i32, y as i32, side);
+    assert_eq!(at(spots[0]), Some(Target::Hub));
+    assert_eq!(at(spots[1]), Some(Target::Spot(Spot::Slot(0))));
+    let last = at(spots[spots.len() - 1]);
+    assert!(matches!(last, Some(Target::Spot(Spot::Child(0, _)))));
+}

@@ -8,6 +8,7 @@ use std::time::Instant;
 use objc2::{class, msg_send};
 use whirl_app::session::{self, AppState, converting};
 use whirl_app::view::{Close, Effect, Input, TimerId, View};
+use whirl_core::config::Look;
 use whirl_core::geometry::SIZE;
 use whirl_core::layout::Bounds;
 use whirl_core::view::WheelModel;
@@ -42,6 +43,8 @@ struct Ui {
 }
 
 thread_local! {
+    /// The wheel size of the look, as a part of the usual one.
+    static FACTOR: Cell<f64> = const { Cell::new(1.0) };
     static UI: RefCell<Ui> = RefCell::default();
     /// Kept once made: the fonts are what make a first draw slow.
     static RENDERER: RefCell<Option<Renderer>> = const { RefCell::new(None) };
@@ -57,6 +60,16 @@ fn with<R>(f: impl FnOnce(&mut Ui) -> R) -> Option<R> {
 
 pub fn app() -> Option<AppState> {
     APP.with_borrow(Clone::clone)
+}
+
+/// The look of the next wheel.
+pub fn set_look(look: &Look) {
+    FACTOR.set(f64::from(look.wheel_size) / 100.0);
+    renderer(|renderer| renderer.set_look(look));
+}
+
+pub fn wheel_factor() -> f64 {
+    FACTOR.get()
 }
 
 fn renderer<R>(f: impl FnOnce(&mut Renderer) -> R) -> R {
@@ -95,7 +108,7 @@ fn warm() {
 }
 
 /// macOS's "reduce motion", the other way round.
-fn motion() -> bool {
+pub(super) fn motion() -> bool {
     // SAFETY: reads one setting of the workspace.
     let reduced: bool = unsafe {
         let workspace: Id = msg_send![class!(NSWorkspace), sharedWorkspace];

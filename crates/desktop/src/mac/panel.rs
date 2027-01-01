@@ -76,7 +76,7 @@ pub fn pointer() -> (i32, i32) {
 
 /// The wheel for a pointer at `at` (from the bottom left): in points, inside the free part of the
 /// screen that has the pointer, and the pixels of one point there.
-fn bounds_on(screens: &[Screen], at: (f64, f64)) -> Option<(Bounds, f64)> {
+fn bounds_on(screens: &[Screen], at: (f64, f64), factor: f64) -> Option<(Bounds, f64)> {
     let has = |s: &&Screen| {
         let [x, y, w, h] = s.frame;
         // The very top row of a screen counts: the pointer can rest at its upper edge.
@@ -92,12 +92,12 @@ fn bounds_on(screens: &[Screen], at: (f64, f64)) -> Option<(Bounds, f64)> {
         h: h.round() as u32,
     };
     let cursor = (at.0.round() as i32, (height - at.1).round() as i32);
-    Some((wheel_bounds(cursor, free, 1.0), screen.scale))
+    Some((wheel_bounds(cursor, free, factor), screen.scale))
 }
 
 pub fn place() -> Option<(Bounds, f64)> {
     let at = mouse();
-    bounds_on(&screens(), (at.x, at.y))
+    bounds_on(&screens(), (at.x, at.y), super::ui::wheel_factor())
 }
 
 fn panel() -> Id {
@@ -149,6 +149,18 @@ pub fn show(bounds: Bounds) {
         let _: () = msg_send![panel, setFrame: frame, display: false];
         let _: () = msg_send![panel, orderFrontRegardless];
     }
+}
+
+/// A CoreGraphics image, as AppKit is handed one.
+#[repr(C)]
+pub struct CGImage {
+    _private: [u8; 0],
+}
+
+// SAFETY: the encoding of `CGImageRef`.
+unsafe impl objc2::RefEncode for CGImage {
+    const ENCODING_REF: objc2::Encoding =
+        objc2::Encoding::Pointer(&objc2::Encoding::Struct("CGImage", &[]));
 }
 
 #[link(name = "CoreGraphics", kind = "framework")]
@@ -215,9 +227,23 @@ fn set_contents(image: Ref, scale: f64) {
 
 /// Shows `pixels`, a square of `side` premultiplied RGBA pixels, `scale` of them in a point.
 pub fn present(pixels: Vec<u8>, side: usize, scale: f64) {
+    if let Some(image) = image(pixels, side) {
+        set_contents(image, scale);
+        release(image);
+    }
+}
+
+/// Gives up an image of [`image`].
+pub fn release(image: Ref) {
+    // SAFETY: one reference of ours.
+    unsafe { CGImageRelease(image) };
+}
+
+/// An image of a square of premultiplied RGBA pixels, to be given to [`release`].
+pub fn image(pixels: Vec<u8>, side: usize) -> Option<Ref> {
     let length = pixels.len();
     if length != side * side * 4 {
-        return;
+        return None;
     }
     let pixels = Box::new(pixels);
     let data = pixels.as_ptr().cast();
@@ -240,10 +266,9 @@ pub fn present(pixels: Vec<u8>, side: usize, scale: f64) {
             false,
             0,
         );
-        set_contents(image, scale);
-        CGImageRelease(image);
         CGColorSpaceRelease(space);
         CGDataProviderRelease(provider);
+        (!image.is_null()).then_some(image)
     }
 }
 
@@ -519,10 +544,15 @@ mod tests {
             scale: 1.0,
         };
         let screens = [first, second];
-        let bounds = |x, y| bounds_on(&screens, (x, y)).map(|(b, k)| (b.x, b.y, b.size, k));
+        let sized =
+            |x, y, factor| bounds_on(&screens, (x, y), factor).map(|(b, k)| (b.x, b.y, b.size, k));
+        let bounds = |x, y| sized(x, y, 1.0);
         assert_eq!(bounds(720.0, 450.0), Some((460, 190, 520, 2.0)));
         // The corner at the top left: under the menu bar, not beyond the edge.
         assert_eq!(bounds(0.0, 900.0), Some((0, 25, 520, 2.0)));
         assert_eq!(bounds(-999.0, -199.0), Some((-1000, 580, 520, 1.0)));
+        // A larger wheel, and never one beyond the screen.
+        assert_eq!(sized(720.0, 450.0, 1.5), Some((330, 60, 780, 2.0)));
+        assert_eq!(sized(-999.0, -199.0, 2.0), Some((-1000, 300, 800, 1.0)));
     }
 }
