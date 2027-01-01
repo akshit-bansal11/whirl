@@ -190,6 +190,8 @@ check "an item is dragged into the submenu" deep '[.sets[0].slots[].body.ring //
 shot settings-editor-submenu
 drag "$(pos Submenu)" "$(item Submenu)"
 check "a submenu inside the submenu" deep '[.sets[0].slots[].body.ring // empty | .[] | has("items")] | any'
+# The new submenu shows its own level: closed, so that its neighbours are on the ring again.
+click 'Submenu item 3 of'
 drag "$(sub Command)" "$(sub Submenu)"
 check "a third level is made" deep '[.sets[0].slots[].body.ring // empty | .[].items // empty | .[].label] | index("Command") != null'
 shot settings-editor-third
