@@ -487,3 +487,21 @@ fn a_recorder_takes_every_key_but_the_ones_that_leave_it() {
     assert_eq!(recording(keys::ESCAPE, false), Recording::Next);
     assert_eq!(recording(keys::ENTER, false), Recording::Take);
 }
+
+#[test]
+fn a_row_of_the_list_selects_what_it_names_down_to_the_third_level() {
+    let mut model = model();
+    // Opens the first submenu, selects its first item and makes that a submenu of its own.
+    model.select_row(1);
+    let items = editor::len_of(model.config(), &model.wheel, Spot::Slot(0));
+    model.select_row(items + 1);
+    assert_eq!(model.sel, Spot::Child(0, 0));
+    model.into_submenu();
+    model.select_row(items + 2);
+    assert_eq!(model.sel, Spot::Sub(0, 0, 0));
+    assert_eq!(model.rows().1, items + 2);
+    model.select_row(items + 1);
+    assert_eq!(model.sel, Spot::Child(0, 0));
+    model.select_row(0);
+    assert!(model.hub);
+}
