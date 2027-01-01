@@ -1,37 +1,96 @@
-//! The X11 side of a wheel session. The rules of one are in `whirl_app::session`; here is what
-//! only the system can do for them. A "window" of the rules is an X window.
+//! The Linux side of a wheel session. The rules of one are in `whirl_app::session`; here is what
+//! only the system can do for them, the display's part asked of [`Display`](super::display).
 
 use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock, PoisonError};
+use std::time::{Duration, Instant};
 
 use whirl_app::addons::Held;
 use whirl_app::run::Launch;
-use whirl_app::session::{AppState, DragStep, Host, Shell, choose};
+use whirl_app::session::{self, AppState, DragStep, Host, Shell, choose};
 use whirl_app::video::{Downloader, Tools, Unready};
 use whirl_core::layout::Bounds;
 use whirl_core::store::Loaded;
 use whirl_core::view::{Mode, Session, WheelModel, config_session};
-use x11rb::protocol::xproto::AtomEnum;
 
-use super::super::{files, portal, tray};
-use super::{Msg, drag, keys, launch, send, ui, window, x};
+use super::display::get as display;
+use super::run::{Msg, send};
+use super::{files, portal, tray, ui};
+
+/// A held key makes a desktop run `--open` again and again; those this close together are one.
+const REPEATS: Duration = Duration::from_secs(1);
+/// Two programs started by a quick tap can arrive the wrong way round.
+const CROSSED: Duration = Duration::from_millis(200);
+
+/// What `--open` and `--release` said: the shortcut the desktop holds for Whirl.
+struct Words {
+    held: bool,
+    opened: Option<Instant>,
+    released: Option<Instant>,
+}
+
+static WORDS: Mutex<Words> = Mutex::new(Words {
+    held: false,
+    opened: None,
+    released: None,
+});
+
+fn words<R>(f: impl FnOnce(&mut Words) -> R) -> R {
+    f(&mut WORDS.lock().unwrap_or_else(PoisonError::into_inner))
+}
+
+impl Words {
+    /// `--open` arrived. False when it is only the repeat of a held key.
+    fn open(&mut self, now: Instant) -> bool {
+        let since = |at: Option<Instant>| at.map(|at| now.saturating_duration_since(at));
+        let repeat = self.held && since(self.opened).is_some_and(|d| d < REPEATS);
+        self.opened = Some(now);
+        if repeat {
+            return false;
+        }
+        self.held = !since(self.released).is_some_and(|d| d < CROSSED);
+        self.released = None;
+        true
+    }
+
+    fn release(&mut self, now: Instant) {
+        if !self.held {
+            self.released = Some(now);
+        }
+        self.held = false;
+    }
+}
+
+/// `whirl --open`: the shortcut was pressed. On the thread of the wheel.
+pub fn open_word(app: &AppState) {
+    if words(|w| w.open(Instant::now())) {
+        let hotkey = app.config().hotkey.clone();
+        session::press(app, Some(&hotkey));
+    }
+}
+
+/// `whirl --release`: it was let go.
+pub fn release_word() {
+    words(|w| w.release(Instant::now()));
+}
 
 struct Program {
     tray: tray::Tray,
 }
 
+static APP: OnceLock<AppState> = OnceLock::new();
+
 /// Says in a wheel why something is not there, after what is going on now.
 fn say(text: &'static str) {
     if let Some(app) = APP.get() {
-        app.post(move |app| whirl_app::session::notify(app, text.to_owned()));
+        app.post(move |app| session::notify(app, text.to_owned()));
     }
 }
-
-static APP: std::sync::OnceLock<AppState> = std::sync::OnceLock::new();
 
 /// For the run that drives the app, until a window shows these: what the settings would be told.
 #[cfg(feature = "e2e")]
 fn report(app: AppState) {
-    use super::super::settings::app::LinuxSettings;
+    use super::settings::app::LinuxSettings;
     use whirl_app::settings::App as _;
 
     std::thread::spawn(move || {
@@ -81,37 +140,28 @@ impl Host for Program {
     }
 }
 
-struct X11;
+struct Linux;
 
-/// The state of the program as it runs on X11.
+/// The state of the program.
 pub fn new(loaded: Loaded, tray: tray::Tray) -> AppState {
-    let app = AppState::new(loaded, Box::new(Program { tray }), Box::new(X11));
+    let app = AppState::new(loaded, Box::new(Program { tray }), Box::new(Linux));
     let _ = APP.set(app.clone());
     app
 }
 
-/// The selected text, when it is the program in front that holds it. Another program's is left
-/// over from earlier.
-fn selection(front: u32) -> Option<String> {
-    let x = x::get();
-    let owner = x.owner(AtomEnum::PRIMARY.into());
-    // The high bits of a window's number name the program it belongs to.
-    let others = !x11rb::connection::Connection::setup(&x.conn).resource_id_mask;
-    if owner == 0 || front == 0 || owner & others != front & others {
-        return None;
-    }
-    let bytes = x.selection(AtomEnum::PRIMARY.into(), x.atoms.UTF8_STRING)?;
-    let text = String::from_utf8(bytes).ok()?;
-    (!text.trim().is_empty()).then_some(text)
+/// The buttons and Return are only ever read from the display.
+fn down(key: u16) -> bool {
+    let shortcut = !matches!(key, 0x01 | 0x02 | 0x0D);
+    (shortcut && words(|w| w.held)) || display().is_down(key)
 }
 
-impl Shell for X11 {
+impl Shell for Linux {
     fn wake(&self) {
         send(Msg::Wake);
     }
 
     fn show(&self) -> bool {
-        let Some(bounds) = window::place() else {
+        let Some(bounds) = display().place() else {
             tracing::warn!("open failed: no screen");
             return false;
         };
@@ -127,56 +177,53 @@ impl Shell for X11 {
     }
 
     fn wheel(&self) -> Option<isize> {
-        Some(x::get().wheel() as isize).filter(|&w| w != 0)
+        display().wheel()
     }
 
     fn foreground(&self) -> isize {
-        launch::front() as isize
+        display().foreground()
     }
 
     fn set_foreground(&self, window: isize) {
-        launch::activate(window as u32);
+        display().activate(window);
     }
 
     fn focus(&self, window: isize) -> bool {
-        launch::activate(window as u32);
-        launch::front() == window as u32
+        display().activate(window);
+        display().foreground() == window
     }
 
     fn button_down(&self) -> bool {
-        keys::is_down(0x01)
+        display().is_down(0x01)
     }
 
     fn takes_drops(&self) -> bool {
-        true
+        display().takes_drops()
     }
 
     fn drag(&self, app: &AppState, step: DragStep) {
-        match step {
-            DragStep::Watch(session) => drag::watch(app, session),
-            DragStep::Expect(session) => drag::expect(app, session),
-            DragStep::End => drag::end(),
-        }
+        display().drag(app, step);
     }
 
     fn dragging(&self) -> bool {
-        drag::active()
+        display().dragging()
     }
 
     fn is_down(&self, key: u16) -> bool {
-        keys::is_down(key)
+        down(key)
     }
 
+    /// Super in a binding of the desktop's is no reason to close what it opened.
     fn system_down(&self) -> bool {
-        keys::is_down(0x5B)
+        !words(|w| w.held) && display().is_down(0x5B)
     }
 
     fn take_escape(&self, mods: u32, on: bool) {
-        keys::take_escape(mods, on);
+        display().take_escape(mods, on);
     }
 
     fn own_desktop(&self) -> bool {
-        // ponytail: X11 has no one way to ask a lock screen.
+        // ponytail: Linux has no one way to ask a lock screen.
         true
     }
 
@@ -184,21 +231,15 @@ impl Shell for X11 {
         ui::let_go();
     }
 
-    /// A release of Alt opens no menu in programs for X11.
+    /// A release of Alt opens no menu in programs for Linux.
     fn mask_release(&self) {}
 
     fn windows(&self) -> Result<Vec<(isize, String, String)>, String> {
-        Ok(launch::programs()
-            .into_iter()
-            .map(|p| (p.window as isize, p.name, p.title))
-            .collect())
+        display().windows()
     }
 
     fn session(&self, app: &AppState, foreground: isize, id: u32) -> Session {
-        let front = foreground as u32;
-        let ours = front == x::get().wheel();
-        let selection = selection(front).filter(|_| !ours);
-        let exe = launch::name_of(front).map(|name| name.to_lowercase());
+        let (selection, exe) = display().front(foreground);
         let config = app.config();
         let context = choose(&config, selection.as_deref(), exe.as_deref());
         if matches!(context, whirl_core::view::Context::App(_)) {
@@ -210,11 +251,13 @@ impl Shell for X11 {
     }
 
     fn launcher(&self) -> &dyn Launch {
-        &launch::Apps
+        display().launcher()
     }
 
     fn place(&self) -> Option<Bounds> {
-        window::place()
+        let at = display().place();
+        display().drop_unshown();
+        at
     }
 
     fn show_at(&self, bounds: Bounds) -> bool {
@@ -238,15 +281,7 @@ impl Shell for X11 {
     }
 
     fn clipboard_files(&self) -> Result<Vec<PathBuf>, String> {
-        let x = x::get();
-        let bytes = x
-            .selection(x.atoms.CLIPBOARD, x.atoms.URI_LIST)
-            .unwrap_or_default();
-        let list = String::from_utf8_lossy(&bytes);
-        Ok(files::addresses(&list)
-            .into_iter()
-            .filter_map(files::file_path)
-            .collect())
+        display().clipboard_files()
     }
 
     fn recycle_all(&self, paths: &[PathBuf]) -> Result<usize, String> {
@@ -274,5 +309,34 @@ impl Shell for X11 {
             .and_then(|value| value.split(['_', '.']).next().map(str::to_owned))
             .filter(|name| name.len() >= 2 && name != "POSIX")
             .unwrap_or_else(|| "en".to_owned())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_held_key_opens_once_and_a_crossed_tap_is_let_go() {
+        let at = |ms| Instant::now() + Duration::from_millis(ms);
+        let start = at(0);
+        let after = |ms| start + Duration::from_millis(ms);
+        let mut w = Words {
+            held: false,
+            opened: None,
+            released: None,
+        };
+        assert!(w.open(after(0)) && w.held);
+        assert!(!w.open(after(600)) && !w.open(after(640)));
+        w.release(after(700));
+        assert!(!w.held);
+        assert!(w.open(after(800)) && w.held);
+        w.release(after(900));
+        // The release of a tap that overtook its press.
+        w.release(after(2000));
+        assert!(w.open(after(2050)) && !w.held);
+        // Without a release bound, a second press much later counts again.
+        assert!(w.open(after(5000)) && w.held);
+        assert!(w.open(after(7000)));
     }
 }
