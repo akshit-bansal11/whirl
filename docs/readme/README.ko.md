@@ -175,7 +175,7 @@ Whirl은 무료입니다. 유용하게 쓰셨고 금전적으로 마음을 전�
 
 ## 크레딧
 
-- 아이콘은 프로젝트 자체 아이콘 라이브러리에서 왔으며 MIT 라이선스입니다. 일부는 [Lucide](https://lucide.dev)(ISC)를 다시 그린 것이며, 그중 일부는 [Feather](https://github.com/feathericons/feather)(MIT)에서 왔습니다.
+- 아이콘은 프로젝트 자체 아이콘 라이브러리에서 왔으며 MIT 라이선스입니다.
 - 변환기는 수정하지 않은 [FFmpeg](https://ffmpeg.org)를 GNU Lesser General Public License 버전 2.1 이상에 따라 사용합니다. 소스는 [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz)에 있으며, 각 릴리스에는 `Whirl-<version>-media-sources.zip`으로 소스가 함께 제공됩니다.
 - FFmpeg에는 다른 라이브러리가 함께 있으며 각각의 라이선스를 따릅니다.
 - 추가 기능은 설치 파일에 포함되어 있지 않으며 설정에서 다운로드합니다. yt-dlp(GPL-3.0-or-later), QuickJS-NG(MIT), Real-ESRGAN-ncnn-vulkan(MIT), Real-ESRGAN 모델(BSD-3-Clause), Philip Hofmann의 4xHFA2k(CC BY 4.0, ncnn으로 변환)입니다.

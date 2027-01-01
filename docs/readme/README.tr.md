@@ -175,7 +175,7 @@ Bir yıldız vermek, bir hata bildirmek veya başkalarına anlatmak da aynı öl
 
 ## Teşekkürler
 
-- Simgeler projenin kendi simge kitaplığındandır ve MIT lisanslıdır. Bazıları [Lucide](https://lucide.dev) (ISC) çizimlerinden yeniden çizildi; bunların bir kısmı [Feather](https://github.com/feathericons/feather) (MIT) kaynaklıdır.
+- Simgeler projenin kendi simge kitaplığındandır ve MIT lisanslıdır.
 - Dönüştürücü, değiştirilmemiş [FFmpeg](https://ffmpeg.org) yazılımını GNU Lesser General Public License, sürüm 2.1 veya sonrası altında kullanır. Kaynak kodu [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz) dosyasındadır ve her sürümde kaynaklar `Whirl-<version>-media-sources.zip` içinde yer alır.
 - FFmpeg, her biri kendi lisansına sahip başka kitaplıklarla gelir.
 - Eklentiler yükleyicinin parçası değildir; onları Ayarlar'dan indirirsiniz. Bunlar yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), Real-ESRGAN modelleri (BSD-3-Clause) ve Philip Hofmann'dan 4xHFA2k (CC BY 4.0, ncnn biçimine dönüştürülmüş) şeklindedir.

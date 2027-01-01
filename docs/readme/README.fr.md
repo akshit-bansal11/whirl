@@ -175,7 +175,7 @@ Une étoile, un signalement de bug ou en parler autour de vous aide tout autant.
 
 ## Crédits
 
-- Les icônes viennent de la bibliothèque d'icônes du projet, sous licence MIT. Certaines sont redessinées d'après [Lucide](https://lucide.dev) (ISC), dont des parties viennent de [Feather](https://github.com/feathericons/feather) (MIT).
+- Les icônes viennent de la bibliothèque d'icônes du projet, sous licence MIT.
 - Le convertisseur utilise [FFmpeg](https://ffmpeg.org), sans modification, sous la licence GNU Lesser General Public License, version 2.1 ou ultérieure. Son code source est [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz), et chaque version inclut les sources dans `Whirl-<version>-media-sources.zip`.
 - FFmpeg est accompagné d'autres bibliothèques, chacune sous sa propre licence.
 - Les extensions ne font pas partie de l’installateur ; vous les téléchargez dans les paramètres. Il s’agit de yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), des modèles Real-ESRGAN (BSD-3-Clause) et de 4xHFA2k par Philip Hofmann (CC BY 4.0, converti en ncnn).

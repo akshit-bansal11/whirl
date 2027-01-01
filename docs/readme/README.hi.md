@@ -175,7 +175,7 @@ Whirl मुफ़्त है। अगर यह आपके काम आ�
 
 ## श्रेय
 
-- आइकन प्रोजेक्ट की अपनी आइकन लाइब्रेरी से हैं और MIT लाइसेंस के तहत हैं। कुछ [Lucide](https://lucide.dev) (ISC) से दोबारा बनाए गए हैं, जिसके कुछ हिस्से [Feather](https://github.com/feathericons/feather) (MIT) से आते हैं।
+- आइकन प्रोजेक्ट की अपनी आइकन लाइब्रेरी से हैं और MIT लाइसेंस के तहत हैं।
 - कन्वर्टर बिना किसी बदलाव के [FFmpeg](https://ffmpeg.org) का उपयोग करता है, जो GNU Lesser General Public License, संस्करण 2.1 या उसके बाद के अंतर्गत है। इसका सोर्स [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz) है, और हर रिलीज़ में सोर्स `Whirl-<version>-media-sources.zip` में शामिल होता है।
 - FFmpeg के साथ दूसरी लाइब्रेरी भी आती हैं, हर एक अपने लाइसेंस के तहत।
 - ऐड-ऑन इंस्टॉलर का हिस्सा नहीं हैं; आप उन्हें Settings में डाउनलोड करते हैं। ये हैं yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), Real-ESRGAN मॉडल (BSD-3-Clause) और Philip Hofmann का 4xHFA2k (CC BY 4.0, ncnn में बदला गया)।

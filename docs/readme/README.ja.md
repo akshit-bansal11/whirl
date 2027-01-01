@@ -175,7 +175,7 @@ Whirl は無料です。役に立ったと感じて金銭的に応援したい�
 
 ## クレジット
 
-- アイコンはプロジェクト独自のアイコンライブラリのもので、MIT ライセンスです。一部は [Lucide](https://lucide.dev)（ISC）を描き直したもので、その一部は [Feather](https://github.com/feathericons/feather)（MIT）に由来します。
+- アイコンはプロジェクト独自のアイコンライブラリのもので、MIT ライセンスです。
 - 変換機能では、無改変の [FFmpeg](https://ffmpeg.org) を GNU Lesser General Public License バージョン 2.1 以降のもとで使用しています。ソースコードは [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz) にあり、各リリースにも `Whirl-<version>-media-sources.zip` としてソースコードが含まれています。
 - FFmpeg には他のライブラリが含まれ、それぞれのライセンスに従います。
 - アドオンはインストーラーに含まれていません。設定からダウンロードします。内訳は yt-dlp（GPL-3.0-or-later）、QuickJS-NG（MIT）、Real-ESRGAN-ncnn-vulkan（MIT）、Real-ESRGAN のモデル（BSD-3-Clause）、Philip Hofmann の 4xHFA2k（CC BY 4.0、ncnn に変換）です。

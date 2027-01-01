@@ -175,7 +175,7 @@ Whirl бесплатен. Если он вам полезен и вы хотит
 
 ## Благодарности
 
-- Значки взяты из собственной библиотеки значков проекта и распространяются по лицензии MIT. Некоторые перерисованы из [Lucide](https://lucide.dev) (ISC), часть которых происходит из [Feather](https://github.com/feathericons/feather) (MIT).
+- Значки взяты из собственной библиотеки значков проекта и распространяются по лицензии MIT.
 - В конвертере используется неизменённый [FFmpeg](https://ffmpeg.org) по лицензии GNU Lesser General Public License версии 2.1 или новее. Его исходный код — [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz), а в каждом релизе исходники также лежат в `Whirl-<version>-media-sources.zip`.
 - Вместе с FFmpeg идут другие библиотеки, каждая под своей лицензией.
 - Дополнения не входят в установщик; вы скачиваете их в настройках. Это yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), модели Real-ESRGAN (BSD-3-Clause) и 4xHFA2k от Philip Hofmann (CC BY 4.0, преобразовано в ncnn).

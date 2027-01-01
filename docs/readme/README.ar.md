@@ -177,7 +177,7 @@ Whirl مجاني. إذا كان مفيدًا لك وأردت دعمه ماديً
 
 ## شكر وتقدير
 
-- الأيقونات من مكتبة الأيقونات الخاصة بالمشروع، برخصة MIT. وبعضها أعيد رسمه من [Lucide](https://lucide.dev) ‏(ISC)، وأجزاء منها من [Feather](https://github.com/feathericons/feather) ‏(MIT).
+- الأيقونات من مكتبة الأيقونات الخاصة بالمشروع، برخصة MIT.
 - يستخدم المحوّل [FFmpeg](https://ffmpeg.org)، دون أي تعديل، بموجب ترخيص GNU Lesser General Public License الإصدار 2.1 أو أحدث. شيفرته المصدرية متاحة في [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz)، ويحتوي كل إصدار على الشيفرة المصدرية في `Whirl-<version>-media-sources.zip`.
 - يأتي FFmpeg مع مكتبات أخرى، لكل منها رخصتها.
 - الإضافات ليست جزءًا من ملف التثبيت؛ بل تنزّلها من الإعدادات. وهي yt-dlp (GPL-3.0-or-later)، وQuickJS-NG (MIT)، وReal-ESRGAN-ncnn-vulkan (MIT)، ونماذج Real-ESRGAN (BSD-3-Clause)، و4xHFA2k من إعداد Philip Hofmann (CC BY 4.0، محوَّل إلى ncnn).

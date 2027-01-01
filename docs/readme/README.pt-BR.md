@@ -175,7 +175,7 @@ Uma estrela, um relato de erro ou recomendar a alguém ajuda tanto quanto.
 
 ## Créditos
 
-- Os ícones vêm da biblioteca de ícones do próprio projeto, sob a licença MIT. Alguns são redesenhados a partir do [Lucide](https://lucide.dev) (ISC), com partes do [Feather](https://github.com/feathericons/feather) (MIT).
+- Os ícones vêm da biblioteca de ícones do próprio projeto, sob a licença MIT.
 - O conversor usa [FFmpeg](https://ffmpeg.org), sem modificações, sob a GNU Lesser General Public License, versão 2.1 ou posterior. O código-fonte é [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz), e cada versão traz o código-fonte em `Whirl-<version>-media-sources.zip`.
 - O FFmpeg vem com outras bibliotecas, cada uma com sua própria licença.
 - Os complementos não fazem parte do instalador; você os baixa nas Configurações. Eles são yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), os modelos Real-ESRGAN (BSD-3-Clause) e 4xHFA2k de Philip Hofmann (CC BY 4.0, convertido para ncnn).
