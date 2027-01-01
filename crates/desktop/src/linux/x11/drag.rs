@@ -3,7 +3,6 @@
 //! that opens under a resting pointer moves it a pixel there and back.
 
 use std::cell::RefCell;
-use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -11,13 +10,12 @@ use std::time::{Duration, Instant};
 use whirl_app::drag::Drag;
 use whirl_app::session::{self, AppState, converting, quick};
 use whirl_core::drag::{DragEffect, DragEvent};
-use whirl_core::links::{Link, dropped_link, host};
 use x11rb::connection::Connection as _;
 use x11rb::protocol::xproto::*;
 use x11rb::protocol::xtest::ConnectionExt as _;
 use x11rb::{CURRENT_TIME, NONE};
 
-use super::super::files;
+use super::super::files::{self, Dragged};
 use super::keys;
 use super::x;
 use crate::linux::ui;
@@ -32,14 +30,6 @@ struct Active {
 }
 
 static ACTIVE: Mutex<Option<Active>> = Mutex::new(None);
-
-/// What a drag carries.
-#[derive(Clone)]
-enum Dragged {
-    Files(Vec<PathBuf>),
-    Link(Link),
-    Nothing,
-}
 
 /// The drag that is over the window.
 #[derive(Default)]
@@ -148,20 +138,6 @@ fn feed(event: DragEvent) -> Option<(u32, DragEffect)> {
     Some((drag.session, effect))
 }
 
-fn read(list: &str) -> Dragged {
-    let all = files::addresses(list);
-    let paths: Vec<PathBuf> = all.iter().filter_map(|a| files::file_path(a)).collect();
-    if !paths.is_empty() {
-        return Dragged::Files(paths);
-    }
-    match dropped_link(&all) {
-        // A host in other letters can hide an address of this computer, so it is not asked for.
-        Some(Link::Web(url)) if !host(&url).is_ascii() => Dragged::Nothing,
-        Some(link) => Dragged::Link(link),
-        None => Dragged::Nothing,
-    }
-}
-
 /// Sends the source of the drag an answer.
 fn answer(to: Window, kind: Atom, data: [u32; 5]) {
     let x = x::get();
@@ -230,7 +206,7 @@ pub fn data(app: &AppState, e: &SelectionNotifyEvent) {
     } else {
         let bytes = x.bytes(x.wheel(), x.atoms.WHIRL_DATA);
         let _ = x.conn.delete_property(x.wheel(), x.atoms.WHIRL_DATA);
-        read(&String::from_utf8_lossy(&bytes))
+        files::dragged(&String::from_utf8_lossy(&bytes))
     };
     let Some(session) = lock(&ACTIVE).as_ref().map(|a| a.drag.session) else {
         return;
