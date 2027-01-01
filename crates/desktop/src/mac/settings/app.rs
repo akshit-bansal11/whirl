@@ -13,7 +13,7 @@ use whirl_app::converter;
 use whirl_app::places::Places;
 use whirl_app::session::AppState;
 use whirl_app::settings::{App, AppChoice, Icon};
-use whirl_core::addons::AddOn;
+use whirl_core::addons::{AddOn, folder, here};
 use whirl_core::config::Config;
 use whirl_core::convert::Setting;
 use whirl_core::picture_icon::What;
@@ -27,7 +27,6 @@ use crate::icons;
 /// them. Together they also end a chain of links that runs in a circle.
 const MAX_DEPTH: u32 = 2;
 const MAX_ENTRIES: usize = 4000;
-const NO_ADDONS: &str = "Add-ons are not available on macOS yet";
 
 pub struct MacSettings(pub AppState);
 
@@ -203,24 +202,26 @@ impl App for MacSettings {
     }
 
     fn addons_page(&self) -> bool {
-        false
+        true
     }
 
     fn addon_list(&self) -> &'static [AddOn] {
-        &[]
+        here()
     }
 
     fn addon_dir(&self) -> Option<PathBuf> {
-        None
+        folder()
     }
 
     fn download_addon(
         &self,
-        _id: &str,
-        _cancelled: &AtomicBool,
-        _on: &mut dyn FnMut(u64, u64),
+        id: &str,
+        cancelled: &AtomicBool,
+        on: &mut dyn FnMut(u64, u64),
     ) -> Result<(), String> {
-        Err(NO_ADDONS.to_owned())
+        let exe = converter::find().ok_or(converter::MISSING)?;
+        let dir = folder().ok_or("No home folder")?;
+        whirl_app::addons::download(&files::Mac, &exe, &dir, id, cancelled, on)
     }
 }
 

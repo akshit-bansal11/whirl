@@ -5,4 +5,4 @@ mod controls;
 mod login;
 mod window;
 
-pub use window::{close, open};
+pub use window::{close, open, open_addons};

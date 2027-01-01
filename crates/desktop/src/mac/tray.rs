@@ -96,7 +96,11 @@ impl Host for Menu {
     }
 
     fn open_addons(&self) {
-        say("The settings window with the Add-ons page is not on macOS yet");
+        on_main(|| {
+            if let Some(app) = ui::app() {
+                settings::open_addons(&app);
+            }
+        });
     }
 
     fn quit(&self) {

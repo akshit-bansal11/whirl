@@ -115,7 +115,6 @@ fn later(f: fn(&Rc<Win>)) {
 
 fn perform(win: &Rc<Win>, effect: Effect) {
     match effect {
-        // The Add-ons page, whose figures move by themselves, is not on macOS.
         Effect::Refresh | Effect::Progress => later(refresh),
         Effect::Start(_, ms) => {
             let number = TIMER.fetch_add(1, Ordering::Relaxed) + 1;
@@ -1245,6 +1244,16 @@ pub fn open(app: &AppState) {
         refresh(&win);
         front(&win);
         tracing::info!("settings window opened");
+    });
+}
+
+/// Like `open`, on the Add-ons page.
+pub fn open_addons(app: &AppState) {
+    open(app);
+    with(|win| {
+        act(win, |session| {
+            session.press(whirl_app::settings_ui::form::Cmd::Addons)
+        });
     });
 }
 
