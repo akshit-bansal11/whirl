@@ -222,23 +222,6 @@ pub fn downloads() -> Result<PathBuf, String> {
     desktop::user_dir("DOWNLOAD", "Downloads").ok_or_else(|| "No Downloads folder".to_owned())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn addresses_of_files_are_read_and_written() {
-        let list = "# from a file manager\r\nfile:///tmp/a%20b%23.csv\r\n";
-        assert_eq!(addresses(list), ["file:///tmp/a%20b%23.csv"]);
-        let path = PathBuf::from("/tmp/a b#.csv");
-        assert_eq!(file_path("file:///tmp/a%20b%23.csv"), Some(path.clone()));
-        assert_eq!(escape(&path), "/tmp/a%20b%23.csv");
-        assert_eq!(file_path("file://elsewhere/x"), None);
-        assert_eq!(file_path("https://example.com/x"), None);
-        assert_eq!(file_path("file:///100%"), Some(PathBuf::from("/100%")));
-    }
-}
-
 /// What a drag carries.
 #[derive(Clone)]
 pub enum Dragged {
@@ -259,5 +242,22 @@ pub fn dragged(list: &str) -> Dragged {
         Some(Link::Web(url)) if !host(&url).is_ascii() => Dragged::Nothing,
         Some(link) => Dragged::Link(link),
         None => Dragged::Nothing,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn addresses_of_files_are_read_and_written() {
+        let list = "# from a file manager\r\nfile:///tmp/a%20b%23.csv\r\n";
+        assert_eq!(addresses(list), ["file:///tmp/a%20b%23.csv"]);
+        let path = PathBuf::from("/tmp/a b#.csv");
+        assert_eq!(file_path("file:///tmp/a%20b%23.csv"), Some(path.clone()));
+        assert_eq!(escape(&path), "/tmp/a%20b%23.csv");
+        assert_eq!(file_path("file://elsewhere/x"), None);
+        assert_eq!(file_path("https://example.com/x"), None);
+        assert_eq!(file_path("file:///100%"), Some(PathBuf::from("/100%")));
     }
 }

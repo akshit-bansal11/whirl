@@ -3,7 +3,6 @@
 //! that opens under a resting pointer moves it a pixel there and back.
 
 use std::cell::RefCell;
-use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -11,7 +10,6 @@ use std::time::{Duration, Instant};
 use whirl_app::drag::Drag;
 use whirl_app::session::{self, AppState, converting, quick};
 use whirl_core::drag::{DragEffect, DragEvent};
-use whirl_core::links::Link;
 use x11rb::connection::Connection as _;
 use x11rb::protocol::xproto::*;
 use x11rb::protocol::xtest::ConnectionExt as _;
