@@ -1,4 +1,4 @@
-//! The part of SVG path data that the Lucide icons use, turned into absolute segments.
+//! The part of SVG path data that the library icons use, turned into absolute segments.
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Segment {

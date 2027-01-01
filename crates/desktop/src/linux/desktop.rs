@@ -179,7 +179,6 @@ fn parse(id: &str, text: &str) -> Entry {
 
 /// The program a `.desktop` file starts: an application that is not marked as removed, whose
 /// `TryExec` is there and whose command can be read.
-#[cfg(any(test, feature = "e2e"))]
 pub fn launchable(text: &str) -> Option<Entry> {
     runnable("", text)
 }

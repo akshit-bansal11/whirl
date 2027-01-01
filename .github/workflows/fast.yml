@@ -4,7 +4,7 @@ name: Fast
 # The whole of CI still runs on the combined branch and on next.
 on:
   push:
-    branches: [wheel-ten, library-icons, icon-motion, wheel-editor, look-settings, look-unix]
+    branches: [wheel-ten, library-icons, icon-motion, wheel-editor, look-settings, look-unix, own-icons]
   workflow_dispatch:
 
 permissions:
@@ -36,6 +36,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fontconfig fonts-dejavu-core fonts-noto-core fonts-noto-cjk
       - name: Clippy
         run: cargo clippy --locked -p whirl-core -p whirl-app -p whirl-render --all-targets -- -D warnings
+      - name: Clippy (desktop app as shipped)
+        run: cargo clippy --locked -p whirl-desktop --features app -- -D warnings
       - name: Tests
         run: cargo test --locked --no-fail-fast -p whirl-core -p whirl-app -p whirl-render
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -85,6 +87,7 @@ jobs:
   # Temporary: the usual frame before and after, on one machine.
   speed:
     name: speed compare
+    if: github.ref_name != 'own-icons'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

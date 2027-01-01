@@ -1,15 +1,17 @@
 # Architecture
 
-Whirl is written in Rust and draws with Windows itself. There is no web engine.
+Whirl is written in Rust. There is no web engine. The parts below about processes and limits describe Windows.
 
 ## The parts
 
 | Path | What it holds |
 | --- | --- |
-| `crates/core` | What needs no Windows: the config and its store, the wheel's geometry, layout and state, keys, drag rules, undo, the names of the library icons |
+| `crates/core` | What needs no system: the config and its store, the wheel's geometry, layout and state, keys, drag rules, undo, the names of the library icons |
 | `crates/app` | What the app does and no system decides, so far: what the open wheel does with the mouse, keys and timers, the rules of a drag wheel, Quick mode and Escape, the converter's running and staging, the add-ons, downloading a dragged link, what moves on the wheel, what a painter is told to draw, the icons, own icons and those of apps and sites. A system hands in what only it can do, through `Processes`, `Files` and `Downloader`; for the movement, a function that waits for the screen |
 | `src-tauri` | `whirl.exe`: tray, shortcut, wheel window, settings window, drag and drop, running actions, icons. The folder keeps its old name; Tauri is not used |
 | `crates/convert` | `whirl-convert.exe`: one module for each family of formats |
+| `crates/render` | Draws the wheel on macOS and Linux |
+| `crates/desktop` | The app on macOS and Linux |
 | `crates/shell-test` | The tray, shortcut, single instance and shutdown code in a program of its own, driven by CI |
 | `media-build` | The script that builds `whirl-media.exe`, a trimmed FFmpeg |
 | `installer` | The NSIS script for a per-user install |

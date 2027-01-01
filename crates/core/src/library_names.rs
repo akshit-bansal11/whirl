@@ -1,4 +1,4 @@
-// Written by scripts/library-icons.sh. Do not edit.
+// The icons Whirl takes from the library. scripts/library-icons.sh writes their drawings from this list.
 
 /// The library icons, stored as `lib:<name>`: the name and more words to search for.
 #[rustfmt::skip]

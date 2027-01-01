@@ -22,7 +22,7 @@ use whirl_app::settings_ui::layout::{self, Font, Kind, Measure as _, Rect};
 use whirl_app::settings_ui::session::{Effect, Keyboard, Pick, Session, Work};
 use whirl_app::settings_ui::wheel::keys;
 
-use super::super::sys::{Id, after, guard, ns, on_main, text};
+use super::super::sys::{Id, after, guard, items, ns, on_main, text};
 use super::super::{hotkey, ui};
 use super::app::MacSettings;
 use super::controls::{self, Ink, Look, Obj, Ruler, add, hide, place, set_text};
@@ -300,7 +300,9 @@ fn panel_items(items: Vec<Item>) -> Vec<Item> {
     items
         .into_iter()
         .map(|item| match item {
-            Item::Label(label) if label == "Steps, drag to reorder" => Item::Label("Steps".into()),
+            Item::Label(label) if label == "Steps, drag to reorder" => {
+                Item::Label("Steps, Option+Up or Down moves".into())
+            }
             item => item,
         })
         .collect()
@@ -337,7 +339,8 @@ fn make(win: &Win, column: usize, item: &Item) -> Obj {
         Item::Title { .. } | Item::Status { .. } => controls::label(Font::Body, Ink::Plain),
         Item::Edit { field, .. } if field.is_recorder() => controls::recorder(),
         Item::Edit { lines, .. } => controls::field(*lines, target),
-        Item::Choice { .. } | Item::Steps { .. } => controls::popup(target),
+        Item::Choice { .. } => controls::popup(target),
+        Item::Steps { .. } => controls::steps(target),
         Item::Check { .. } => controls::button(Look::Check, target),
         Item::Button { style, .. } => {
             let look = match style {
@@ -570,6 +573,22 @@ fn key_loop(win: &Win) {
             ) {
                 order.push(view);
             }
+            // The person's own icons too, so that Delete reaches them.
+            if matches!(
+                item,
+                Item::Grid {
+                    field: Field::OwnGrid,
+                    ..
+                }
+            ) {
+                // SAFETY: the scroll view of a grid and the buttons in its document, which live
+                // until the grid is filled again; the loop is made again after that.
+                unsafe {
+                    let document: Id = msg_send![&**view, documentView];
+                    let buttons: Id = msg_send![document, subviews];
+                    order.extend(items(buttons).into_iter().filter_map(|b| b.as_ref()));
+                }
+            }
         }
     }
     order.extend(win.buttons.iter().map(|b| &**b));
@@ -796,6 +815,62 @@ pub(super) fn chord(control: Id, event: Id) -> bool {
         });
     }
     true
+}
+
+/// Option or Command and an arrow on the list of steps moves the chosen one, as Ctrl does on
+/// Windows. False: the key does what it does elsewhere.
+pub(super) fn steps_key(control: *mut AnyObject, event: Id) -> bool {
+    let Some(win) = current() else {
+        return false;
+    };
+    // SAFETY: a key event, and one of our pop-up buttons.
+    let (code, flags, tag): (u16, usize, isize) = unsafe {
+        (
+            msg_send![event, keyCode],
+            msg_send![event, modifierFlags],
+            msg_send![control, tag],
+        )
+    };
+    if flags & ((1 << 19) | (1 << 20)) == 0 || !matches!(code, 125 | 126) {
+        return false;
+    }
+    let chosen = win.columns.try_borrow().ok().and_then(|columns| {
+        match columns
+            .get((tag / COLUMN) as usize)?
+            .items
+            .get((tag % COLUMN) as usize)?
+        {
+            Item::Steps { selected, .. } => *selected,
+            _ => None,
+        }
+    });
+    if let Some(from) = chosen {
+        let to = if code == 126 {
+            from.saturating_sub(1)
+        } else {
+            from + 1
+        };
+        act(&win, |session| session.edit(|m| m.move_step(from, to)));
+    }
+    true
+}
+
+/// A right click or a Control click on a button of the grid of icons.
+pub(super) fn forget_icon(button: *mut AnyObject) {
+    with(|win| wheelview::forget(win, button));
+}
+
+/// Delete on a button of the grid of icons. False: another key.
+pub(super) fn icon_key(button: *mut AnyObject, event: Id) -> bool {
+    // SAFETY: a key event.
+    let (code, repeated): (u16, bool) =
+        unsafe { (msg_send![event, keyCode], msg_send![event, isARepeat]) };
+    // Backspace and forward Delete.
+    let delete = matches!(code, 51 | 117);
+    if delete && !repeated {
+        forget_icon(button);
+    }
+    delete
 }
 
 /// A key nothing else took, with the keyboard on the wheel: what it does on Windows.

@@ -3,6 +3,7 @@
 //! has and the app does not.
 //!
 //! `poke move:x:y down:x:y drag:x:y up:x:y kd:code:flags ku:code:flags tap:code:flags sleep:ms`
+//! `poke rdown:x:y rup:x:y` is the right button, `cdown`/`cup` a Control click.
 //! `poke source <file> <where-to-say-where-it-is> <seconds>`
 //! `poke secure <where-to-keep-what-is-typed> <seconds>`, `poke value`, `poke over <program>`
 //! `poke type:text` types it. `poke ax <pid> dump|unnamed|menu` and `ax <pid> at <name> [role]`
@@ -60,9 +61,18 @@ mod mac {
     }
 
     fn mouse(kind: u32, x: f64, y: f64) {
+        flagged(kind, x, y, 0);
+    }
+
+    fn flagged(kind: u32, x: f64, y: f64, flags: u64) {
         // SAFETY: as above.
         unsafe {
-            let event = CGEventCreateMouseEvent(std::ptr::null(), kind, NSPoint::new(x, y), 0);
+            // The right button is 1, the left one 0.
+            let button = u32::from(matches!(kind, 3 | 4));
+            let event = CGEventCreateMouseEvent(std::ptr::null(), kind, NSPoint::new(x, y), button);
+            if flags != 0 {
+                CGEventSetFlags(event, flags);
+            }
             CGEventPost(0, event);
             CFRelease(event);
         }
@@ -112,6 +122,11 @@ mod mac {
             "down" => mouse(1, at(0), at(1)),
             "drag" => mouse(6, at(0), at(1)),
             "up" => mouse(2, at(0), at(1)),
+            "rdown" => mouse(3, at(0), at(1)),
+            "rup" => mouse(4, at(0), at(1)),
+            // With Control held.
+            "cdown" => flagged(1, at(0), at(1), 1 << 18),
+            "cup" => flagged(2, at(0), at(1), 1 << 18),
             "kd" => key(code, true, flags),
             "ku" => key(code, false, flags),
             "tap" => {

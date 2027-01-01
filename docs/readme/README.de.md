@@ -1,14 +1,14 @@
-<!-- source: sha256:c6927e65d5cf -->
+<!-- source: sha256:f402dc5482e6 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
-<p align="center">Ein rundes Menü für Windows, das sich am Mauszeiger öffnet: Apps öffnen, Befehle ausführen, markierten Text bearbeiten und Dateien umwandeln.</p>
+<p align="center">Ein rundes Menü für Windows, macOS und Linux, das sich am Mauszeiger öffnet: Apps öffnen, Befehle ausführen, markierten Text bearbeiten und Dateien umwandeln.</p>
 
 <p align="center">
 <a href="https://github.com/akshit-bansal11/whirl/actions/workflows/ci.yml"><img src="https://github.com/akshit-bansal11/whirl/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 <a href="https://github.com/akshit-bansal11/whirl/releases/latest"><img src="https://img.shields.io/github/v/release/akshit-bansal11/whirl" alt="Aktuelle Version"></a>
 <a href="https://github.com/akshit-bansal11/whirl/releases"><img src="https://img.shields.io/github/downloads/akshit-bansal11/whirl/total" alt="Downloads gesamt"></a>
 <a href="../../LICENSE"><img src="https://img.shields.io/github/license/akshit-bansal11/whirl" alt="Lizenz"></a>
-<img src="https://img.shields.io/badge/platform-Windows%2010%20and%2011-informational" alt="Plattform: Windows 10 und 11">
+<img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-informational" alt="Plattform: Windows, macOS, Linux">
 <a href="https://akshit-bansal11.github.io/whirl/"><img src="https://img.shields.io/badge/website-akshit--bansal11.github.io%2Fwhirl-black" alt="Website"></a>
 </p>
 
@@ -21,33 +21,40 @@
 
 ## Warum Whirl
 
-Die Dinge, die du oft brauchst, sind nur einen Tastendruck und eine Mausbewegung entfernt – egal, wo dein Zeiger gerade ist. Halte **Alt+Q** gedrückt, zeige darauf und lass los. Dateien, die du gerade ziehst, lassen sich auf demselben Rad direkt auf deinem eigenen PC in ein anderes Format umwandeln.
+Die Dinge, die du oft brauchst, sind nur einen Tastendruck und eine Mausbewegung entfernt, egal, wo dein Zeiger gerade ist. Halte **Alt+Q** (auf dem Mac **Option+Q**) gedrückt, zeige darauf und lass los. Dateien, die du gerade ziehst, lassen sich auf demselben Rad auf deinem eigenen Computer in ein anderes Format umwandeln.
 
 ## Funktionen
 
 - Apps, Dateien, Ordner und Websites öffnen, Befehle ausführen und Tastenkombinationen senden.
-- Untermenüs: Ein Eintrag kann bis zu 10 weitere enthalten, und jeder davon bis zu 5 auf einer dritten Ebene.
+- Ein Rad fasst 1 bis 10 Einträge, die den Kreis füllen. Ein Eintrag kann bis zu 10 weitere öffnen, und jeder davon bis zu 5 auf einer dritten Ebene.
+- Die Ziffern 1 bis 9 und 0 wählen die zehn Plätze.
+- Eingebauter Konverter: Ziehe Dateien auf ein Format.
 - Ein eigenes Rad für markierten Text und eines für jede App, die du auswählst.
-- Eingebauter Konverter: Ziehe Dateien einfach auf ein Format.
-- Eigene Symbole. Apps zeigen ihr eigenes Symbol und Websites ihres.
-- Ein Einstellungsfenster, in dem das Rad selbst der Editor ist.
+- Symbole in drei Strichstärken, eigene Symbole und die Symbole deiner Websites, unter Windows und macOS auch die deiner Apps.
+- Ein Einstellungsfenster, in dem das Rad selbst der Editor ist, und die Gruppe **Look** (Aussehen) für Schrift, Größen und Strichstärke.
 
 <details>
 <summary><b>Mehr zu den Funktionen</b></summary>
 
 - Mit Maus oder Tastatur bedienbar. Tippe zum Suchen.
-- Bis zu 8 Alltagsräder, zwischen denen du mit Page Up und Page Down wechselst, und bis zu 32 Räder für einzelne Apps. Ein Rad für VS Code ist bereits enthalten.
+- Bis zu 8 Alltagsräder, zwischen denen du mit Page Up und Page Down wechselst, und bis zu 32 Räder für einzelne Apps. Unter Windows ist ein Rad für VS Code enthalten.
 - Aktionen, die sich schwer rückgängig machen lassen, wie Restart (Neustart), laufen nur, während du sie gedrückt hältst.
-- Folgt den Kontrastdesigns von Windows.
-- Zusätzlich zum ersten Satz gibt es 143 weitere Symbole zur Auswahl.
 - Eigene Symbole können aus einer SVG-Datei, aus eingefügtem SVG-Code oder aus einem Bild stammen.
-- In Rust geschrieben. Whirl zeichnet direkt mit Windows, es steckt also keine Web-Engine darin.
+- In Rust geschrieben. Whirl zeichnet sein Rad selbst, es steckt also keine Web-Engine darin.
 
 </details>
 
-Gemessen auf GitHubs Windows-Rechnern bei Commit `02d6440`: Installationsprogramm 8.3 MB (8,330,304 Bytes), installiert 29.8 MB (29,846,424 Bytes), 5.2 MB privater Arbeitsspeicher im Leerlauf; das Rad öffnet sich in 22.8 ms (Median) und 24.2 ms (95 % der Öffnungen). Auf deinem PC können die Werte anders ausfallen.
+<p align="center"><img src="../../assets/editor.png" width="720" alt="Das Einstellungsfenster unter Windows: Das Rad selbst ist der Editor."></p>
+
+<p align="center"><img src="../../assets/look.png" width="390" alt="Die Gruppe Look unter Windows: Vorschau des Rads mit Schrift, Schriftgröße, Radgröße, Symbolgröße und Strichstärke."> <img src="../../assets/converter.png" width="390" alt="Das Konverter-Rad für ein JPG-Bild mit den möglichen Formaten."></p>
+
+Gemessen auf GitHubs Windows-Rechnern bei Commit `4739d12`: Installationsprogramm 8.5 MB (8,468,848 Bytes), installiert 30.3 MB (30,301,409 Bytes), 5.1 MB privater Arbeitsspeicher im Leerlauf; das Rad öffnet sich in 17.6 ms (Median von 11 Öffnungen; die erste nach dem Start brauchte 85.5 ms). Auf deinem PC können die Werte anders ausfallen. Für macOS und Linux gibt es keine solchen Werte.
 
 ## Installation
+
+Die Versionen für macOS und Linux wurden nur durch automatische Tests geprüft, nicht von Menschen auf echten Rechnern. Alle drei haben dasselbe Einstellungsfenster, in dem das Rad selbst der Editor ist.
+
+### Windows
 
 Whirl braucht 64-Bit-Windows 10 ab Version 1607 oder Windows 11.
 
@@ -68,11 +75,27 @@ Mit der [GitHub CLI](https://cli.github.com) kannst du außerdem prüfen, ob die
 gh attestation verify .\Whirl-<version>-x64-setup.exe --repo akshit-bansal11/whirl
 ```
 
+### macOS
+
+Whirl braucht macOS 11 oder neuer, auf Apple Silicon oder Intel. Lade `Whirl-<version>-macos-universal.dmg` von der [Releases-Seite](https://github.com/akshit-bansal11/whirl/releases/latest) und ziehe **Whirl** auf **Programme**.
+
+Whirl ist nicht von Apple notarisiert, daher öffnet macOS es nicht sofort. Wenn du der Datei vertraust:
+
+1. Versuche, Whirl zu öffnen, und schließe die Warnung. Lege Whirl nicht in den Papierkorb.
+2. Öffne **Systemeinstellungen**, dann **Datenschutz & Sicherheit**.
+3. Scrolle nach unten, klicke auf **Dennoch öffnen** und dann auf **Öffnen**.
+
+Mehr unter [Whirl auf macOS installieren](../INSTALL-MACOS.md).
+
+### Linux
+
+Es gibt `.deb`-, `.rpm`- und `.tar.gz`-Dateien für x64 und arm64. Whirl läuft unter X11 und unter Wayland mit KDE Plasma, GNOME oder sway, wo einige Aktionen noch nicht funktionieren. Siehe [Whirl auf Linux installieren](../INSTALL-LINUX.md).
+
 ## Schnellstart
 
 1. Halte **Alt+Q** gedrückt. Das Rad öffnet sich an deinem Mauszeiger.
-2. Zeige auf einen Platz oder nutze die Pfeiltasten.
-3. Lass los, um ihn auszuwählen. Ein Klick oder **Enter** geht auch. Plätze mit einem Untermenü öffnen einen zweiten Ring.
+2. Zeige auf einen Eintrag, nutze die Pfeiltasten oder drücke seine Nummer (1 bis 9, 0 für den zehnten).
+3. Lass los, um ihn auszuwählen. Ein Klick oder **Enter** geht auch. Ein Eintrag mit Untermenü öffnet einen zweiten Ring.
 4. Lass in der Mitte los oder drücke **Escape**, um das Rad zu schließen.
 5. Markiere etwas Text und halte wieder **Alt+Q** gedrückt. Du bekommst ein Rad für diesen Text.
 
@@ -82,15 +105,15 @@ Alle Tasten stehen im [Benutzerhandbuch](../USER-GUIDE.md#keys).
 
 ## Ziehen zum Umwandeln
 
-1. Beginne, eine oder mehrere Dateien im Datei-Explorer zu ziehen. Lass die Maustaste gedrückt.
+1. Beginne, eine oder mehrere Dateien in deinem Dateimanager zu ziehen. Lass die Maustaste gedrückt.
 2. Drücke **Alt+Q**. Das Rad zeigt, in welche Formate sich die Dateien umwandeln lassen.
-3. Das Rad nimmt die Dateien sofort: Lass die Maustaste los und wähle ein Format.
+3. Lass die Maustaste los und wähle ein Format. Auf dem Mac und unter Linux mit Wayland bewege den Zeiger zuerst ein wenig, damit das Rad die Dateien sieht.
 
 Die neuen Dateien werden neben den Originalen gespeichert. Die Originale bleiben unverändert und nichts wird überschrieben. Das funktioniert mit Bildern, PDF, Video, Audio, Untertiteln, Dokumenten, Tabellen, Daten, Archiven, E-Books, Schriftarten, 3D-Modellen, Karten, Kontakten und Zeichnungen. Die [vollständige Formatliste](../USER-GUIDE.md#what-it-converts) und die Einschränkungen findest du im Benutzerhandbuch.
 
 ## Bilder hochskalieren
 
-Mach ein Bild mit einem KI-Modell, das auf deinem PC läuft, 2-, 4-, 8- oder 16-mal so breit und hoch. Lade ein Modell in den Einstellungen auf der Seite **Add-ons** (Erweiterungen) herunter und wähle dann **Upscale** (Hochskalieren) auf der Seite **Tools** (Werkzeuge) des Konverter-Rads. Dafür wird eine Grafikkarte mit Vulkan gebraucht, und das Ergebnis hat höchstens 268 Megapixel.
+Unter Windows, macOS und Linux auf x64. Mach ein Bild mit einem KI-Modell, das auf deinem PC läuft, 2-, 4-, 8- oder 16-mal so breit und hoch. Lade ein Modell in den Einstellungen auf der Seite **Add-ons** (Erweiterungen) herunter und wähle dann **Upscale** (Hochskalieren) auf der Seite **Edit** (Bearbeiten) des Konverter-Rads. Dafür wird eine Grafikkarte mit Vulkan gebraucht, und das Ergebnis hat höchstens 268 Megapixel.
 
 ## Aus einem Link herunterladen
 
@@ -98,9 +121,9 @@ Ziehe einen Link und drücke **Alt+Q**: Das Rad nimmt ihn an. Speichere das Vide
 
 ## Einstellungen
 
-Klicke mit der rechten Maustaste auf das Symbol im Infobereich und wähle **Settings** (Einstellungen). Du ziehst eine Kachel wie App, Website oder Submenu (Untermenü) auf einen Platz auf dem Rad, ziehst Plätze zum Verschieben umher und lässt einen Platz auf **Bin** (Papierkorb) los, um ihn zu entfernen. Dateien, Programme und Weblinks lassen sich ebenfalls auf einen Platz ziehen. Du kannst auch die Tastenkombination ändern, **Start with Windows** (Mit Windows starten) einschalten und festlegen, wie umgewandelte Dateien gespeichert werden. Änderungen werden automatisch gespeichert, und **Undo** (Rückgängig) nimmt Änderungen an deinen Rädern Schritt für Schritt zurück.
+Öffne das Menü des Symbols im Infobereich (auf dem Mac in der Menüleiste) und wähle **Settings** (Einstellungen). Du ziehst eine Kachel wie App, Website oder Submenu (Untermenü) auf das Rad oder drückst **Add item** (Eintrag hinzufügen), ziehst Einträge zum Verschieben und lässt einen auf **Bin** (Papierkorb) los, um ihn zu entfernen. Dateien, Programme und Weblinks lassen sich ebenfalls auf das Rad ziehen. Unter **Look** auf der Seite **General** (Allgemein) stellst du Schrift, Schriftgröße, Radgröße, Symbolgröße und Strichstärke ein. Du kannst auch die Tastenkombination ändern, **Start with Windows** (Mit Windows starten; unter macOS und Linux heißt es **Start at login**) einschalten und festlegen, wie umgewandelte Dateien gespeichert werden. Änderungen werden automatisch gespeichert, und **Undo** (Rückgängig) nimmt Änderungen an deinen Rädern Schritt für Schritt zurück.
 
-Beim ersten Start von Whirl bekommen Apps auf dem Rad, die das Standardsymbol oder einen schlichten Kreis haben, ihr eigenes Symbol. Ein Symbol, das du selbst gewählt hast, wird nie ersetzt.
+Unter Windows bekommen beim ersten Start Apps auf dem Rad, die das Standardsymbol oder einen schlichten Kreis haben, ihr eigenes Symbol. Ein Symbol, das du selbst gewählt hast, wird nie ersetzt.
 
 ## Dokumentation
 
@@ -112,8 +135,8 @@ Beim ersten Start von Whirl bekommen Apps auf dem Rad, die das Standardsymbol od
 ## Sicherheit und Datenschutz
 
 - Kein Konto und kein Tracking. Whirl aktualisiert sich nicht selbst; die Download-Werkzeuge haben eine Schaltfläche **Update** (Aktualisieren).
-- Deine Dateien werden auf deinem PC umgewandelt und hochskaliert. Sie werden nicht hochgeladen.
-- Whirl geht von sich aus nur für eine einzige Sache online: um das Symbol einer Website, die du auf das Rad gelegt hast, von dieser Website abzurufen. Das kannst du abschalten.
+- Deine Dateien werden auf deinem Computer umgewandelt. Sie werden nicht hochgeladen.
+- Whirl geht von sich aus nur für eine Sache online: um das Symbol einer Website, die du auf das Rad gelegt hast, von dieser Website abzurufen. Das kannst du in den Einstellungen abschalten.
 - Eine Erweiterung wird erst abgerufen, wenn du auf **Download** (Herunterladen) oder **Update** drückst. Ein Link wird erst nachgeschlagen, nachdem das Rad ihn angenommen hat.
 - **Search** (Suchen) auf markiertem Text öffnet deinen Browser mit diesem Text bei Google.
 - `config.json` enthält Befehle, die ausgeführt werden, wenn du sie auswählst. Verwende keine Datei von jemandem, dem du nicht vertraust.
@@ -121,6 +144,8 @@ Beim ersten Start von Whirl bekommen Apps auf dem Rad, die das Standardsymbol od
 Einzelheiten und wie du ein Problem meldest, findest du in [SECURITY.md](../../SECURITY.md).
 
 ## Deinstallieren
+
+Für macOS und Linux siehe die Installationsseiten oben. Unter Windows:
 
 1. Klicke mit der rechten Maustaste auf das Symbol im Infobereich und wähle **Quit** (Beenden).
 2. Öffne die Windows-**Einstellungen**, dann **Apps** und dann **Installierte Apps**.
@@ -150,9 +175,9 @@ Ein Stern, ein Fehlerbericht oder eine Weiterempfehlung hilft genauso sehr.
 
 ## Danksagungen
 
-- Symbole aus der Symbolbibliothek des Projekts. Einige sind nach [Lucide](https://lucide.dev) (ISC) neu gezeichnet; Teile davon stammen von [Feather](https://github.com/feathericons/feather) (MIT).
+- Die Symbole stammen aus der eigenen Symbolbibliothek des Projekts und stehen unter der MIT-Lizenz.
 - Der Konverter nutzt [FFmpeg](https://ffmpeg.org) unverändert unter der GNU Lesser General Public License, Version 2.1 oder neuer. Der Quellcode liegt unter [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz), und jedes Release enthält die Quellen in `Whirl-<version>-media-sources.zip`.
-- FFmpeg bringt LAME, libopus, libvorbis, libogg, libvpx, libwebp, dav1d, zlib und die mingw-w64-Laufzeitbibliothek mit, jeweils unter eigener Lizenz.
+- FFmpeg bringt weitere Bibliotheken mit, jede unter ihrer eigenen Lizenz.
 - Die Erweiterungen sind nicht Teil des Installationsprogramms; du lädst sie in den Einstellungen herunter. Es sind yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), die Real-ESRGAN-Modelle (BSD-3-Clause) und 4xHFA2k von Philip Hofmann (CC BY 4.0, in ncnn umgewandelt).
 - Alle weiteren Lizenzen stehen in `THIRD-PARTY-NOTICES.txt`, die zusammen mit Whirl installiert wird. Der Menüeintrag **Licences** (Lizenzen) im Infobereich öffnet die Datei.
-- Whirl ist von Kando und Arc inspiriert. Es steht in keiner Verbindung zu einem der beiden oder zu Microsoft und wird von keinem von ihnen unterstützt. Windows ist eine Marke von Microsoft.
+- Whirl ist von Kando und Arc inspiriert. Es steht in keiner Verbindung zu ihnen, zu Microsoft oder zu Apple und wird von keinem unterstützt. Windows ist eine Marke von Microsoft, macOS von Apple, Linux von Linus Torvalds.

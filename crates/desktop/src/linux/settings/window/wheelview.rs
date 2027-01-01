@@ -5,7 +5,6 @@ use whirl_app::settings_ui::drag::{Carried, Drag, Rest, SLOP};
 use whirl_app::settings_ui::form::Tile;
 use whirl_app::settings_ui::wheel::{self, Target};
 use whirl_core::config::Look;
-use whirl_core::editor::Spot;
 use whirl_core::view::{Context, Mode, WheelModel, config_session};
 use whirl_render::EditorWheel;
 use x11rb::protocol::xkb::{self, ConnectionExt as _};
@@ -351,6 +350,7 @@ impl Win {
     /// the slots, `gapN` between slot N-1 and N, `kidN` the open ring.
     #[cfg(feature = "e2e")]
     pub(super) fn report_wheel(&self, put: &mut dyn FnMut(&str, Rect)) {
+        use whirl_core::editor::Spot;
         use whirl_core::geometry::{HUB, OUTER, R as RING, SIZE, child_arc, pt};
         let Some(model) = self.session.model().filter(|_| self.view.wheels) else {
             return;
