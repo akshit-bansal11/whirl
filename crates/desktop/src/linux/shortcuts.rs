@@ -40,6 +40,10 @@ fn trigger(hotkey: &str) -> Option<String> {
     Some(words.join("+"))
 }
 
+fn refused(why: &str) -> zbus::Error {
+    zbus::Error::Failure(why.to_owned())
+}
+
 /// Calls a portal method that answers through a Request object. Waits as long as the person
 /// takes.
 fn request<B>(
@@ -47,26 +51,29 @@ fn request<B>(
     token: &str,
     method: &str,
     body: &B,
-) -> Option<HashMap<String, OwnedValue>>
+) -> zbus::Result<HashMap<String, OwnedValue>>
 where
     B: zbus::export::serde::Serialize + zbus::zvariant::DynamicType,
 {
-    let me = bus.unique_name()?.trim_start_matches(':').replace('.', "_");
+    let me = bus.unique_name().map(|name| name.trim_start_matches(':').replace('.', "_"));
+    let me = me.ok_or_else(|| refused("no name on the bus"))?;
     let path = format!("{PATH}/request/{me}/{token}");
-    let answer = Proxy::new(bus, PORTAL, path, "org.freedesktop.portal.Request").ok()?;
-    let mut answers = answer.receive_signal("Response").ok()?;
+    let answer = Proxy::new(bus, PORTAL, path, "org.freedesktop.portal.Request")?;
+    let mut answers = answer.receive_signal("Response")?;
     let portal = "org.freedesktop.portal.GlobalShortcuts";
-    bus.call_method(Some(PORTAL), PATH, Some(portal), method, body)
-        .ok()?;
-    let (code, results): (u32, HashMap<String, OwnedValue>) =
-        answers.next()?.body().deserialize().ok()?;
-    (code == 0).then_some(results)
+    bus.call_method(Some(PORTAL), PATH, Some(portal), method, body)?;
+    let answer = answers.next().ok_or_else(|| refused("no answer"))?;
+    let (code, results): (u32, HashMap<String, OwnedValue>) = answer.body().deserialize()?;
+    if code != 0 {
+        return Err(refused(&format!("{method} answered {code}")));
+    }
+    Ok(results)
 }
 
 /// Binds the shortcut and tells `said` of each press and release, for as long as the desktop
 /// does. None when there is no shortcut to be had.
-fn listen(hotkey: &str, said: &(impl Fn(Word) + Send + Clone + 'static)) -> Option<()> {
-    let bus = Connection::session().ok()?;
+fn listen(hotkey: &str, said: &(impl Fn(Word) + Send + Clone + 'static)) -> zbus::Result<()> {
+    let bus = Connection::session()?;
     // Says who this is, for a program outside a sandbox. Older portals cannot be told.
     let none: HashMap<&str, Value<'_>> = HashMap::new();
     let registry = "org.freedesktop.host.portal.Registry";
@@ -81,11 +88,12 @@ fn listen(hotkey: &str, said: &(impl Fn(Word) + Send + Clone + 'static)) -> Opti
         ("session_handle_token", Value::from("whirl")),
     ]);
     let mut made = request(&bus, "whirl_create", "CreateSession", &(options,))?;
-    let session = String::try_from(made.remove("session_handle")?).ok()?;
-    let session = ObjectPath::try_from(session).ok()?;
-    let portal = Proxy::new(&bus, PORTAL, PATH, "org.freedesktop.portal.GlobalShortcuts").ok()?;
-    let pressed = portal.receive_signal("Activated").ok()?;
-    let released = portal.receive_signal("Deactivated").ok()?;
+    let session = made.remove("session_handle").ok_or_else(|| refused("no session"))?;
+    let session = String::try_from(session)?;
+    let session = ObjectPath::try_from(session)?;
+    let portal = Proxy::new(&bus, PORTAL, PATH, "org.freedesktop.portal.GlobalShortcuts")?;
+    let pressed = portal.receive_signal("Activated")?;
+    let released = portal.receive_signal("Deactivated")?;
     let mut info = HashMap::from([("description", Value::from("Open the wheel"))]);
     if let Some(trigger) = trigger(hotkey) {
         info.insert("preferred_trigger", Value::from(trigger));
@@ -104,7 +112,7 @@ fn listen(hotkey: &str, said: &(impl Fn(Word) + Send + Clone + 'static)) -> Opti
     for _ in pressed {
         said(Word::Open);
     }
-    Some(())
+    Ok(())
 }
 
 /// [`listen`] on a thread of its own; `none` is called when there is no shortcut.
@@ -114,8 +122,8 @@ pub fn start(
     none: impl FnOnce() + Send + 'static,
 ) {
     thread::spawn(move || {
-        if listen(&hotkey, &said).is_none() {
-            tracing::warn!("no shortcut from the portal");
+        if let Err(why) = listen(&hotkey, &said) {
+            tracing::warn!("no shortcut from the portal: {why}");
             none();
         }
     });

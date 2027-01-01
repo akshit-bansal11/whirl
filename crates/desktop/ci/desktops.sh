@@ -83,7 +83,12 @@ onto() {
   move $((x - 3)) $((y + top))
   move "$x" $((y + top))
 }
-[ "$desktop" = gnome ] && { tap 1; sleep 1; tap 1; sleep 1; }
+# GNOME starts in its overview of all windows.
+if [ "$desktop" = gnome ]; then
+  gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell \
+    --method org.freedesktop.DBus.Properties.Set org.gnome.Shell OverviewActive "<false>"
+  sleep 2
+fi
 
 printf '#!/bin/sh\ntouch %s/opened\n' "$work" > "$work/open.sh"
 chmod +x "$work/open.sh"
@@ -122,6 +127,10 @@ if [ "$desktop" = gnome ]; then
     click
   done
 fi
+for _ in $(seq 60); do
+  grep -qE "shortcut bound|no shortcut from.*" "$log" && [ "$(count "backend=wayland")" -ge 2 ] && seen "shortcut" && break
+  sleep 0.5
+done
 check "the portal binds it" seen "shortcut bound by the portal"
 shot bound
 tap 1
