@@ -14,7 +14,7 @@ use whirl_render::{Colours, EditorWheel, Renderer};
 /// A wheel of `count` items.
 fn model(count: usize) -> Model {
     let mut config = defaults();
-    config.sets[0].slots.truncate(0);
+    config.sets[0].slots.clear();
     let mut model = Model::new(config);
     for at in 0..count {
         model.add(Tile::App, Dest::Before(Spot::Slot(at)));
