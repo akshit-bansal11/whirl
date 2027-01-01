@@ -184,7 +184,8 @@ fn states_more_than(file: &[u8], max_pixels: u64) -> bool {
 /// with the curve of sRGB), as AVIF often does. Nothing after this reads those numbers.
 #[cfg(not(target_os = "macos"))]
 fn states_p3(file: &[u8]) -> bool {
-    file.windows(12).any(|b| b.starts_with(b"colrnclx\0\x0c\0\x0d"))
+    file.windows(12)
+        .any(|b| b.starts_with(b"colrnclx\0\x0c\0\x0d"))
 }
 
 /// Display P3 to sRGB, which is what a picture without a profile is taken for. Both have the
