@@ -27,7 +27,7 @@ use whirl_app::look::{
 use whirl_app::motion::{Lit, Pose};
 use whirl_core::config::{IconWeight, Look, MAX_CHILDREN, SLOTS};
 use whirl_core::geometry::{
-    C, CHAR, HUB, R, SIZE, hub_low_text, hub_name_sized, pt, sector, text_width,
+    C, CHAR, HUB, R, SIZE, hub_low_text, hub_name_sized, pt, sector,
 };
 use whirl_core::picture_icon;
 use whirl_core::view::WheelModel;
@@ -538,7 +538,9 @@ impl Scene<'_> {
         let text_size = self.renderer.look.sizes().text;
         let fonts = &mut self.renderer.fonts;
         let mut width = |text: &str, font: f64, medium: bool| fonts.width(text, font, medium);
-        let name = hub_name_sized(&middle, text_size, &mut |text, font| width(text, font, true));
+        let name = hub_name_sized(&middle, text_size, &mut |text, font| {
+            width(text, font, true)
+        });
         let low = hub_low_text(&low, name.low_y, &mut |text, font| width(text, font, false));
         let c = C as f32;
         self.text(

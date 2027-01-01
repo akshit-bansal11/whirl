@@ -519,9 +519,8 @@ mod tests {
             scale: 1.0,
         };
         let screens = [first, second];
-        let sized = |x, y, factor| {
-            bounds_on(&screens, (x, y), factor).map(|(b, k)| (b.x, b.y, b.size, k))
-        };
+        let sized =
+            |x, y, factor| bounds_on(&screens, (x, y), factor).map(|(b, k)| (b.x, b.y, b.size, k));
         let bounds = |x, y| sized(x, y, 1.0);
         assert_eq!(bounds(720.0, 450.0), Some((460, 190, 520, 2.0)));
         // The corner at the top left: under the menu bar, not beyond the edge.

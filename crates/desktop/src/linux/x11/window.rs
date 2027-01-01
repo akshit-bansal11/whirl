@@ -182,7 +182,11 @@ pub fn place() -> Option<Bounds> {
         .copied()
         .unwrap_or(whole);
     let area = x.numbers(x.root, x.atoms._NET_WORKAREA);
-    Some(wheel_bounds(cursor, free(monitor, &area), scale() * ui::wheel_factor()))
+    Some(wheel_bounds(
+        cursor,
+        free(monitor, &area),
+        scale() * ui::wheel_factor(),
+    ))
 }
 
 /// Cuts the window to the wheel: what takes the mouse, and without a compositor what is seen.

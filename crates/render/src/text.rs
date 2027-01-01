@@ -203,7 +203,12 @@ impl Fonts {
     /// How wide the wheel draws `text`. Without a chosen family a wider text is made smaller, to
     /// the wheel font's width.
     pub fn width(&mut self, text: &str, size: f64, medium: bool) -> f64 {
-        let line = self.line(&whirl_app::look::plain(text), Role::Wheel, size as f32, medium);
+        let line = self.line(
+            &whirl_app::look::plain(text),
+            Role::Wheel,
+            size as f32,
+            medium,
+        );
         let width = f64::from(line.width);
         if self.chosen() {
             width
