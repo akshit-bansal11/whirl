@@ -552,7 +552,7 @@ jobs:
           bytes=$(for pair in $(echo "$sum" | sed 's/../& /g'); do printf '%d,' "0x$pair"; done)
           printf '{"version":"","files":[{"name":"libopenh264.so.8","size":%d,"sha256":[%s]}]}' \
             "$(stat -c %s "$addons/libopenh264.so.8")" "${bytes%,}" > "$addons/openh264.addon.json"
-          ! target/debug/whirl-convert menu --count 1 --ext mkv | grep -F 'Download H.264'
+          if target/debug/whirl-convert menu --count 1 --ext mkv | grep -F 'Download H.264'; then exit 1; fi
           echo '{}' | target/debug/whirl-convert run --to mp4 --out h264 -- h264/a.mkv
           made=$(target/debug/whirl-media -hide_banner -i h264/a.mp4 2>&1 || true)
           grep -F 'Video: h264' <<<"$made"

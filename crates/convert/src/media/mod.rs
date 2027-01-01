@@ -376,7 +376,7 @@ mod offer_tests {
             .filter(|o| o.off.as_deref() == Some(encoders::GET_H264))
             .map(|o| o.id)
             .collect();
-        assert_eq!(off, ["mp4", "mov", "join", "share"]);
+        assert_eq!(off, ["mp4", "mov", "share", "join"]);
         let closed = shown
             .iter()
             .all(|o| o.off.is_none() || o.options.is_empty());
