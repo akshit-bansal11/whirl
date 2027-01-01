@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Drives the settings window on an X screen of its own, large enough for twice the size. Run it
 # under `dbus-run-session`:
-#   crates/desktop/ci/settings-x11.sh <dir with the built programs> <dir for the log and screenshots>
+#   crates/desktop/ci/settings-linux.sh <dir with the built programs> <dir for the log and screenshots>
 set -uo pipefail
 bin=$(cd "$1" && pwd)
 ci=$(cd "$(dirname "$0")" && pwd)

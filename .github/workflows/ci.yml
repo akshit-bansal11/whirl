@@ -945,7 +945,7 @@ jobs:
 
       - name: Drive the settings window
         timeout-minutes: 10
-        run: dbus-run-session -- bash crates/desktop/ci/settings-x11.sh target/release linux-app-out
+        run: dbus-run-session -- bash crates/desktop/ci/settings-linux.sh target/release linux-app-out
 
       - name: A Wayland compositor without a screen
         if: ${{ !cancelled() }}

@@ -238,7 +238,9 @@ export DISPLAY=$(cat "$work/display")
 start
 check "starts with one" seen "ready" 4
 "$bin/whirl"
+echo "display $DISPLAY"; pgrep -a Xwayland
 check "the settings open" seen "settings open ms="
+grep -E "settings (display|window|failed|open)" "$log" | tail -4
 sleep 1
 shot wayland-settings
 stop

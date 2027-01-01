@@ -52,6 +52,15 @@ socket=$(ls /tmp/.X11-unix 2> /dev/null | head -1)
 export DISPLAY=:${socket#X}
 auth=$(find "$XDG_RUNTIME_DIR" -name 'xauth_*' -o -name '.mutter-Xwaylandauth.*' | head -1)
 [ -n "$auth" ] && export XAUTHORITY=$auth
+# What the X server itself was started with counts, where it is already running.
+for p in /proc/[0-9]*; do
+  [ "$(cat "$p/comm" 2> /dev/null)" = Xwayland ] || continue
+  args=$(tr "\0" " " < "$p/cmdline")
+  echo "Xwayland: $args"
+  [[ $args =~ \ (:[0-9]+)\  ]] && export DISPLAY=${BASH_REMATCH[1]}
+  [[ $args =~ -auth\ ([^ ]+) ]] && export XAUTHORITY=${BASH_REMATCH[1]}
+done
+echo "DISPLAY=$DISPLAY XAUTHORITY=${XAUTHORITY:-}"
 # Mutter loses the first key of a new virtual keyboard: give it one that does nothing.
 if [ "$desktop" = gnome ]; then echo "kd 42" >&9; echo "ku 42" >&9; sleep 1; fi
 
