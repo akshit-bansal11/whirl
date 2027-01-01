@@ -18,6 +18,11 @@ use whirl_core::links::{
 };
 use whirl_core::undo::{Created, fingerprint};
 
+#[cfg(unix)]
+use whirl_core::addons::{VIDEO, folder, here, present};
+
+#[cfg(unix)]
+use crate::addons;
 use crate::addons::Held;
 use crate::converter::{self, Files, Outcome, Processes, Stall};
 
@@ -48,6 +53,38 @@ pub enum Unready {
     /// The add-on is not downloaded.
     Missing,
     Why(String),
+}
+
+/// An add-on of this system checked and held: see `addons::hold`. It reads files, so not for the
+/// main thread.
+#[cfg(unix)]
+pub fn hold_here(system: &impl Processes, id: &str) -> Result<Held, String> {
+    addons::hold(here(), id, |id| {
+        let exe = converter::find().ok_or(converter::MISSING)?;
+        let dir = folder().ok_or(addons::NOT_THERE)?;
+        addons::installed(system, &exe, &dir, here(), id)
+    })
+}
+
+/// The tools of a link's download on Linux and macOS, checked and held.
+#[cfg(unix)]
+pub fn tools_here(system: &impl Processes) -> Result<Tools, Unready> {
+    let folder = folder().ok_or(Unready::Missing)?;
+    if present(&folder, here(), VIDEO).is_none() {
+        return Err(Unready::Missing);
+    }
+    let held = hold_here(system, VIDEO).map_err(Unready::Why)?;
+    let media = converter::find()
+        .map(|exe| exe.with_file_name("whirl-media"))
+        .filter(|exe| exe.is_file())
+        .ok_or_else(|| Unready::Why(converter::MISSING.to_owned()))?;
+    Ok(Tools {
+        ytdlp: held.dir.join("yt-dlp"),
+        qjs: held.dir.join("qjs"),
+        media,
+        silent: SILENT,
+        held: Some(held),
+    })
 }
 
 /// What a download asks of a system beyond its processes and files.

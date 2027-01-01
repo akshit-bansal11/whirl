@@ -267,11 +267,13 @@ mod tests {
     }
 
     // The list of this system's kind; a processor without an engine has none.
-    #[cfg(any(windows, not(target_arch = "aarch64")))]
+    #[cfg(not(all(target_os = "linux", target_arch = "aarch64")))]
     #[test]
     fn every_model_is_in_the_list_of_add_ons() {
         let list = if cfg!(windows) {
             crate::addons::ADDONS
+        } else if cfg!(target_os = "macos") {
+            crate::addons::MAC
         } else {
             crate::addons::LINUX
         };
