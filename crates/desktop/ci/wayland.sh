@@ -228,6 +228,8 @@ grep -F -e 'painted session=' -e 'warmed ms=' "$log"
 check "still running" kill -0 "$pid"
 
 echo "== the settings, by XWayland"
+# The one that runs has no X display, and a second start would only reach it.
+stop
 start
 check "starts without an X display" seen "ready" 3
 "$bin/whirl"
@@ -245,6 +247,8 @@ sleep 1
 shot wayland-settings
 stop
 unset DISPLAY
+start
+sleep 2
 
 echo "== scale 1.5"
 swaymsg output HEADLESS-1 scale 1.5
