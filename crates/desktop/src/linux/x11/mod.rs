@@ -224,8 +224,8 @@ pub fn handle(app: &AppState, event: Event) {
         Event::ButtonPress(e) => match e.detail {
             1 => ui::press((e.event_x, e.event_y)),
             3 => ui::secondary(),
-            4 => ui::scroll(-1.0),
-            5 => ui::scroll(1.0),
+            4 | 6 => ui::scroll(-1.0),
+            5 | 7 => ui::scroll(1.0),
             _ => {}
         },
         Event::ButtonRelease(e) => {

@@ -24,6 +24,7 @@ pub mod session;
 pub mod settings;
 pub mod settings_ui;
 pub mod svg;
+pub mod swipe;
 #[cfg(test)]
 mod testing;
 pub mod video;

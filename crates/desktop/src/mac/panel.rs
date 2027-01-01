@@ -349,13 +349,14 @@ extern "C-unwind" fn mouse_exited(_: *mut AnyObject, _: Sel, _: Id) {
 extern "C-unwind" fn scroll(_: *mut AnyObject, _: Sel, event: Id) {
     guard(|| {
         // SAFETY: `event` is the scroll event this call arrived with.
-        let (delta, precise): (f64, Bool) = unsafe {
+        let (x, y, precise): (f64, f64, Bool) = unsafe {
             (
+                msg_send![event, scrollingDeltaX],
                 msg_send![event, scrollingDeltaY],
                 msg_send![event, hasPreciseScrollingDeltas],
             )
         };
-        ui::scroll(delta, precise.as_bool());
+        ui::scroll(x, y, precise.as_bool());
     });
 }
 
