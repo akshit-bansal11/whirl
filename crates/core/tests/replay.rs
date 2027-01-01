@@ -47,6 +47,7 @@ fn hit_name(hit: Hit) -> String {
         Hit::Hub => "hub".to_owned(),
         Hit::Slot(i) => format!("slot{i}"),
         Hit::Child(i) => format!("child{i}"),
+        Hit::Page(i) => format!("page{i}"),
         Hit::Outside => "outside".to_owned(),
         Hit::None => "none".to_owned(),
     }
@@ -224,7 +225,11 @@ fn event(state: &State, args: &[Value], models: &[Value]) -> Event {
     // A pointer event is a named hit, or a point that both sides hit-test.
     let hit = || match args {
         [_, name] => parse_hit(text(name)),
-        _ => hit_at(state, number(&args[1]) as f32, number(&args[2]) as f32),
+        // The recording was made before page dots: a dot was then part of the middle.
+        _ => match hit_at(state, number(&args[1]) as f32, number(&args[2]) as f32) {
+            Hit::Page(_) => Hit::Hub,
+            hit => hit,
+        },
     };
     match text(&args[0]) {
         "model" => Event::Model(wheel_model(&models[number(&args[1])])),
@@ -388,7 +393,27 @@ fn observe(state: &State, intent: &Intent) -> String {
             counts.join(",")
         })
         .collect();
-    let [top, middle, low] = hub_text(state);
+    let [top, middle, mut low] = hub_text(state);
+    // The recording was made before page dots replaced these hub lines.
+    if let Some(model) = state.model.as_ref().filter(|m| m.sets.len() > 1)
+        && state.query.is_empty()
+        && state.progress.is_none()
+        && model.loading.is_none()
+        && !model.waiting
+        && current(state).is_none()
+    {
+        if middle == "Empty wheel" {
+            low = "Scroll for more".to_owned();
+        } else if low.is_empty() {
+            low = if !model.sets.iter().all(|s| is_converter(&s.id)) {
+                format!("set {} of {}", state.set + 1, model.sets.len())
+            } else if model.mode == Mode::Drag && !state.dropped && !state.taken {
+                "Drop here for more".to_owned()
+            } else {
+                "Scroll for more".to_owned()
+            };
+        }
+    }
     [
         state.set.to_string(),
         num(state.on),

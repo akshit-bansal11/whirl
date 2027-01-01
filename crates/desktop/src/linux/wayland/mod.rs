@@ -39,6 +39,7 @@ use wayland_protocols_wlr::foreign_toplevel::v1::client::zwlr_foreign_toplevel_m
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1;
 use whirl_app::run::Launch;
 use whirl_app::session::{AppState, DragStep, quick};
+use whirl_app::swipe::Swipe;
 use whirl_core::layout::{Bounds, Rect, region_radius, wheel_bounds};
 
 use self::reader::State;
@@ -206,6 +207,8 @@ pub fn connect() -> Option<&'static dyn Display> {
         focused: false,
         lost: false,
         dragging: false,
+        axis_source: None,
+        swipe: Swipe::default(),
     };
     *lock(&wayland.queue) = Some((events, state));
     if let Some(control) = control::Control::bind(&list, &seat, &queue) {

@@ -17,7 +17,7 @@ use whirl_app::look::{
 };
 use whirl_core::config::{IconWeight, Look, MAX_CHILDREN, SLOTS};
 use whirl_core::geometry::{
-    Arc, C, HUB, R, SIZE, hub_low_text, hub_name_sized, pt, sector, text_width,
+    Arc, C, HUB, R, SIZE, hub_low_text, hub_name_sized, page_marks, pt, sector, text_width,
 };
 #[cfg(test)]
 use whirl_core::geometry::{OPTION_OUTER, OUTER};
@@ -25,7 +25,7 @@ use whirl_core::picture_icon;
 #[cfg(test)]
 use whirl_core::view::Mode;
 use whirl_core::view::WheelModel;
-use whirl_core::wheel_state::{Event, State, hub_middle, hub_text, note_of, shown, step};
+use whirl_core::wheel_state::{Event, State, hub_middle, hub_text, marks, note_of, shown, step};
 use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Direct2D::Common::{
     D2D_RECT_F, D2D_SIZE_F, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BEZIER_SEGMENT, D2D1_COLOR_F,
@@ -1292,9 +1292,25 @@ fn paint(canvas: &mut Canvas<'_>, state: &State, frame: Frame, colours: &Colours
         )?;
     }
     let low_y = name.low_y as f32;
-    let (low, more) = look::hub_low(&low);
-    canvas.text(low, (c, low_y), 13.0, false, colours.sub, 1.0)?;
-    canvas.text(more, (c, low_y + 15.0), 13.0, false, colours.sub, 1.0)?;
+    canvas.text(&low, (c, low_y), 13.0, false, colours.sub, 1.0)?;
+    for (i, (x, y)) in page_marks(marks(state)).enumerate() {
+        let (x, y) = (x as f32, y as f32);
+        let colour = if i == state.set {
+            colours.text
+        } else {
+            colours.dim
+        };
+        let brush = canvas.colour(colour, 1.0);
+        // SAFETY: drawing on our own target.
+        unsafe {
+            canvas.target.FillEllipse(&circle(x, y, 3.5), brush);
+            if state.mark == Some(i) {
+                canvas
+                    .target
+                    .DrawEllipse(&circle(x, y, 7.0), brush, 1.0, None);
+            }
+        }
+    }
     Ok(())
 }
 

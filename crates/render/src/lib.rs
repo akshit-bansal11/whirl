@@ -27,11 +27,13 @@ use whirl_app::look::{
 };
 use whirl_app::motion::{Lit, Pose};
 use whirl_core::config::{IconWeight, Look, MAX_CHILDREN, SLOTS};
-use whirl_core::geometry::{C, CHAR, HUB, R, SIZE, hub_low_text, hub_name_sized, pt, sector};
+use whirl_core::geometry::{
+    C, CHAR, HUB, R, SIZE, hub_low_text, hub_name_sized, page_marks, pt, sector,
+};
 use whirl_core::picture_icon;
 use whirl_core::view::WheelModel;
 use whirl_core::wheel_state::{
-    Event, State, hub_middle, hub_text, label_width, note_of, shown, step,
+    Event, State, hub_middle, hub_text, label_width, marks, note_of, shown, step,
 };
 
 pub use editor::EditorWheel;
@@ -103,6 +105,10 @@ fn move_to(out: &mut PathBuilder, r: f64, deg: f64) {
 
 fn circle(r: f64) -> Option<Path> {
     PathBuilder::from_circle(C as f32, C as f32, r as f32)
+}
+
+fn circle_at(x: f32, y: f32, r: f32) -> Option<Path> {
+    PathBuilder::from_circle(x, y, r)
 }
 
 fn transform([a, b, c, d, e, f]: Matrix) -> Transform {
@@ -556,15 +562,19 @@ impl Scene<'_> {
             self.text(line, (c, y as f32), name.font as f32, true, with);
         }
         let low_y = name.low_y as f32;
-        let (low, more) = look::hub_low(&low);
-        self.text(low, (c, low_y), 13.0, false, ink(colours.sub, 1.0, STILL));
-        self.text(
-            more,
-            (c, low_y + 15.0),
-            13.0,
-            false,
-            ink(colours.sub, 1.0, STILL),
-        );
+        self.text(&low, (c, low_y), 13.0, false, ink(colours.sub, 1.0, STILL));
+        for (i, (x, y)) in page_marks(marks(state)).enumerate() {
+            let (x, y) = (x as f32, y as f32);
+            let colour = if i == state.set {
+                colours.text
+            } else {
+                colours.dim
+            };
+            self.fill(circle_at(x, y, 3.5), colour, 1.0, STILL);
+            if state.mark == Some(i) {
+                self.stroke(circle_at(x, y, 7.0), 1.0, colour, 1.0, STILL);
+            }
+        }
     }
 }
 

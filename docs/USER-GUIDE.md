@@ -40,7 +40,7 @@ The wheel opens at your mouse pointer. You can change the shortcut in Settings.
 | Enter | Pick |
 | Ctrl+Z | Take back the last conversion, while the wheel has the keyboard |
 | 1 to 9, 0 | Pick an item by number (0 is the tenth). In a ring they pick from the ring |
-| Page Up, Page Down | Change the wheel set |
+| Page Up, Page Down | Change the page (also a click on a dot in the middle, resting on it, the mouse wheel or a two-finger swipe) |
 | Letters | Search. Backspace edits the search |
 | Escape | Close the wheel |
 
@@ -169,7 +169,7 @@ Upscaling makes a picture 2, 4, 8 or 16 times as wide and high with an AI model 
 
 If the wheel cannot take them, for example when the other program runs as administrator, it says **Waiting** or **Drop the link here**: move onto the wheel and drop by hand.
 
-The page **Convert** holds what makes another kind of file, such as MP3 from a video. The page **Edit** holds what changes the file and keeps its kind, such as **Compress** or **Rotate**. When there is more than fits on one page, there is also **Convert 2** or **Edit 2**. The middle of the wheel shows which page you are on, such as **1 of 3**. Turn the pages with the mouse wheel or Page Up and Page Down. If you are dropping by hand, those stay with File Explorer while you drag, so first drop the files in the middle of the wheel: it stays open and nothing is converted until you pick.
+The page **Convert** holds what makes another kind of file, such as MP3 from a video. The page **Edit** holds what changes the file and keeps its kind, such as **Compress** or **Rotate**. When there is more than fits on one page, there is also **Convert 2** or **Edit 2**. The middle of the wheel shows which page you are on, such as **1 of 3**. Turn the pages by clicking a dot in the middle, resting on it (also while you drag a file or hold the shortcut), with the mouse wheel, with a two-finger swipe, or with Page Up and Page Down. If you are dropping by hand, the mouse wheel and Page keys stay with File Explorer while you drag, so rest on a dot, or first drop the files in the middle of the wheel: it stays open and nothing is converted until you pick.
 
 Rotate turns by 90° or 180°, to the left or to the right; **Flip** swaps left and right (horizontal) or top and bottom (vertical). A turned or flipped video is encoded again, which takes a while for a long one. It comes out upright with square pixels, so every player shows it the same way.
 
