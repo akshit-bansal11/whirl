@@ -1,4 +1,4 @@
-<!-- source: sha256:fd21bab79a59 -->
+<!-- source: sha256:c6927e65d5cf -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Een rond menu voor Windows dat bij je muisaanwijzer opent: open apps, voer opdrachten uit, werk met geselecteerde tekst en converteer bestanden.</p>
@@ -17,7 +17,7 @@
 <p align="center">Vertaald met behulp van AI. De <a href="../../README.md">Engelse README</a> is de nieuwste versie.</p>
 <!-- languages:end -->
 
-<p align="center"><img src="../../assets/wheel-full.png" width="520" alt="Het Whirl-wiel: acht ronde plekken voor apps, mappen, opdrachten en meer."></p>
+<p align="center"><img src="../../assets/wheel-full.png" width="520" alt="Het Whirl-wiel: 1 tot 10 items die de cirkel vullen, voor apps, mappen, opdrachten en meer."></p>
 
 ## Waarom Whirl
 
@@ -26,7 +26,7 @@ De dingen die je vaak gebruikt zijn één toetsaanslag en één beweging weg, wa
 ## Functies
 
 - Open apps, bestanden, mappen en websites, voer opdrachten uit en stuur sneltoetsen.
-- Submenu's: één plek op het wiel kan tot acht extra opties bevatten.
+- Submenu's: een item kan tot 10 extra items bevatten, en elk daarvan tot 5 op een derde niveau.
 - Een apart wiel voor geselecteerde tekst, en één voor elke app die je kiest.
 - Een ingebouwde converter: sleep bestanden naar een formaat.
 - Je eigen pictogrammen. Apps tonen hun eigen pictogram en websites tonen dat van hen.
@@ -150,7 +150,7 @@ Een ster, een bugmelding of het aan iemand vertellen helpt net zo goed.
 
 ## Bronvermelding
 
-- Pictogrammen van [Lucide](https://lucide.dev) (ISC). Delen daarvan komen uit [Feather](https://github.com/feathericons/feather) (MIT).
+- Pictogrammen uit de pictogrammenbibliotheek van het project. Sommige zijn opnieuw getekend naar [Lucide](https://lucide.dev) (ISC), waarvan delen uit [Feather](https://github.com/feathericons/feather) (MIT) komen.
 - De converter gebruikt [FFmpeg](https://ffmpeg.org), ongewijzigd, onder de GNU Lesser General Public License, versie 2.1 of later. De broncode is [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz) en elke release bevat de broncode in `Whirl-<version>-media-sources.zip`.
 - FFmpeg wordt geleverd met LAME, libopus, libvorbis, libogg, libvpx, libwebp, dav1d, zlib en de mingw-w64-runtime, elk onder de eigen licentie.
 - De add-ons maken geen deel uit van het installatiebestand; je downloadt ze in Instellingen. Het zijn yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), de modellen van Real-ESRGAN (BSD-3-Clause) en 4xHFA2k van Philip Hofmann (CC BY 4.0, omgezet naar ncnn).

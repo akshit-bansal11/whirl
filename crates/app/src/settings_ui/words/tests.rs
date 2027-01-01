@@ -1,5 +1,5 @@
 use whirl_core::defaults::defaults;
-use whirl_core::editor::{self, Spot};
+use whirl_core::editor::{self, Dest, Spot};
 use whirl_core::validate::validate;
 
 use super::*;
@@ -12,7 +12,7 @@ fn every_offered_tile_makes_an_item_that_can_be_saved() {
         let mut model = Model::new(defaults());
         model.select(Spot::Slot(1), false);
         model.delete(Spot::Slot(1));
-        model.add(tile, Spot::Slot(1));
+        model.add(tile, Dest::Before(Spot::Slot(1)));
         assert!(validate(model.config()).is_ok(), "{tile:?}");
         let slot = editor::slot(model.config(), &model.wheel, 1).expect("item");
         if let Body::Action(action) = &slot.body {

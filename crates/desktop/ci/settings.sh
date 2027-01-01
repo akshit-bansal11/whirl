@@ -98,7 +98,7 @@ pid=$!
 check "starts" seen "ready"
 stop
 printf 'x\n' > "$work/picked.txt"
-jq '.sets[0].slots[0] = {id: "folder", label: "Folder", icon: "Folder",
+jq '.sets[0].slots[0] = {id: "folder", label: "Folder", icon: "lib:folder",
   body: {action: {kind: "open", target: "/tmp"}}}' "$config" > "$config.new" && mv "$config.new" "$config"
 "$bin/whirl" --settings &
 pid=$!
@@ -153,6 +153,9 @@ for scheme in 1 2; do
   click Converter
   sleep 2
   shot "converter-$name"
+  click Add-ons
+  sleep 1
+  shot "addons-$name"
   close || failed=1
 done
 printf '1' > "$work/picked.txt.scheme"

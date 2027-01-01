@@ -228,7 +228,7 @@ impl Menu {
 fn picture() -> Vec<(i32, i32, Vec<u8>)> {
     const SIDE: u32 = 22;
     let white = Colours::slate().text;
-    let Some(surface) = Renderer::without_fonts().glyph("AppWindow", SIDE, white, false) else {
+    let Some(surface) = Renderer::without_fonts().glyph("lib:dial", SIDE, white, false) else {
         return Vec::new();
     };
     let mut bytes = vec![0; (SIDE * SIDE * 4) as usize];

@@ -212,6 +212,9 @@ pub(super) fn can_encode(ctx: &Ctx, codec: &str) -> bool {
 }
 
 fn missing_encoder(codec: &str) -> Error {
+    if codec == "h264" && encoders::can_get_h264() {
+        return Error::new(encoders::GET_H264);
+    }
     if cfg!(not(windows)) {
         let system = if cfg!(target_os = "macos") {
             "This Mac"

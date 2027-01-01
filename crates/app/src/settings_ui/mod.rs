@@ -2,6 +2,7 @@
 //! of each system draws it.
 
 pub mod addons_page;
+pub mod drag;
 pub mod drop;
 pub mod form;
 pub mod layout;
@@ -14,9 +15,6 @@ pub mod words;
 use whirl_core::editor;
 
 use crate::settings::Icon;
-
-/// The label of an empty place of the wheel's picture.
-pub const PLUS: &str = "+";
 
 /// The icons that come with Whirl.
 pub fn builtin_icons() -> Vec<Icon> {

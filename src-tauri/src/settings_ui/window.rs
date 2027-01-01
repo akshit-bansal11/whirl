@@ -9,7 +9,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock, mpsc};
 
-use whirl_core::editor::{self, Spot};
+use whirl_core::editor::{self, Dest};
 use whirl_core::wheel_state::State as Wheel;
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
@@ -49,12 +49,13 @@ use windows::core::{HSTRING, PCWSTR, Result, w};
 use super::Shared;
 use super::canvas;
 use super::controls::*;
-use super::form::{Cmd, Field, Item, Model, Page, Tile, Value};
+use super::form::{Cmd, Field, Item, Model, Page, Value};
 use super::look::Look;
 use super::{grid, slide, system};
 use crate::paint::{Colours, Frame, Painter, Surface};
 use crate::settings::App;
-use whirl_app::settings_ui::session::{self, Effect, Session, Timer, Work};
+use whirl_app::settings_ui::drag::{Carried, Drag, Rest, SLOP};
+use whirl_app::settings_ui::session::{self, Effect, Keyboard, Session, Timer, Work};
 use whirl_app::settings_ui::wheel::{self, Target};
 
 mod commands;
@@ -70,10 +71,10 @@ use commands::{chord, recorder};
 use commands::{command, run};
 use drag::{cancel_drag, drag_move, dropped, forget, point_of, release, rest};
 pub use drag::{press_canvas, press_tile};
-use draw::{animate, colours, custom_draw, draw_wheel_again};
-pub use draw::{paint_canvas, paint_grid, scaled};
+use draw::{animate, colours, custom_draw, draw_preview, draw_wheel_again};
+pub use draw::{paint_canvas, paint_grid, paint_preview, scaled};
 
-use save::{act, close_dialog, close_window, load, now, start_timer, stop_timer, work};
+use save::{act, close_dialog, close_window, load, now, perform, start_timer, stop_timer, work};
 use view::refresh;
 
 // Messages of our own, from WM_APP.
@@ -120,7 +121,6 @@ const ID_PANEL: usize = 122;
 const TIMER: usize = 1;
 /// A drag resting on a submenu opens it.
 const REST_TIMER: usize = 2;
-const REST_MS: u32 = 350;
 const ANIMATION_TIMER: usize = 3;
 /// Closes the dialog that is open, so that the window can follow it.
 const DIALOG_TIMER: usize = 4;
@@ -131,8 +131,6 @@ const POPUP: u32 = 0x8000_0000;
 const BORDER: u32 = 0x0080_0000;
 const SS_CENTER: u32 = 0x1;
 const SS_RIGHT: u32 = 0x2;
-/// How far the pointer goes before a press is a drag, in logical units.
-const SLOP: i32 = 6;
 
 // Notifications.
 const EN_CHANGE: u32 = 0x300;
@@ -189,29 +187,14 @@ struct Art {
     painter: Option<Painter>,
     /// The wheel on screen, and what it was drawn from.
     wheel: Option<(Wheel, Surface)>,
+    /// The wheel in the user's look, while the General page shows it. A painter of its own:
+    /// the editor's wheel stays in Whirl's own look.
+    preview: Option<(Painter, Surface)>,
     /// Where each item came from, while they slide to their places.
     slide: slide::Shift,
     /// A ring is on its way out of its slot.
     opening: bool,
     since: Option<std::time::Instant>,
-}
-
-/// What a drag carries.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Carried {
-    Item(Spot),
-    New(Tile),
-}
-
-/// The button held down on something that can be dragged.
-#[derive(Clone, Copy)]
-struct Drag {
-    what: Carried,
-    from: POINT,
-    /// The pointer has gone far enough for it to be a drag.
-    moving: bool,
-    over: Option<Target>,
-    ghost: HWND,
 }
 
 struct Win {
@@ -225,6 +208,8 @@ struct Win {
     state: RefCell<State>,
     art: RefCell<Art>,
     drag: Cell<Option<Drag>>,
+    /// The label that follows the pointer during a drag.
+    ghost: Cell<HWND>,
     /// A dialog of ours is open.
     modal: Cell<bool>,
     /// A close that waits for the dialog to be gone.
@@ -406,6 +391,7 @@ pub fn create(app: Arc<dyn App>, forced_dpi: Option<u32>, shared: Arc<Shared>) -
         state: RefCell::new(state),
         art: RefCell::default(),
         drag: Cell::new(None),
+        ghost: Cell::default(),
         modal: Cell::new(false),
         closing: Cell::new(false),
         waiting_dpi: Cell::new(0),
@@ -717,29 +703,22 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
             LRESULT(0)
         }
         APP_LEFT => {
-            // Not left when the keyboard is in the same field, made again.
             // SAFETY: a plain query.
             let focus = unsafe { GetFocus() };
-            // Nor when another program took the keyboard: it comes back to the field.
-            let still =
-                focus.is_invalid()
-                    || win.state.try_borrow().is_ok_and(|state| {
-                        state.panel.items.iter().zip(&state.panel.controls).any(
-                            |(item, control)| {
-                                control.window == focus
-                                    && matches!(
-                                        item,
-                                        Item::Edit {
-                                            field: Field::Value(_),
-                                            ..
-                                        }
-                                    )
-                            },
-                        )
-                    });
-            if !still {
-                act(win, Session::field_left);
-            }
+            let keyboard = if focus.is_invalid() {
+                Keyboard::Elsewhere
+            } else {
+                Keyboard::Ours(win.state.try_borrow().ok().and_then(|state| {
+                    let panel = state.panel.items.iter().zip(&state.panel.controls);
+                    panel
+                        .filter(|(_, control)| control.window == focus)
+                        .find_map(|(item, _)| match item {
+                            Item::Edit { field, .. } => Some(*field),
+                            _ => None,
+                        })
+                }))
+            };
+            act(win, |session| session.field_left(keyboard));
             LRESULT(0)
         }
         APP_FORGET => {

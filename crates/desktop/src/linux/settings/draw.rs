@@ -564,6 +564,8 @@ impl Painter<'_> {
                 self.paragraph(Font::Body, text, r, colour, Align::Left);
             }
             Item::Label(_) => {}
+            // The picture of the wheel comes with the shared renderer of it.
+            Item::Preview => self.fill(r, 7, pal.soft),
             Item::Hint(text) => self.paragraph(Font::Body, text, r, pal.hint, Align::Left),
             Item::Error(text) => self.paragraph(Font::Body, text, r, pal.error, Align::Left),
             Item::Status { text, error } => {
@@ -691,7 +693,7 @@ impl Painter<'_> {
                                 (tile.icon(), shade(HUE[at % HUE.len()], pal.tint))
                             }
                             Cmd::Bin => ("Trash2", pal.hint),
-                            _ => ("LayoutGrid", pal.hint),
+                            _ => ("lib:dial", pal.hint),
                         };
                         if *cmd != Cmd::Bin || hot {
                             let body = Rect {

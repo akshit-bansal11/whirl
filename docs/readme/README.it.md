@@ -1,4 +1,4 @@
-<!-- source: sha256:fd21bab79a59 -->
+<!-- source: sha256:c6927e65d5cf -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Un menu rotondo per Windows che si apre al puntatore del mouse: apri app, esegui comandi, agisci sul testo selezionato e converti file.</p>
@@ -17,7 +17,7 @@
 <p align="center">Tradotto con l'aiuto dell'IA. Il <a href="../../README.md">README in inglese</a> è la versione più recente.</p>
 <!-- languages:end -->
 
-<p align="center"><img src="../../assets/wheel-full.png" width="520" alt="La ruota di Whirl: otto posti rotondi per app, cartelle, comandi e altro ancora."></p>
+<p align="center"><img src="../../assets/wheel-full.png" width="520" alt="La ruota di Whirl: da 1 a 10 elementi che riempiono il cerchio, per app, cartelle, comandi e altro ancora."></p>
 
 ## Perché Whirl
 
@@ -26,7 +26,7 @@ Le cose che usi più spesso sono a un tasto e un movimento di distanza, ovunque 
 ## Funzionalità
 
 - Apri app, file, cartelle e siti web, esegui comandi e invia scorciatoie da tastiera.
-- Sottomenu: un posto sulla ruota può contenerne fino ad altri otto.
+- Sottomenu: un elemento può contenerne fino ad altri 10, e ciascuno di questi fino a 5 su un terzo livello.
 - Una ruota diversa per il testo selezionato e una per ogni app che scegli.
 - Un convertitore integrato: trascina i file su un formato.
 - Le tue icone. Le app mostrano la propria icona e i siti web mostrano la propria.
@@ -150,7 +150,7 @@ Una stella, una segnalazione di bug o parlarne con qualcuno aiuta altrettanto.
 
 ## Riconoscimenti
 
-- Icone da [Lucide](https://lucide.dev) (ISC). Parte di esse proviene da [Feather](https://github.com/feathericons/feather) (MIT).
+- Icone dalla libreria di icone del progetto. Alcune sono ridisegnate da [Lucide](https://lucide.dev) (ISC), in parte derivate da [Feather](https://github.com/feathericons/feather) (MIT).
 - Il convertitore usa [FFmpeg](https://ffmpeg.org), senza modifiche, sotto la GNU Lesser General Public License, versione 2.1 o successiva. Il codice sorgente è [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz) e ogni release include i sorgenti in `Whirl-<version>-media-sources.zip`.
 - FFmpeg include LAME, libopus, libvorbis, libogg, libvpx, libwebp, dav1d, zlib e il runtime mingw-w64, ciascuno sotto la propria licenza.
 - I componenti aggiuntivi non fanno parte del programma di installazione; li scarichi in Impostazioni. Sono yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), i modelli Real-ESRGAN (BSD-3-Clause) e 4xHFA2k di Philip Hofmann (CC BY 4.0, convertito in ncnn).

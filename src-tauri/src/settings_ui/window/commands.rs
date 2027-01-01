@@ -1,5 +1,6 @@
 //! What the keys, the buttons and the fields do.
 
+use super::super::form::{self, Recording};
 use super::*;
 
 fn held(key: i32) -> bool {
@@ -27,10 +28,7 @@ pub(super) fn recorder(state: &State, window: HWND) -> Option<Field> {
         .zip(&state.panel.controls)
         .filter(|(_, control)| control.window == window)
         .find_map(|(item, _)| match item {
-            Item::Edit {
-                field: field @ (Field::Shortcut | Field::Keys | Field::StepKeys(_)),
-                ..
-            } => Some(*field),
+            Item::Edit { field, .. } if field.is_recorder() => Some(*field),
             _ => None,
         })
 }
@@ -61,20 +59,18 @@ pub fn before_dialog(window: HWND, message: &MSG) -> bool {
         .ok()
         .and_then(|state| recorder(&state, message.hwnd));
     if let Some(field) = recording {
-        const TAB: u32 = 0x9;
-        const ESCAPE: u32 = 0x1b;
-        const F4: u32 = 0x73;
-        if key == TAB || (key == F4 && alt) {
-            return false;
-        }
-        if key == ESCAPE {
-            // SAFETY: moves on from our own control.
-            unsafe {
-                if let Ok(next) = GetNextDlgTabItem(window, Some(message.hwnd), false) {
-                    let _ = SetFocus(Some(next));
+        match form::recording(key, alt) {
+            Recording::Pass => return false,
+            Recording::Next => {
+                // SAFETY: moves on from our own control.
+                unsafe {
+                    if let Ok(next) = GetNextDlgTabItem(window, Some(message.hwnd), false) {
+                        let _ = SetFocus(Some(next));
+                    }
                 }
+                return true;
             }
-            return true;
+            Recording::Take => {}
         }
         let scan = ((message.lParam.0 >> 16) & 0xff) as u8;
         let extended = message.lParam.0 & (1 << 24) != 0;
@@ -83,9 +79,14 @@ pub fn before_dialog(window: HWND, message: &MSG) -> bool {
         }
         return true;
     }
-    // A held Enter or Escape presses nothing more. In a field of several lines Enter is a new line.
+    // A held Enter, Escape or Delete presses nothing more. In a field of several lines Enter is
+    // a new line, and in any field Delete goes on deleting.
     let repeated = message.lParam.0 & (1 << 30) != 0;
-    if repeated && (key == 0x1b || (key == 0xd && !paragraph(message.hwnd))) {
+    if repeated
+        && (key == 0x1b
+            || (key == 0xd && !paragraph(message.hwnd))
+            || (key == 0x2e && class_of(message.hwnd) != "Edit"))
+    {
         return true;
     }
     // Enter and Escape belong to an open list. The dialog keys would take Enter from it.
@@ -225,10 +226,7 @@ pub(super) fn command(win: &Win, id: usize, code: u32, control: HWND) {
             .find_map(|column| column.control(id))?;
         match item {
             Item::Button { cmd, .. } if code == CLICKED => Some(Told::Press(*cmd)),
-            Item::Edit { field, .. }
-                if code == EN_CHANGE
-                    && !matches!(field, Field::Shortcut | Field::Keys | Field::StepKeys(_)) =>
-            {
+            Item::Edit { field, .. } if code == EN_CHANGE && !field.is_recorder() => {
                 Some(Told::Field(*field))
             }
             Item::Choice { field, .. } if chosen(code, control) => Some(Told::Field(*field)),

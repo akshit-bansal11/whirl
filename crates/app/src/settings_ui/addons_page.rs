@@ -11,6 +11,7 @@ use crate::addons::{claim_change, fault, forget_fault};
 use super::form::{Cmd, Item, Style, button};
 
 const VULKAN: &str = "Needs a graphics card with Vulkan.";
+const CISCO: &str = "OpenH264 Video Codec provided by Cisco Systems, Inc.";
 const RIGHTS: &str = "Only download what you have the right to. Many sites, YouTube among them, \
                       forbid it in their terms.";
 
@@ -192,6 +193,15 @@ impl Addons {
 
     fn row(&self, out: &mut Vec<Item>, i: usize, addon: &AddOn) {
         let name = addon.name;
+        // Nothing for this processor: only the reason, and no button.
+        if addon.files.is_empty() {
+            out.push(Item::Title {
+                name: name.to_owned(),
+                size: String::new(),
+            });
+            out.push(Item::Hint(addon.help.to_owned()));
+            return;
+        }
         let size = megabytes(addon.size());
         out.push(Item::Title {
             name: name.to_owned(),
@@ -240,9 +250,14 @@ impl Addons {
     pub fn items(&self) -> Vec<Item> {
         let mut out = Vec::new();
         for (group, heading, note) in [
+            (Group::Codec, "Video formats", CISCO),
             (Group::Upscaling, "Image upscaling", VULKAN),
             (Group::Video, "Video download", RIGHTS),
         ] {
+            // A system offers only what it can use.
+            if !self.list.iter().any(|addon| addon.group == group) {
+                continue;
+            }
             out.push(Item::Heading(heading.to_owned()));
             for (i, addon) in self.list.iter().enumerate() {
                 if addon.group == group {

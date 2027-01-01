@@ -39,7 +39,7 @@ fn the_two_painters_draw_the_same_wheel() {
     let mut painter = Painter::new().expect("painter");
     let mut renderer = Renderer::new();
     let mut bad = Vec::new();
-    // A light contrast theme, on the states with shades and the thin ring.
+    // A light contrast theme, on the states with shades and the third level.
     let contrast = Colours {
         disc: rgb(0xffffff),
         hub: rgb(0xffffff),

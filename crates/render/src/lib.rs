@@ -20,9 +20,10 @@ use std::path::PathBuf;
 use tiny_skia::{Path, PathBuilder, Transform};
 use whirl_app::look::{
     self, Drawn, Matrix, NOTE_BASELINE, NOTE_FONT, NOTE_LINE, NOTE_SIDE, PICTURE_GROW, Rgba, STILL,
-    about, about_centre, chain,
+    about_centre, chain,
 };
 use whirl_app::motion::{Lit, Pose};
+use whirl_core::config::{IconWeight, MAX_CHILDREN, SLOTS};
 use whirl_core::geometry::{C, CHAR, HUB, R, SIZE, hub_low_text, hub_name, pt, sector, text_width};
 use whirl_core::picture_icon;
 use whirl_core::view::WheelModel;
@@ -42,6 +43,8 @@ use text::{Fonts, Role};
 
 /// Pieces of the hold ring and of the arcs of sectors.
 const QUARTER: f64 = 90.0;
+/// A place for every slot and every item of the open ring, as `shift` counts them.
+const SHIFTS: usize = SLOTS + MAX_CHILDREN;
 
 /// Fonts and what has been made of them and of icons. One is enough for an app: it can be made on
 /// any thread, once, at start.
@@ -52,6 +55,8 @@ pub struct Renderer {
     pub pictures_dir: Option<PathBuf>,
     /// Where the person's own icons are.
     pub own_dir: Option<PathBuf>,
+    /// The weight of the library icons, else the one the config says.
+    pub weight: Option<IconWeight>,
 }
 
 /// Adds the arc of radius `r` around the middle from angle `from` to angle `to` (0 is up,
@@ -102,7 +107,7 @@ struct Scene<'a> {
     /// A contrast theme: every icon takes the colour it is given.
     system: bool,
     /// How far each item is from its place: the slots, then the places of the open ring.
-    shift: [(f32, f32); 16],
+    shift: [(f32, f32); SHIFTS],
     /// Which of a sector is drawn: `ALL`, `BODY` or `CONTENT`.
     part: u8,
 }
@@ -219,7 +224,7 @@ impl Scene<'_> {
             local,
         } = ink;
         // A picture comes with the icon that stands in for it: "auto:0123456789abcdef|Globe".
-        let (name, stand_in) = name.split_once('|').unwrap_or((name, "AppWindow"));
+        let (name, stand_in) = name.split_once('|').unwrap_or((name, "lib:app-window"));
         let name = match picture_icon::id(name) {
             Some(id) => {
                 // A picture keeps its own colours, so it is faded instead.
@@ -255,6 +260,7 @@ impl Scene<'_> {
             phase,
             self.renderer.own_dir.as_deref(),
             self.system,
+            self.renderer.weight.unwrap_or_else(look::weight),
         ) else {
             return;
         };
@@ -362,14 +368,13 @@ impl Scene<'_> {
             // `text` makes a wider one smaller, to the wheel font's width.
             f64::from(line.width).min(text_width(text, font))
         });
-        // The line of the thin ring turns along the arc.
-        let turn = about((place.x, place.icon_y), 1.0, place.turn);
-        let with = ink(style.ink, opacity, chain(turn, upright));
+        let with = ink(style.ink, opacity, upright);
         self.icon(&item.icon, (place.x, place.icon_y), place.icon, faded, with);
+        let words = ink(style.name, opacity, upright);
         let at = (place.text_x, place.text_y);
-        self.text(&place.label, at, place.font, false, with);
+        self.text(&place.label, at, place.font, false, words);
         let below = (place.text_x, place.text_y + place.line);
-        self.text(&place.more, below, place.font, false, with);
+        self.text(&place.more, below, place.font, false, words);
     }
 
     /// The pages and rings, from the oldest to the newest.
@@ -455,7 +460,7 @@ impl Scene<'_> {
             let (local, upright) = look::fan_turn(drawn, from, out);
             // A ring on its way back has nothing that slides.
             let (dx, dy) = pose
-                .and_then(|_| self.shift.get(8 + i).copied())
+                .and_then(|_| self.shift.get(SLOTS + i).copied())
                 .unwrap_or_default();
             let upright = chain([1.0, 0.0, 0.0, 1.0, dx, dy], upright);
             // The child whose options are showing stays lit, as the slot of a ring does.
@@ -571,6 +576,7 @@ impl Renderer {
             icons: Icons::default(),
             pictures_dir: None,
             own_dir: None,
+            weight: None,
         }
     }
 
@@ -583,7 +589,7 @@ impl Renderer {
         frame: Frame,
         colours: &Colours,
     ) -> Option<Rect> {
-        self.draw_shifted(surface, state, frame, colours, [(0.0, 0.0); 16])
+        self.draw_shifted(surface, state, frame, colours, [(0.0, 0.0); SHIFTS])
     }
 
     /// `draw` with items away from their places, for the settings, where they slide.
@@ -593,7 +599,7 @@ impl Renderer {
         state: &State,
         frame: Frame,
         colours: &Colours,
-        shift: [(f32, f32); 16],
+        shift: [(f32, f32); SHIFTS],
     ) -> Option<Rect> {
         let k = surface.size() as f32 / SIZE as f32;
         let grow = 0.96 + 0.04 * frame.enter;
@@ -644,7 +650,7 @@ impl Renderer {
             base: STILL,
             scale: 1.0,
             system: contrast,
-            shift: [(0.0, 0.0); 16],
+            shift: [(0.0, 0.0); SHIFTS],
             part: ALL,
         };
         let middle = size as f32 / 2.0;
@@ -695,5 +701,61 @@ impl Renderer {
 impl Default for Renderer {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod icon_sheet {
+    use super::*;
+    use tiny_skia::{Color, Pixmap, PixmapPaint, Transform};
+
+    /// Every shipped icon with its name, in each weight, at 24 and 12 pixels on the dark ground, for a
+    /// person to look at.
+    #[test]
+    fn a_sheet_of_every_icon() {
+        sheet(IconWeight::Normal, "icon-sheet.png");
+        sheet(IconWeight::Thin, "icon-sheet-thin.png");
+        sheet(IconWeight::Bold, "icon-sheet-bold.png");
+    }
+
+    fn sheet(weight: IconWeight, file: &str) {
+        const COLUMNS: usize = 14;
+        const CELL: (f32, f32) = (150.0, 62.0);
+        let names = whirl_core::library_names::LIBRARY;
+        let rows = names.len().div_ceil(COLUMNS);
+        let side = (COLUMNS as f32 * CELL.0).max(rows as f32 * CELL.1) as u32;
+        let colours = Colours::slate();
+        let mut renderer = Renderer::new();
+        renderer.weight = Some(weight);
+        let mut surface = Surface::new(side).expect("surface");
+        let mut scene = Scene {
+            renderer: &mut renderer,
+            items: Vec::new(),
+            base: STILL,
+            scale: 1.0,
+            system: false,
+            shift: [(0.0, 0.0); SHIFTS],
+            part: ALL,
+        };
+        let with = ink(colours.text, 1.0, STILL);
+        for (at, (name, _)) in names.iter().enumerate() {
+            let x = (at % COLUMNS) as f32 * CELL.0 + CELL.0 / 2.0;
+            let y = (at / COLUMNS) as f32 * CELL.1;
+            let stored = format!("lib:{name}");
+            scene.icon(&stored, (x - 14.0, y + 20.0), 24.0, 1.0, with);
+            scene.icon(&stored, (x + 18.0, y + 20.0), 12.0, 1.0, with);
+            scene.text(name, (x, y + 50.0), 11.0, false, with);
+        }
+        surface.show(scene.items);
+        let mut under = Pixmap::new(side, side).expect("picture");
+        let disc = colours.disc;
+        under.fill(Color::from_rgba(disc.r, disc.g, disc.b, 1.0).expect("colour"));
+        let over = surface.pixmap().expect("pixels").as_ref();
+        let how = PixmapPaint::default();
+        under.draw_pixmap(0, 0, over, &how, Transform::identity(), None);
+        let out =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/pictures-portable");
+        std::fs::create_dir_all(&out).expect("folder");
+        under.save_png(out.join(file)).expect("png");
     }
 }

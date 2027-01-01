@@ -69,6 +69,8 @@ enum Msg {
     Work(Work),
     /// The window is asked for again.
     Show,
+    /// Show the Add-ons page.
+    Addons,
     /// Close, and then do this, unless the person keeps the window.
     Close(Then),
     Picked(Pick, Option<String>),
@@ -94,6 +96,14 @@ pub fn open(app: AppState) {
     if started.is_err() {
         tracing::warn!("settings failed: no thread");
         *open = None;
+    }
+}
+
+/// Opens the settings on the Add-ons page.
+pub fn open_addons(app: AppState) {
+    open(app);
+    if let Some(sender) = OPEN.lock().unwrap_or_else(PoisonError::into_inner).as_ref() {
+        let _ = sender.send(Msg::Addons);
     }
 }
 
@@ -220,6 +230,8 @@ struct Win {
     dead: Option<u32>,
     /// What Whirl has on the primary selection.
     primary: String,
+    /// What was copied, where this window holds the clipboard itself.
+    copied: String,
     save_at: Option<Instant>,
     blink_at: Option<Instant>,
     typed_at: Instant,
@@ -276,7 +288,7 @@ fn program_of(path: PathBuf) -> PathBuf {
 fn put_icon(conn: &RustConnection, window: Window, atom: Atom, renderer: &mut Renderer) -> R<()> {
     const SIDE: u32 = 48;
     let amber = whirl_app::look::rgb(0xf0b429);
-    let surface = renderer.glyph("AppWindow", SIDE, amber, false);
+    let surface = renderer.glyph("lib:app-window", SIDE, amber, false);
     let Some(pixels) = surface.as_ref().and_then(|s| s.pixmap()) else {
         return Ok(());
     };
@@ -441,6 +453,7 @@ impl Win {
             clicked: (0, 0, 0, 0),
             dead: None,
             primary: String::new(),
+            copied: String::new(),
             save_at: None,
             blink_at: None,
             typed_at: now,
@@ -541,6 +554,10 @@ impl Win {
                     let effects = self.session.shown_again();
                     self.perform(effects);
                 }
+            }
+            Msg::Addons => {
+                let effects = self.session.press(Cmd::Addons);
+                self.perform(effects);
             }
             Msg::Close(then) => {
                 self.then.push(then);
@@ -892,9 +909,9 @@ impl Win {
                         self.change(field, Value::Text(text));
                     }
                 }
-                Edit::Copy(text) => copy(&text),
+                Edit::Copy(text) => self.copy(text),
                 Edit::Cut(cut) => {
-                    copy(&cut);
+                    self.copy(cut.clone());
                     if let Some(text) = self.value() {
                         self.change(field, Value::Text(text));
                     }
@@ -936,8 +953,13 @@ impl Win {
             x.atoms.CLIPBOARD
         };
         // Asked of itself, this thread would wait for itself.
-        if primary && x.owner(selection) == self.window {
-            return self.primary.clone();
+        if x.owner(selection) == self.window {
+            let held = if primary {
+                &self.primary
+            } else {
+                &self.copied
+            };
+            return held.clone();
         }
         let bytes = x.selection(selection, x.atoms.UTF8_STRING);
         String::from_utf8_lossy(&bytes.unwrap_or_default()).into_owned()
@@ -973,12 +995,34 @@ impl Win {
         }
     }
 
-    fn give_primary(&self, e: &SelectionRequestEvent) {
+    /// By the wheel's connection, which keeps it after this window has gone. On Wayland there
+    /// is no wheel window to own it and nobody reads that connection, so this one does.
+    fn copy(&mut self, text: String) {
+        let x = x::get();
+        let done = if x.wheel() == NONE {
+            self.copied = text;
+            self.conn
+                .set_selection_owner(self.window, self.atoms.CLIPBOARD, CURRENT_TIME)
+                .is_ok()
+        } else {
+            x.set_clipboard(&text).is_ok()
+        };
+        if !done {
+            tracing::warn!("nothing copied");
+        }
+    }
+
+    fn give_selection(&self, e: &SelectionRequestEvent) {
         let a = &self.atoms;
         let property = if e.property == NONE {
             e.target
         } else {
             e.property
+        };
+        let held = if e.selection == a.CLIPBOARD {
+            &self.copied
+        } else {
+            &self.primary
         };
         let text = [a.UTF8_STRING, a.TEXT_PLAIN, AtomEnum::STRING.into()];
         let given = if e.target == a.TARGETS {
@@ -999,7 +1043,7 @@ impl Win {
                     e.requestor,
                     property,
                     e.target,
-                    self.primary.as_bytes(),
+X
                 )
                 .is_ok()
         } else {
@@ -1057,8 +1101,9 @@ impl Win {
                     self.keymap = keymap;
                 }
             }
-            Event::SelectionRequest(e) => self.give_primary(&e),
-            Event::SelectionClear(_) => self.primary = String::new(),
+            Event::SelectionRequest(e) => self.give_selection(&e),
+            Event::SelectionClear(e) if e.selection == self.atoms.CLIPBOARD => self.copied.clear(),
+            Event::SelectionClear(_) => self.primary.clear(),
             Event::KeyPress(e) if !self.modal => {
                 self.touched();
                 self.moving(|win| win.key(e.detail, u16::from(e.state)));
@@ -1617,11 +1662,6 @@ impl Win {
     }
 }
 
-fn copy(text: &str) {
-    if x::get().set_clipboard(text).is_err() {
-        tracing::warn!("nothing copied");
-    }
-}
 
 /// Without a file chooser there is no button that would ask for one: the fields stay.
 fn without_chooser(panel: &mut Vec<Item>) {

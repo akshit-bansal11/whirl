@@ -8,11 +8,11 @@ use std::sync::Arc;
 
 use resvg::usvg;
 use tiny_skia::{Pixmap, Transform};
-use whirl_app::icons::{ICONS, Shape};
 use whirl_app::library_icons::DRAWINGS;
-use whirl_app::look::PICTURE_SIDE;
+use whirl_app::look::{self, PICTURE_SIDE};
 use whirl_app::own_icons;
 use whirl_app::svg::Segment;
+use whirl_core::config::IconWeight;
 use whirl_core::icon_name::{self, IconName};
 use whirl_core::library_names::LIBRARY;
 
@@ -66,17 +66,27 @@ const STROKE: &str =
     r##"fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round""##;
 
 /// The elements of the icon `name` on the 24 x 24 grid, and whether it keeps its colours.
-fn body(name: &str, own_dir: Option<&Path>, system: bool) -> Option<(String, bool)> {
+fn body(
+    name: &str,
+    own_dir: Option<&Path>,
+    system: bool,
+    weight: IconWeight,
+    side: f32,
+) -> Option<(String, bool)> {
     let mut out = String::new();
     match icon_name::parse(name) {
         Some(IconName::Library(plain)) => {
             let at = LIBRARY.iter().position(|(known, _)| *known == plain)?;
-            let (strokes, fills) = DRAWINGS[at];
+            let (strokes, fills) = DRAWINGS[at][weight as usize];
+            let width = look::line_width(weight, side);
             for d in fills {
                 let _ = write!(out, r##"<path fill="#fff" fill-rule="evenodd" d="{d}"/>"##);
             }
             if !strokes.is_empty() {
-                let _ = write!(out, r#"<path {STROKE} stroke-width="1.5" d="{strokes}"/>"#);
+                let _ = write!(
+                    out,
+                    r#"<path {STROKE} stroke-width="{width}" d="{strokes}"/>"#
+                );
             }
             return Some((out, false));
         }
@@ -98,21 +108,8 @@ fn body(name: &str, own_dir: Option<&Path>, system: bool) -> Option<(String, boo
         }
         _ => {}
     }
-    let find = |wanted: &str| ICONS.iter().find(|(name, _)| *name == wanted);
-    let (_, shapes) = find(name).or_else(|| find("Circle"))?;
-    let _ = write!(out, r#"<g {STROKE} stroke-width="2">"#);
-    for shape in *shapes {
-        let _ = match *shape {
-            Shape::Path(d) => write!(out, r#"<path d="{d}"/>"#),
-            Shape::Circle(cx, cy, r) => write!(out, r#"<circle cx="{cx}" cy="{cy}" r="{r}"/>"#),
-            Shape::Rect(x, y, w, h, r) => write!(
-                out,
-                r#"<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{r}"/>"#
-            ),
-        };
-    }
-    out.push_str("</g>");
-    Some((out, false))
+    // A missing name, or a damaged own icon, is drawn as the circle.
+    body("lib:circle", None, system, weight, side)
 }
 
 impl Icons {
@@ -136,9 +133,10 @@ impl Icons {
         (fx, fy): (f32, f32),
         own_dir: Option<&Path>,
         system: bool,
+        weight: IconWeight,
     ) -> Option<Glyph> {
         let key = (
-            name.to_owned(),
+            format!("{}{name}", weight as u8),
             side.to_bits(),
             fx.to_bits(),
             fy.to_bits(),
@@ -148,7 +146,7 @@ impl Icons {
             return glyph.clone();
         }
         let draw = || {
-            let (body, own) = body(name, own_dir, system)?;
+            let (body, own) = body(name, own_dir, system, weight, side)?;
             let svg = format!(
                 r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">{body}</svg>"#
             );
