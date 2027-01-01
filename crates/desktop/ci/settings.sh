@@ -229,6 +229,10 @@ check "a submenu from the row of new items" deep '.sets[0].slots | length == 5'
 drag "$(item Command)" "$(item Submenu)"
 check "an item is dragged into the submenu" deep '[.sets[0].slots[].body.ring // empty | .[].label] | index("Command") != null'
 shot settings-editor-submenu
+drag "$(sub Command)" "$(between "$(item A)" "$(item B)")"
+check "and out of it again" deep '[.sets[0].slots[].label] | index("Command") != null'
+"$poke" tap:6:$cmd sleep:1500
+check "undo puts it back" deep '[.sets[0].slots[].label] | index("Command") == null'
 drag "$(pos Submenu)" "$(item Submenu)"
 check "a submenu inside the submenu" deep '[.sets[0].slots[].body.ring // empty | .[] | has("items")] | any'
 # The new submenu shows its own level: closed, so that its neighbours are on the ring again.
@@ -240,6 +244,10 @@ drag "$(item B)" "$(pos Bin)"
 check "the bin takes an item" deep '.sets[0].slots | length == 3'
 "$poke" tap:6:$cmd sleep:1500
 check "undo brings it back" deep '.sets[0].slots | length == 4'
+click 'Change icon'
+check "the icon box opens the library" there 'Search icons'
+shot settings-editor-icons
+click 'Change icon'
 named editor
 cp "$config" "$out/settings-editor.json"
 shut

@@ -108,6 +108,22 @@ pub(super) fn decorate(win: &Win, column: usize, view: &AnyObject, item: &Item) 
     };
     let (_, dark) = looks(win);
     let grey = 0x8a8f98;
+    // The box beside the name shows the icon of the item; pressing it opens the choice.
+    if matches!(style, Style::Icon) {
+        let icon = win.session.try_borrow().ok().and_then(|s| {
+            let face = s.model().and_then(Model::face)?;
+            Some(face.icon.to_owned())
+        });
+        if let Some(icon) = icon {
+            let ink = if dark { 0xf2f4f8 } else { 0x14181f };
+            set_image(view, glyph(win, &icon, 28, ink).as_ref());
+            // SAFETY: a button; NSImageOnly.
+            unsafe {
+                let _: () = msg_send![view, setImagePosition: 1usize];
+            }
+        }
+        return;
+    }
     let (name, points, ink, place) = match style {
         Style::Tile(_) if column == TRAY => {
             let (name, ink) = match cmd {

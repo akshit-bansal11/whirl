@@ -289,6 +289,11 @@ drag "row$((command + 1))" "row$((sub + 1))"
 check "an item is dragged into the submenu" saved "$inside | split(\",\") | index(\"Command\") != null" true
 check "and the wheel has one fewer" saved '.sets[0].slots | length' 4
 shot editor-submenu
+inner=$(jq '[.sets[0].slots[].body.ring // empty | .[].label] | index("Command")' "$config")
+drag "kid$inner" gap0
+check "and out of it again" saved '[.sets[0].slots[].label] | index("Command") != null' true
+xdotool key ctrl+z
+check "undo puts it back" saved '.sets[0].slots | length' 4
 sub=$(jq '[.sets[0].slots[].body | has("ring")] | index(true)' "$config")
 drag Submenu "row$((sub + 1))"
 check "a submenu inside the submenu" saved '[.sets[0].slots[].body.ring // empty | .[] | has("items")] | any' true
@@ -316,6 +321,28 @@ click row1
 xdotool key ctrl+Down
 sleep 1
 check "Ctrl+Down moves an item" test "$(jq -r "$names" "$config")" != "$before_keys"
+# Another program, beside the settings window, drags a file onto the wheel.
+printf 'x\n' > "$work/dropped.txt"
+python3 "$ci/source.py" "$work/dropped.txt" small > "$out/settings-source.log" 2>&1 &
+source_pid=$!
+swid=$(timeout 15 xdotool search --sync --onlyvisible --name '^source$' | head -1)
+sleep 1
+xdotool mousemove --window "$swid" 60 60 mousedown 1
+for i in $(seq 40); do
+  xdotool mousemove --window "$swid" $((100 + i % 2 * 20)) 100
+  sleep 0.2
+  grep -qF "drag began" "$out/settings-source.log" && break
+done
+read -r u v <<< "$(at gap0)"
+xdotool mousemove --window "$wid" $((u + 2)) "$v"
+sleep 0.5
+xdotool mousemove --window "$wid" "$u" "$v"
+sleep 0.5
+shot editor-file-drop
+xdotool mouseup 1
+check "a file from another program lands on the wheel" saved \
+  "[.sets[0].slots[].body.action.target // empty] | index(\"$work/dropped.txt\") != null" true
+kill "$source_pid" 2> /dev/null
 cp "$config" "$out/settings-editor.json"
 close || failed=1
 stop

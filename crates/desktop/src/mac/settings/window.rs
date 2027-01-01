@@ -295,19 +295,10 @@ fn editing(control: &AnyObject) -> bool {
     !editor.is_null()
 }
 
-/// What the window shows of the panel: nothing that only the wheel's picture can do yet.
+/// What the window shows of the panel.
 fn panel_items(items: Vec<Item>) -> Vec<Item> {
     items
         .into_iter()
-        .filter(|item| {
-            !matches!(
-                item,
-                Item::Button {
-                    cmd: Cmd::Icons,
-                    ..
-                }
-            )
-        })
         .map(|item| match item {
             Item::Label(label) if label == "Steps, drag to reorder" => Item::Label("Steps".into()),
             item => item,
@@ -352,6 +343,7 @@ fn make(win: &Win, column: usize, item: &Item) -> Obj {
             let look = match style {
                 _ if column == ROWS => Look::Spot,
                 Style::Nav(_) => Look::Row,
+                Style::Icon => Look::Square,
                 Style::Tile(_) if column == TRAY => Look::Tile,
                 _ => Look::Push,
             };

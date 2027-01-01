@@ -245,6 +245,8 @@ pub enum Look {
     Row,
     /// A tall button of the row of new items.
     Tile,
+    /// The box that shows the icon of an item.
+    Square,
     /// Not seen: a place of the wheel, for the keyboard and a screen reader.
     Spot,
     Check,
@@ -265,7 +267,7 @@ pub fn button(look: Look, target: &AnyObject) -> Obj {
             // Push on push off, recessed.
             Look::Row => (1, 13),
             // Momentary push in, regular square.
-            Look::Tile => (7, 2),
+            Look::Tile | Look::Square => (7, 2),
             // Momentary push in, without a bezel.
             Look::Spot => (7, 0),
             // A switch, which has no bezel.
@@ -274,6 +276,8 @@ pub fn button(look: Look, target: &AnyObject) -> Obj {
         let _: () = msg_send![&*button, setButtonType: kind];
         if look == Look::Spot {
             let _: () = msg_send![&*button, setTransparent: true];
+            // NSFocusRingTypeNone: the wheel marks the slice itself, a square over it would not.
+            let _: () = msg_send![&*button, setFocusRingType: 1usize];
         }
         if bezel != 0 {
             let _: () = msg_send![&*button, setBezelStyle: bezel];
