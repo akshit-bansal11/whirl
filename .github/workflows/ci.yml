@@ -949,7 +949,7 @@ jobs:
 
       - name: A Wayland compositor without a screen
         if: ${{ !cancelled() }}
-        run: sudo apt-get install -y --no-install-recommends sway xwayland grim wtype foot
+        run: sudo apt-get install -y --no-install-recommends sway xwayland grim wtype foot wl-clipboard python3-gi gir1.2-gtk-3.0
 
       - name: Drive the app on Wayland
         if: ${{ !cancelled() }}
@@ -992,9 +992,9 @@ jobs:
 
       - name: The desktop and what drives it
         run: |
-          common="gcc dbus-daemon dbus-tools glib2 python3-gobject gtk3 gdk-pixbuf2 mesa-dri-drivers xdg-desktop-portal xdg-desktop-portal-gtk jq dejavu-sans-fonts xorg-x11-server-Xwayland"
+          common="gcc dbus-daemon dbus-tools glib2 python3-gobject gtk3 gdk-pixbuf2 mesa-dri-drivers xdg-desktop-portal xdg-desktop-portal-gtk jq dejavu-sans-fonts wl-clipboard xorg-x11-server-Xwayland"
           if [ ${{ matrix.desktop }} = kde ]; then
-            dnf install -y -q $common kwin kwin-wayland kglobalacceld kf6-kded plasma-workspace xdg-desktop-portal-kde
+            dnf install -y -q $common kwin kwin-wayland kglobalacceld kf6-kded plasma-workspace xdg-desktop-portal-kde libkscreen
           else
             dnf install -y -q $common gnome-shell gnome-settings-daemon gnome-control-center xdg-desktop-portal-gnome pipewire python3-dbusmock
           fi
@@ -1003,7 +1003,7 @@ jobs:
         run: |
           curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
           . "$HOME/.cargo/env"
-          cargo build --locked --release -p whirl-desktop --features e2e --bin whirl
+          cargo build --locked --release -p whirl-desktop -p whirl-convert --features whirl-desktop/e2e --bins
 
       - name: Build the mouse for KWin
         if: matrix.desktop == 'kde'
