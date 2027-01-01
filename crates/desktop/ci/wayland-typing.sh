@@ -34,6 +34,7 @@ opened=$(count "painted session=")
 "$bin/whirl" --open
 check "opens" seen "painted session=" $((opened + 1))
 sleep 0.7
+[ "${XDG_CURRENT_DESKTOP:-}" = GNOME ] || check "the selected text is seen" seen "selected=true"
 grep -F 'state session=' "$log" | tail -1
 "$bin/whirl" --release
 sleep 3

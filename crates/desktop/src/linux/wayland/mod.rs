@@ -208,9 +208,10 @@ pub fn connect() -> Option<&'static dyn Display> {
     }
     let _ = WAYLAND.set(wayland);
     tracing::info!(
-        "backend=wayland viewporter={} fractional={}",
+        "backend=wayland viewporter={} fractional={} data-control={}",
         wayland.globals.viewporter.is_some(),
-        wayland.globals.fractional.is_some()
+        wayland.globals.fractional.is_some(),
+        wayland.globals.control.is_some()
     );
     Some(wayland)
 }
@@ -450,7 +451,9 @@ impl Display for Wayland {
     }
 
     fn front(&self, _front: isize) -> (Option<String>, Option<String>) {
-        (self.selected(), None)
+        let selected = self.selected();
+        tracing::info!("selected={}", selected.is_some());
+        (selected, None)
     }
 
     fn clipboard_files(&self) -> Result<Vec<PathBuf>, String> {
