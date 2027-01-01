@@ -573,7 +573,14 @@ pub fn slot_label_sized(a0: f64, a1: f64, label: &str, sizes: Sizes, width: Meas
             FONTS[FONTS.len() - 1]
         };
         let icon = SLOT_ICON * icon;
-        slot_at((a0 + a1) / 2.0, 0.0, (&clip(label, 1), ""), font, icon, sizes)
+        slot_at(
+            (a0 + a1) / 2.0,
+            0.0,
+            (&clip(label, 1), ""),
+            font,
+            icon,
+            sizes,
+        )
     })
 }
 
