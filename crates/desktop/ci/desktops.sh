@@ -25,7 +25,7 @@ mkfifo "$work/input"
 if [ "$desktop" = kde ]; then
   export XDG_CURRENT_DESKTOP=KDE XDG_SESSION_TYPE=wayland KDE_FULL_SESSION=true KDE_SESSION_VERSION=6
   export KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1
-  KWIN_COMPOSE=Q kwin_wayland --virtual --width 1280 --height 800 --socket wayland-1 > "$out/compositor.log" 2>&1 &
+  KWIN_COMPOSE=Q kwin_wayland --virtual --output-count 2 --width 1280 --height 800 --socket wayland-1 > "$out/compositor.log" 2>&1 &
   sleep 6
   export WAYLAND_DISPLAY=wayland-1
   dbus-update-activation-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_RUNTIME_DIR XDG_DATA_HOME KDE_FULL_SESSION KDE_SESSION_VERSION
@@ -39,7 +39,8 @@ else
   sleep 2
   dbus-update-activation-environment WAYLAND_DISPLAY=wayland-1 XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_RUNTIME_DIR XDG_DATA_HOME GDK_BACKEND=wayland
   gsettings set org.gnome.desktop.interface enable-hot-corners false
-  gnome-shell --headless --unsafe-mode --virtual-monitor 1280x800 --wayland-display wayland-1 > "$out/compositor.log" 2>&1 &
+  gsettings set org.gnome.mutter experimental-features "['scale-monitor-framebuffer']"
+  gnome-shell --headless --unsafe-mode --virtual-monitor 1280x800 --virtual-monitor 1280x800 --wayland-display wayland-1 > "$out/compositor.log" 2>&1 &
   sleep 25
   export WAYLAND_DISPLAY=wayland-1
   dbus-update-activation-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_RUNTIME_DIR
@@ -211,6 +212,7 @@ ask_typing() {
 }
 . "$ci/wayland-files.sh"
 . "$ci/wayland-typing.sh"
+. "$ci/wayland-screens.sh"
 
 echo "== tray and second start"
 grep -E "tray registered|no tray" "$log" | tail -1

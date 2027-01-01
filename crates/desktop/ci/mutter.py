@@ -26,10 +26,10 @@ for line in sys.stdin:
     word, *numbers = line.split()
     numbers = [int(n) for n in numbers]
     if word == "move":
-        # only relative motion without a screen stream: to the far corner, then back
-        do("NotifyPointerMotionRelative", "(dd)", 5000.0, 5000.0)
+        # only relative motion without a screen stream: to the top left corner, then out
+        do("NotifyPointerMotionRelative", "(dd)", -9000.0, -9000.0)
         time.sleep(0.2)
-        do("NotifyPointerMotionRelative", "(dd)", numbers[0] - 1279.0, numbers[1] - 799.0)
+        do("NotifyPointerMotionRelative", "(dd)", float(numbers[0]), float(numbers[1]))
     elif word in ("down", "up"):
         do("NotifyPointerButton", "(ib)", 272, word == "down")
     else:

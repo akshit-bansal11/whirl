@@ -41,10 +41,10 @@ sleep 3
 
 if [ -n "${SWAYSOCK:-}" ]; then
   echo "== the open windows"
-  foot --app-id=one > /dev/null 2>&1 &
+  foot --app-id=one --title=one sh -c 'sleep 60' > /dev/null 2>&1 &
   one=$!
   sleep 1
-  foot --app-id=two > /dev/null 2>&1 &
+  foot --app-id=two --title=two sh -c 'sleep 60' > /dev/null 2>&1 &
   two=$!
   sleep 2
   move_to() { echo "move $1 $2" >&9; sleep 0.3; }

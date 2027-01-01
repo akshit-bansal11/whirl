@@ -953,7 +953,7 @@ jobs:
         run: |
           common="gcc dbus-daemon dbus-tools glib2 python3-gobject gtk3 gdk-pixbuf2 mesa-dri-drivers xdg-desktop-portal xdg-desktop-portal-gtk jq dejavu-sans-fonts wl-clipboard"
           if [ ${{ matrix.desktop }} = kde ]; then
-            dnf install -y -q $common kwin kwin-wayland kglobalacceld kf6-kded plasma-workspace xdg-desktop-portal-kde
+            dnf install -y -q $common kwin kwin-wayland kglobalacceld kf6-kded plasma-workspace xdg-desktop-portal-kde libkscreen
           else
             dnf install -y -q $common gnome-shell gnome-settings-daemon gnome-control-center xdg-desktop-portal-gnome pipewire python3-dbusmock
           fi

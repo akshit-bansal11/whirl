@@ -384,7 +384,10 @@ impl Display for Wayland {
         } else {
             scale.ceil()
         };
-        (f64::from(size) * scale).round() as u32
+        let side = (f64::from(size) * scale).round() as u32;
+        #[cfg(feature = "e2e")]
+        tracing::info!("picture side={side}");
+        side
     }
 
     fn present(&self, pixels: &[u8], size: u32, top: u32, height: u32) {
