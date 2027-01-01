@@ -214,9 +214,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for State {
             }
             wl_pointer::Event::Axis {
                 axis:
-                    WEnum::Value(
-                        wl_pointer::Axis::VerticalScroll | wl_pointer::Axis::HorizontalScroll,
-                    ),
+                    WEnum::Value(wl_pointer::Axis::VerticalScroll | wl_pointer::Axis::HorizontalScroll),
                 value,
                 ..
             } if value != 0.0 => {

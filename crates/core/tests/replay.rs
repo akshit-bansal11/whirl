@@ -6,7 +6,7 @@ use serde_json::Value;
 use whirl_core::geometry::{self, Arc, Hit, Ring};
 use whirl_core::view::{ItemRef, Mode, Note, ViewItem, ViewSet, WheelModel, is_converter};
 use whirl_core::wheel_state::{
-    Event, Intent, Key, State, announcement, current, expires, hit_at, hub_text, item_name, marks,
+    Event, Intent, Key, State, announcement, current, expires, hit_at, hub_text, item_name,
     note_of, outer_text, shown, step,
 };
 
@@ -391,14 +391,23 @@ fn observe(state: &State, intent: &Intent) -> String {
         .collect();
     let [top, middle, mut low] = hub_text(state);
     // The recording was made before page dots replaced these hub lines.
-    if let Some(count) = state.model.as_ref().map(|m| m.sets.len()).filter(|&n| n > 1)
-        && marks(state) > 0
+    if let Some(model) = state.model.as_ref().filter(|m| m.sets.len() > 1)
+        && state.query.is_empty()
+        && state.progress.is_none()
+        && model.loading.is_none()
+        && !model.waiting
         && current(state).is_none()
     {
         if middle == "Empty wheel" {
             low = "Scroll for more".to_owned();
         } else if low.is_empty() {
-            low = format!("set {} of {count}", state.set + 1);
+            low = if !model.sets.iter().all(|s| is_converter(&s.id)) {
+                format!("set {} of {}", state.set + 1, model.sets.len())
+            } else if model.mode == Mode::Drag && !state.dropped && !state.taken {
+                "Drop here for more".to_owned()
+            } else {
+                "Scroll for more".to_owned()
+            };
         }
     }
     [

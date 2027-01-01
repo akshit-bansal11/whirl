@@ -499,7 +499,8 @@ async function checkQuick() {
     const asked = readLog().length;
     runPs1(MOUSE_PS1, SECOND_DOT);
     await sleep(500);
-    await waitForMatch(asked, /view set=1 /, 3000, "a page by resting on its dot");
+    // A turn by the dwell timer is no timed input, so only the state line tells.
+    await waitForMatch(asked, /state .*set=more /, 3000, "a page by resting on its dot");
     keys("esc");
     await waitForMatch(from, CLOSE_RE, 3000, "close reason= (dot)");
     keys("alt+q", "up");
