@@ -38,3 +38,29 @@ sleep 0.7
 grep -F 'state session=' "$log" | tail -1
 "$bin/whirl" --release
 sleep 3
+
+if [ -n "${SWAYSOCK:-}" ]; then
+  echo "== the open windows"
+  foot --app-id=one > /dev/null 2>&1 &
+  one=$!
+  sleep 1
+  foot --app-id=two > /dev/null 2>&1 &
+  two=$!
+  sleep 2
+  move_to() { echo "move $1 $2" >&9; sleep 0.3; }
+  move_to 500 400
+  opened=$(count "painted session=")
+  "$bin/whirl" --open
+  check "opens" seen "painted session=" $((opened + 1))
+  sleep 0.7
+  onto Windows
+  sleep 2
+  check "lists the window behind" seen "one@"
+  onto one
+  sleep 0.5
+  "$bin/whirl" --release
+  sleep 2
+  check "switches to it" bash -c 'swaymsg -t get_tree | jq -e ".. | select(.focused? == true and .app_id? == \"one\")" > /dev/null'
+  kill "$one" "$two" 2> /dev/null
+  sleep 1
+fi

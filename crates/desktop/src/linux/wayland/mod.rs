@@ -10,6 +10,7 @@ mod keys;
 mod launch;
 mod reader;
 mod sway;
+mod toplevel;
 mod window;
 
 use std::cell::Cell;
@@ -30,6 +31,7 @@ use wayland_client::{Connection, EventQueue, QueueHandle};
 use wayland_protocols::wp::fractional_scale::v1::client::wp_fractional_scale_manager_v1;
 use wayland_protocols::wp::viewporter::client::wp_viewporter;
 use wayland_protocols::xdg::shell::client::xdg_wm_base;
+use wayland_protocols_wlr::foreign_toplevel::v1::client::zwlr_foreign_toplevel_manager_v1::ZwlrForeignToplevelManagerV1;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1;
 use whirl_app::run::Launch;
 use whirl_app::session::{AppState, DragStep, quick};
@@ -94,6 +96,7 @@ struct Shared {
     copied: Vec<PathBuf>,
     /// The selected text, where the compositor tells it without the keyboard.
     primary: Option<control::Offer>,
+    windows: toplevel::Windows,
 }
 
 pub struct Wayland {
@@ -199,6 +202,14 @@ pub fn connect() -> Option<&'static dyn Display> {
     if let Some(control) = control::Control::bind(&list, &seat, &queue) {
         let _ = wayland.control.set(control);
     }
+    if list
+        .bind::<ZwlrForeignToplevelManagerV1, _, _>(&queue, 1..=3, ())
+        .is_ok()
+    {
+        let mut shared = wayland.shared();
+        shared.windows.seat = Some(seat);
+        shared.windows.known = true;
+    }
     let _ = WAYLAND.set(wayland);
     tracing::info!(
         "backend=wayland viewporter={} fractional={} data-control={}",
@@ -275,6 +286,12 @@ impl Wayland {
             shared.overlay = None;
         }
         size
+    }
+
+    fn switch_to(&self, window: isize) -> bool {
+        let found = self.shared().windows.activate(window);
+        let _ = self.conn.flush();
+        found
     }
 
     fn scale(&self) -> f64 {
@@ -440,7 +457,14 @@ impl Display for Wayland {
     }
 
     fn windows(&self) -> Result<Vec<(isize, String, String)>, String> {
-        Err(no_windows().to_owned())
+        let shared = self.shared();
+        if !shared.windows.known {
+            return Err(no_windows().to_owned());
+        }
+        let open = shared.windows.open.iter();
+        Ok(open
+            .map(|w| (w.id, w.program.clone(), w.title.clone()))
+            .collect())
     }
 
     fn front(&self, _front: isize) -> (Option<String>, Option<String>) {

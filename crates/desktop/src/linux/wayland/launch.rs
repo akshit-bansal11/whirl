@@ -10,7 +10,8 @@ use whirl_app::run::{Launch, Launched, NOT_HERE};
 use whirl_core::config::SystemCommand;
 use whirl_core::keys::Chord;
 
-use super::{OTHER, WAYLAND, no_windows};
+use super::{OTHER, WAYLAND};
+use crate::linux::display::Display as _;
 use crate::linux::open::{open_named, open_path, start, start_entry};
 use crate::linux::remote::{self, Refused};
 use crate::linux::{desktop, portal, system};
@@ -69,13 +70,22 @@ impl Launch for Apps {
         }
     }
 
-    fn window_of(&self, _program: &str) -> Result<Option<isize>, String> {
-        Err(no_windows().to_owned())
+    fn window_of(&self, program: &str) -> Result<Option<isize>, String> {
+        let wanted = program.to_lowercase();
+        let wanted = wanted.strip_suffix(".exe").unwrap_or(&wanted);
+        let windows = WAYLAND.get().ok_or(NOT_HERE)?.windows()?;
+        Ok(windows
+            .into_iter()
+            .find(|(_, name, _)| name.to_lowercase() == wanted)
+            .map(|(id, _, _)| id))
     }
 
     fn focus(&self, window: isize) -> Result<bool, String> {
         // The wheel has gone by now, and the compositor gives the keyboard back by itself.
-        Ok(window == OTHER)
+        Ok(window == OTHER
+            || WAYLAND
+                .get()
+                .is_some_and(|wayland| wayland.switch_to(window)))
     }
 
     fn foreground(&self) -> Result<isize, String> {
