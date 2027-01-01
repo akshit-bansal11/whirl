@@ -261,8 +261,8 @@ The first wheel there leaves out what the system cannot do.
 ### Linux
 
 - Opening, running, converting and system actions depend on your desktop. See [what does not work yet](INSTALL-LINUX.md#what-does-not-work-on-linux-yet).
-- On X11 you can drop files on the wheel, convert copied files, type and paste.
-- On Wayland, typing, pasting, selected text, the list of open windows, the clipboard and dropping files do not work yet.
+- On X11 and Wayland you can drop files on the wheel, convert copied files, type and paste. On Wayland, drag the files, keep holding them, press the shortcut and move the mouse a little. KDE and GNOME ask for permission once before Whirl types.
+- On Wayland, the list of open windows works on sway only, and selected text on sway and KDE only.
 - A password field is known only for programs that report it to the desktop's accessibility service.
 
 ## If something does not work

@@ -1,4 +1,4 @@
-<!-- source: sha256:0d19919b0818 -->
+<!-- source: sha256:af16a3e0def4 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Een rond menu voor Windows, macOS en Linux dat opent bij je muisaanwijzer: open apps, voer opdrachten uit, doe iets met geselecteerde tekst en converteer bestanden.</p>
@@ -105,9 +105,9 @@ Alle toetsen staan in de [gebruikershandleiding](../USER-GUIDE.md#keys).
 
 ## Slepen om te converteren
 
-1. Begin een of meer bestanden te slepen in je bestandsbeheerder (op Linux is hiervoor X11 nodig). Houd de muisknop ingedrukt.
+1. Begin een of meer bestanden te slepen in je bestandsbeheerder. Houd de muisknop ingedrukt.
 2. Druk op **Alt+Q**. Het wiel laat zien wat deze bestanden kunnen worden.
-3. Laat de muisknop los en kies een formaat. Beweeg op een Mac eerst de aanwijzer een beetje, zodat het wiel de bestanden ziet.
+3. Laat de muisknop los en kies een formaat. Beweeg op een Mac, en op Linux met Wayland, eerst de aanwijzer een beetje, zodat het wiel de bestanden ziet.
 
 De nieuwe bestanden worden naast de originelen opgeslagen. De originelen worden niet gewijzigd en er wordt niets overschreven. Het werkt met afbeeldingen, PDF, video, audio, ondertitels, documenten, spreadsheets, data, archieven, e-books, lettertypen, 3D-modellen, kaarten, contacten en tekeningen. De [volledige lijst met formaten](../USER-GUIDE.md#what-it-converts) en de beperkingen staan in de gebruikershandleiding.
 

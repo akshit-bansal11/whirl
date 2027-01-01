@@ -1,16 +1,20 @@
 //! What running an action needs of a Wayland desktop. Opening and starting is as everywhere;
-//! windows, keys and the clipboard are not there yet, and each says so.
+//! keys and text go by the `RemoteDesktop` portal where there is one; other programs' windows
+//! cannot be seen.
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::Command;
 
-use whirl_app::run::{Launch, Launched, NOT_HERE};
+use whirl_app::run::{Launch, Launched, NOT_HERE, PASSWORD};
 use whirl_core::config::SystemCommand;
 use whirl_core::keys::Chord;
 
+use super::{OTHER, WAYLAND};
+use crate::linux::display::Display as _;
 use crate::linux::open::{open_named, open_path, start, start_entry};
-use crate::linux::{desktop, portal, system};
+use crate::linux::remote::{self, Refused};
+use crate::linux::{desktop, portal, secret, system};
 
 pub struct Apps;
 
@@ -66,16 +70,26 @@ impl Launch for Apps {
         }
     }
 
-    fn window_of(&self, _program: &str) -> Result<Option<isize>, String> {
-        Ok(None)
+    fn window_of(&self, program: &str) -> Result<Option<isize>, String> {
+        let wanted = program.to_lowercase();
+        let wanted = wanted.strip_suffix(".exe").unwrap_or(&wanted);
+        let windows = WAYLAND.get().ok_or(NOT_HERE)?.windows()?;
+        Ok(windows
+            .into_iter()
+            .find(|(_, name, _)| name.to_lowercase() == wanted)
+            .map(|(id, _, _)| id))
     }
 
-    fn focus(&self, _window: isize) -> Result<bool, String> {
-        Ok(false)
+    fn focus(&self, window: isize) -> Result<bool, String> {
+        // The wheel has gone by now, and the compositor gives the keyboard back by itself.
+        Ok(window == OTHER
+            || WAYLAND
+                .get()
+                .is_some_and(|wayland| wayland.switch_to(window)))
     }
 
     fn foreground(&self) -> Result<isize, String> {
-        Ok(0)
+        Ok(OTHER)
     }
 
     fn is_ours(&self, _window: isize) -> bool {
@@ -90,15 +104,69 @@ impl Launch for Apps {
         Ok(Vec::new())
     }
 
-    fn send_keys(&self, _chords: &[Chord], _expected: isize) -> Result<(), String> {
-        not_here()
+    /// The compositor does not say which window is in front, so `expected` cannot be checked.
+    fn send_keys(&self, chords: &[Chord], _expected: isize) -> Result<(), String> {
+        if let Some(wayland) = WAYLAND.get().filter(|wayland| wayland.can_type()) {
+            if secret::password(None) {
+                return Err(PASSWORD.to_owned());
+            }
+            return if wayland.type_chords(chords) {
+                Ok(())
+            } else {
+                Err("Those keys could not be pressed".to_owned())
+            };
+        }
+        remote::send_keys(chords, needs_clipboard()).map_err(|why| why.text().to_owned())
     }
 
-    fn paste(&self, _text: &str, _expected: isize) -> Result<(), String> {
-        not_here()
+    /// Typed, not pasted, where that can be, so that the clipboard is left alone. Where nothing
+    /// may type, the text
+    /// is copied for the person to paste.
+    fn paste(&self, text: &str, _expected: isize) -> Result<(), String> {
+        if let Some(wayland) = WAYLAND.get().filter(|wayland| wayland.can_type()) {
+            if secret::password(None) {
+                return Err(PASSWORD.to_owned());
+            }
+            if wayland.type_text(text) {
+                return Ok(());
+            }
+        }
+        // GNOME types only what is on the keyboard's layout: the rest goes by the clipboard,
+        // which then keeps it.
+        let typed = if needs_clipboard() && !text.is_ascii() && remote::copy(text) {
+            let ctrl_v = Chord {
+                mods: vec![0x11],
+                key: 0x56,
+            };
+            remote::send_keys(&[ctrl_v], true)
+        } else {
+            remote::type_text(text, needs_clipboard())
+        };
+        let Err(why) = typed else {
+            return Ok(());
+        };
+        if why == Refused::Password || self.set_clipboard(text).is_err() {
+            return Err(why.text().to_owned());
+        }
+        Err(format!(
+            "{}. The text is copied: it can be pasted with Ctrl+V",
+            why.text()
+        ))
     }
 
-    fn set_clipboard(&self, _text: &str) -> Result<(), String> {
-        not_here()
+    fn set_clipboard(&self, text: &str) -> Result<(), String> {
+        let copied = WAYLAND.get().is_some_and(|wayland| wayland.copy(text));
+        if copied || remote::copy(text) {
+            Ok(())
+        } else {
+            Err("Could not copy it".to_owned())
+        }
     }
+}
+
+/// Whether the clipboard has to go through the portal as well.
+fn needs_clipboard() -> bool {
+    WAYLAND
+        .get()
+        .is_some_and(|wayland| wayland.control.get().is_none())
 }

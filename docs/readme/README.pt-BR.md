@@ -1,4 +1,4 @@
-<!-- source: sha256:0d19919b0818 -->
+<!-- source: sha256:af16a3e0def4 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Um menu circular para Windows, macOS e Linux que abre no ponteiro do mouse: abra aplicativos, execute comandos, aja sobre o texto selecionado e converta arquivos.</p>
@@ -105,9 +105,9 @@ Todas as teclas estão no [guia do usuário](../USER-GUIDE.md#keys).
 
 ## Arrastar para converter
 
-1. Comece a arrastar um ou mais arquivos no seu gerenciador de arquivos (no Linux é preciso X11). Mantenha o botão do mouse pressionado.
+1. Comece a arrastar um ou mais arquivos no seu gerenciador de arquivos. Mantenha o botão do mouse pressionado.
 2. Pressione **Alt+Q**. A roda mostra em que esses arquivos podem ser convertidos.
-3. Solte o botão do mouse e escolha um formato. No Mac, mova um pouco o ponteiro antes, para a roda ver os arquivos.
+3. Solte o botão do mouse e escolha um formato. No Mac, e no Linux com Wayland, mova um pouco o ponteiro antes, para a roda ver os arquivos.
 
 Os novos arquivos são salvos ao lado dos originais. Os originais não são alterados e nada é sobrescrito. Funciona com imagens, PDF, vídeo, áudio, legendas, documentos, planilhas, dados, arquivos compactados, e-books, fontes, modelos 3D, mapas, contatos e desenhos. A [lista completa de formatos](../USER-GUIDE.md#what-it-converts) e os limites estão no guia do usuário.
 

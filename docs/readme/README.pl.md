@@ -1,4 +1,4 @@
-<!-- source: sha256:0d19919b0818 -->
+<!-- source: sha256:af16a3e0def4 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Okrągłe menu dla Windows, macOS i Linuksa, które otwiera się przy wskaźniku myszy: uruchamiaj aplikacje i polecenia, działaj na zaznaczonym tekście i konwertuj pliki.</p>
@@ -105,9 +105,9 @@ Wszystkie klawisze znajdziesz w [podręczniku użytkownika](../USER-GUIDE.md#key
 
 ## Przeciągnij, aby przekonwertować
 
-1. Zacznij przeciągać jeden lub więcej plików w menedżerze plików (w Linuksie wymaga to X11). Trzymaj przycisk myszy.
+1. Zacznij przeciągać jeden lub więcej plików w menedżerze plików. Trzymaj przycisk myszy.
 2. Naciśnij **Alt+Q**. Koło pokaże, na co można zamienić te pliki.
-3. Puść przycisk myszy i wybierz format. Na Macu najpierw lekko porusz wskaźnikiem, aby koło zobaczyło pliki.
+3. Puść przycisk myszy i wybierz format. Na Macu oraz w Linuksie z Wayland najpierw lekko porusz wskaźnikiem, aby koło zobaczyło pliki.
 
 Nowe pliki zapisują się obok oryginałów. Oryginały nie są zmieniane i nic nie jest nadpisywane. Działa z obrazkami, PDF, wideo, audio, napisami, dokumentami, arkuszami, danymi, archiwami, e-bookami, czcionkami, modelami 3D, mapami, kontaktami i rysunkami. [Pełna lista formatów](../USER-GUIDE.md#what-it-converts) i ograniczenia są w podręczniku użytkownika.
 

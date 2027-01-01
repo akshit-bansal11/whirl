@@ -1,4 +1,4 @@
-<!-- source: sha256:0d19919b0818 -->
+<!-- source: sha256:af16a3e0def4 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Windows, macOS ve Linux için fare imlecinde açılan yuvarlak bir menü: uygulama açın, komut çalıştırın, seçili metin üzerinde işlem yapın ve dosya dönüştürün.</p>
@@ -105,9 +105,9 @@ Tüm tuşlar [kullanıcı kılavuzunda](../USER-GUIDE.md#keys) yer alır.
 
 ## Dönüştürmek için sürükleyin
 
-1. Dosya yöneticinizde bir veya birkaç dosyayı sürüklemeye başlayın (Linux'ta X11 gerekir). Fare düğmesini basılı tutun.
+1. Dosya yöneticinizde bir veya birkaç dosyayı sürüklemeye başlayın. Fare düğmesini basılı tutun.
 2. **Alt+Q** tuşlarına basın. Çark, bu dosyaların hangi biçimlere dönüştürülebileceğini gösterir.
-3. Fare düğmesini bırakıp bir biçim seçin. Mac'te çarkın dosyaları görmesi için önce imleci biraz oynatın.
+3. Fare düğmesini bırakıp bir biçim seçin. Mac'te ve Wayland kullanan Linux'ta çarkın dosyaları görmesi için önce imleci biraz oynatın.
 
 Yeni dosyalar orijinallerin yanına kaydedilir. Orijinaller değiştirilmez ve hiçbir dosyanın üzerine yazılmaz. Görseller, PDF, video, ses, altyazı, belgeler, tablolar, veri, arşivler, e-kitaplar, yazı tipleri, 3D modeller, haritalar, kişiler ve çizimlerle çalışır. [Biçimlerin tam listesi](../USER-GUIDE.md#what-it-converts) ve sınırlamalar kullanıcı kılavuzundadır.
 

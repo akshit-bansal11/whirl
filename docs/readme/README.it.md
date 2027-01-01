@@ -1,4 +1,4 @@
-<!-- source: sha256:0d19919b0818 -->
+<!-- source: sha256:af16a3e0def4 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Un menu circolare per Windows, macOS e Linux che si apre al puntatore del mouse: apri app, esegui comandi, agisci sul testo selezionato e converti file.</p>
@@ -105,9 +105,9 @@ Tutti i tasti sono nella [guida utente](../USER-GUIDE.md#keys).
 
 ## Trascina per convertire
 
-1. Inizia a trascinare uno o più file nel tuo gestore di file (su Linux serve X11). Tieni premuto il pulsante del mouse.
+1. Inizia a trascinare uno o più file nel tuo gestore di file. Tieni premuto il pulsante del mouse.
 2. Premi **Alt+Q**. La ruota mostra in quali formati possono essere convertiti.
-3. Rilascia il pulsante del mouse e scegli un formato. Su Mac muovi prima un poco il puntatore, così la ruota vede i file.
+3. Rilascia il pulsante del mouse e scegli un formato. Su Mac, e su Linux con Wayland, muovi prima un poco il puntatore, così la ruota vede i file.
 
 I nuovi file vengono salvati accanto agli originali. Gli originali non vengono modificati e nulla viene sovrascritto. Funziona con immagini, PDF, video, audio, sottotitoli, documenti, fogli di calcolo, dati, archivi, e-book, caratteri, modelli 3D, mappe, contatti e disegni. L'[elenco completo dei formati](../USER-GUIDE.md#what-it-converts) e i limiti sono nella guida utente.
 

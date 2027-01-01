@@ -103,9 +103,9 @@ All the keys are in the [user guide](docs/USER-GUIDE.md#keys).
 
 ## Drag to convert
 
-1. Start dragging one or more files in your file manager (on Linux this needs X11). Keep the mouse button down.
+1. Start dragging one or more files in your file manager. Keep the mouse button down.
 2. Press **Alt+Q**. The wheel shows what these files can become.
-3. Let go of the mouse button and pick a format. On a Mac, move the pointer a little first, so that the wheel sees the files.
+3. Let go of the mouse button and pick a format. On a Mac, and on Linux with Wayland, move the pointer a little first, so that the wheel sees the files.
 
 The new files are saved next to the originals. The originals are not changed, and nothing is overwritten. It works with pictures, PDF, video, audio, subtitles, documents, sheets, data, archives, e-books, fonts, 3D models, maps, contacts and drawings. The [full list of formats](docs/USER-GUIDE.md#what-it-converts) and the limits are in the user guide.
 

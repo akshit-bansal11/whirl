@@ -1,4 +1,4 @@
-<!-- source: sha256:0d19919b0818 -->
+<!-- source: sha256:af16a3e0def4 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Un menu circulaire pour Windows, macOS et Linux qui s'ouvre sous le pointeur de la souris : ouvrez des applications, lancez des commandes, agissez sur le texte sélectionné et convertissez des fichiers.</p>
@@ -105,9 +105,9 @@ Toutes les touches sont décrites dans le [guide d’utilisation](../USER-GUIDE.
 
 ## Glisser pour convertir
 
-1. Commencez à faire glisser un ou plusieurs fichiers dans votre gestionnaire de fichiers (sous Linux, X11 est nécessaire). Gardez le bouton de la souris enfoncé.
+1. Commencez à faire glisser un ou plusieurs fichiers dans votre gestionnaire de fichiers. Gardez le bouton de la souris enfoncé.
 2. Appuyez sur **Alt+Q**. La roue affiche les formats vers lesquels ces fichiers peuvent être convertis.
-3. Relâchez le bouton de la souris et choisissez un format. Sur un Mac, déplacez d'abord un peu le pointeur pour que la roue voie les fichiers.
+3. Relâchez le bouton de la souris et choisissez un format. Sur un Mac, et sous Linux avec Wayland, déplacez d'abord un peu le pointeur pour que la roue voie les fichiers.
 
 Les nouveaux fichiers sont enregistrés à côté des originaux. Les originaux ne sont pas modifiés et rien n’est écrasé. Cela fonctionne avec les images, les PDF, les vidéos, l’audio, les sous-titres, les documents, les feuilles de calcul, les données, les archives, les livres numériques, les polices, les modèles 3D, les cartes, les contacts et les dessins. La [liste complète des formats](../USER-GUIDE.md#what-it-converts) et les limites se trouvent dans le guide d’utilisation.
 

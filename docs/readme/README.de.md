@@ -1,4 +1,4 @@
-<!-- source: sha256:0d19919b0818 -->
+<!-- source: sha256:af16a3e0def4 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Ein rundes Menü für Windows, macOS und Linux, das sich am Mauszeiger öffnet: Apps öffnen, Befehle ausführen, markierten Text bearbeiten und Dateien umwandeln.</p>
@@ -105,9 +105,9 @@ Alle Tasten stehen im [Benutzerhandbuch](../USER-GUIDE.md#keys).
 
 ## Ziehen zum Umwandeln
 
-1. Beginne, eine oder mehrere Dateien in deinem Dateimanager zu ziehen (unter Linux braucht das X11). Lass die Maustaste gedrückt.
+1. Beginne, eine oder mehrere Dateien in deinem Dateimanager zu ziehen. Lass die Maustaste gedrückt.
 2. Drücke **Alt+Q**. Das Rad zeigt, in welche Formate sich die Dateien umwandeln lassen.
-3. Lass die Maustaste los und wähle ein Format. Auf dem Mac bewege den Zeiger zuerst ein wenig, damit das Rad die Dateien sieht.
+3. Lass die Maustaste los und wähle ein Format. Auf dem Mac und unter Linux mit Wayland bewege den Zeiger zuerst ein wenig, damit das Rad die Dateien sieht.
 
 Die neuen Dateien werden neben den Originalen gespeichert. Die Originale bleiben unverändert und nichts wird überschrieben. Das funktioniert mit Bildern, PDF, Video, Audio, Untertiteln, Dokumenten, Tabellen, Daten, Archiven, E-Books, Schriftarten, 3D-Modellen, Karten, Kontakten und Zeichnungen. Die [vollständige Formatliste](../USER-GUIDE.md#what-it-converts) und die Einschränkungen findest du im Benutzerhandbuch.
 

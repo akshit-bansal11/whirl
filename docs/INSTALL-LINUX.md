@@ -41,6 +41,10 @@ bindsym --release Mod4+q exec whirl --release
 
 On GNOME the wheel lies on a window of its own, so it starts below the top bar.
 
+## Files on Wayland
+
+To convert files, drag them, and while still holding them press the shortcut, then move the mouse a little: the wheel opens and takes the drop. Or copy the files in your file manager (Ctrl+C) and pick a **Convert** item that takes files from the clipboard.
+
 ## Programs that add to it
 
 Whirl starts without these. `apt` and `dnf` install them with it unless you have told them not to; with the `.tar.gz`, install them yourself.
@@ -57,7 +61,9 @@ Whirl starts without these. `apt` and `dnf` install them with it unless you have
 
 | What | Today |
 | --- | --- |
-| On Wayland | Not yet: typing and pasting into other programs, selected text, the list of open windows, the clipboard, dropping files on the wheel. Choose an X11 (Xorg) session where you need these. |
+| Typing and pasting on Wayland | KDE and GNOME ask for permission once. sway types without asking. Where nothing may type, the text is copied: paste it with Ctrl+V. Whirl types nothing into a password field that the desktop reports as one; not every program reports it. On GNOME, text with characters beyond plain ASCII is pasted through the clipboard, which then keeps it. |
+| The list of open windows on Wayland | sway only. KDE and GNOME do not give it to other programs. |
+| Selected text on Wayland | sway and KDE only. GNOME does not give it to other programs. |
 | Settings window | None. The settings are the file `~/.config/whirl/config.json`; quit Whirl before you edit it. |
 | Start at sign-in | No switch in Whirl. See below. |
 | Add-ons (downloading from links, upscaling) | Whirl has no way to download them yet. Upscaling has no engine for arm64. |

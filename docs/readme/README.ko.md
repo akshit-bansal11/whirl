@@ -1,4 +1,4 @@
-<!-- source: sha256:0d19919b0818 -->
+<!-- source: sha256:af16a3e0def4 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">마우스 포인터 위치에 열리는 Windows, macOS, Linux용 원형 메뉴: 앱을 열고, 명령을 실행하고, 선택한 텍스트를 다루고, 파일을 변환합니다.</p>
@@ -105,9 +105,9 @@ x64와 arm64용 `.deb`, `.rpm`, `.tar.gz` 파일이 있습니다. Whirl은 X11�
 
 ## 드래그해서 변환
 
-1. 파일 관리자에서 파일을 하나 이상 끌기 시작합니다(Linux에서는 X11 필요). 마우스 단추를 누르고 있으세요.
+1. 파일 관리자에서 파일을 하나 이상 끌기 시작합니다. 마우스 단추를 누르고 있으세요.
 2. **Alt+Q**를 누르세요. 이 파일들을 바꿀 수 있는 형식들이 휠에 나타납니다.
-3. 마우스 단추를 놓고 형식을 고릅니다. Mac에서는 휠이 파일을 알아보도록 먼저 포인터를 조금 움직이세요.
+3. 마우스 단추를 놓고 형식을 고릅니다. Mac과 Wayland를 쓰는 Linux에서는 휠이 파일을 알아보도록 먼저 포인터를 조금 움직이세요.
 
 새 파일은 원본 옆에 저장됩니다. 원본은 바뀌지 않으며, 아무것도 덮어쓰지 않습니다. 이미지, PDF, 동영상, 오디오, 자막, 문서, 스프레드시트, 데이터, 압축 파일, 전자책, 글꼴, 3D 모델, 지도, 연락처, 도면을 지원합니다. [전체 형식 목록](../USER-GUIDE.md#what-it-converts)과 제한 사항은 사용자 가이드에 있습니다.
 
