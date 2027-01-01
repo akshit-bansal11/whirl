@@ -268,7 +268,12 @@ pub fn h264_possible() -> bool {
         // SAFETY: glibc returns a string of its own that stays.
         let version = unsafe { std::ffi::CStr::from_ptr(gnu_get_libc_version()) };
         let mut parts = version.to_str().unwrap_or("").split('.');
-        let mut number = || parts.next().and_then(|p| p.parse::<u32>().ok()).unwrap_or(0);
+        let mut number = || {
+            parts
+                .next()
+                .and_then(|p| p.parse::<u32>().ok())
+                .unwrap_or(0)
+        };
         (number(), number()) >= (2, 34)
     }
     #[cfg(not(all(target_os = "linux", target_env = "gnu")))]

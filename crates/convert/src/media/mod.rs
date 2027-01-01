@@ -377,7 +377,9 @@ mod offer_tests {
             .map(|o| o.id)
             .collect();
         assert_eq!(off, ["mp4", "mov", "join", "share"]);
-        let closed = shown.iter().all(|o| o.off.is_none() || o.options.is_empty());
+        let closed = shown
+            .iter()
+            .all(|o| o.off.is_none() || o.options.is_empty());
         assert!(closed);
         assert!(plain.iter().all(|p| shown.iter().any(|o| o.id == p.id)));
     }
