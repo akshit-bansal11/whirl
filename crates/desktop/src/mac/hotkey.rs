@@ -305,19 +305,62 @@ fn carbon(modifiers: u32) -> u32 {
         .sum()
 }
 
+const LETTERS: [u32; 26] = [
+    0, 11, 8, 2, 14, 3, 5, 4, 34, 38, 40, 37, 46, 45, 31, 35, 12, 15, 1, 17, 32, 9, 13, 7, 16, 6,
+];
+const DIGITS: [u32; 10] = [29, 18, 19, 20, 21, 23, 22, 26, 28, 25];
+const PAD: [u32; 10] = [82, 83, 84, 85, 86, 87, 88, 89, 91, 92];
+const FUNCTION: [u32; 20] = [
+    122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64, 79, 80, 90,
+];
+/// The other keys that have a name in a shortcut.
+const NAMED: [(u32, &str); 25] = [
+    (51, "Backspace"),
+    (48, "Tab"),
+    (36, "Enter"),
+    (49, "Space"),
+    (116, "PageUp"),
+    (121, "PageDown"),
+    (119, "End"),
+    (115, "Home"),
+    (123, "ArrowLeft"),
+    (126, "ArrowUp"),
+    (124, "ArrowRight"),
+    (125, "ArrowDown"),
+    (117, "Delete"),
+    (41, "Semicolon"),
+    (24, "Equal"),
+    (43, "Comma"),
+    (27, "Minus"),
+    (47, "Period"),
+    (44, "Slash"),
+    (50, "Backquote"),
+    (33, "BracketLeft"),
+    (42, "Backslash"),
+    (30, "BracketRight"),
+    (39, "Quote"),
+    (76, "NumpadEnter"),
+];
+
+/// The name a shortcut is stored with, for a key of a macOS keyboard.
+pub(super) fn key_name(code: u16) -> Option<String> {
+    let code = u32::from(code);
+    let at = |table: &[u32]| table.iter().position(|&c| c == code);
+    at(&LETTERS)
+        .map(|i| format!("Key{}", char::from(b'A' + i as u8)))
+        .or_else(|| at(&DIGITS).map(|i| format!("Digit{i}")))
+        .or_else(|| at(&PAD).map(|i| format!("Numpad{i}")))
+        .or_else(|| at(&FUNCTION).map(|i| format!("F{}", i + 1)))
+        .or_else(|| {
+            let named = NAMED.iter().find(|(c, _)| *c == code);
+            named.map(|(_, name)| (*name).to_owned())
+        })
+}
+
 /// The place on an ANSI keyboard of a Windows key code.
 // ponytail: by position, so a letter is where a US keyboard has it; ask the current layout when
 // someone with another one sets a letter.
 pub(super) fn code_of(key: u16) -> Option<u32> {
-    const LETTERS: [u32; 26] = [
-        0, 11, 8, 2, 14, 3, 5, 4, 34, 38, 40, 37, 46, 45, 31, 35, 12, 15, 1, 17, 32, 9, 13, 7, 16,
-        6,
-    ];
-    const DIGITS: [u32; 10] = [29, 18, 19, 20, 21, 23, 22, 26, 28, 25];
-    const PAD: [u32; 10] = [82, 83, 84, 85, 86, 87, 88, 89, 91, 92];
-    const FUNCTION: [u32; 20] = [
-        122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64, 79, 80, 90,
-    ];
     let at = |table: &[u32], first: u16| table.get(usize::from(key - first)).copied();
     match key {
         0x41..=0x5A => at(&LETTERS, 0x41),
@@ -356,6 +399,24 @@ pub(super) fn code_of(key: u16) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_recorded_key_is_the_key_that_is_registered() {
+        // The keypad's Enter is registered as Return, as Windows does.
+        for code in (0..128u16).filter(|&code| code != 76) {
+            let Some(name) = key_name(code) else {
+                continue;
+            };
+            let Ok((_, key)) = accelerator(&format!("Ctrl+{name}")) else {
+                continue;
+            };
+            if let Some(back) = code_of(key) {
+                assert_eq!(back, u32::from(code), "{name}");
+            }
+        }
+        assert_eq!(key_name(12).as_deref(), Some("KeyQ"));
+        assert_eq!(key_name(53), None);
+    }
 
     #[test]
     fn the_saved_shortcut_is_option_q() {
