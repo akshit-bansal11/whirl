@@ -598,23 +598,31 @@ mod tests {
     #[test]
     fn unclosed_marks_take_linear_time() {
         const SIZE: usize = 16 << 20;
+        /// How much smaller the input is that the large one is measured against.
+        const PART: usize = 8;
         type Reader = fn(&str) -> Result<Vec<Block>, String>;
-        let cases: [(&str, Reader, String); 4] = [
-            ("brackets", md, "[".repeat(SIZE)),
-            ("no closing bracket", md, "[a](".repeat(SIZE / 4)),
-            ("ampersands", html, "&".repeat(SIZE)),
-            ("open tags", html, "<a".repeat(SIZE / 2)),
+        let cases: [(&str, Reader, &str); 4] = [
+            ("brackets", md, "["),
+            ("no closing bracket", md, "[a]("),
+            ("ampersands", html, "&"),
+            ("open tags", html, "<a"),
         ];
-        for (name, read, source) in cases {
-            let started = std::time::Instant::now();
-            read(&source).expect(name);
-            let took = started.elapsed();
-            eprintln!("16 MB of {name}: {took:?}");
-            // The Intel Mac of CI is a slow virtual machine; a quadratic reader takes minutes.
-            let slow = cfg!(all(target_os = "macos", target_arch = "x86_64"));
+        for (name, read, mark) in cases {
+            let time = |size: usize| {
+                let source = mark.repeat(size / mark.len());
+                let started = std::time::Instant::now();
+                read(&source).expect(name);
+                started.elapsed()
+            };
+            let small = time(SIZE / PART);
+            let large = time(SIZE);
+            eprintln!("{name}: {small:?} for 2 MB, {large:?} for 16 MB");
+            // Eight times the input takes eight times as long when linear, and 64 times when
+            // quadratic. Below the floor the clock measures mostly noise.
+            let floor = std::time::Duration::from_millis(40);
             assert!(
-                took.as_secs() < if slow { 6 } else { 2 },
-                "{name}: {took:?}"
+                large < small.max(floor) * 24,
+                "{name}: {small:?} then {large:?}"
             );
         }
     }

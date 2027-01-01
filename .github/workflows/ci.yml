@@ -837,15 +837,16 @@ jobs:
           name: upscale
           path: e2e/out/
 
-  # The real add-ons on Linux, both processors. Upscaling runs on the software Vulkan driver.
-  upscale-linux:
+  # The real add-ons on Linux and macOS, both processors. Upscaling runs on the software Vulkan
+  # driver on Linux; a Mac without usable graphics is said as such.
+  upscale-unix:
     name: upscale (real engine, ${{ matrix.os }})
     needs: changes
     if: needs.changes.outputs.upscale == 'true'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -858,10 +859,11 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           save-if: ${{ github.ref == 'refs/heads/next' }}
-          shared-key: upscale-linux-${{ matrix.os }}
+          shared-key: upscale-${{ matrix.os }}
           cache-on-failure: true
 
       - name: Vulkan with a software driver, and what the converter downloads with
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq libvulkan1 mesa-vulkan-drivers libgomp1 libcurl4
@@ -926,6 +928,10 @@ jobs:
 
       - name: Clippy (whirl-desktop)
         run: cargo clippy --locked -p whirl-desktop --all-targets --features e2e -- -D warnings
+
+      # As it ships: an item only the tests compile is missed by the steps around this one.
+      - name: Check without the test feature
+        run: cargo clippy --locked -p whirl-desktop -p whirl-convert -- -D warnings
 
       - name: Tests (whirl-desktop)
         run: cargo test --locked -p whirl-desktop --features e2e
@@ -1094,7 +1100,7 @@ jobs:
     # the one of the push run.
     name: ${{ (github.event_name == 'pull_request' && github.head_ref == 'next' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository) && 'NOT TESTED HERE, the push run of next decides' || 'ci-ok' }}
     if: always()
-    needs: [changes, secrets, core, macos, mac-app, render, ffmpeg, media-unix, linux-app, linux-desktops, convert, convert-unix, convert-oldest, convert-media, audit, shell, link-media, links, shell-lite, site, smoke, installer, installer-macos, installer-linux, checks, upscale, upscale-linux]
+    needs: [changes, secrets, core, macos, mac-app, render, ffmpeg, media-unix, linux-app, linux-desktops, convert, convert-unix, convert-oldest, convert-media, audit, shell, link-media, links, shell-lite, site, smoke, installer, installer-macos, installer-linux, checks, upscale, upscale-unix]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

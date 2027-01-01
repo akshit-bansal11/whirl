@@ -64,9 +64,50 @@ for mode in light dark; do
   "$poke" move:700:400 scroll:-60
   named general-look
   click Converter && sleep 2 && named converter
-  check "$mode: no Add-ons page" bash -c "! '$poke' ax $pid at Add-ons >/dev/null"
+  click Add-ons && sleep 1 && named addons
+  check "$mode: the licence is on the page" grep -q BSD-3 "$out/ax-$mode-addons.txt"
   check "$mode: Command+W closes" shut
 done
+
+# Nothing here is a video site: the one real download is a model and its engine, from GitHub. A
+# bundle made elsewhere is left as it is signed.
+if [ -z "${APP:-}" ]; then
+  echo "== settings: add-ons, progress, cancel, download and remove"
+  record="$HOME/Library/Application Support/Whirl/addons/upscale-fast.addon.json"
+  conv=$app/Contents/MacOS/whirl-convert
+  figures() { ax dump | grep -qE 'of [0-9.]+ MB'; }
+  use "$pristine_target"
+  start_settings
+  click Add-ons
+  # In the converter's place, one that says how far it is and never ends.
+  mv "$conv" "$work/whirl-convert.real"
+  printf '#!/bin/sh\nread -r _\necho %s\nexec sleep 60\n' \
+    "'{\"event\":\"progress\",\"done\":5000000,\"total\":10000000}'" >"$conv"
+  chmod +x "$conv"
+  click 'Download Fast'
+  sleep 2
+  check "shows how far it is" figures
+  shot settings-addons-progress
+  click 'Cancel Fast'
+  sleep 2
+  check "Cancel ends it" there 'Download Fast'
+  check "and no figures stay" bash -c "! '$poke' ax $pid dump | grep -qE 'of [0-9.]+ MB'"
+  check "and nothing is installed" test ! -e "$record"
+  mv -f "$work/whirl-convert.real" "$conv"
+  click 'Download Fast'
+  for _ in $(seq 120); do
+    [ -e "$record" ] && break
+    sleep 1
+  done
+  sleep 3
+  check "downloads for real" test -e "$record"
+  check "and offers to remove it" there 'Remove Fast'
+  shot settings-addons-installed
+  click 'Remove Fast'
+  sleep 2
+  check "Remove takes it away" test ! -e "$record"
+  shut
+fi
 
 echo "== settings: opens from the menu bar"
 start_settings

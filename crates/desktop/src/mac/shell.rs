@@ -11,7 +11,7 @@ use objc2::{class, msg_send};
 use whirl_app::addons::Held;
 use whirl_app::run::Launch;
 use whirl_app::session::{self, AppState, DragStep, Shell};
-use whirl_app::video::{Downloader, Tools, Unready};
+use whirl_app::video::{self, Downloader, Tools, Unready};
 use whirl_core::layout::Bounds;
 use whirl_core::store::Loaded;
 use whirl_core::view::{Context, Mode, Session, WheelModel, config_session};
@@ -189,9 +189,9 @@ impl Shell for Mac {
         hotkey::is_down(key)
     }
 
+    /// Command is typed while the wheel is held, for Command+Z: it is no reason to close it.
     fn system_down(&self) -> bool {
-        // Command.
-        hotkey::is_down(0x5B)
+        false
     }
 
     fn take_escape(&self, mods: u32, on: bool) {
@@ -307,13 +307,11 @@ impl Shell for Mac {
     }
 
     fn tools(&self) -> Result<Tools, Unready> {
-        Err(Unready::Why(
-            "Downloading from links is not available on macOS yet".to_owned(),
-        ))
+        video::tools_here(&files::Mac)
     }
 
-    fn hold_addon(&self, _id: &str) -> Result<Held, String> {
-        Err("Add-ons are not available on macOS yet".to_owned())
+    fn hold_addon(&self, id: &str) -> Result<Held, String> {
+        video::hold_here(&files::Mac, id)
     }
 
     fn language(&self) -> String {
