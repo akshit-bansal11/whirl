@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>@ID@</id>
+  <name>Whirl</name>
+  <summary>A round menu at the mouse pointer</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="io.github.akshit-bansal11">
+    <name>akshit-bansal11</name>
+  </developer>
+  <description>
+    <p>Whirl opens a round menu at the mouse pointer to start programs, run actions and convert files.</p>
+  </description>
+  <launchable type="desktop-id">@ID@.desktop</launchable>
+  <url type="homepage">https://github.com/akshit-bansal11/whirl</url>
+  <url type="bugtracker">https://github.com/akshit-bansal11/whirl/issues</url>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>

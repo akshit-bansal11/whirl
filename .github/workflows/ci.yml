@@ -865,12 +865,24 @@ jobs:
       - name: Build
         run: cargo build --locked --release -p whirl-desktop -p whirl-convert --features whirl-desktop/e2e --bins
 
+      - name: Build the virtual mouse
+        run: cargo build --locked --release -p whirl-desktop --example vpointer
+
       - name: X screen, window manager and the programs that drive it
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb openbox picom xdotool x11-xserver-utils hsetroot imagemagick libglib2.0-bin python3-gi gir1.2-gtk-3.0 fontconfig fonts-dejavu-core python3-xlib xclip xdg-utils jq at-spi2-core
 
       - name: Drive the app
         timeout-minutes: 12
         run: dbus-run-session -- bash crates/desktop/ci/x11.sh target/release linux-app-out
+
+      - name: A Wayland compositor without a screen
+        if: ${{ !cancelled() }}
+        run: sudo apt-get install -y --no-install-recommends sway grim wtype foot
+
+      - name: Drive the app on Wayland
+        if: ${{ !cancelled() }}
+        timeout-minutes: 8
+        run: dbus-run-session -- bash crates/desktop/ci/wayland.sh target/release linux-app-out
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -899,6 +911,12 @@ jobs:
     needs: [changes, media-unix]
     if: ${{ !cancelled() && github.workflow == 'CI' && needs.changes.outputs.macpack == 'true' && needs.media-unix.result == 'success' }}
     uses: ./.github/workflows/build-macos.yml
+
+  # The Linux packages as they ship. A release has its own job for them.
+  installer-linux:
+    needs: [changes, media-unix]
+    if: ${{ !cancelled() && github.workflow == 'CI' && needs.changes.outputs.linpack == 'true' && needs.media-unix.result == 'success' }}
+    uses: ./.github/workflows/build-linux.yml
 
   # Three checks of a few seconds each, on one machine.
   checks:
@@ -942,7 +960,7 @@ jobs:
     # the one of the push run.
     name: ${{ (github.event_name == 'pull_request' && github.head_ref == 'next' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository) && 'NOT TESTED HERE, the push run of next decides' || 'ci-ok' }}
     if: always()
-    needs: [changes, secrets, core, macos, mac-app, render, ffmpeg, media-unix, linux-app, convert, convert-unix, convert-oldest, convert-media, audit, shell, link-media, links, shell-lite, site, smoke, installer, installer-macos, checks, upscale]
+    needs: [changes, secrets, core, macos, mac-app, render, ffmpeg, media-unix, linux-app, convert, convert-unix, convert-oldest, convert-media, audit, shell, link-media, links, shell-lite, site, smoke, installer, installer-macos, installer-linux, checks, upscale]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

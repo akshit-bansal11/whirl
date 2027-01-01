@@ -1,10 +1,10 @@
 # Writes THIRD-PARTY-NOTICES.txt from the cargo-about output and the texts in scripts/licences,
 # then fails if a crate in the program is not listed. Run in CI, from the repo root:
-#   pwsh scripts/notices.ps1 <cargo-about output> [-Mac]
-param([Parameter(Mandatory)][string]$Rust, [switch]$Mac)
+#   pwsh scripts/notices.ps1 <cargo-about output> [-Mac | -Linux]
+param([Parameter(Mandatory)][string]$Rust, [switch]$Mac, [switch]$Linux)
 $ErrorActionPreference = 'Stop'
-$targets = @(if ($Mac) { 'aarch64-apple-darwin', 'x86_64-apple-darwin' } else { 'x86_64-pc-windows-msvc' })
-$programs = @(if ($Mac) { '-p', 'whirl-desktop', '-p', 'whirl-convert', '--features', 'whirl-desktop/app' } else { '-p', 'whirl', '-p', 'whirl-convert' })
+$targets = @(if ($Mac) { 'aarch64-apple-darwin', 'x86_64-apple-darwin' } elseif ($Linux) { 'x86_64-unknown-linux-gnu', 'aarch64-unknown-linux-gnu' } else { 'x86_64-pc-windows-msvc' })
+$programs = @(if ($Mac -or $Linux) { '-p', 'whirl-desktop', '-p', 'whirl-convert', '--features', 'whirl-desktop/app' } else { '-p', 'whirl', '-p', 'whirl-convert' })
 $cratesIo = 'registry+https://github.com/rust-lang/crates.io-index'
 $rule = '=' * 80
 
@@ -91,21 +91,23 @@ if ($launcher -and ($crates -match '^launcher-core ')) {
 # whirl-media.exe is FFmpeg with the libraries below, built by media-build/build.sh.
 $sources = (Get-Content media-build/urls.txt | ForEach-Object { '  ' + ($_ -split ' ')[1] }) -join "`n"
 $configure = (Get-Content media-build/configure.txt) -join ' '
-if ($Mac) {
-  $configure += ' ' + ((Get-Content media-build/configure-macos.txt) -join ' ')
+if ($Mac -or $Linux) {
+  $system, $short, $h264 = if ($Mac) { 'macOS', 'macos', 'H.264 and HEVC are encoded by macOS.' } else { 'Linux', 'linux', 'H.264 is encoded only by an OpenH264 library of Cisco, which is not part of Whirl.' }
+  $zlib = if ($Mac) { 'the system zlib' } else { 'zlib' }
+  $configure += ' ' + ((Get-Content media-build/configure-$short.txt) -join ' ')
   $out += New-Section 'FFmpeg and its libraries (whirl-media)' @"
 whirl-media is a separate program: FFmpeg, unmodified, under the GNU Lesser General Public License
 version 2.1 or later, built without GPL or nonfree parts. It links LAME (LGPL), libopus, libvorbis, libogg,
 libvpx, libwebp
-and dav1d (BSD), and the system's zlib. H.264 and HEVC are encoded by macOS.
+and dav1d (BSD), and $zlib. $h264
 
-Each Whirl release carries these sources as Whirl-<version>-media-sources-macos.zip. They come from:
+Each Whirl release carries these sources as Whirl-<version>-media-sources-$short.zip. They come from:
 $sources
 
 The build scripts, which let you rebuild and replace the program, are in the media-build folder of
 Whirl's source: https://github.com/akshit-bansal11/whirl
 
-FFmpeg was configured with the following; the lines starting with @ are what macOS changes:
+FFmpeg was configured with the following; the lines starting with @ are what $system changes:
   $configure
 "@
 } else {
@@ -125,11 +127,12 @@ FFmpeg was configured with:
   $configure
 "@
 }
-foreach ($text in Get-ChildItem scripts/licences/media/*.txt | Where-Object { -not ($Mac -and $_.BaseName -in 'mingw-w64-runtime', 'zlib') } | Sort-Object Name) {
+foreach ($text in Get-ChildItem scripts/licences/media/*.txt | Where-Object { -not ($Mac -and $_.BaseName -in 'mingw-w64-runtime', 'zlib') -and -not ($Linux -and $_.BaseName -eq 'mingw-w64-runtime') } | Sort-Object Name) {
   $out += New-Section "Licence: $($text.BaseName)" (Read-Text $text.FullName)
 }
-# Not in the installer: what the person can download on the Add-ons page, which macOS has not got.
-if (-not $Mac) { $out += New-Section 'Optional downloads: upscaling' @'
+if ($Linux) { $out += New-Section 'noopenh264 (libopenh264.so.8)' (Get-Vendored 'noopenh264.txt') }
+# Not in the installer: what the person can download on the Add-ons page, which only Windows has.
+if (-not ($Mac -or $Linux)) { $out += New-Section 'Optional downloads: upscaling' @'
 These are not part of Whirl. Whirl downloads them only when asked, from their own projects.
 
 - Real-ESRGAN-ncnn-vulkan (upscaling engine): MIT licence, Copyright (c) 2021 Xintao Wang, Copyright (c) 2019 nihui.

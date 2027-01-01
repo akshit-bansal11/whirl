@@ -63,6 +63,8 @@ For the maintainer.
 5. When the `publish` job waits, choose **Review deployments**, tick `release` and approve. It attests the files, checks `SHA256SUMS` and the attestations, creates the release and starts the website's deploy.
 6. Download the installer from the release and check it: `gh attestation verify Whirl-X.Y.Z-x64-setup.exe --repo akshit-bansal11/whirl`.
 
+The macOS files and the Linux packages (`.deb`, `.rpm`, `.tar.gz` for x64 and arm64) are built in the same run and published with the installer. The Linux ones are not signed and need no secret.
+
 To try a build first, run the Release workflow by hand from `main`. It makes a draft release named `test-<run number>`, with no tag and no attestation, which only people with push access see.
 
 ## winget

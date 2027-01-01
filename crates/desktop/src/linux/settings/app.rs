@@ -18,7 +18,7 @@ use whirl_core::config::Config;
 use whirl_core::convert::Setting;
 use whirl_core::picture_icon::What;
 
-use super::super::x11::{keys, launch};
+use super::super::display::get as display;
 use super::super::{desktop, files};
 use crate::icons;
 
@@ -126,6 +126,11 @@ fn localized<'a>(text: &'a str, key: &str, locale: &str) -> Option<&'a str> {
 
 /// The program a sign-in starts: inside an AppImage the image, not what it has unpacked.
 fn program(exe: PathBuf, image: Option<OsString>, mounted: Option<OsString>) -> PathBuf {
+    // Linux calls the file of a running program that an update replaced "<path> (deleted)".
+    let replaced = exe
+        .to_str()
+        .and_then(|path| path.strip_suffix(" (deleted)"));
+    let exe = replaced.map(PathBuf::from).unwrap_or(exe);
     let inside = mounted
         .map(PathBuf::from)
         .is_some_and(|dir| dir.has_root() && exe.starts_with(dir));
@@ -202,15 +207,15 @@ impl App for LinuxSettings {
     }
 
     fn registered(&self) -> Option<String> {
-        keys::registered()
+        display().registered()
     }
 
     fn claim(&self, hotkey: &str) -> Result<bool, &'static str> {
-        keys::claim(hotkey)
+        display().claim(hotkey)
     }
 
     fn release(&self, hotkey: &str) -> Result<(), &'static str> {
-        keys::release(hotkey)
+        display().release(hotkey)
     }
 
     fn autostart(&self) -> Result<bool, String> {
@@ -243,9 +248,11 @@ impl App for LinuxSettings {
     }
 
     fn programs(&self) -> Vec<String> {
-        let mut names: Vec<String> = launch::programs()
+        let mut names: Vec<String> = display()
+            .windows()
+            .unwrap_or_default()
             .into_iter()
-            .map(|program| program.name.to_lowercase())
+            .map(|(_, name, _)| name.to_lowercase())
             .collect();
         names.sort_unstable();
         names.dedup();
@@ -396,5 +403,10 @@ mod tests {
         let other = Some(OsString::from("/tmp/.mount_y"));
         assert_eq!(program(inside(), image(), other), inside());
         assert_eq!(program(inside(), None, None), inside());
+        let replaced = PathBuf::from("/usr/lib/whirl/whirl (deleted)");
+        assert_eq!(
+            program(replaced, None, None),
+            Path::new("/usr/lib/whirl/whirl")
+        );
     }
 }
