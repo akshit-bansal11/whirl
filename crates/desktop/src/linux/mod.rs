@@ -8,6 +8,7 @@ mod keys;
 mod launched;
 mod open;
 mod portal;
+mod remote;
 mod run;
 mod secret;
 mod settings {
