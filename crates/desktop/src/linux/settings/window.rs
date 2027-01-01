@@ -127,6 +127,7 @@ fn run(app: AppState, sender: Sender<Msg>, queue: Receiver<Msg>) {
     let began = Instant::now();
     let (then, again) = match Win::new(app.clone(), sender) {
         Ok(mut win) => {
+            tracing::info!("settings window made");
             win.run(&queue, began);
             win.end()
         }

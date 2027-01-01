@@ -135,7 +135,9 @@ impl Host for Program {
             report(app.clone());
         }
         if let Some(app) = APP.get() {
-            if x::ready() {
+            let shown = x::ready();
+            tracing::info!("settings display={shown}");
+            if shown {
                 settings::open(app.clone());
             } else {
                 say(NO_WINDOW);
