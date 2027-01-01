@@ -61,7 +61,8 @@ Whirl starts without these. `apt` and `dnf` install them with it unless you have
 
 | What | Today |
 | --- | --- |
-| On Wayland | Not yet: typing and pasting into other programs, the list of open windows, copying text. Choose an X11 (Xorg) session where you need these. |
+| Typing and pasting on Wayland | KDE and GNOME ask for permission once. sway types without asking. Where nothing may type, the text is copied: paste it with Ctrl+V. Whirl types nothing into a password field that the desktop reports as one; not every program reports it. On GNOME, text with characters beyond plain ASCII is pasted through the clipboard, which then keeps it. |
+| The list of open windows on Wayland | sway only. KDE and GNOME do not give it to other programs. |
 | Settings window | None. The settings are the file `~/.config/whirl/config.json`; quit Whirl before you edit it. |
 | Start at sign-in | No switch in Whirl. See below. |
 | Add-ons (downloading from links, upscaling) | Not available. |

@@ -6,7 +6,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::Command;
 
-use whirl_app::run::{Launch, Launched, NOT_HERE};
+use whirl_app::run::{Launch, Launched, NOT_HERE, PASSWORD};
 use whirl_core::config::SystemCommand;
 use whirl_core::keys::Chord;
 
@@ -14,7 +14,7 @@ use super::{OTHER, WAYLAND};
 use crate::linux::display::Display as _;
 use crate::linux::open::{open_named, open_path, start, start_entry};
 use crate::linux::remote::{self, Refused};
-use crate::linux::{desktop, portal, system};
+use crate::linux::{desktop, portal, secret, system};
 
 pub struct Apps;
 
@@ -106,6 +106,16 @@ impl Launch for Apps {
 
     /// The compositor does not say which window is in front, so `expected` cannot be checked.
     fn send_keys(&self, chords: &[Chord], _expected: isize) -> Result<(), String> {
+        if let Some(wayland) = WAYLAND.get().filter(|wayland| wayland.can_type()) {
+            if secret::password(None) {
+                return Err(PASSWORD.to_owned());
+            }
+            return if wayland.type_chords(chords) {
+                Ok(())
+            } else {
+                Err("Those keys could not be pressed".to_owned())
+            };
+        }
         remote::send_keys(chords, needs_clipboard()).map_err(|why| why.text().to_owned())
     }
 
@@ -113,6 +123,14 @@ impl Launch for Apps {
     /// may type, the text
     /// is copied for the person to paste.
     fn paste(&self, text: &str, _expected: isize) -> Result<(), String> {
+        if let Some(wayland) = WAYLAND.get().filter(|wayland| wayland.can_type()) {
+            if secret::password(None) {
+                return Err(PASSWORD.to_owned());
+            }
+            if wayland.type_text(text) {
+                return Ok(());
+            }
+        }
         // GNOME types only what is on the keyboard's layout: the rest goes by the clipboard,
         // which then keeps it.
         let typed = if needs_clipboard() && !text.is_ascii() && remote::copy(text) {
@@ -131,7 +149,7 @@ impl Launch for Apps {
             return Err(why.text().to_owned());
         }
         Err(format!(
-            "{}. The text is copied: paste it by hand",
+            "{}. The text is copied: it can be pasted with Ctrl+V",
             why.text()
         ))
     }

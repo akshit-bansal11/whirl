@@ -98,10 +98,13 @@ jq --arg target "$work/open.sh" '.pick = "quick" | .sets[0].slots |=
   {id: "snip", label: "Snip", icon: "Scan", body: {action: {kind: "open", target: $target}}})' \
   "$config" > "$config.new" && mv "$config.new" "$config"
 jq '(.sets[0].slots[] | select(.label? == "Folders")) |=
-  {id: "type", label: "Type", icon: "Play", body: {action: {kind: "paste", text: "hé ✓"}}}' \
+  {id: "type", label: "Type", icon: "Play", body: {action: {kind: "paste", text: "aB äÖ\nü 😀"}}}' \
   "$config" > "$config.new" && mv "$config.new" "$config"
 jq '(.sets[0].slots[] | select(.label? == "System")) |=
   {id: "clip", label: "Clip", icon: "Play", body: {action: {kind: "convert", source: "clipboardFiles"}}}' \
+  "$config" > "$config.new" && mv "$config.new" "$config"
+jq '(.sets[0].slots[] | select(.label? == "Convert")) |=
+  {id: "keys", label: "Keys", icon: "Play", body: {action: {kind: "keys", keys: "Ctrl+Shift+T"}}}' \
   "$config" > "$config.new" && mv "$config.new" "$config"
 # What passes between the app and sway, kept for a failing run.
 WAYLAND_DEBUG=1 "$bin/whirl" 2> "$out/protocol.log" &
@@ -235,7 +238,7 @@ check "still running" kill -0 "$pid"
 
 swaymsg "[app_id=foot] kill" > /dev/null
 sleep 1
-typing=copy
+typing=keyboard
 . "$ci/wayland-files.sh"
 . "$ci/wayland-typing.sh"
 

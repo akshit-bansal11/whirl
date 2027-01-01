@@ -19,6 +19,7 @@ use zbus::zvariant::{ObjectPath, OwnedObjectPath, Value};
 
 use super::keys::syms;
 use super::shortcuts::{PATH, PORTAL, register, request};
+use super::wayland::keysym;
 use super::{files, secret};
 use whirl_app::run::PASSWORD;
 
@@ -220,16 +221,6 @@ fn press(session: &Session, events: &[(u32, bool)]) -> Result<(), Refused> {
     Ok(())
 }
 
-/// The keysym that types `c`.
-fn keysym(c: char) -> u32 {
-    match c {
-        '\n' => 0xff0d,
-        '\t' => 0xff09,
-        ' '..='~' | '\u{a0}'..='\u{ff}' => u32::from(c),
-        other => 0x0100_0000 | u32::from(other),
-    }
-}
-
 /// Where the desktop tells which field has the keyboard, a password field is left alone.
 fn ready(clipboard: bool) -> Result<Session, Refused> {
     let session = session(clipboard)?;
@@ -286,15 +277,3 @@ pub fn copy(text: &str) -> bool {
         .is_ok()
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn characters_as_keysyms() {
-        assert_eq!(keysym('a'), 0x61);
-        assert_eq!(keysym('\u{e9}'), 0xe9);
-        assert_eq!(keysym('\n'), 0xff0d);
-        assert_eq!(keysym('\u{2713}'), 0x0100_2713);
-    }
-}

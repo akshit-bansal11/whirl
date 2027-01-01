@@ -11,7 +11,10 @@ mod launch;
 mod reader;
 mod sway;
 mod toplevel;
+mod vkey;
 mod window;
+
+pub use vkey::keysym;
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -31,6 +34,7 @@ use wayland_client::{Connection, EventQueue, QueueHandle};
 use wayland_protocols::wp::fractional_scale::v1::client::wp_fractional_scale_manager_v1;
 use wayland_protocols::wp::viewporter::client::wp_viewporter;
 use wayland_protocols::xdg::shell::client::xdg_wm_base;
+use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1;
 use wayland_protocols_wlr::foreign_toplevel::v1::client::zwlr_foreign_toplevel_manager_v1::ZwlrForeignToplevelManagerV1;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1;
 use whirl_app::run::Launch;
@@ -106,6 +110,8 @@ pub struct Wayland {
     changed: Condvar,
     button: AtomicBool,
     control: OnceLock<control::Control>,
+    /// For a keyboard of our own.
+    typist: OnceLock<(ZwpVirtualKeyboardManagerV1, wl_seat::WlSeat)>,
     /// Until the thread that reads it starts.
     queue: Mutex<Option<(EventQueue<State>, State)>>,
 }
@@ -187,6 +193,7 @@ pub fn connect() -> Option<&'static dyn Display> {
         changed: Condvar::new(),
         button: AtomicBool::new(false),
         control: OnceLock::new(),
+        typist: OnceLock::new(),
         queue: Mutex::new(None),
     }));
     let state = State {
@@ -207,8 +214,11 @@ pub fn connect() -> Option<&'static dyn Display> {
         .is_ok()
     {
         let mut shared = wayland.shared();
-        shared.windows.seat = Some(seat);
+        shared.windows.seat = Some(seat.clone());
         shared.windows.known = true;
+    }
+    if let Ok(manager) = list.bind(&wayland.globals.queue, 1..=1, ()) {
+        let _ = wayland.typist.set((manager, seat.clone()));
     }
     let _ = WAYLAND.set(wayland);
     tracing::info!(

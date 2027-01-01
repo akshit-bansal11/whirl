@@ -1,5 +1,5 @@
 # Sourced by the Wayland drives after wayland-files.sh: text into the program in front, and the
-# selected text. `$typing` is `portal` where the desktop can type, else `copy`.
+# selected text. `$typing` is `portal` or `keyboard`: how the desktop types.
 
 echo "== typing into the program in front"
 GDK_BACKEND=wayland python3 "$ci/target.py" typed "$work/typed" > "$out/typed.log" 2>&1 &
@@ -20,8 +20,19 @@ if [ "$typing" = portal ]; then
   check "types the text" grep -qxF 'hé ✓' "$work/typed.text"
 else
   sleep 3
-  check "copies it instead" test "$(timeout 5 wl-paste --no-newline)" = 'hé ✓'
-  check "and says so" seen "paste it by hand"
+  check "types every character" grep -qxF 'aB äÖü 😀' "$work/typed.text"
+  check "and the line break" grep -qx return "$work/typed.keys"
+  echo "move 500 400" >&9
+  opened=$(count "painted session=")
+  "$bin/whirl" --release
+  "$bin/whirl" --open
+  check "opens again" seen "painted session=" $((opened + 1))
+  sleep 0.7
+  onto Keys
+  sleep 0.5
+  "$bin/whirl" --release
+  sleep 3
+  check "presses the shortcut" grep -qx 'ctrl+shift+t' "$work/typed.keys"
 fi
 "$bin/whirl" --release
 kill "$target_pid" 2> /dev/null
