@@ -34,7 +34,7 @@ impl Drop for Buffer {
 }
 
 /// A file of this process only, gone from the folder at once. New, it holds clear pixels.
-fn memory(bytes: u64) -> io::Result<File> {
+pub(super) fn memory(bytes: u64) -> io::Result<File> {
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let dir = std::env::var_os("XDG_RUNTIME_DIR").ok_or(io::ErrorKind::NotFound)?;
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
