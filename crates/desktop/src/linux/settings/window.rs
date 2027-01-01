@@ -1568,7 +1568,11 @@ impl Win {
             caret: self.caret,
             icon: icon.as_deref(),
             wheel: wheel.as_ref(),
-            preview: self.editing.preview.as_ref().map(|(_, _, _, picture)| picture),
+            preview: self
+                .editing
+                .preview
+                .as_ref()
+                .map(|(_, _, _, picture)| picture),
             ghost: self
                 .editing
                 .ghost
