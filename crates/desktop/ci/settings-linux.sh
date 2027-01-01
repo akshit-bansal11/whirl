@@ -292,6 +292,8 @@ shot editor-submenu
 sub=$(jq '[.sets[0].slots[].body | has("ring")] | index(true)' "$config")
 drag Submenu "row$((sub + 1))"
 check "a submenu inside the submenu" saved '[.sets[0].slots[].body.ring // empty | .[] | has("items")] | any' true
+# The new submenu shows its own level: closed, so that its neighbours are on the ring again.
+click kid0
 nested=$(jq '[.sets[0].slots[].body.ring // empty | .[] | has("items")] | index(true)' "$config")
 inner=$(jq '[.sets[0].slots[].body.ring // empty | .[].label] | index("Command")' "$config")
 drag "kid$inner" "kid$nested"
