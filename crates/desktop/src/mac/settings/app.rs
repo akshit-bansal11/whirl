@@ -127,10 +127,6 @@ impl App for MacSettings {
         files::places()
     }
 
-    fn fonts(&self) -> Option<Vec<String>> {
-        Some(whirl_render::font_families())
-    }
-
     fn registered(&self) -> Option<String> {
         hotkey::registered()
     }

@@ -98,6 +98,18 @@ pub fn flipped() -> Obj {
     unsafe { msg_send![class, new] }
 }
 
+/// A view that shows a picture, which a screen reader has nothing to say about.
+pub fn picture() -> Obj {
+    // SAFETY: a new image view.
+    unsafe {
+        let view: Obj = msg_send![class!(NSImageView), new];
+        // NSImageScaleNone.
+        let _: () = msg_send![&*view, setImageScaling: 2usize];
+        let _: () = msg_send![&*view, setAccessibilityElement: false];
+        view
+    }
+}
+
 /// A column that scrolls: the scroll view and the view its controls are in.
 pub fn scroller() -> (Obj, Obj) {
     let document = flipped();
@@ -123,6 +135,109 @@ fn button_class() -> &'static AnyClass {
     subclass(&CLASS, c"WhirlButton", class!(NSButton), focusable)
 }
 
+type Mouse = extern "C-unwind" fn(*mut AnyObject, Sel, Id);
+
+extern "C-unwind" fn wheel_down(_: *mut AnyObject, _: Sel, event: Id) {
+    guard(|| window::mouse_down(event));
+}
+
+extern "C-unwind" fn wheel_dragged(_: *mut AnyObject, _: Sel, event: Id) {
+    guard(|| window::mouse_dragged(event));
+}
+
+extern "C-unwind" fn wheel_up(_: *mut AnyObject, _: Sel, event: Id) {
+    guard(|| window::mouse_up(event));
+}
+
+/// A new item of the row may be dragged; the other buttons of the row are only pressed.
+extern "C-unwind" fn tile_down(this: *mut AnyObject, _: Sel, event: Id) {
+    if !guard(|| window::tile_down(this, event)) {
+        // SAFETY: hands the event on to the class above.
+        unsafe {
+            let _: () = msg_send![super(&*this, class!(NSButton)), mouseDown: event];
+        }
+    }
+}
+
+fn tile_class() -> &'static AnyClass {
+    static CLASS: OnceLock<&'static AnyClass> = OnceLock::new();
+    subclass(&CLASS, c"WhirlTile", class!(NSButton), |class| {
+        // SAFETY: each takes an event, as the method it takes the place of.
+        unsafe {
+            class.add_method(sel!(mouseDown:), tile_down as Mouse);
+            class.add_method(sel!(mouseDragged:), wheel_dragged as Mouse);
+            class.add_method(sel!(mouseUp:), wheel_up as Mouse);
+        }
+        focusable(class);
+    })
+}
+
+/// The wheel takes the mouse itself: the buttons on it are for keys and screen readers.
+extern "C-unwind" fn whole(this: *mut AnyObject, _: Sel, at: NSPoint) -> Id {
+    // SAFETY: asks the class above whether the point is on this view at all.
+    let hit: Id = unsafe { msg_send![super(&*this, class!(NSView)), hitTest: at] };
+    if hit.is_null() { hit } else { this }
+}
+
+extern "C-unwind" fn first(_: *mut AnyObject, _: Sel, _: Id) -> Bool {
+    Bool::YES
+}
+
+pub fn wheel_view() -> Obj {
+    static CLASS: OnceLock<&'static AnyClass> = OnceLock::new();
+    let class = subclass(&CLASS, c"WhirlWheelEditor", class!(NSView), |class| {
+        type Hit = extern "C-unwind" fn(*mut AnyObject, Sel, NSPoint) -> Id;
+        type First = extern "C-unwind" fn(*mut AnyObject, Sel, Id) -> Bool;
+        // SAFETY: each has the arguments and the result of the method it takes the place of.
+        unsafe {
+            class.add_method(sel!(isFlipped), yes as Query);
+            class.add_method(sel!(hitTest:), whole as Hit);
+            class.add_method(sel!(acceptsFirstMouse:), first as First);
+            class.add_method(sel!(mouseDown:), wheel_down as Mouse);
+            class.add_method(sel!(mouseDragged:), wheel_dragged as Mouse);
+            class.add_method(sel!(mouseUp:), wheel_up as Mouse);
+        }
+    });
+    // SAFETY: a new view.
+    unsafe { msg_send![class, new] }
+}
+
+type Dragging = extern "C-unwind" fn(*mut AnyObject, Sel, Id) -> usize;
+
+extern "C-unwind" fn dragged_over(_: *mut AnyObject, _: Sel, info: Id) -> usize {
+    guard(|| window::drag_over(info))
+}
+
+extern "C-unwind" fn dropped(_: *mut AnyObject, _: Sel, info: Id) -> Bool {
+    Bool::new(guard(|| window::drag_dropped(info)))
+}
+
+/// The content of the window: counts from the top and takes what other programs drag.
+pub fn dropping() -> Obj {
+    static CLASS: OnceLock<&'static AnyClass> = OnceLock::new();
+    let class = subclass(&CLASS, c"WhirlDrop", class!(NSView), |class| {
+        type Dropped = extern "C-unwind" fn(*mut AnyObject, Sel, Id) -> Bool;
+        // SAFETY: the signatures of `NSDraggingDestination`.
+        unsafe {
+            class.add_method(sel!(isFlipped), yes as Query);
+            class.add_method(sel!(draggingEntered:), dragged_over as Dragging);
+            class.add_method(sel!(draggingUpdated:), dragged_over as Dragging);
+            class.add_method(sel!(performDragOperation:), dropped as Dropped);
+        }
+    });
+    // SAFETY: a new view, told which kinds it takes.
+    unsafe {
+        let view: Obj = msg_send![class, new];
+        let kinds = ["public.file-url", "public.url", "public.utf8-plain-text"];
+        let list: Obj = msg_send![class!(NSMutableArray), new];
+        for kind in kinds {
+            let _: () = msg_send![&*list, addObject: &*ns(kind)];
+        }
+        let _: () = msg_send![&*view, registerForDraggedTypes: &*list];
+        view
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Look {
     Push,
@@ -130,11 +245,17 @@ pub enum Look {
     Row,
     /// A tall button of the row of new items.
     Tile,
+    /// Not seen: a place of the wheel, for the keyboard and a screen reader.
+    Spot,
     Check,
 }
 
 pub fn button(look: Look, target: &AnyObject) -> Obj {
-    let class = button_class();
+    let class = if look == Look::Tile {
+        tile_class()
+    } else {
+        button_class()
+    };
     // SAFETY: a new button, sent its action on the main thread to a target the window keeps.
     unsafe {
         let button: Obj = msg_send![class, new];
@@ -145,10 +266,15 @@ pub fn button(look: Look, target: &AnyObject) -> Obj {
             Look::Row => (1, 13),
             // Momentary push in, regular square.
             Look::Tile => (7, 2),
+            // Momentary push in, without a bezel.
+            Look::Spot => (7, 0),
             // A switch, which has no bezel.
             Look::Check => (3, 0),
         };
         let _: () = msg_send![&*button, setButtonType: kind];
+        if look == Look::Spot {
+            let _: () = msg_send![&*button, setTransparent: true];
+        }
         if bezel != 0 {
             let _: () = msg_send![&*button, setBezelStyle: bezel];
         }
