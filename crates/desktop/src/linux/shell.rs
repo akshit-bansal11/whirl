@@ -132,7 +132,7 @@ impl Host for Program {
     }
 
     fn open_addons(&self) {
-        say("Add-ons are not available on Linux yet");
+        say("The settings window with the Add-ons page is not on Linux yet");
     }
 
     fn quit(&self) {
@@ -293,13 +293,11 @@ impl Shell for Linux {
     }
 
     fn tools(&self) -> Result<Tools, Unready> {
-        Err(Unready::Why(
-            "Downloading from links is not available on Linux yet".to_owned(),
-        ))
+        files::tools()
     }
 
-    fn hold_addon(&self, _id: &str) -> Result<Held, String> {
-        Err("Add-ons are not available on Linux yet".to_owned())
+    fn hold_addon(&self, id: &str) -> Result<Held, String> {
+        files::hold_addon(id)
     }
 
     fn language(&self) -> String {
