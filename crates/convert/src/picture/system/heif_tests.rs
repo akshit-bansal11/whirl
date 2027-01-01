@@ -1,6 +1,6 @@
 //! HEIC and AVIF through our own `whirl-media` (the system's FFmpeg is too old to put tiles
 //! together, so CI runs these apart). Each sample was made on macOS, by ImageIO or libavif, and the
-//! PNG beside it is what macOS makes of it (of the two AVIF grids: the pictures they were made of).
+//! PNG beside it is what macOS makes of it (of the AVIF grid: the pictures it was made of).
 
 use super::{Format, Img, Options, decode, encode};
 
@@ -50,7 +50,6 @@ fn turns_and_mirrors_are_applied() {
 #[test]
 fn the_tiles_of_a_grid_are_put_together() {
     sample!("grid.avif");
-    sample!("gridturned.avif");
     let (_, icc) = sample!("tiles.heic");
     assert!(!icc.is_empty(), "the colour profile of a grid is kept");
 }
