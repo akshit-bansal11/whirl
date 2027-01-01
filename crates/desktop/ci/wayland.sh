@@ -4,6 +4,7 @@
 #   crates/desktop/ci/wayland.sh <dir with the built programs> <dir for the log and screenshots>
 set -uo pipefail
 bin=$(cd "$1" && pwd)
+ci=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$2"
 out=$(cd "$2" && pwd)
 work=$(mktemp -d)
