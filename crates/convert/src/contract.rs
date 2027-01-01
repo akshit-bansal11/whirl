@@ -377,6 +377,10 @@ impl Ctx<'_> {
         let exe = media_program().ok_or_else(missing)?;
         let mut command = Command::new(exe);
         die_with_us(&mut command);
+        // Cisco's library, found before the stand-in that lies beside the program.
+        if let Some(dir) = crate::addon::openh264() {
+            command.env("LD_LIBRARY_PATH", dir);
+        }
         command.args(["-hide_banner", "-nostdin", "-n", "-progress", "pipe:1"]);
         for arg in args {
             if arg == "-i" {

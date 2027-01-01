@@ -13,7 +13,7 @@ use whirl_app::converter;
 use whirl_app::places::Places;
 use whirl_app::session::AppState;
 use whirl_app::settings::{App, AppChoice, Icon};
-use whirl_core::addons::AddOn;
+use whirl_core::addons::{AddOn, folder, here};
 use whirl_core::config::Config;
 use whirl_core::convert::Setting;
 use whirl_core::picture_icon::What;
@@ -28,7 +28,6 @@ const MAX_DEPTH: u32 = 4;
 const MAX_FILES: usize = 4000;
 /// The line by which Whirl knows its own autostart file.
 const MARK: &str = "X-Whirl-Autostart=true";
-const NO_ADDONS: &str = "Add-ons are not available on Linux yet";
 
 /// The window class of the program at `path`: what a `.desktop` file says, else its own name.
 /// Another file is named by itself.
@@ -284,24 +283,26 @@ impl App for LinuxSettings {
     }
 
     fn addons_page(&self) -> bool {
-        false
+        !here().is_empty()
     }
 
     fn addon_list(&self) -> &'static [AddOn] {
-        &[]
+        here()
     }
 
     fn addon_dir(&self) -> Option<PathBuf> {
-        None
+        folder()
     }
 
     fn download_addon(
         &self,
-        _id: &str,
-        _cancelled: &AtomicBool,
-        _on: &mut dyn FnMut(u64, u64),
+        id: &str,
+        cancelled: &AtomicBool,
+        on: &mut dyn FnMut(u64, u64),
     ) -> Result<(), String> {
-        Err(NO_ADDONS.to_owned())
+        let exe = converter::find().ok_or(converter::MISSING)?;
+        let dir = folder().ok_or("No home folder")?;
+        whirl_app::addons::download(&files::Linux, &exe, &dir, id, cancelled, on)
     }
 }
 

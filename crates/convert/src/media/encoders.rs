@@ -19,16 +19,18 @@ pub(super) const MAC: Encoders = &[
 ];
 pub(super) const LINUX: Encoders = &[("vp9", "libvpx-vp9"), ("mpeg4", "mpeg4")];
 /// With Cisco's OpenH264 library.
-const LINUX_H264: Encoders = &[
+pub(super) const LINUX_H264: Encoders = &[
     ("h264", "libopenh264"),
     ("vp9", "libvpx-vp9"),
     ("mpeg4", "mpeg4"),
 ];
 
-/// Becomes true when Cisco's OpenH264 library is present and glibc is 2.34 or newer. Neither is
-/// looked for yet, so Linux makes no H.264.
-fn openh264() -> bool {
-    false
+/// What a person is told where H.264 is one download away.
+pub(super) const GET_H264: &str = "Download H.264 on the Add-ons page";
+
+/// Whether H.264 could be made here but Cisco's library has not been downloaded.
+pub(super) fn can_get_h264() -> bool {
+    whirl_core::addons::h264_possible() && crate::addon::openh264().is_none()
 }
 
 /// The encoders of this system.
@@ -37,7 +39,7 @@ pub(super) fn here() -> Encoders {
         WINDOWS
     } else if cfg!(target_os = "macos") {
         MAC
-    } else if openh264() {
+    } else if crate::addon::openh264().is_some() {
         LINUX_H264
     } else {
         LINUX

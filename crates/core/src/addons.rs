@@ -10,12 +10,14 @@ use serde::{Deserialize, Serialize};
 pub const PAGE: bool = true;
 
 /// The only hosts anything is downloaded from, also after a redirect. The two after github.com
-/// are where GitHub keeps the files of its releases, the last one the files of a repository.
+/// are where GitHub keeps the files of its releases, the fourth the files of a repository.
 pub const HOSTS: &[&str] = &[
     "github.com",
     "objects.githubusercontent.com",
     "release-assets.githubusercontent.com",
     "raw.githubusercontent.com",
+    // Where Cisco has its OpenH264 library.
+    "ciscobinary.openh264.org",
 ];
 
 /// Every add-on Whirl offers. A file name that a later version takes out must be added to
@@ -198,6 +200,97 @@ pub const ADDONS: &[AddOn] = &[
 /// The id of the video download tools.
 pub const VIDEO: &str = "video";
 
+/// Cisco's OpenH264 library for this processor: where it is, then the size and sum of the packed
+/// file and of the library in it.
+#[cfg(not(target_arch = "aarch64"))]
+const CISCO: (&str, u64, &str, u64, &str) = (
+    "https://ciscobinary.openh264.org/libopenh264-2.6.0-linux64.8.so.bz2",
+    634_264,
+    "27ab53323c110b76214c1c72222f459d17febbcd1e252136cadc292b0308d75b",
+    1_731_128,
+    "2f0cde7c6a6abcf5cae76942894ea42897fa677bce4ed6c91a24dd1b041d5f04",
+);
+#[cfg(target_arch = "aarch64")]
+const CISCO: (&str, u64, &str, u64, &str) = (
+    "https://ciscobinary.openh264.org/libopenh264-2.6.0-linux-arm64.8.so.bz2",
+    619_371,
+    "a78aea7970150f46bcd3bb7994c9e6dd90bd7a9ea785920f5a73f6964e3fcda7",
+    1_492_120,
+    "12e7b33623667cdab0e575170c147b1b36eadb77d0d2aa7ceb5afd3e58902140",
+);
+
+/// The id of the H.264 add-on of Linux.
+pub const OPENH264: &str = "openh264";
+
+/// What Linux offers. Cisco's licence asks that the library comes from Cisco to the person's own
+/// computer, that it can be switched on and off (Download and Remove), and that its sentence is
+/// shown where that is done. Its whole text is in the notices and beside `whirl-media`.
+pub const LINUX: &[AddOn] = &[AddOn {
+    id: OPENH264,
+    group: Group::Codec,
+    name: "H.264 video",
+    help: "Makes H.264 video. OpenH264 Video Codec provided by Cisco Systems, Inc.",
+    credit: "BSD licence; H.264 patent licence of Cisco, for personal and unpaid use. Download switches it on, Remove off.",
+    needs: None,
+    files: &[Download {
+        source: Source::Pinned {
+            url: CISCO.0,
+            size: CISCO.1,
+            sha256: sha256(CISCO.2),
+        },
+        keep: Keep::Bunzip2 {
+            name: "libopenh264.so.8",
+            size: CISCO.3,
+            sha256: sha256(CISCO.4),
+        },
+    }],
+}];
+
+/// The add-ons this system offers.
+pub fn here() -> &'static [AddOn] {
+    if cfg!(windows) {
+        ADDONS
+    } else if h264_possible() {
+        LINUX
+    } else {
+        &[]
+    }
+}
+
+/// Whether Cisco's library can be used here: Linux with glibc 2.34 or newer. On an older one the
+/// loader stops the whole program as soon as the library is named.
+pub fn h264_possible() -> bool {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        unsafe extern "C" {
+            fn gnu_get_libc_version() -> *const std::ffi::c_char;
+        }
+        // SAFETY: glibc returns a string of its own that stays.
+        let version = unsafe { std::ffi::CStr::from_ptr(gnu_get_libc_version()) };
+        let mut parts = version.to_str().unwrap_or("").split('.');
+        let mut number = || parts.next().and_then(|p| p.parse::<u32>().ok()).unwrap_or(0);
+        (number(), number()) >= (2, 34)
+    }
+    #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+    false
+}
+
+/// Where this user's add-ons are, as the app of each system has it.
+pub fn folder() -> Option<PathBuf> {
+    let var = |name| std::env::var_os(name).map(PathBuf::from);
+    let rooted = |name| var(name).filter(|path: &PathBuf| path.has_root());
+    let data = if cfg!(windows) {
+        var("LOCALAPPDATA")?.join("Whirl")
+    } else if cfg!(target_os = "macos") {
+        rooted("HOME")?.join("Library/Application Support/Whirl")
+    } else {
+        rooted("XDG_DATA_HOME")
+            .or_else(|| Some(rooted("HOME")?.join(".local/share")))?
+            .join("whirl")
+    };
+    Some(data.join("addons"))
+}
+
 /// The end of a file that is still being downloaded.
 pub const PART: &str = ".whirl-part";
 /// The end of an installed file while it is being replaced or removed.
@@ -212,6 +305,8 @@ pub const RECORD: &str = ".addon.json";
 pub enum Group {
     Upscaling,
     Video,
+    /// What the converter can make only with it.
+    Codec,
     /// What others need. Not a row of its own: it comes with the first and goes with the last.
     Shared,
 }
@@ -258,6 +353,12 @@ pub enum Source {
 pub enum Keep {
     /// Kept as it is, under this name.
     File(&'static str),
+    /// A bzip2 file of one file, which is kept under this name.
+    Bunzip2 {
+        name: &'static str,
+        size: u64,
+        sha256: [u8; 32],
+    },
     /// A zip file, of which these members are kept.
     Unzip(&'static [Member]),
 }
@@ -324,7 +425,7 @@ impl AddOn {
         let mut names = Vec::new();
         for download in self.files {
             match (&download.keep, &download.source) {
-                (Keep::File(name), _) => names.push(*name),
+                (Keep::File(name) | Keep::Bunzip2 { name, .. }, _) => names.push(*name),
                 (Keep::Unzip(members), _) => names.extend(members.iter().map(|m| m.name)),
             }
         }
@@ -358,6 +459,11 @@ impl AddOn {
                 Source::Latest { .. } => None,
             },
             Keep::File(_) => None,
+            Keep::Bunzip2 {
+                name: file,
+                size,
+                sha256,
+            } => (*file == name).then_some((*size, *sha256)),
             Keep::Unzip(members) => members
                 .iter()
                 .find(|m| m.name == name)
@@ -438,9 +544,16 @@ pub fn stray(dir: &Path, list: &[AddOn]) -> Option<String> {
     let known: Vec<&str> = list.iter().flat_map(AddOn::names).collect();
     fs::read_dir(dir).ok()?.flatten().find_map(|entry| {
         let name = entry.file_name().to_string_lossy().into_owned();
+        let lower = name.to_ascii_lowercase();
+        // A library of Linux or macOS too, but not one still being written.
+        let library =
+            (lower.ends_with(".so") || lower.contains(".so.") || lower.ends_with(".dylib"))
+                && !name.ends_with(PART)
+                && !name.ends_with(OLD);
         let code = [".exe", ".dll", ".com", ".bat", ".cmd"]
             .iter()
-            .any(|end| name.to_ascii_lowercase().ends_with(end));
+            .any(|end| lower.ends_with(end))
+            || library;
         (code && !known.iter().any(|k| k.eq_ignore_ascii_case(&name))).then(|| {
             format!("The add-ons folder holds a file Whirl did not put there: {name}. Delete it.")
         })
@@ -616,6 +729,21 @@ mod tests {
             &[pinned("https://github.com/b", "b.bin")],
         ),
     ];
+
+    #[test]
+    fn a_library_nobody_put_there_stops_the_add_ons() {
+        let dir = tempfile::tempdir().expect("folder");
+        fs::write(dir.path().join("a.bin"), b"x").expect("file");
+        fs::write(dir.path().join(format!("libx.so.8{PART}")), b"x").expect("half");
+        assert_eq!(stray(dir.path(), LIST), None);
+        fs::write(dir.path().join("libc.so.6"), b"x").expect("stranger");
+        let why = stray(dir.path(), LIST).expect("refused");
+        assert!(why.contains("libc.so.6"), "{why}");
+        // The library of the H.264 add-on is one of its own.
+        let own = tempfile::tempdir().expect("folder");
+        fs::write(own.path().join("libopenh264.so.8"), b"x").expect("file");
+        assert_eq!(stray(own.path(), LINUX), None);
+    }
 
     fn install(dir: &Path, id: &str) {
         let addon = find(LIST, id).expect("entry");

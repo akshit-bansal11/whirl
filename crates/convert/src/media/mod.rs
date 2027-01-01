@@ -179,7 +179,26 @@ fn needs_choice(mut offer: Offer) -> Offer {
 }
 
 pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
-    offers_with(inputs, count, encoders::here())
+    let plain = offers_with(inputs, count, encoders::here());
+    if !encoders::can_get_h264() {
+        return plain;
+    }
+    ask_for_h264(plain, offers_with(inputs, count, encoders::LINUX_H264))
+}
+
+/// What needs H.264 stays in the menu, switched off, and says how to get it.
+fn ask_for_h264(plain: Vec<Offer>, full: Vec<Offer>) -> Vec<Offer> {
+    full.into_iter()
+        .map(|mut offer| {
+            if let Some(as_it_is) = plain.iter().find(|p| p.id == offer.id) {
+                return as_it_is.clone();
+            }
+            offer.options.clear();
+            (offer.choose, offer.join) = (false, false);
+            offer.off = Some(encoders::GET_H264.to_owned());
+            offer
+        })
+        .collect()
 }
 
 /// The offers of a system that has these video encoders. What needs a missing one is left out.
@@ -343,6 +362,24 @@ mod offer_tests {
             })
             .collect::<Vec<_>>()
             .join(" ")
+    }
+
+    /// Without Cisco's library on a system that could have it: switched off, not gone.
+    #[test]
+    fn what_needs_h264_says_how_to_get_it() {
+        let kinds = [Kind::new("mkv"), Kind::new("mkv")];
+        let plain = offers_with(&kinds, 2, encoders::LINUX);
+        let full = offers_with(&kinds, 2, encoders::LINUX_H264);
+        let shown = ask_for_h264(plain.clone(), full);
+        let off: Vec<_> = shown
+            .iter()
+            .filter(|o| o.off.as_deref() == Some(encoders::GET_H264))
+            .map(|o| o.id)
+            .collect();
+        assert_eq!(off, ["mp4", "mov", "join", "share"]);
+        let closed = shown.iter().all(|o| o.off.is_none() || o.options.is_empty());
+        assert!(closed);
+        assert!(plain.iter().all(|p| shown.iter().any(|o| o.id == p.id)));
     }
 
     /// The Windows menu of videos, entry by entry: what another system lacks never changes it.
