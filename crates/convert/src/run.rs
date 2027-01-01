@@ -2,6 +2,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::io::BufRead;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
@@ -261,7 +262,8 @@ pub fn run(
                 list: family.settings,
             },
         };
-        let made = mark_of(inputs).and_then(|note| Ok((note, (family.run)(&job, &ctx)?)));
+        let run = || guarded(|| (family.run)(&job, &ctx));
+        let made = mark_of(inputs).and_then(|note| Ok((note, run()?)));
         let result = made.and_then(|(note, outputs)| {
             // Only what is really there and inside the output folder is called done.
             let good = !outputs.is_empty()
@@ -304,10 +306,31 @@ pub fn run(
     failed.map_or(Ok(()), Err)
 }
 
+/// A panic in a parser fails its own file, not the ones after it.
+fn guarded<T>(run: impl FnOnce() -> Result<T, Error>) -> Result<T, Error> {
+    catch_unwind(AssertUnwindSafe(run))
+        .unwrap_or_else(|_| Err(Error::new("The file could not be converted")))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use whirl_core::config::{MAX_CHILDREN, MAX_OPTIONS};
+
+    #[test]
+    fn a_panic_fails_one_file_and_the_next_is_still_done() {
+        let made: Vec<bool> = [true, false]
+            .into_iter()
+            .map(|broken| {
+                guarded(|| {
+                    assert!(!broken, "a parser gave up");
+                    Ok(())
+                })
+                .is_ok()
+            })
+            .collect();
+        assert_eq!(made, [false, true]);
+    }
 
     #[test]
     fn settings_are_read_whole_or_not_at_all() {
