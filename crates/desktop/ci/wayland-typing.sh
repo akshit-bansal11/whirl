@@ -52,6 +52,8 @@ sleep 3
 
 if [ -n "${SWAYSOCK:-}" ]; then
   echo "== the open windows"
+  # Marked text would open the wheel for text.
+  timeout 10 wl-copy --primary --clear
   foot --app-id=one --title=one sh -c 'sleep 60' > /dev/null 2>&1 &
   one=$!
   sleep 1

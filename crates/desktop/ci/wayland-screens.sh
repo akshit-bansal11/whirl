@@ -2,9 +2,13 @@
 # 1280 pixels wide.
 
 echo "== scales"
+if [ "$desktop" = kde ]; then
+  export QT_QPA_PLATFORM=wayland
+  kscreen-doctor -o 2>&1 | head -30
+fi
 for wanted in 1.25 1.5 2; do
   if [ "$desktop" = kde ]; then
-    kscreen-doctor "output.1.scale.$wanted" "output.2.position.$(awk "BEGIN {print int(1280 / $wanted)}"),0" > /dev/null 2>&1
+    kscreen-doctor "output.1.scale.$wanted" "output.2.position.$(awk "BEGIN {print int(1280 / $wanted)}"),0" 2>&1 | head -5
     scale=$wanted
   else
     scale=$(python3 "$ci/scale.py" "$wanted")
@@ -26,7 +30,7 @@ for wanted in 1.25 1.5 2; do
   sleep 2
 done
 if [ "$desktop" = kde ]; then
-  kscreen-doctor output.1.scale.1 output.2.position.1280,0 > /dev/null 2>&1
+  kscreen-doctor output.1.scale.1 output.2.position.1280,0 2>&1 | head -5
 else
   python3 "$ci/scale.py" 1 > /dev/null
 fi
