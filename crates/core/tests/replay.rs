@@ -225,7 +225,11 @@ fn event(state: &State, args: &[Value], models: &[Value]) -> Event {
     // A pointer event is a named hit, or a point that both sides hit-test.
     let hit = || match args {
         [_, name] => parse_hit(text(name)),
-        _ => hit_at(state, number(&args[1]) as f32, number(&args[2]) as f32),
+        // The recording was made before page dots: a dot was then part of the middle.
+        _ => match hit_at(state, number(&args[1]) as f32, number(&args[2]) as f32) {
+            Hit::Page(_) => Hit::Hub,
+            hit => hit,
+        },
     };
     match text(&args[0]) {
         "model" => Event::Model(wheel_model(&models[number(&args[1])])),

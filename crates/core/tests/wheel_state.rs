@@ -771,13 +771,13 @@ fn a_page_mark_turns_by_click_rest_release_and_drop() {
             assert_eq!((turned.set, intent), (1, Intent::None));
         }
     }
-    // Click clears an open ring and any highlight or hold.
+    // A turn clears an open ring and any highlight or hold. A press does nothing during a hold.
     let (mut ringed, _) = run(open(), [Event::Hover(Hit::Slot(0)), Event::Dwell(0)]);
     ringed.on = None;
     ringed.kid = None;
     ringed.sub = Some(0);
     ringed.holding = Some(at("a", 3, None));
-    let (turned, intent) = step(ringed, Event::Press(Hit::Page(1)));
+    let (turned, intent) = step(ringed, Event::Turn(1));
     assert_eq!(
         (
             turned.set,
