@@ -32,7 +32,12 @@ box.connect("drag-failed", lambda w, c, why: print(f"drag failed {why}", flush=T
 box.connect("drag-data-get", lambda widget, context, data, *_: data.set_uris([URI]))
 window.add(box)
 window.set_default_size(250, 250)
-window.maximize()
-window.show_all()
-window.move(0, 0)
+# "small": in the far corner of the screen, beside another window instead of over all of it.
+if sys.argv[2:] == ["small"]:
+    window.show_all()
+    window.move(1600, 1100)
+else:
+    window.maximize()
+    window.show_all()
+    window.move(0, 0)
 Gtk.main()

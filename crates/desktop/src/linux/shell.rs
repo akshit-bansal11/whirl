@@ -8,7 +8,8 @@ use std::time::{Duration, Instant};
 use whirl_app::addons::Held;
 use whirl_app::run::Launch;
 use whirl_app::session::{self, AppState, DragStep, Host, Shell, choose};
-use whirl_app::video::{Downloader, Tools, Unready};
+use whirl_app::video::{self, Downloader, Tools, Unready};
+use whirl_core::config::Look;
 use whirl_core::layout::Bounds;
 use whirl_core::store::Loaded;
 use whirl_core::view::{Mode, Session, WheelModel, config_session};
@@ -178,6 +179,10 @@ impl Shell for Linux {
         send(Msg::Wake);
     }
 
+    fn set_look(&self, look: &Look) {
+        ui::set_look(look);
+    }
+
     fn show(&self) -> bool {
         let Some(bounds) = display().place() else {
             tracing::warn!("open failed: no screen");
@@ -311,11 +316,11 @@ impl Shell for Linux {
     }
 
     fn tools(&self) -> Result<Tools, Unready> {
-        files::tools()
+        video::tools_here(&files::Linux)
     }
 
     fn hold_addon(&self, id: &str) -> Result<Held, String> {
-        files::hold_addon(id)
+        video::hold_here(&files::Linux, id)
     }
 
     fn language(&self) -> String {

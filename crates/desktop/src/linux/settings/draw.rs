@@ -20,7 +20,7 @@ use super::widgets::Widgets;
 pub struct Palette {
     pub background: u32,
     card: u32,
-    text: u32,
+    pub text: u32,
     hint: u32,
     error: u32,
     soft: u32,
@@ -222,6 +222,12 @@ pub struct Scene<'a> {
     pub caret: bool,
     /// The icon of the selected item.
     pub icon: Option<&'a str>,
+    /// The edited wheel, as large as the canvas.
+    pub wheel: Option<&'a Pixmap>,
+    /// The wheel in the look that is chosen, for the General page.
+    pub preview: Option<&'a Pixmap>,
+    /// What is dragged, and where the pointer is.
+    pub ghost: Option<(&'a str, (i32, i32))>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -476,33 +482,36 @@ impl Painter<'_> {
         for part in &s.parts {
             self.popup(part);
         }
+        if let Some((text, (x, y))) = s.ghost {
+            let (w, _) = self.text.measure(Font::Body, text, 0);
+            let r = Rect {
+                x: x + self.px(12),
+                y: y + self.px(12),
+                w: w + self.px(24),
+                h: self.px(28),
+            };
+            self.fill(r, 8, pal.card);
+            self.edge(r, 8, pal.edge, self.px(1));
+            self.label(Font::Body, text, r, pal.text, Align::Centre);
+        }
     }
 
-    /// The places of the wheel, one to a line.
+    /// The wheel and the line under it.
     fn wheel(&mut self, s: &Scene<'_>) {
         let pal = self.pal;
-        let (rows, canvas) = (&s.view.rows, s.frame.canvas);
-        for (i, text) in rows.iter().enumerate() {
-            let r = wheel_row(canvas, rows.len(), i, self.text.scale);
-            if i == s.view.row {
-                self.fill(r, 8, pal.current);
-                let bar = Rect {
-                    x: r.x,
-                    y: r.y + self.px(5),
-                    w: self.px(3),
-                    h: r.h - self.px(10),
-                };
-                self.fill(bar, 0, pal.accent);
-                if s.wheel_focused && s.rings {
-                    self.edge(r, 8, pal.text, self.px(2));
-                }
-            }
-            let inner = Rect {
-                x: r.x + self.px(12),
-                w: r.w - self.px(24),
-                ..r
-            };
-            self.label(Font::Body, text, inner, pal.text, Align::Left);
+        let canvas = s.frame.canvas;
+        if let Some(wheel) = s.wheel {
+            self.pix.draw_pixmap(
+                canvas.x,
+                canvas.y,
+                wheel.as_ref(),
+                &PixmapPaint::default(),
+                Transform::identity(),
+                None,
+            );
+        }
+        if s.wheel_focused && s.rings {
+            self.edge(canvas, 8, pal.text, self.px(2));
         }
         self.label(
             Font::Body,
@@ -565,7 +574,20 @@ impl Painter<'_> {
             }
             Item::Label(_) => {}
             // The picture of the wheel comes with the shared renderer of it.
-            Item::Preview => self.fill(r, 7, pal.soft),
+            Item::Preview => {
+                self.fill(r, 7, pal.soft);
+                // Drawn into a picture of its own, which cuts a large wheel at the frame.
+                let cut = Pixmap::new(r.w.max(0) as u32, r.h.max(0) as u32);
+                if let (Some(picture), Some(mut cut)) = (s.preview, cut) {
+                    let side = picture.width() as i32;
+                    let paint = PixmapPaint::default();
+                    let whole = Transform::identity();
+                    let (x, y) = ((r.w - side) / 2, (r.h - side) / 2);
+                    cut.draw_pixmap(x, y, picture.as_ref(), &paint, whole, None);
+                    self.pix
+                        .draw_pixmap(r.x, r.y, cut.as_ref(), &paint, whole, None);
+                }
+            }
             Item::Hint(text) => self.paragraph(Font::Body, text, r, pal.hint, Align::Left),
             Item::Error(text) => self.paragraph(Font::Body, text, r, pal.error, Align::Left),
             Item::Status { text, error } => {
@@ -687,12 +709,14 @@ impl Painter<'_> {
                         self.label(Font::Body, text, inner, ink, Align::Left);
                     }
                     Style::Tile(_) => {
+                        // While something is dragged the bin says what a drop on it does.
+                        let removing = *cmd == Cmd::Bin && s.ghost.is_some();
                         let (name, tint) = match cmd {
                             Cmd::Add(tile) => {
                                 let at = TILES.iter().position(|(t, _)| t == tile).unwrap_or(0);
                                 (tile.icon(), shade(HUE[at % HUE.len()], pal.tint))
                             }
-                            Cmd::Bin => ("Trash2", pal.hint),
+                            Cmd::Bin => ("Trash2", if removing { pal.error } else { pal.hint }),
                             _ => ("lib:dial", pal.hint),
                         };
                         if *cmd != Cmd::Bin || hot {
@@ -703,6 +727,9 @@ impl Painter<'_> {
                             };
                             self.fill(body, 8, back);
                         }
+                        if removing {
+                            self.edge(r, 8, pal.error, two);
+                        }
                         let middle = (r.x + r.w / 2, r.y + self.px(18));
                         self.icon(name, middle, self.px(20), tint);
                         let words = Rect {
@@ -710,6 +737,7 @@ impl Painter<'_> {
                             h: r.h - self.px(30),
                             ..r
                         };
+                        let text = if removing { "Remove" } else { text };
                         self.label(Font::Small, text, words, ink, Align::Centre);
                     }
                     Style::Icon => {
@@ -916,20 +944,6 @@ pub fn field_frame(r: Rect, lines: u32, scale: f32) -> Rect {
         y: r.y - down,
         w: r.w + px(16),
         h: r.h + 2 * down,
-    }
-}
-
-/// The line of the wheel's list that names place `i` of `count`.
-pub fn wheel_row(canvas: Rect, count: usize, i: usize, scale: f32) -> Rect {
-    let px = |v: i32| (v as f32 * scale).round() as i32;
-    let count = i32::try_from(count.max(1)).unwrap_or(1);
-    let high = (canvas.h / count).min(px(30));
-    let w = canvas.w.min(px(340)) - px(16);
-    Rect {
-        x: canvas.x + (canvas.w - w) / 2,
-        y: canvas.y + (canvas.h - high * count) / 2 + high * i32::try_from(i).unwrap_or(0),
-        w,
-        h: high,
     }
 }
 

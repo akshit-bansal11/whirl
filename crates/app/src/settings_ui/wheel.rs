@@ -7,7 +7,9 @@ use whirl_core::geometry::{self, ChildArc, HUB, Hit, SIZE, child_arc};
 use whirl_core::view::{Mode, ViewItem, ViewSet, WheelModel};
 use whirl_core::wheel_state::State as Wheel;
 
+use super::drag::Carried;
 use super::form::{Model, Page};
+use super::layout::Rect;
 
 /// The key numbers [`key`] takes. They are the ones Windows sends; the window of another system
 /// translates its own to them.
@@ -214,6 +216,19 @@ pub fn mark(model: &Model, target: Target) -> Option<[(f64, f64); 2]> {
     Some([geometry::pt(from, angle), geometry::pt(to, angle)])
 }
 
+/// Where the middle of what each row of [`Model::rows`] names is, in wheel units, in that order.
+pub fn spots(model: &Model) -> Vec<(f64, f64)> {
+    let slots = count(model, Spot::Slot(0));
+    let mut out = vec![geometry::pt(0.0, 0.0)];
+    let step = 360.0 / slots.max(1) as f64;
+    out.extend((0..slots).map(|i| geometry::pt((HUB + geometry::R) / 2.0, i as f64 * step)));
+    if let Some((arc, held)) = open_fan(model) {
+        let r = (geometry::R + geometry::OUTER) / 2.0;
+        out.extend((0..held).map(|i| geometry::pt(r, arc.start + i as f64 * arc.width)));
+    }
+    out
+}
+
 /// Something a drag can end on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Target {
@@ -223,6 +238,44 @@ pub enum Target {
     /// Between two items: what is dropped goes before this place.
     Gap(Spot),
     Bin,
+}
+
+/// What a pointer at `at` in the window is over, with the wheel drawn in `canvas` and the Bin at
+/// `bin`. `carried` is what is dragged, `None` for something from outside.
+pub fn under(
+    model: &Model,
+    at: (i32, i32),
+    canvas: Rect,
+    bin: Option<Rect>,
+    carried: Option<Carried>,
+) -> Option<Target> {
+    // Nothing of the wheel is on screen elsewhere.
+    if model.page != Page::Wheels {
+        return None;
+    }
+    let inside = |r: Rect| at.0 >= r.x && at.0 < r.x + r.w && at.1 >= r.y && at.1 < r.y + r.h;
+    if bin.is_some_and(inside) {
+        return Some(Target::Bin);
+    }
+    if !inside(canvas) {
+        return None;
+    }
+    let carried = match carried {
+        Some(Carried::Item(spot)) => Some(spot),
+        _ => None,
+    };
+    aim(model, at.0 - canvas.x, at.1 - canvas.y, canvas.w, carried)
+}
+
+impl Target {
+    /// Where something that ends a drag here goes. `None`: nowhere on the wheel.
+    pub fn dest(self) -> Option<Dest> {
+        match self {
+            Self::Spot(spot) => Some(Dest::Into(spot)),
+            Self::Gap(spot) => Some(Dest::Before(spot)),
+            Self::Hub | Self::Bin => None,
+        }
+    }
 }
 
 /// Ctrl+Up and Ctrl+Down, or Left and Right: one place back or on, round the end.

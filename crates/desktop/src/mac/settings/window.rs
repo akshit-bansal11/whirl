@@ -14,10 +14,10 @@ use block2::RcBlock;
 use objc2::rc::{Allocated, autoreleasepool};
 use objc2::runtime::{AnyClass, AnyObject, Bool, Sel};
 use objc2::{class, msg_send, sel};
-use objc2_foundation::{NSRect, NSSize};
+use objc2_foundation::{NSPoint, NSRect, NSSize};
 use whirl_app::session::AppState;
 use whirl_app::settings::App as _;
-use whirl_app::settings_ui::form::{self, Cmd, Field, Item, Style, Tile, Value};
+use whirl_app::settings_ui::form::{Cmd, Field, Item, Style, Value};
 use whirl_app::settings_ui::layout::{self, Font, Kind, Measure as _, Rect};
 use whirl_app::settings_ui::session::{Effect, Keyboard, Pick, Session, Work};
 use whirl_app::settings_ui::wheel::keys;
@@ -40,9 +40,7 @@ const RELOAD: usize = 1;
 const KEEP: usize = 2;
 const DISCARD: usize = 3;
 
-/// Said instead of the shared hints, which speak of dragging.
-const HINT: &str = "Choose an item. The row below adds to its level.";
-const EMPTY: &str = "This wheel is empty. Add an item from the row below.";
+mod wheelview;
 
 /// A control of a column, and what it was made for.
 type Key = ((u8, Option<Field>, Option<Cmd>), u32);
@@ -64,6 +62,10 @@ struct Win {
     status: Obj,
     banner: Obj,
     hint: Obj,
+    /// The picture of the edited wheel, and the words that follow a drag.
+    wheel: Obj,
+    ghost: Obj,
+    editing: RefCell<wheelview::Editing>,
     buttons: [Obj; 4],
     ruler: Ruler,
     session: RefCell<Session>,
@@ -115,7 +117,6 @@ fn later(f: fn(&Rc<Win>)) {
 
 fn perform(win: &Rc<Win>, effect: Effect) {
     match effect {
-        // The Add-ons page, whose figures move by themselves, is not on macOS.
         Effect::Refresh | Effect::Progress => later(refresh),
         Effect::Start(_, ms) => {
             let number = TIMER.fetch_add(1, Ordering::Relaxed) + 1;
@@ -294,43 +295,18 @@ fn editing(control: &AnyObject) -> bool {
     !editor.is_null()
 }
 
-/// What the window shows of the panel: nothing that only the wheel's picture can do yet.
+/// What the window shows of the panel.
 fn panel_items(items: Vec<Item>) -> Vec<Item> {
     items
         .into_iter()
-        .filter(|item| {
-            !matches!(
-                item,
-                Item::Button {
-                    cmd: Cmd::Icons,
-                    ..
-                }
-            )
-        })
         .map(|item| match item {
             Item::Label(label) if label == "Steps, drag to reorder" => Item::Label("Steps".into()),
-            Item::Hint(hint) => Item::Hint(
-                hint.replace(", or drag something from the row below the wheel here", "")
-                    .replace(", or drop new ones there", "")
-                    .replace("on the outer ring", "in the list"),
-            ),
             item => item,
         })
         .collect()
 }
 
-fn tray_items(mut items: Vec<Item>) -> Vec<Item> {
-    for item in &mut items {
-        if let Item::Button { cmd, style, .. } = item
-            && matches!(cmd, Cmd::Bin | Cmd::Add(Tile::Steps))
-        {
-            *style = Style::Tile(false);
-        }
-    }
-    items
-}
-
-/// The places of the wheel as a list.
+/// The places of the wheel, as a button each for the keyboard and a screen reader.
 fn row_items(rows: Vec<String>, selected: usize) -> Vec<Item> {
     rows.into_iter()
         .enumerate()
@@ -365,15 +341,16 @@ fn make(win: &Win, column: usize, item: &Item) -> Obj {
         Item::Check { .. } => controls::button(Look::Check, target),
         Item::Button { style, .. } => {
             let look = match style {
+                _ if column == ROWS => Look::Spot,
                 Style::Nav(_) => Look::Row,
+                Style::Icon => Look::Square,
                 Style::Tile(_) if column == TRAY => Look::Tile,
                 _ => Look::Push,
             };
             controls::button(look, target)
         }
-        // The icon grid is not opened here, and the preview of the look is not drawn yet: its
-        // place is kept.
-        Item::Grid { .. } | Item::Preview => controls::flipped(),
+        Item::Grid { .. } => controls::scroller().0,
+        Item::Preview => controls::picture(),
         Item::Progress { .. } => controls::progress(),
     }
 }
@@ -444,6 +421,7 @@ fn sync(win: &Win, at: usize, column: &mut Column, items: Vec<Item>) {
             }
         };
         update(&view, item);
+        wheelview::decorate(win, at, &view, item);
         match item {
             Item::Label(value) => label = value.to_string(),
             Item::Heading(value) => label.clone_from(value),
@@ -479,7 +457,7 @@ fn sync(win: &Win, at: usize, column: &mut Column, items: Vec<Item>) {
 }
 
 /// Places a column's controls inside `at`.
-fn arrange(column: &Column, kind: Kind, indented: bool, at: Rect, ruler: &Ruler) {
+fn arrange(column: &Column, kind: Kind, at: Rect, ruler: &Ruler) {
     let laid = layout::column(kind, &column.items, at.w, at.h, ruler);
     place(&column.scroll, at);
     place(
@@ -521,17 +499,10 @@ fn arrange(column: &Column, kind: Kind, indented: bool, at: Rect, ruler: &Ruler)
                 rect.h = 26;
             }
             Item::Steps { .. } => rect.h = 26,
-            // A row of a submenu is set in, and one of the third level further.
-            Item::Button { text, .. } if indented => {
-                let by = if text.starts_with("Third level") {
-                    40
-                } else if text.starts_with("Submenu") {
-                    20
-                } else {
-                    0
-                };
-                rect.x += by;
-                rect.w -= by;
+            // The rows of the sidebar start where their headings do.
+            Item::Button { .. } if kind == Kind::Nav => {
+                rect.x += 8;
+                rect.w -= 8;
             }
             _ => {}
         }
@@ -565,8 +536,8 @@ fn lay_out(win: &Win) {
         place(&win.buttons[KEEP], at.keep);
         place(&win.buttons[DISCARD], at.discard);
     }
-    arrange(&columns[NAV], Kind::Nav, false, at.nav, &win.ruler);
-    arrange(&columns[PANEL], Kind::Panel, false, at.panel, &win.ruler);
+    arrange(&columns[NAV], Kind::Nav, at.nav, &win.ruler);
+    arrange(&columns[PANEL], Kind::Panel, at.panel, &win.ruler);
     for view in [&columns[ROWS].scroll, &columns[TRAY].scroll, &win.hint] {
         hide(view, !wheels);
     }
@@ -577,8 +548,8 @@ fn lay_out(win: &Win) {
     let tray = layout::column(Kind::Tray, &columns[TRAY].items, at.tray.w, 400, &win.ruler);
     let at = frame(tray.height);
     place(&win.hint, at.hint);
-    arrange(&columns[ROWS], Kind::Nav, true, at.canvas, &win.ruler);
-    arrange(&columns[TRAY], Kind::Tray, false, at.tray, &win.ruler);
+    wheelview::arrange_spots(win, &columns[ROWS], at.canvas);
+    arrange(&columns[TRAY], Kind::Tray, at.tray, &win.ruler);
 }
 
 /// Tab goes through the columns as they are read, then the buttons above them.
@@ -640,14 +611,7 @@ fn refresh(win: &Rc<Win>) {
     hide(&win.buttons[RELOAD], !view.reload);
     hide(&win.buttons[KEEP], !view.asking);
     hide(&win.buttons[DISCARD], !view.asking);
-    set_text(
-        &win.hint,
-        match view.hint.as_str() {
-            form::HINT_LINE => HINT,
-            form::EMPTY_LINE => EMPTY,
-            hint => hint,
-        },
-    );
+    set_text(&win.hint, &view.hint);
     win.shown.set((view.wheels, view.asking));
     {
         let Ok(mut columns) = win.columns.try_borrow_mut() else {
@@ -658,21 +622,36 @@ fn refresh(win: &Rc<Win>) {
         } else {
             Vec::new()
         };
-        let all = [
-            view.nav,
-            rows,
-            tray_items(view.tray),
-            panel_items(view.panel),
-        ];
+        let all = [view.nav, rows, view.tray, panel_items(view.panel)];
         for (at, (column, items)) in columns.iter_mut().zip(all).enumerate() {
             sync(win, at, column, items);
         }
     }
     lay_out(win);
+    show_pictures(win);
     key_loop(win);
     if let Some(said) = view.announce {
         ui::announce(&said);
     }
+}
+
+/// The preview, the grid of icons and the wheel, which need their places first.
+fn show_pictures(win: &Rc<Win>) {
+    if let Ok(columns) = win.columns.try_borrow() {
+        let panel = &columns[PANEL];
+        for (item, (_, view)) in panel.items.iter().zip(&panel.controls) {
+            match item {
+                Item::Preview => wheelview::preview(win, view),
+                Item::Grid { .. } => {
+                    // SAFETY: the frame of our own view.
+                    let frame: NSRect = unsafe { msg_send![&**view, frame] };
+                    wheelview::fill_grid(win, view, item, frame.size.width as i32);
+                }
+                _ => {}
+            }
+        }
+    }
+    wheelview::draw(win);
 }
 
 /// What a control does.
@@ -819,7 +798,7 @@ pub(super) fn chord(control: Id, event: Id) -> bool {
     true
 }
 
-/// A key nothing else took, on the list of places: what it does on the wheel's picture.
+/// A key nothing else took, with the keyboard on the wheel: what it does on Windows.
 fn wheel_key(win: &Rc<Win>, event: Id) -> bool {
     let first = first_responder(win);
     let on_row = win.columns.try_borrow().is_ok_and(|columns| {
@@ -832,23 +811,29 @@ fn wheel_key(win: &Rc<Win>, event: Id) -> bool {
         return false;
     }
     // SAFETY: a key event.
-    let (code, flags): (u16, usize) =
-        unsafe { (msg_send![event, keyCode], msg_send![event, modifierFlags]) };
-    // Option moves the item, as Ctrl does on Windows: macOS keeps Ctrl with the arrows.
-    let moving = flags & (1 << 19) != 0;
-    // The keys are those of a wheel. In a list, Up and Down choose, Right goes into a submenu
-    // and Left out of it; with Option, Right puts the item into a submenu beside it and Left
-    // takes it out.
+    let (code, flags, repeated): (u16, usize, bool) = unsafe {
+        (
+            msg_send![event, keyCode],
+            msg_send![event, modifierFlags],
+            msg_send![event, isARepeat],
+        )
+    };
+    // Option or Command moves the item, as Ctrl does on Windows: macOS keeps Ctrl with the
+    // arrows.
+    let moving = flags & ((1 << 19) | (1 << 20)) != 0;
     let key = match code {
-        126 => keys::LEFT,
-        125 => keys::RIGHT,
-        124 if moving => keys::PAGE_DOWN,
-        124 => keys::ENTER,
-        123 if moving => keys::PAGE_UP,
-        123 => keys::DOWN,
+        123 => keys::LEFT,
+        124 => keys::RIGHT,
+        125 => keys::DOWN,
+        126 => keys::UP,
+        36 | 76 => keys::ENTER,
         115 => keys::HOME,
-        // Backspace and forward Delete.
-        51 | 117 => keys::DELETE,
+        116 => keys::PAGE_UP,
+        121 => keys::PAGE_DOWN,
+        // Backspace and forward Delete. A key held down deletes one item, not the wheel.
+        51 | 117 if !repeated => keys::DELETE,
+        51 | 117 => return true,
+        2 => keys::D,
         _ => return false,
     };
     act(win, |session| session.key(key, moving));
@@ -858,9 +843,43 @@ fn wheel_key(win: &Rc<Win>, event: Id) -> bool {
     true
 }
 
+pub(super) fn mouse_down(event: Id) {
+    with(|win| wheelview::mouse(win, wheelview::Mouse::Down, place_of(event)));
+}
+
+pub(super) fn mouse_dragged(event: Id) {
+    with(|win| wheelview::mouse(win, wheelview::Mouse::Dragged, place_of(event)));
+}
+
+pub(super) fn mouse_up(event: Id) {
+    with(|win| wheelview::mouse(win, wheelview::Mouse::Up, place_of(event)));
+}
+
+fn place_of(event: Id) -> NSPoint {
+    // SAFETY: a mouse event.
+    unsafe { msg_send![event, locationInWindow] }
+}
+
+/// The button went down on a button of the row. `false` when it is not a new item.
+pub(super) fn tile_down(this: *mut AnyObject, event: Id) -> bool {
+    current().is_some_and(|win| wheelview::press_tile(&win, this, place_of(event)))
+}
+
+pub(super) fn drag_over(info: Id) -> usize {
+    current().map_or(0, |win| wheelview::over(&win, info))
+}
+
+pub(super) fn drag_dropped(info: Id) -> bool {
+    current().is_some_and(|win| wheelview::dropped(&win, info))
+}
+
+extern "C-unwind" fn pick_icon_action(_: *mut AnyObject, _: Sel, sender: Id) {
+    guard(|| with(|win| wheelview::pick_icon(win, sender)));
+}
+
 fn escape() {
     with(|win| {
-        if !win.sheet.get() {
+        if !win.sheet.get() && !wheelview::cancel(win) {
             act(win, Session::escape);
         }
     });
@@ -1054,6 +1073,7 @@ fn target_class() -> &'static AnyClass {
         // SAFETY: the signatures AppKit calls an action and these delegate methods with.
         unsafe {
             class.add_method(sel!(act:), pressed_action as Action);
+            class.add_method(sel!(pickIcon:), pick_icon_action as Action);
             class.add_method(sel!(undoAny:), undo_action as Action);
             class.add_method(sel!(redoAny:), redo_action as Action);
             class.add_method(sel!(quitSettings:), quit_action as Action);
@@ -1135,7 +1155,7 @@ fn create(app: &AppState) -> Rc<Win> {
             on_main(|| with(take_work));
         }),
     );
-    let content = controls::flipped();
+    let content = controls::dropping();
     let size = NSSize::new(960.0, 640.0);
     let content_rect = NSRect::new(objc2_foundation::NSPoint::new(0.0, 0.0), size);
     // SAFETY: the target and the window, set up on the main thread before they are shown. The
@@ -1198,6 +1218,24 @@ fn create(app: &AppState) -> Rc<Win> {
             controls: Vec::new(),
         }
     });
+    let wheel = controls::picture();
+    let ghost = controls::label(Font::Body, Ink::Plain);
+    // SAFETY: our own label.
+    unsafe {
+        let _: () = msg_send![&*ghost, setDrawsBackground: true];
+        let _: () = msg_send![&*ghost, setBordered: true];
+    }
+    hide(&ghost, true);
+    let document = controls::wheel_view();
+    add(&document, &wheel);
+    let mut columns: [Column; 4] = columns;
+    // SAFETY: the scroll view of the places, whose document is replaced before anything is in it.
+    unsafe {
+        let _: () = msg_send![&*columns[ROWS].scroll, setDocumentView: &*document];
+    }
+    columns[ROWS].document = document;
+    // Over everything.
+    add(&content, &ghost);
     Rc::new(Win {
         app: app.clone(),
         settings,
@@ -1208,6 +1246,9 @@ fn create(app: &AppState) -> Rc<Win> {
         status,
         banner,
         hint,
+        wheel,
+        ghost,
+        editing: RefCell::default(),
         buttons,
         ruler: Ruler::new(),
         session: RefCell::new(session),
@@ -1245,6 +1286,16 @@ pub fn open(app: &AppState) {
         refresh(&win);
         front(&win);
         tracing::info!("settings window opened");
+    });
+}
+
+/// Like `open`, on the Add-ons page.
+pub fn open_addons(app: &AppState) {
+    open(app);
+    with(|win| {
+        act(win, |session| {
+            session.press(whirl_app::settings_ui::form::Cmd::Addons)
+        });
     });
 }
 

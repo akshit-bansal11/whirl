@@ -7,6 +7,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::Child;
 use std::sync::OnceLock;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use objc2::rc::autoreleasepool;
 use objc2::{class, msg_send};
@@ -129,11 +130,32 @@ impl Files for Mac {
 
 impl Downloader for Mac {
     fn programs(&self) -> PathBuf {
-        PathBuf::from("/usr/bin")
+        // Nothing: never a program of the system's or the person's, such as another ffmpeg.
+        PathBuf::from("/dev/null")
     }
 
-    /// Downloads are not available yet, so there is nothing to mark.
-    fn mark_downloaded(&self, _file: &Path) {}
+    /// The quarantine mark of a browser's download. A drive without such marks has none.
+    fn mark_downloaded(&self, file: &Path) {
+        let seconds = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |t| t.as_secs());
+        // Downloaded, and not yet opened.
+        let mark = format!("0081;{seconds:08x};Whirl;");
+        let Some(path) = c_path(file) else {
+            return;
+        };
+        // SAFETY: both names end with a zero, and the value is read for its length only.
+        unsafe {
+            libc::setxattr(
+                path.as_ptr(),
+                c"com.apple.quarantine".as_ptr(),
+                mark.as_ptr().cast(),
+                mark.len(),
+                0,
+                0,
+            );
+        }
+    }
 }
 
 /// Moves `path` to the bin. False when it stays where it is.
@@ -184,3 +206,10 @@ pub fn clipboard() -> Vec<PathBuf> {
         paths(all)
     })
 }
+
+#[cfg(test)]
+use self::Mac as System;
+
+#[cfg(test)]
+#[path = "../download_tests.rs"]
+mod download_tests;
