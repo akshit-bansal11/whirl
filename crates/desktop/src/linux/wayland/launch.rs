@@ -2,6 +2,7 @@
 //! keys and text go by the `RemoteDesktop` portal where there is one; other programs' windows
 //! cannot be seen.
 
+use std::cell::OnceCell;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::Command;
@@ -181,36 +182,97 @@ fn paste_lines(text: &str) -> Result<(), String> {
     }
     let wayland = WAYLAND.get();
     let program = wayland.and_then(|wayland| wayland.front_program());
-    let before = wayland.and_then(|wayland| wayland.keep_clipboard());
-    let bytes: Arc<[u8]> = Arc::from(text.as_bytes());
-    let kinds = ["text/plain;charset=utf-8", "text/plain", "UTF8_STRING"]
-        .map(|kind| (kind.to_owned(), bytes.clone()));
-    let mine = wayland.and_then(|wayland| wayland.offer(kinds.to_vec()));
-    if mine.is_none() && !remote::copy(text) {
-        return Err("Could not copy it, so nothing was typed".to_owned());
-    }
     let copied = |why: &str| format!("{why}. The text is copied: it can be pasted with Ctrl+V");
-    let mods = paste_keys(&program.unwrap_or_default()).map_err(|why| copied(&why))?;
-    let chords = [Chord {
-        mods: mods.to_vec(),
-        key: 0x56,
-    }];
-    if let Some(wayland) = wayland.filter(|wayland| wayland.can_type()) {
-        if !wayland.type_chords(&chords) {
-            return Err(copied("Those keys could not be pressed"));
+    let mine = OnceCell::new();
+    in_order(
+        // None when it could not all be had: the pasted text then stays, as everywhere.
+        || wayland.and_then(|wayland| wayland.keep_clipboard()),
+        || {
+            let bytes: Arc<[u8]> = Arc::from(text.as_bytes());
+            let kinds = ["text/plain;charset=utf-8", "text/plain", "UTF8_STRING"]
+                .map(|kind| (kind.to_owned(), bytes.clone()));
+            if let Some(offered) = wayland.and_then(|wayland| wayland.offer(kinds.to_vec())) {
+                // Set once: this runs once.
+                let _ = mine.set(offered);
+            }
+            if mine.get().is_none() && !remote::copy(text) {
+                return Err("Could not copy it, so nothing was typed".to_owned());
+            }
+            Ok(())
+        },
+        // Saving the clipboard took a while: look again where the keys would go.
+        || {
+            if secret::password(None) {
+                return Err(PASSWORD.to_owned());
+            }
+            if wayland.and_then(|wayland| wayland.front_program()) != program {
+                return Err("The window changed, so nothing was typed".to_owned());
+            }
+            Ok(())
+        },
+        || {
+            let mods = paste_keys(program.as_deref().unwrap_or_default())
+                .map_err(|why| Stop::Keep(copied(&why)))?;
+            let chords = [Chord {
+                mods: mods.to_vec(),
+                key: 0x56,
+            }];
+            if let Some(wayland) = wayland.filter(|wayland| wayland.can_type()) {
+                return wayland
+                    .type_chords(&chords)
+                    .then_some(())
+                    .ok_or_else(|| Stop::Keep(copied("Those keys could not be pressed")));
+            }
+            remote::send_keys(&chords, needs_clipboard()).map_err(|why| match why {
+                Refused::Password => Stop::Back(why.text().to_owned()),
+                why => Stop::Keep(copied(why.text())),
+            })
+        },
+        |before, pressed| {
+            let (Some(wayland), Some(mine), Some(before)) = (wayland, mine.get(), before) else {
+                return Ok(());
+            };
+            if pressed {
+                thread::sleep(PASTE_WAIT);
+            }
+            wayland.synced();
+            // What someone else copied meanwhile stays.
+            if !mine.replaced() && wayland.offer(before).is_none() {
+                return Err("Could not put the clipboard back".to_owned());
+            }
+            Ok(())
+        },
+    )
+}
+
+/// Why the keys of a paste did not go out.
+enum Stop {
+    /// They must not: the clipboard gets back what it held.
+    Back(String),
+    /// They cannot: the text stays copied, for the person to paste.
+    Keep(String),
+}
+
+/// A paste, in its order: `save` what the clipboard holds, `copy` the text, `look` where the keys
+/// would go, directly before `press`, and `restore`, which is told whether the keys went out.
+/// `look` returning an error means nothing is typed.
+fn in_order<T>(
+    save: impl FnOnce() -> T,
+    copy: impl FnOnce() -> Result<(), String>,
+    look: impl FnOnce() -> Result<(), String>,
+    press: impl FnOnce() -> Result<(), Stop>,
+    restore: impl FnOnce(T, bool) -> Result<(), String>,
+) -> Result<(), String> {
+    let before = save();
+    copy()?;
+    match look().map_err(Stop::Back).and_then(|()| press()) {
+        Ok(()) => restore(before, true),
+        Err(Stop::Back(why)) => {
+            restore(before, false)?;
+            Err(why)
         }
-    } else {
-        remote::send_keys(&chords, needs_clipboard()).map_err(|why| copied(why.text()))?;
+        Err(Stop::Keep(why)) => Err(why),
     }
-    if let (Some(wayland), Some(mine), Some(before)) = (wayland, mine, before) {
-        thread::sleep(PASTE_WAIT);
-        wayland.synced();
-        // What someone else copied meanwhile stays.
-        if !mine.replaced() && wayland.offer(before).is_none() {
-            return Err("Could not put the clipboard back".to_owned());
-        }
-    }
-    Ok(())
 }
 
 /// Whether the clipboard has to go through the portal as well.
@@ -218,4 +280,41 @@ fn needs_clipboard() -> bool {
     WAYLAND
         .get()
         .is_some_and(|wayland| wayland.control.get().is_none())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use super::*;
+
+    #[test]
+    fn a_focus_that_moved_after_the_clipboard_was_saved_gets_nothing() {
+        for why in [PASSWORD, "The window changed, so nothing was typed"] {
+            let done = RefCell::new(Vec::new());
+            let step = |name: &'static str| done.borrow_mut().push(name);
+            let said = in_order(
+                || step("save"),
+                || {
+                    step("copy");
+                    Ok(())
+                },
+                || {
+                    step("look");
+                    Err(why.to_owned())
+                },
+                || {
+                    step("press");
+                    Ok(())
+                },
+                |(), pressed| {
+                    assert!(!pressed);
+                    step("restore");
+                    Ok(())
+                },
+            );
+            assert_eq!(said, Err(why.to_owned()));
+            assert_eq!(*done.borrow(), ["save", "copy", "look", "restore"]);
+        }
+    }
 }

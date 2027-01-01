@@ -3,13 +3,13 @@
 //! (newer releases both), GNOME neither.
 
 use std::fs::File;
-use std::io::{Read as _, Write as _};
+use std::io::{ErrorKind, Read as _, Write as _};
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, PoisonError};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use wayland_client::globals::GlobalList;
 use wayland_client::protocol::wl_seat::WlSeat;
@@ -39,7 +39,9 @@ const TEXT: [&str; 4] = [
 const SECRET: &str = "x-kde-passwordManagerHint";
 /// More than this is not kept to be put back.
 const MOST_KEPT: u64 = 64 << 20;
-/// A program that never closes its end is given up on.
+/// More kinds than this are not kept either.
+const MOST_KINDS: usize = 64;
+/// For all of the clipboard: a program that is slow, or never closes its end, is given up on.
 const WAIT: Duration = Duration::from_secs(2);
 
 /// What was on the clipboard: each kind with its bytes. Empty for nothing.
@@ -173,6 +175,10 @@ impl Wayland {
         if kinds.iter().any(|kind| kind == SECRET) {
             return Some(Vec::new());
         }
+        if kinds.len() > MOST_KINDS {
+            return None;
+        }
+        let end = Instant::now() + WAIT;
         let mut left = MOST_KEPT;
         let mut kept = Vec::new();
         for kind in kinds {
@@ -180,10 +186,8 @@ impl Wayland {
             offer.receive(&kind, theirs.as_fd());
             self.conn.flush().ok()?;
             drop(theirs);
-            mine.set_read_timeout(Some(WAIT)).ok()?;
-            let mut bytes = Vec::new();
-            mine.take(left + 1).read_to_end(&mut bytes).ok()?;
-            left = left.checked_sub(bytes.len() as u64)?;
+            let bytes = read_by(mine, end, left)?;
+            left -= bytes.len() as u64;
             kept.push((kind, Arc::from(bytes)));
         }
         Some(kept)
@@ -197,6 +201,28 @@ impl Wayland {
         let kind = TEXT.iter().find(|text| kinds.iter().any(|k| k == **text))?;
         data::receive(&self.conn, |fd| offer.receive(kind, fd))
             .filter(|text| !text.trim().is_empty())
+    }
+}
+
+/// All that `from` sends, if it ends by `end` and is no more than `most` bytes. Each read gets
+/// only the time that is left, so that a trickle does not hold Whirl up.
+fn read_by(mut from: UnixStream, end: Instant, most: u64) -> Option<Vec<u8>> {
+    let mut bytes = Vec::new();
+    let mut part = vec![0; 1 << 16];
+    loop {
+        let left = end.checked_duration_since(Instant::now())?;
+        // No time at all is not a limit the system takes.
+        let left = left.max(Duration::from_millis(1));
+        from.set_read_timeout(Some(left)).ok()?;
+        match from.read(&mut part) {
+            Ok(0) => return Some(bytes),
+            Ok(read) => bytes.extend_from_slice(&part[..read]),
+            Err(error) if error.kind() == ErrorKind::Interrupted => {}
+            Err(_) => return None,
+        }
+        if bytes.len() as u64 > most {
+            return None;
+        }
     }
 }
 
@@ -312,3 +338,24 @@ protocol!(
 
 delegate_noop!(State: ext_data_control_manager_v1::ExtDataControlManagerV1);
 delegate_noop!(State: zwlr_data_control_manager_v1::ZwlrDataControlManagerV1);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_clipboard_that_never_ends_is_given_up_in_time() {
+        let (mine, mut theirs) = UnixStream::pair().expect("pair");
+        // Each byte comes well within any limit of a single read.
+        let owner = thread::spawn(move || {
+            while theirs.write_all(b"x").is_ok() {
+                thread::sleep(Duration::from_millis(20));
+            }
+        });
+        let started = Instant::now();
+        let end = started + Duration::from_millis(300);
+        assert_eq!(read_by(mine, end, MOST_KEPT), None);
+        assert!(started.elapsed() < Duration::from_secs(5));
+        owner.join().expect("the owner ends");
+    }
+}

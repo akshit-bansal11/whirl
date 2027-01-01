@@ -279,9 +279,13 @@ impl Launch for Apps {
         let window = expected as u32;
         let mods = paste_keys(&class_of(window).unwrap_or_default())?;
         let pid = x.numbers(window, x.atoms._NET_WM_PID).first().copied();
-        if pid.is_some_and(|pid| secret::password(Some(pid))) {
-            return Err(PASSWORD.to_owned());
-        }
+        let safe_field = || {
+            if pid.is_some_and(|pid| secret::password(Some(pid))) {
+                return Err(PASSWORD.to_owned());
+            }
+            Ok(())
+        };
+        safe_field()?;
         let owner = x.owner(x.atoms.CLIPBOARD);
         // What to put back: nothing empties the clipboard again, `None` leaves the pasted text.
         let before = if owner == NONE || x.clipboard_is_secret() {
@@ -293,7 +297,10 @@ impl Launch for Apps {
             x.keep_clipboard()
         };
         self.set_clipboard(text)?;
-        let pressed = ready().and_then(|()| tap(mods, 0x56));
+        // Saving the clipboard took a while: look again, directly before the keys.
+        let pressed = safe_field()
+            .and_then(|()| ready())
+            .and_then(|()| tap(mods, 0x56));
         if pressed.is_ok() {
             thread::sleep(PASTE_WAIT);
         }
