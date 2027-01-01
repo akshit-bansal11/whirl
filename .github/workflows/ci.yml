@@ -913,7 +913,7 @@ jobs:
         if: matrix.desktop == 'kde'
         with:
           persist-credentials: false
-          ref: 9ef89aa
+          ref: 9ef89aa92e119fc0752977c7ae4f3da8fec9f1e4
           path: .tmp/trial
 
       - name: The desktop and what drives it
