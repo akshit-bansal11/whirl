@@ -32,6 +32,11 @@ pub trait Measure {
     fn px(&self, v: i32) -> i32;
     /// The size of `text` wrapped to `width`, or on one line when `width` is 0.
     fn text(&self, font: Font, text: &str, width: i32) -> (i32, i32);
+    /// What a text control of `lines` takes of its box: the room left at each side, and its
+    /// height. The default is for a field whose frame the panel draws.
+    fn field(&self, lines: u32) -> (i32, i32) {
+        (self.px(8), self.px(if lines > 1 { 64 } else { 20 }))
+    }
 }
 
 /// Which column: the list on the left, the row of new items, or the panel on the right.
@@ -182,12 +187,8 @@ pub fn column(kind: Kind, items: &[Item], width: i32, visible: i32, m: &dyn Meas
             }
             Item::Edit { lines, .. } => {
                 // The frame around it is drawn by the panel; the field sits inside.
-                let (h, line) = if *lines > 1 {
-                    (px(76), px(64))
-                } else {
-                    (px(32), px(20))
-                };
-                let inset = px(8);
+                let h = px(if *lines > 1 { 76 } else { 32 });
+                let (inset, line) = m.field(*lines);
                 places.push(placed(
                     at,
                     rect(pad + inset, y + (h - line) / 2, inner - 2 * inset, line),
