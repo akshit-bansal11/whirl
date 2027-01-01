@@ -53,7 +53,9 @@ sleep 0.5
 sleep 4
 two_lines() { [[ $(cat "$work/typed.text") == *$'one\ntwo'* ]]; }
 check "both lines arrive" two_lines
-if ! two_lines; then
+arrived=false
+two_lines && arrived=true
+if ! $arrived; then
   echo "the field holds: $(od -An -c "$work/typed.text")"
   grep -E 'data_device|data_offer|wl_keyboard.*\.(enter|leave|keymap|modifiers|key)\(' "$out/typed.log" | tail -60
 fi
@@ -64,6 +66,29 @@ check "and no Enter" no_enter
 if [ "${XDG_CURRENT_DESKTOP:-}" != GNOME ]; then
   clipboard_back() { [ "$(timeout 5 wl-paste -n)" = kept-before ]; }
   check "the clipboard is put back" clipboard_back
+fi
+# Why not: whether the field was offered a text before the key, and whether the same field
+# takes a paste that is none of Whirl's doing.
+if ! $arrived; then
+  awk '
+    /data_offer[@#][0-9]+\.offer\("text\/plain/ { match($0, /data_offer[@#][0-9]+/); text[substr($0, RSTART, RLENGTH)] = 1 }
+    /data_device[@#][0-9]+\.selection\(/ { sel = $0 }
+    /wl_keyboard[@#][0-9]+\.key\([0-9]+, [0-9]+, 47, 1\)/ { key = 1; at = sel }
+    END {
+      offered = match(at, /data_offer[@#][0-9]+/) && (substr(at, RSTART, RLENGTH) in text)
+      print "key 47 seen: " (key ? "yes" : "no") ", a text offered before it: " (offered ? "yes" : "no") ": " at
+    }' "$out/typed.log"
+  if command -v wtype > /dev/null; then
+    printf 'control-paste' | timeout 10 wl-copy
+    sleep 1
+    wtype -M ctrl v -m ctrl
+    sleep 2
+    if grep -q control-paste "$work/typed.text"; then
+      echo "control paste by wtype: arrives"
+    else
+      echo "control paste by wtype: does not arrive"
+    fi
+  fi
 fi
 kill "$target_pid" 2> /dev/null
 sleep 5
