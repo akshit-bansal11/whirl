@@ -310,7 +310,7 @@ mod tests {
         store::save(dir.path(), &current).unwrap();
         let found = vec![(
             What::App("calc.exe".into()),
-            "Calculator".to_owned(),
+            "lib:calculator".to_owned(),
             "auto:0123456789abcdef".to_owned(),
         )];
         // Changed in memory and not yet on disk: left alone.

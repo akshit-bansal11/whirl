@@ -70,6 +70,23 @@ pub unsafe extern "system" fn procedure(
     }
 }
 
+/// The preview of the look: a picture, drawn by the window.
+pub unsafe extern "system" fn preview_procedure(
+    window: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    match message {
+        WM_ERASEBKGND => LRESULT(1),
+        WM_PAINT => {
+            super::window::paint_preview(top_of(window), window);
+            LRESULT(0)
+        }
+        _ => own_procedure(window, message, wparam, lparam),
+    }
+}
+
 /// A step can be dragged onto another place, or moved with Ctrl and the arrows.
 pub unsafe extern "system" fn steps_procedure(
     list: HWND,

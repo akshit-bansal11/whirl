@@ -2,12 +2,15 @@
 //! icons and labels go, and how they turn in a movement. All lengths are wheel units, a
 //! 520 x 520 square. Nothing is drawn here.
 
+use std::sync::atomic::{AtomicU8, Ordering};
+
+use whirl_core::config::IconWeight;
 use whirl_core::geometry::{
-    self, C, Fitted, HUB, HUE, ICON, OUTER, R, SLOT_ICON, THIN, THIN_FONT, THIN_ICON, encode,
-    from_oklab, ring_label, shade, slot_label, text_width, thin_line, to_oklab,
+    self, C, Fitted, HUB, HUE, OPTION_OUTER, OUTER, R, Sizes, encode, from_oklab,
+    option_label_sized, ring_label_sized, shade, slot_label_sized, text_width, to_oklab,
 };
 use whirl_core::view::ViewItem;
-use whirl_core::wheel_state::{State, clip, fan_of, label_width, outer_text, shown};
+use whirl_core::wheel_state::{State, fan_of, shown};
 
 use crate::motion::{Lit, Pose};
 
@@ -28,6 +31,33 @@ pub struct Rgba {
     pub g: f32,
     pub b: f32,
     pub a: f32,
+}
+
+/// The weight of the lines of the library icons, from the config.
+// ponytail: one value for the whole program, as there is one config.
+static WEIGHT: AtomicU8 = AtomicU8::new(IconWeight::Normal as u8);
+
+pub fn set_weight(weight: IconWeight) {
+    WEIGHT.store(weight as u8, Ordering::Relaxed);
+}
+
+pub fn weight() -> IconWeight {
+    match WEIGHT.load(Ordering::Relaxed) {
+        0 => IconWeight::Thin,
+        2 => IconWeight::Bold,
+        _ => IconWeight::Normal,
+    }
+}
+
+/// The width of the line on the 24 x 24 grid, for an icon `pixels` wide: the weight's own, and a
+/// little more under 24 pixels, a quarter of a unit at 12, so that small marks do not fade.
+pub fn line_width(weight: IconWeight, pixels: f32) -> f32 {
+    let own = match weight {
+        IconWeight::Thin => 1.0,
+        IconWeight::Normal => 1.5,
+        IconWeight::Bold => 2.5,
+    };
+    own + ((24.0 - pixels) / 48.0).clamp(0.0, 0.25)
 }
 
 /// The colour `0xrrggbb`, not see-through.
@@ -205,11 +235,9 @@ pub struct Place {
     /// The middle of the icon.
     pub x: f32,
     pub icon_y: f32,
-    /// The middle of the label and its baseline, before the turn about the icon.
+    /// The middle of the label and its baseline.
     pub text_x: f32,
     pub text_y: f32,
-    /// Degrees clockwise.
-    pub turn: f32,
     pub font: f32,
     pub icon: f32,
     pub label: String,
@@ -218,15 +246,14 @@ pub struct Place {
     pub line: f32,
 }
 
-fn stacked(at: Fitted, icon: f64) -> Place {
+fn stacked(at: Fitted) -> Place {
     Place {
         x: at.x as f32,
         icon_y: at.icon_y as f32,
         text_x: at.x as f32,
         text_y: at.text_y as f32,
-        turn: 0.0,
         font: at.font as f32,
-        icon: icon as f32,
+        icon: at.icon as f32,
         label: at.text,
         more: at.more,
         line: at.line as f32,
@@ -243,36 +270,24 @@ pub fn place_with(
     item: &ViewItem,
     width: &mut dyn FnMut(&str, f64) -> f64,
 ) -> Place {
-    if drawn.r.1 == THIN {
-        let mut label = outer_text(item);
-        let mut line = thin_line(drawn.a.0, drawn.a.1, label_width(&label));
-        if line.chars < label_width(&label) {
-            label = match line.chars {
-                0 => String::new(),
-                fit => clip(&label, fit),
-            };
-            line = thin_line(drawn.a.0, drawn.a.1, label_width(&label));
-        }
-        Place {
-            x: line.x as f32,
-            icon_y: line.y as f32,
-            text_x: line.text_x as f32,
-            text_y: line.text_y as f32,
-            turn: line.turn as f32,
-            font: THIN_FONT as f32,
-            icon: THIN_ICON as f32,
-            label,
-            more: String::new(),
-            line: 0.0,
-        }
+    place_sized(drawn, item, Sizes::default(), width)
+}
+
+/// [`place_with`] in the user's sizes.
+pub fn place_sized(
+    drawn: &Drawn<'_>,
+    item: &ViewItem,
+    sizes: Sizes,
+    width: &mut dyn FnMut(&str, f64) -> f64,
+) -> Place {
+    let (a0, a1) = drawn.a;
+    stacked(if drawn.r.1 == OPTION_OUTER {
+        option_label_sized(a0, a1, &item.label, sizes, width)
     } else if drawn.gap > 2.0 {
-        stacked(ring_label(drawn.a.0, drawn.a.1, &item.label, width), ICON)
+        ring_label_sized(a0, a1, &item.label, sizes, width)
     } else {
-        stacked(
-            slot_label(drawn.a.0, drawn.a.1, &item.label, width),
-            SLOT_ICON,
-        )
-    }
+        slot_label_sized(a0, a1, &item.label, sizes, width)
+    })
 }
 
 /// The colours and line widths of one sector that holds an item.
@@ -281,8 +296,10 @@ pub struct Style {
     /// The stroke just inside the outer edge, and its width.
     pub edge: Rgba,
     pub width: f32,
-    /// The icon and the label.
+    /// The icon.
     pub ink: Rgba,
+    /// The label: white on every level, the colour of the place is left to the icon and the edge.
+    pub name: Rgba,
     /// A contrast theme outlines the whole sector as well.
     pub outline: Option<Rgba>,
 }
@@ -326,6 +343,11 @@ pub fn style(drawn: &Drawn<'_>, item: &ViewItem, colours: &Colours, lit: f32) ->
             None => 2.0 + 3.0 * lit,
         },
         ink,
+        // A contrast theme's colours are the system's; what cannot be used stays grey.
+        name: match colours.contrast {
+            None if item.off.is_none() => colours.text,
+            _ => ink,
+        },
         outline: colours.contrast.map(|_| colours.text),
     }
 }
@@ -356,7 +378,9 @@ pub fn fan_turn(drawn: &Drawn<'_>, from: f64, out: f32) -> (Matrix, Matrix) {
     let away = (from - mid + 180.0).rem_euclid(360.0) - 180.0;
     let turned = away as f32 * 0.65 * (1.0 - out);
     let local = about_centre(0.92 + 0.08 * out, turned);
-    let upright = drawn.item.map_or(local, |item| {
+    // All the way out nothing is turned, and the place need not be looked for.
+    let moving = drawn.item.filter(|_| out < 1.0);
+    let upright = moving.map_or(local, |item| {
         let place = place_of(drawn, item);
         let (x, y) = (place.x, (place.icon_y + place.text_y) / 2.0);
         let [a, b, c, d, e, f] = local;
@@ -427,7 +451,6 @@ pub fn ring_sectors<'a>(
     let n = held.len();
     // The child whose options are showing keeps the plain colour: the shades are for them.
     let first = usize::from(sub.is_some());
-    let outer = if sub.is_some() { THIN } else { OUTER };
     held.into_iter()
         .enumerate()
         .map(|(i, item)| Drawn {
@@ -437,7 +460,15 @@ pub fn ring_sectors<'a>(
                 None => HUE[ring % HUE.len()],
             },
             selected: Some(i) == kid || (sub.is_some() && i == 0),
-            r: (geometry::G, outer),
+            // The options are lower than the child they came from.
+            r: (
+                geometry::G,
+                if sub.is_some() && i > 0 {
+                    OPTION_OUTER
+                } else {
+                    OUTER
+                },
+            ),
             a: (
                 fan.start + (i as f64 - 0.5) * fan.width,
                 fan.start + (i as f64 + 0.5) * fan.width - shave(n),
@@ -465,3 +496,16 @@ pub fn reach(ring: bool) -> f64 {
 
 /// The radius of the hold and progress ring.
 pub const ARC: f64 = HUB - 6.0;
+
+#[cfg(test)]
+mod line_tests {
+    use super::*;
+
+    #[test]
+    fn small_icons_have_a_slightly_heavier_line() {
+        assert_eq!(line_width(IconWeight::Normal, 24.0), 1.5);
+        assert_eq!(line_width(IconWeight::Thin, 48.0), 1.0);
+        assert_eq!(line_width(IconWeight::Normal, 12.0), 1.75);
+        assert_eq!(line_width(IconWeight::Bold, 8.0), 2.75);
+    }
+}

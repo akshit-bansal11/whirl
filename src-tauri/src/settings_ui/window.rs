@@ -9,7 +9,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock, mpsc};
 
-use whirl_core::editor;
+use whirl_core::editor::{self, Dest};
 use whirl_core::wheel_state::State as Wheel;
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
@@ -71,8 +71,8 @@ use commands::{chord, recorder};
 use commands::{command, run};
 use drag::{cancel_drag, drag_move, dropped, forget, point_of, release, rest};
 pub use drag::{press_canvas, press_tile};
-use draw::{animate, colours, custom_draw, draw_wheel_again};
-pub use draw::{paint_canvas, paint_grid, scaled};
+use draw::{animate, colours, custom_draw, draw_preview, draw_wheel_again};
+pub use draw::{paint_canvas, paint_grid, paint_preview, scaled};
 
 use save::{act, close_dialog, close_window, load, now, perform, start_timer, stop_timer, work};
 use view::refresh;
@@ -187,6 +187,9 @@ struct Art {
     painter: Option<Painter>,
     /// The wheel on screen, and what it was drawn from.
     wheel: Option<(Wheel, Surface)>,
+    /// The wheel in the user's look, while the General page shows it. A painter of its own:
+    /// the editor's wheel stays in Whirl's own look.
+    preview: Option<(Painter, Surface)>,
     /// Where each item came from, while they slide to their places.
     slide: slide::Shift,
     /// A ring is on its way out of its slot.

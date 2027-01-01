@@ -199,8 +199,8 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
                 let mut offer = Offer::format(id, label, icon(id));
                 offer.join = true;
                 let mut offer = offer.options(&[
-                    ("one", "One PDF", "Files"),
-                    ("separate", "Separate", "Copy"),
+                    ("one", "One PDF", "lib:files"),
+                    ("separate", "Separate", "lib:copy"),
                 ]);
                 offer.options[1].join = false;
                 offer.choose = true;
@@ -209,8 +209,8 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
                 let offer = Offer::format(id, label, icon(id));
                 if id == "webp" && has_media() {
                     offer.options(&[
-                        ("lossy", "Lossy", "Feather"),
-                        ("lossless", "Lossless", "Gem"),
+                        ("lossy", "Lossy", "lib:feather"),
+                        ("lossless", "Lossless", "lib:gem"),
                     ])
                 } else {
                     offer
@@ -224,36 +224,38 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
         }
     }
     // The most used edits first.
-    all.push(Offer::tool("resize", "Resize", "Scaling").options(&[
-        ("half", "Half", "Shrink"),
-        ("double", "Double", "Expand"),
-        ("p25", "25%", "Minimize"),
-        ("p75", "75%", "Maximize"),
-        ("long1920", "1920 px", "Tv"),
-        ("long1280", "1280 px", "Monitor"),
+    all.push(Offer::tool("resize", "Resize", "lib:resize").options(&[
+        ("half", "Half", "lib:shrink"),
+        ("double", "Double", "lib:expand"),
+        ("p25", "25%", "lib:minimize"),
+        ("p75", "75%", "lib:maximize"),
+        ("long1920", "1920 px", "lib:tv"),
+        ("long1280", "1280 px", "lib:monitor"),
     ]));
-    all.push(Offer::tool("compress", "Compress", "Minimize2").options(&[
-        ("high", "High", "SignalHigh"),
-        ("medium", "Medium", "SignalMedium"),
-        ("low", "Low", "SignalLow"),
-        ("mb1", "Under 1 MB", "HardDrive"),
-        ("kb200", "Under 200 KB", "Feather"),
-    ]));
+    all.push(
+        Offer::tool("compress", "Compress", "lib:compress").options(&[
+            ("high", "High", "lib:signal-high"),
+            ("medium", "Medium", "lib:signal-medium"),
+            ("low", "Low", "lib:signal-low"),
+            ("mb1", "Under 1 MB", "lib:hard-drive"),
+            ("kb200", "Under 200 KB", "lib:feather"),
+        ]),
+    );
     all.extend([crate::turns::rotate(), crate::turns::flip()]);
     if count > 1 {
-        let mut join = Offer::tool("join", "Join", "LayoutGrid");
+        let mut join = Offer::tool("join", "Join", "lib:combine");
         join.join = true;
         all.push(join.options(&[
-            ("down", "Below", "ArrowDown"),
-            ("right", "Side by side", "ArrowRight"),
-            ("long", "Long picture", "GalleryVertical"),
+            ("down", "Below", "lib:arrow-down"),
+            ("right", "Side by side", "lib:arrow-right"),
+            ("long", "Long picture", "lib:gallery-vertical"),
         ]));
     }
     #[cfg(any(windows, target_os = "linux"))]
     all.push(upscale::offer());
-    all.push(Offer::tool("clean", "Remove info", "Trash2"));
-    all.push(Offer::tool("trim", "Trim edges", "Crop"));
-    all.push(Offer::tool("grey", "Greyscale", "Moon"));
+    all.push(Offer::tool("clean", "Remove info", "lib:eraser"));
+    all.push(Offer::tool("trim", "Trim edges", "lib:crop"));
+    all.push(Offer::tool("grey", "Greyscale", "lib:greyscale"));
     // What holds one picture says which one it takes from an animation.
     if inputs.iter().any(|k| k.is_any(&["gif", "jxl"])) {
         for offer in &mut all {
@@ -268,8 +270,8 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
             }
             let one = STILL.contains(&offer.id) || offer.id == "pdf";
             if one && offer.options.is_empty() {
-                let still = std::mem::replace(offer, Offer::format("", "", "Image"));
-                *offer = still.options(&[("first", "First frame", "Camera")]);
+                let still = std::mem::replace(offer, Offer::format("", "", "lib:image"));
+                *offer = still.options(&[("first", "First frame", "lib:camera")]);
             }
         }
     }
@@ -279,18 +281,18 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
 /// The icon of one format.
 fn icon(id: &str) -> &'static str {
     match id {
-        "jpg" => "FileImage",
-        "webp" => "Globe",
-        "pdf" => "FileText",
-        "gif" => "ImagePlay",
-        "bmp" => "Grid2x2",
-        "tiff" => "Layers",
-        "ico" => "AppWindow",
-        "icns" => "Apple",
-        "jp2" => "Aperture",
-        "tga" => "Gamepad2",
-        "qoi" => "Zap",
-        _ => "Image",
+        "jpg" => "lib:file-image",
+        "webp" => "lib:globe",
+        "pdf" => "lib:docs",
+        "gif" => "lib:image-play",
+        "bmp" => "lib:grid-2x2",
+        "tiff" => "lib:layers",
+        "ico" => "lib:app-window",
+        "icns" => "lib:apple",
+        "jp2" => "lib:aperture",
+        "tga" => "lib:gamepad",
+        "qoi" => "lib:bolt",
+        _ => "lib:image",
     }
 }
 

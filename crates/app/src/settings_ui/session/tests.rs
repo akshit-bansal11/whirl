@@ -172,7 +172,7 @@ impl Window {
         Work::Icon(
             self.session.generation,
             site(ADDRESS),
-            "Globe".to_owned(),
+            "lib:globe".to_owned(),
             Ok("auto:0123456789abcdef".to_owned()),
         )
     }
@@ -192,11 +192,11 @@ impl Window {
 }
 
 fn label(config: &Config) -> &str {
-    &config.sets[0].slots[0].as_ref().expect("slot").label
+    &config.sets[0].slots[0].label
 }
 
 fn icon(config: &Config) -> &str {
-    &config.sets[0].slots[0].as_ref().expect("slot").icon
+    &config.sets[0].slots[0].icon
 }
 
 fn open_with(name: &str, config: Config) -> Window {
@@ -241,7 +241,7 @@ fn website(name: &str) -> Window {
     item.body = Body::Action(Action::Open {
         target: ADDRESS.to_owned(),
     });
-    config.sets[0].slots[0] = Some(item);
+    config.sets[0].slots[0] = item;
     open_with(name, config)
 }
 
@@ -645,7 +645,7 @@ fn the_answer_of_a_dialog_goes_to_the_item_it_was_asked_for() {
     w.session
         .picked(then, Some("https://two.example".to_owned()));
     let config = w.session.editing().expect("config");
-    let target = &config.sets[0].slots[0].as_ref().expect("slot").body;
+    let target = &config.sets[0].slots[0].body;
     assert!(matches!(
         target,
         Body::Action(Action::Open { target }) if target == "https://two.example"
@@ -719,15 +719,16 @@ fn the_first_thing_dropped_on_the_icon_button_is_its_picture() {
 /// A submenu in the second place, an item in the first, and nothing in the third.
 fn arranged(name: &str) -> Window {
     let mut config = defaults();
-    config.sets[0].slots[0] = Some(Tile::Website.slot());
-    config.sets[0].slots[1] = Some(Tile::Submenu.slot());
-    config.sets[0].slots[2] = None;
+    config.sets[0].slots = vec![Tile::Website.slot(), Tile::Submenu.slot()];
     open_with(name, config)
 }
 
 fn spot(i: usize) -> Option<Target> {
     Some(Target::Spot(Spot::Slot(i)))
 }
+
+/// Past the last item of the two.
+const END: Option<Target> = Some(Target::Gap(Spot::Slot(2)));
 
 /// Picks up the first item and takes it over `over`.
 fn carry(w: &mut Window, over: Option<Target>) -> (Drag, Moved) {
@@ -738,9 +739,13 @@ fn carry(w: &mut Window, over: Option<Target>) -> (Drag, Moved) {
     (drag, moved)
 }
 
-fn places(w: &Window) -> [bool; 3] {
+fn places(w: &Window) -> Vec<String> {
     let config = w.session.editing().expect("config");
-    std::array::from_fn(|i| config.sets[0].slots[i].is_some())
+    config.sets[0]
+        .slots
+        .iter()
+        .map(|slot| slot.label.clone())
+        .collect()
 }
 
 #[test]
@@ -749,9 +754,9 @@ fn a_press_that_stays_near_is_a_click() {
     let (drag, _) = w.session.press_wheel(spot(1), (100, 100));
     let mut drag = drag.expect("a drag");
     let model = w.session.model().expect("model");
-    assert_eq!(drag.moved((105, 95), spot(2), SLOP, model), None);
-    assert_eq!(w.session.released(drag, spot(2)), [Effect::Refresh]);
-    assert_eq!(places(&w), [true, true, false]);
+    assert_eq!(drag.moved((105, 95), spot(0), SLOP, model), None);
+    assert_eq!(w.session.released(drag, spot(0)), [Effect::Refresh]);
+    assert_eq!(places(&w), ["Website", "Submenu"]);
     // A click on a submenu selects it and opens its ring.
     let model = w.session.model().expect("model");
     assert_eq!((model.sel, model.ring), (Spot::Slot(1), Some(1)));
@@ -760,14 +765,14 @@ fn a_press_that_stays_near_is_a_click() {
 #[test]
 fn a_drag_moves_an_item_and_the_bin_deletes_it() {
     let mut w = arranged("move");
-    let (drag, moved) = carry(&mut w, spot(2));
+    let (drag, moved) = carry(&mut w, END);
     assert_eq!(moved.rest, Rest::Stop);
-    assert_eq!(w.session.released(drag, spot(2)), [SAVE, Effect::Refresh]);
-    assert_eq!(places(&w), [false, true, true]);
+    assert_eq!(w.session.released(drag, END), [SAVE, Effect::Refresh]);
+    assert_eq!(places(&w), ["Submenu", "Website"]);
     w.session.undo();
     let (drag, _) = carry(&mut w, Some(Target::Bin));
     w.session.released(drag, Some(Target::Bin));
-    assert_eq!(places(&w), [false, true, false]);
+    assert_eq!(places(&w), ["Submenu"]);
 }
 
 #[test]
@@ -795,14 +800,14 @@ fn a_drag_that_rests_on_a_submenu_opens_it() {
 }
 
 #[test]
-fn an_empty_place_carries_nothing_and_a_tile_is_added_by_a_click() {
+fn a_place_with_nothing_carries_nothing_and_a_tile_is_added_at_the_end() {
     let mut w = arranged("tile");
-    let (drag, _) = w.session.press_wheel(spot(2), (0, 0));
+    let (drag, _) = w.session.press_wheel(spot(5), (0, 0));
     let mut drag = drag.expect("a drag");
     let model = w.session.model().expect("model");
     assert_eq!(drag.moved((50, 0), spot(0), SLOP, model), None);
-    w.session.released(drag, spot(2));
+    w.session.released(drag, spot(5));
     let tile = Drag::new(Carried::New(Tile::Text), (0, 0));
     w.session.released(tile, None);
-    assert_eq!(places(&w), [true, true, true]);
+    assert_eq!(places(&w), ["Website", "Submenu", "Text"]);
 }

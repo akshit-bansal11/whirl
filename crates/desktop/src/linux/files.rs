@@ -32,7 +32,6 @@ pub fn icons() -> Option<PathBuf> {
     PLACES.get().map(|places| places.data.join("icons"))
 }
 
-#[cfg(feature = "e2e")]
 pub fn places() -> Option<Places> {
     PLACES.get().map(|places| Places {
         config: places.config.clone(),

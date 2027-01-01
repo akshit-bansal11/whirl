@@ -35,7 +35,7 @@ jobs:
         if: steps.cache.outputs.cache-hit != 'true'
         run: bash media-build/build.sh windows-x64 "$RUNNER_TEMP/media" media-out
 
-      - if: ${{ github.ref == 'refs/heads/next' && steps.cache.outputs.cache-hit != 'true' }}
+      - if: ${{ (github.ref == 'refs/heads/next' || github.ref == 'refs/heads/wheel-ten') && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: media-out

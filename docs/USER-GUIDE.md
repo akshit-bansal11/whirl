@@ -29,7 +29,7 @@ The wheel opens at your mouse pointer. You can change the shortcut in Settings.
 | Arrow left and right | Move around the wheel |
 | Arrow up and down | Open and close a submenu |
 | Enter | Pick |
-| 1 to 8 | Pick a place by number |
+| 1 to 9, 0 | Pick an item by number (0 is the tenth) |
 | Page Up, Page Down | Change the wheel set |
 | Letters | Search. Backspace edits the search |
 | Escape | Close the wheel |
@@ -69,7 +69,7 @@ Pick a wheel on the left. **Everyday** wheels are the normal ones, **Selected te
 4. To remove an item, drag it onto the **Bin**. It reads **Remove** while you drag. The **Delete** button does the same.
 5. To take a change back, press **Undo** or **Ctrl+Z**. It goes back one change at a time.
 
-You can also drop files, folders, programs, shortcuts and web links from Windows onto a place. A submenu opens its ring when you click it, and holds up to 8 items. Click the middle of the wheel to rename or delete the wheel.
+You can also drop files, folders, programs, shortcuts and web links from Windows onto the wheel. A wheel holds 1 to 10 items, which fill the circle. A submenu opens its ring when you click it, and holds up to 10 items; each of those can hold up to 5 on a third level. Click the middle of the wheel to rename or delete the wheel.
 
 With the keyboard, on the wheel:
 

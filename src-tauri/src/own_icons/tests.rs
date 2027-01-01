@@ -110,8 +110,8 @@ fn a_sheet_of_the_icons_is_drawn() {
             .map(|(name, _)| format!("lib:{name}")),
     );
     const COLUMNS: usize = 8;
-    const SIZES: [usize; 3] = [24, 32, 64];
-    const CELL: usize = 8 + 24 + 8 + 32 + 8 + 64 + 16;
+    const SIZES: [usize; 4] = [12, 24, 32, 64];
+    const CELL: usize = 8 + 12 + 8 + 24 + 8 + 32 + 8 + 64 + 16;
     const ROW: usize = 72;
     let width = COLUMNS * CELL;
     let height = names.len().div_ceil(COLUMNS) * ROW;
