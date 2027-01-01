@@ -804,8 +804,29 @@ fn settle(
     leftovers
 }
 
+/// Moves `from` to `to` without replacing anything, on a file system that cannot refuse that in
+/// one step. A file gets a second name and loses the first. A folder cannot have two, so one is made
+/// at `to`, which fails when the name is taken, and what it holds is moved into it. After an error
+/// part way nothing is lost: what has not moved is still in `from`.
+#[cfg(unix)]
+pub fn move_unflagged(from: &Path, to: &Path) -> std::io::Result<()> {
+    if !fs::symlink_metadata(from)?.is_dir() {
+        fs::hard_link(from, to)?;
+        return fs::remove_file(from);
+    }
+    fs::create_dir(to)?;
+    let rest = || -> std::io::Result<()> {
+        for entry in fs::read_dir(from)?.collect::<std::io::Result<Vec<_>>>()? {
+            move_unflagged(&entry.path(), &to.join(entry.file_name()))?;
+        }
+        fs::remove_dir(from)
+    };
+    // Never "the name is taken" from here on: the caller would go on with another name.
+    rest().map_err(std::io::Error::other)
+}
+
 /// A leftover folder as the note names it: its own name and the one above, never the path.
-fn named(staging: &Path) -> String {
+pub(crate) fn named(staging: &Path) -> String {
     let name = |path: Option<&Path>| {
         path.and_then(Path::file_name)
             .unwrap_or_default()
@@ -911,6 +932,26 @@ pub fn run_conversion(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_moves_without_the_flag_and_replaces_nothing() {
+        let root = std::env::temp_dir().join(format!("whirl-move-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let (from, to) = (root.join("from"), root.join("to"));
+        fs::create_dir_all(from.join("inner")).expect("folder");
+        fs::write(from.join("inner").join("a"), "a").expect("file");
+        fs::create_dir(&to).expect("folder");
+        let taken = move_unflagged(&from, &to).expect_err("the name is taken");
+        assert_eq!(taken.kind(), std::io::ErrorKind::AlreadyExists);
+        assert!(from.join("inner").join("a").is_file());
+        let free = root.join("free");
+        move_unflagged(&from, &free).expect("moved");
+        assert!(!from.exists());
+        let moved = fs::read_to_string(free.join("inner").join("a"));
+        assert_eq!(moved.expect("there"), "a");
+        let _ = fs::remove_dir_all(root);
+    }
 
     #[test]
     fn a_line_that_is_not_utf8_does_not_stop_the_reader() {
