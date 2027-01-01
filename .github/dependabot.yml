@@ -12,6 +12,7 @@ updates:
     # Pinned with "=" in a Cargo.toml: moved by hand. scripts/changes-test.sh checks the list.
     ignore:
       - dependency-name: yaml-rust2
+      - dependency-name: wayland-protocols-misc
     groups:
       windows:
         patterns: ["windows", "windows-*"]

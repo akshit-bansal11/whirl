@@ -24,7 +24,6 @@ else
   check "and the line break" grep -qx return "$work/typed.keys"
   echo "move 500 400" >&9
   opened=$(count "painted session=")
-  "$bin/whirl" --release
   "$bin/whirl" --open
   check "opens again" seen "painted session=" $((opened + 1))
   sleep 0.7
@@ -68,8 +67,8 @@ if [ -n "${SWAYSOCK:-}" ]; then
   sleep 0.7
   onto Windows
   sleep 2
-  check "lists the window behind" seen "one@"
-  onto one
+  check "lists the window behind" seen "One@"
+  onto One
   sleep 0.5
   "$bin/whirl" --release
   sleep 2

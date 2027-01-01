@@ -276,4 +276,3 @@ pub fn copy(text: &str) -> bool {
         )
         .is_ok()
 }
-
