@@ -199,6 +199,11 @@ jobs:
         if: ${{ !cancelled() && needs.changes.outputs.mac == 'true' }}
         run: cargo clippy --locked -p whirl-desktop --all-targets --features e2e -- -D warnings
 
+      # As it ships, without the test feature.
+      - name: Clippy (whirl-desktop, as shipped)
+        if: ${{ !cancelled() && needs.changes.outputs.mac == 'true' }}
+        run: cargo clippy --locked -p whirl-desktop --features app -- -D warnings
+
       - name: Tests (whirl-desktop)
         if: ${{ !cancelled() && needs.changes.outputs.mac == 'true' }}
         run: cargo test --locked -p whirl-desktop --features e2e
@@ -931,7 +936,7 @@ jobs:
 
       # As it ships: an item only the tests compile is missed by the steps around this one.
       - name: Check without the test feature
-        run: cargo clippy --locked -p whirl-desktop -p whirl-convert -- -D warnings
+        run: cargo clippy --locked -p whirl-desktop -p whirl-convert --features whirl-desktop/app -- -D warnings
 
       - name: Tests (whirl-desktop)
         run: cargo test --locked -p whirl-desktop --features e2e

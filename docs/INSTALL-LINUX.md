@@ -65,7 +65,7 @@ Whirl starts without these. `apt` and `dnf` install them with it unless you have
 
 | What | Today |
 | --- | --- |
-| Typing and pasting on Wayland | KDE and GNOME ask for permission once. sway types without asking. Where nothing may type, the text is copied: paste it with Ctrl+V. Whirl types nothing into a password field that the desktop reports as one; not every program reports it. On GNOME, text with characters beyond plain ASCII is pasted through the clipboard, which then keeps it. |
+| Typing and pasting on Wayland | KDE and GNOME ask for permission once. sway types without asking. Where nothing may type, the text is copied: paste it with Ctrl+V. Whirl types nothing into a password field that the desktop reports as one; not every program reports it. A text of several lines is pasted through the clipboard, so that no line break is typed. On GNOME, such a text, and text with characters beyond plain ASCII, stays on the clipboard afterwards. |
 | The list of open windows on Wayland | sway only. KDE and GNOME do not give it to other programs. |
 | Selected text on Wayland | sway and KDE only. GNOME does not give it to other programs. |
 | Settings window | Screen readers cannot read it. |
