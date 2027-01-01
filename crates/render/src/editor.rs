@@ -73,7 +73,10 @@ impl EditorWheel {
             )
         });
         let kept = self.drawn.take().map(|(_, surface)| surface);
-        let Some(surface) = kept.filter(|s| s.size() == side).or_else(|| Surface::new(side)) else {
+        let Some(surface) = kept
+            .filter(|s| s.size() == side)
+            .or_else(|| Surface::new(side))
+        else {
             return false;
         };
         self.drawn = Some((picture, surface));
