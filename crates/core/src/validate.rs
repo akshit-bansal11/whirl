@@ -2,7 +2,9 @@
 
 use std::collections::HashSet;
 
-use crate::config::{Action, Body, CONFIG_VERSION, Child, Config, SLOTS, SetDef, Slot};
+use crate::config::{
+    Action, Body, CONFIG_VERSION, Child, Config, MAX_CHILDREN, MAX_OPTIONS, SLOTS, SetDef, Slot,
+};
 use crate::icon_name;
 use crate::keys;
 
@@ -37,10 +39,9 @@ pub fn validate(c: &Config) -> Result<(), Vec<String>> {
     let mut exes = HashSet::new();
     for (i, app) in c.apps.iter().enumerate() {
         let path = format!("apps[{i}]");
-        if !is_exe(&app.exe) || app.exe != app.exe.to_lowercase() {
-            e.push(format!(
-                "{path}.exe: must be a lowercase name ending in .exe"
-            ));
+        if !is_program(&app.exe) || app.exe != app.exe.to_lowercase() {
+            let ending = if cfg!(windows) { " ending in .exe" } else { "" };
+            e.push(format!("{path}.exe: must be a lowercase name{ending}"));
         }
         if !exes.insert(app.exe.as_str()) {
             e.push(format!("{path}.exe: is used twice"));
@@ -96,21 +97,25 @@ pub fn is_editing_shortcut(hotkey: &str) -> bool {
         || (only(&["ctrl", "control"]) && ["a", "c", "s", "v", "x", "y", "z"].contains(&letter))
 }
 
-fn is_exe(name: &str) -> bool {
-    name.len() > ".exe".len() && name.ends_with(".exe")
+/// Whether a program can be told by this name. Windows names programs by their .exe files; the
+/// other systems have no such rule.
+pub(crate) fn is_program(name: &str) -> bool {
+    if cfg!(windows) {
+        name.len() > ".exe".len() && name.ends_with(".exe")
+    } else {
+        !name.is_empty()
+    }
 }
 
 fn check_set<'a>(e: &mut Vec<String>, path: &str, set: &'a SetDef, set_ids: &mut HashSet<&'a str>) {
     check_id(e, path, &set.id, set_ids);
     check_length(e, &format!("{path}.name"), &set.name, 24);
-    if set.slots.len() != SLOTS {
-        e.push(format!("{path}.slots: must have exactly {SLOTS} entries"));
+    if set.slots.len() > SLOTS {
+        e.push(format!("{path}.slots: must have at most {SLOTS} entries"));
     }
     let mut ids = HashSet::new();
     for (i, slot) in set.slots.iter().enumerate() {
-        if let Some(slot) = slot {
-            check_slot(e, &format!("{path}.slots[{i}]"), slot, &mut ids);
-        }
+        check_slot(e, &format!("{path}.slots[{i}]"), slot, &mut ids);
     }
 }
 
@@ -119,21 +124,35 @@ fn check_slot<'a>(e: &mut Vec<String>, path: &str, slot: &'a Slot, ids: &mut Has
     check_face(e, path, &slot.label, &slot.icon);
     match &slot.body {
         Body::Action(action) => check_action(e, &format!("{path}.action"), action),
-        Body::Ring(children) => check_ring(e, &format!("{path}.ring"), children),
+        Body::Ring(children) => {
+            check_ring(e, &format!("{path}.ring"), children, MAX_CHILDREN);
+        }
         Body::OpenWindows => {}
     }
 }
 
-fn check_ring(e: &mut Vec<String>, path: &str, children: &[Child]) {
-    if !(1..=8).contains(&children.len()) {
-        e.push(format!("{path}: must have 1 to 8 entries"));
+/// A submenu, or with `most` at [`MAX_OPTIONS`] the third level behind one of its items.
+fn check_ring(e: &mut Vec<String>, path: &str, children: &[Child], most: usize) {
+    if !(1..=most).contains(&children.len()) {
+        e.push(format!("{path}: must have 1 to {most} entries"));
     }
     let mut ids = HashSet::new();
     for (i, child) in children.iter().enumerate() {
         let path = format!("{path}[{i}]");
         check_id(e, &path, &child.id, &mut ids);
         check_face(e, &path, &child.label, &child.icon);
-        check_action(e, &format!("{path}.action"), &child.action);
+        match (&child.action, child.items.is_empty()) {
+            (Some(action), true) => check_action(e, &format!("{path}.action"), action),
+            (None, false) if most == MAX_CHILDREN => {
+                check_ring(e, &format!("{path}.items"), &child.items, MAX_OPTIONS);
+            }
+            (_, false) if most == MAX_OPTIONS => e.push(format!(
+                "{path}.items: an item on the third level cannot hold items of its own"
+            )),
+            _ => e.push(format!(
+                "{path}: must have an action or 1 to {MAX_OPTIONS} items, and not both"
+            )),
+        }
     }
 }
 
@@ -173,8 +192,9 @@ fn check_action(e: &mut Vec<String>, path: &str, action: &Action) {
         Action::Open { target } => check_command(e, &format!("{path}.target"), target),
         Action::Run { command } => check_command(e, &format!("{path}.command"), command),
         Action::Switch { exe } => {
-            if !is_exe(exe) || exe.contains(['\\', '/']) {
-                e.push(format!("{path}.exe: must be a file name ending in .exe"));
+            if !is_program(exe) || exe.contains(['\\', '/']) {
+                let ending = if cfg!(windows) { " ending in .exe" } else { "" };
+                e.push(format!("{path}.exe: must be a file name{ending}"));
             }
         }
         Action::Paste { text } => check_length(e, &format!("{path}.text"), text, 10_000),
@@ -217,11 +237,11 @@ mod tests {
 
     /// Slot 4 of the first default set holds a single action.
     fn action_errors(action: Action) -> Vec<String> {
-        errors(|c| c.sets[0].slots[4].as_mut().unwrap().body = Body::Action(action))
+        errors(|c| c.sets[0].slots[4].body = Body::Action(action))
     }
 
     fn slot(c: &mut Config, i: usize) -> &mut Slot {
-        c.sets[0].slots[i].as_mut().unwrap()
+        &mut c.sets[0].slots[i]
     }
 
     fn ring(c: &mut Config) -> &mut Vec<Child> {
@@ -229,6 +249,49 @@ mod tests {
             Body::Ring(children) => children,
             _ => panic!("default slot 0 is a ring"),
         }
+    }
+
+    #[test]
+    fn the_third_level_holds_five_items_and_no_further_level() {
+        let item = |id: usize| Child {
+            id: format!("i{id}"),
+            label: "Item".to_owned(),
+            icon: "Circle".to_owned(),
+            action: Some(open("x")),
+            items: Vec::new(),
+        };
+        let under = |n: usize| {
+            move |c: &mut Config| {
+                let child = &mut ring(c)[0];
+                child.action = None;
+                child.items = (0..n).map(item).collect();
+            }
+        };
+        assert!(errors(under(1)).is_empty());
+        assert!(errors(under(5)).is_empty());
+        assert_eq!(
+            errors(under(6)),
+            ["sets[0].slots[0].ring[0].items: must have 1 to 5 entries"]
+        );
+        assert_eq!(
+            errors(under(0)),
+            ["sets[0].slots[0].ring[0]: must have an action or 1 to 5 items, and not both"]
+        );
+        assert_eq!(
+            errors(|c| ring(c)[0].items = vec![item(0)]),
+            ["sets[0].slots[0].ring[0]: must have an action or 1 to 5 items, and not both"]
+        );
+        let deeper = errors(|c| {
+            under(1)(c);
+            let third = &mut ring(c)[0].items[0];
+            third.action = None;
+            third.items = vec![item(1)];
+        });
+        assert_eq!(
+            deeper,
+            ["sets[0].slots[0].ring[0].items[0].items: \
+              an item on the third level cannot hold items of its own"]
+        );
     }
 
     fn open(target: &str) -> Action {
@@ -359,9 +422,21 @@ mod tests {
 
     #[test]
     fn set_has_exactly_eight_slots() {
-        let expected = ["sets[1].slots: must have exactly 8 entries"];
-        assert_eq!(errors(|c| c.sets[1].slots.truncate(7)), expected);
-        assert_eq!(errors(|c| c.sets[1].slots.push(None)), expected);
+        assert!(errors(|c| c.sets[1].slots.clear()).is_empty());
+        let ten = |c: &mut Config, n: usize| {
+            let first = c.sets[1].slots[0].clone();
+            c.sets[1].slots = (0..n)
+                .map(|i| Slot {
+                    id: format!("s{i}"),
+                    ..first.clone()
+                })
+                .collect();
+        };
+        assert!(errors(|c| ten(c, 10)).is_empty());
+        assert_eq!(
+            errors(|c| ten(c, 11)),
+            ["sets[1].slots: must have at most 10 entries"]
+        );
     }
 
     #[test]
@@ -437,10 +512,10 @@ mod tests {
 
     #[test]
     fn ring_size() {
-        let expected = ["sets[0].slots[0].ring: must have 1 to 8 entries"];
+        let expected = ["sets[0].slots[0].ring: must have 1 to 10 entries"];
         assert_eq!(errors(|c| ring(c).clear()), expected);
         let found = errors(|c| {
-            for i in 0..4 {
+            for i in 0..10 {
                 let mut child = ring(c)[0].clone();
                 child.id = format!("extra{i}");
                 ring(c).push(child);
@@ -452,7 +527,7 @@ mod tests {
     #[test]
     fn child_actions_are_checked() {
         assert_eq!(
-            errors(|c| ring(c)[0].action = open("")),
+            errors(|c| ring(c)[0].action = Some(open(""))),
             ["sets[0].slots[0].ring[0].action.target: must be 1 to 2048 characters"]
         );
     }
@@ -486,6 +561,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
     fn switch_exe_is_a_file_name() {
         for exe in ["", ".exe", "code", "code.bat", r"c:\code.exe", "a/code.exe"] {
             assert_eq!(
@@ -577,6 +653,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
     fn app_exe_is_lowercase_and_ends_in_exe() {
         for exe in ["", ".exe", "Code.exe", "code.EXE", "code"] {
             assert_eq!(

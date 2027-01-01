@@ -388,3 +388,12 @@ pub fn encode(img: &Img, options: &Options) -> Result<Vec<u8>, Error> {
         read_all(&stream)
     }
 }
+
+/// Every kind of the lists is read here, when this Windows has the codec.
+pub fn reads(_ext: &str) -> bool {
+    true
+}
+
+pub fn writes(_format: &str) -> bool {
+    true
+}

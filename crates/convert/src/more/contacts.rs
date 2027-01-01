@@ -51,11 +51,11 @@ type Entry = Vec<(&'static str, String)>;
 pub(super) fn offers(inputs: &[Kind]) -> Vec<Offer> {
     if inputs.iter().all(|k| k.is_any(KINDS)) {
         vec![
-            Offer::format("csv", "CSV", "FileText"),
-            Offer::format("json", "JSON", "FileText"),
+            Offer::format("csv", "CSV", "lib:table"),
+            Offer::format("json", "JSON", "lib:braces"),
         ]
     } else if inputs.iter().all(|k| k.ext() == "csv") {
-        vec![Offer::format("vcf", "VCF contacts", "FileText")]
+        vec![Offer::format("vcf", "VCF contacts", "lib:contact")]
     } else {
         Vec::new()
     }

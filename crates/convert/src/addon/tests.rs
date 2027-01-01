@@ -215,7 +215,8 @@ fn only_https_to_a_listed_host_is_asked() {
         assert!(allowed(&format!("https://{host}/a"), Trust::Real).is_some());
     }
     // And the certificate checks of Windows are never turned off.
-    assert!(!include_str!("../addon.rs").contains(concat!("SECURITY_", "FLAG")));
+    #[cfg(windows)]
+    assert!(!include_str!("winhttp.rs").contains(concat!("SECURITY_", "FLAG")));
 }
 
 #[test]
@@ -361,6 +362,7 @@ fn an_update_replaces_the_file() {
     assert_eq!(fs::read(dir.path().join("m.bin")).expect("file"), FILE);
 }
 
+#[cfg(windows)]
 #[test]
 fn an_update_that_meets_a_locked_file_changes_nothing() {
     use std::os::windows::fs::OpenOptionsExt;
@@ -393,6 +395,7 @@ fn an_update_that_meets_a_locked_file_changes_nothing() {
     }
 }
 
+#[cfg(windows)]
 #[test]
 fn nothing_is_installed_through_a_junction() {
     let list = one(ok(FILE), FILE);
@@ -409,4 +412,31 @@ fn nothing_is_installed_through_a_junction() {
     let error = get(&list, "m", &link, Trust::Local, &mut |_, _| {}).expect_err("a link");
     assert_eq!(error.0, LINKED);
     assert!(names(&real).is_empty());
+}
+
+/// A packed library as Cisco serves it: the file is what is kept, and only the right one.
+#[test]
+fn a_bzip2_file_is_unpacked_and_checked() {
+    let mut packed = bzip2::write::BzEncoder::new(Vec::new(), Default::default());
+    packed.write_all(FILE).expect("packed");
+    let packed = packed.finish().expect("packed");
+    let list = |expected: &[u8]| {
+        let server = serve(vec![("/m", ok(&packed))]);
+        let mut download = pinned(format!("{server}/m"), &packed, "unused");
+        download.keep = Keep::Bunzip2 {
+            name: "libm.so.1",
+            size: expected.len() as u64,
+            sha256: sum(expected),
+        };
+        [entry("m", None, vec![download])]
+    };
+    let dir = folder();
+    let right = list(FILE);
+    get(&right, "m", dir.path(), Trust::Local, &mut |_, _| {}).expect("installed");
+    assert_eq!(
+        names(dir.path()),
+        ["libm.so.1".to_owned(), format!("m{RECORD}")]
+    );
+    check(&right, "m", dir.path()).expect("checked");
+    fails(&list(b"the bytes of a modeL"), "m", WRONG);
 }

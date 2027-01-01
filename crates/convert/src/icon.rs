@@ -1,14 +1,17 @@
 //! `whirl-convert icon`: a person's own SVG, in whatever form they have it, turned into filled
 //! paths on a 24 x 24 grid. Nothing outside the input is read.
 
+#[cfg(windows)]
 use std::collections::BTreeSet;
 
 use resvg::{tiny_skia, usvg};
 use serde_json::json;
+#[cfg(windows)]
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
     DWRITE_FONT_WEIGHT_NORMAL, DWriteCreateFactory, IDWriteFactory,
 };
+#[cfg(windows)]
 use windows::core::{PCWSTR, w};
 
 use crate::Error;
@@ -731,6 +734,7 @@ pub fn resolve(input: &[u8]) -> Result<String, Error> {
 
 /// Read first: the names a drawing uses most, and the default ones for serif, sans-serif and
 /// monospace.
+#[cfg(windows)]
 const FIRST_FONTS: [&str; 16] = [
     "arial.ttf",
     "arialbd.ttf",
@@ -751,8 +755,11 @@ const FIRST_FONTS: [&str; 16] = [
 ];
 
 /// More of either than this and every font is read rather than compared.
+#[cfg(windows)]
 const MAX_NAMES: usize = 64;
+#[cfg(windows)]
 const MAX_LETTERS: usize = 4096;
+#[cfg(windows)]
 const FIRST_FAMILIES: [PCWSTR; 4] = [
     w!("Arial"),
     w!("Times New Roman"),
@@ -760,8 +767,14 @@ const FIRST_FAMILIES: [PCWSTR; 4] = [
     w!("Segoe UI"),
 ];
 
+#[cfg(not(windows))]
+pub fn load_fonts(options: &mut usvg::Options, _: &usvg::roxmltree::Document) {
+    crate::picture::svg::system_fonts(options.fontdb_mut());
+}
+
 /// The fonts `document` needs: the first ones, and every font of the PC, which takes seconds when
 /// cold, only if it names another or has a letter they lack.
+#[cfg(windows)]
 pub fn load_fonts(options: &mut usvg::Options, document: &usvg::roxmltree::Document) {
     let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
     let folder = std::path::Path::new(&root).join("Fonts");
@@ -783,6 +796,7 @@ pub fn load_fonts(options: &mut usvg::Options, document: &usvg::roxmltree::Docum
     }
 }
 
+#[cfg(windows)]
 /// The families a drawing names and the letters it writes.
 #[derive(Default)]
 struct Wanted {
@@ -790,6 +804,7 @@ struct Wanted {
     letters: BTreeSet<char>,
 }
 
+#[cfg(windows)]
 impl Wanted {
     /// Reads `document` once, without drawing it. `None` when there is too much to compare, or
     /// a `font` shorthand, which is not taken apart.
@@ -869,6 +884,7 @@ impl Wanted {
     }
 }
 
+#[cfg(windows)]
 /// Whether one of `letters` is in none of the first families.
 fn lacks_a_letter(letters: &BTreeSet<char>) -> windows::core::Result<bool> {
     // SAFETY: plain COM calls with valid out pointers and constant names.

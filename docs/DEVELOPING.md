@@ -2,7 +2,7 @@
 
 ## Tools
 
-- Windows 10 or 11, 64-bit.
+- Windows 10 (version 1607 or later) or 11, 64-bit.
 - Rust, stable, with `rustfmt` and `clippy`. `rust-toolchain.toml` selects them.
 - Node 24 for `e2e/smoke.mjs` and for the website in `site/`.
 - The installer needs NSIS; `installer/get-nsis.ps1` fetches it.
@@ -62,6 +62,8 @@ For the maintainer.
 4. Open the Release run under <https://github.com/akshit-bansal11/whirl/actions/workflows/release.yml>. It checks the tag and the changelog, runs the gate and builds the installer.
 5. When the `publish` job waits, choose **Review deployments**, tick `release` and approve. It attests the files, checks `SHA256SUMS` and the attestations, creates the release and starts the website's deploy.
 6. Download the installer from the release and check it: `gh attestation verify Whirl-X.Y.Z-x64-setup.exe --repo akshit-bansal11/whirl`.
+
+The macOS files and the Linux packages (`.deb`, `.rpm`, `.tar.gz` for x64 and arm64) are built in the same run and published with the installer. The Linux ones are not signed and need no secret.
 
 To try a build first, run the Release workflow by hand from `main`. It makes a draft release named `test-<run number>`, with no tag and no attestation, which only people with push access see.
 

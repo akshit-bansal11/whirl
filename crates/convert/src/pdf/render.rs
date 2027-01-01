@@ -7,7 +7,7 @@ use windows::Win32::System::WinRT::{BSOS_DEFAULT, CreateRandomAccessStreamOverSt
 use windows::Win32::UI::Shell::SHCreateMemStream;
 
 use crate::Error;
-use crate::picture::wic::read_all;
+use crate::picture::system::read_all;
 
 fn failed(_: windows::core::Error) -> Error {
     Error::new("Windows could not draw this PDF")

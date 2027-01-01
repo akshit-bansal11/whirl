@@ -1,9 +1,12 @@
 name: CI
 
 on:
+  # next runs as a push, so that its caches are ones pull requests into it can read. The pull
+  # request from next into main then does nothing heavy: the push run of the same commit decides.
   push:
-    branches: [main]
+    branches: [main, next]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   # release.yml runs all of this as its quality gate.
   workflow_call:
 
@@ -13,7 +16,9 @@ permissions:
 concurrency:
   # The caller's name keeps a release apart from CI, and a release is never cancelled.
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.workflow == 'CI' }}
+  # Nor is a running run of next: merges come faster than a run ends, and none would finish. Only
+  # the newest of the waiting ones is kept.
+  cancel-in-progress: ${{ github.workflow == 'CI' && github.ref != 'refs/heads/next' }}
 
 env:
   CARGO_PROFILE_DEV_DEBUG: "0"
@@ -22,16 +27,25 @@ env:
 jobs:
   changes:
     name: changes
+    # Skipped, and with it all that needs it, on the pull request from next into main.
+    # A draft of the branches of the new wheel has the lane of fast.yml instead.
+    if: ${{ !(github.event.pull_request.draft && contains('wheel-ten library-icons icon-motion wheel-editor', github.head_ref)) && !(github.event_name == 'pull_request' && github.head_ref == 'next' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
       core: ${{ steps.f.outputs.core }}
+      linux: ${{ steps.f.outputs.linux }}
+      mac: ${{ steps.f.outputs.mac }}
+      audit: ${{ steps.f.outputs.audit }}
+      intel: ${{ steps.f.outputs.intel }}
       shell: ${{ steps.f.outputs.shell }}
       convert: ${{ steps.f.outputs.convert }}
       upscale: ${{ steps.f.outputs.upscale }}
       site: ${{ steps.f.outputs.site }}
       smoke: ${{ steps.f.outputs.smoke }}
       build: ${{ steps.f.outputs.build }}
+      macpack: ${{ steps.f.outputs.macpack }}
+      linpack: ${{ steps.f.outputs.linpack }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -70,10 +84,14 @@ jobs:
           "$RUNNER_TEMP/gitleaks" git --redact -v --log-opts="--full-history HEAD" .
 
   core:
-    name: core
+    name: core (${{ matrix.os }})
     needs: changes
     if: needs.changes.outputs.core == 'true'
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -85,8 +103,11 @@ jobs:
           components: clippy, rustfmt
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/next' }}
 
       - name: Format check
+        if: matrix.os == 'ubuntu-latest'
         run: cargo fmt --all --check
 
       - name: Clippy (whirl-core)
@@ -95,33 +116,257 @@ jobs:
       - name: Tests (whirl-core)
         run: cargo test -p whirl-core
 
+      - name: Clippy (whirl-app)
+        run: cargo clippy --locked -p whirl-app --all-targets -- -D warnings
+
+      - name: Tests (whirl-app)
+        run: cargo test --locked -p whirl-app
+
+  # Everything macOS has to prove on the newest image, on one machine: macOS machines are scarce.
+  # A failed step does not stop the later ones. The app itself is driven by "mac app", on macos-15.
+  macos:
+    name: macos (core, app, render)
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/next' }}
+          shared-key: macos
+
+      - name: Clippy (whirl-core)
+        if: ${{ !cancelled() && needs.changes.outputs.core == 'true' }}
+        run: cargo clippy -p whirl-core --all-targets -- -D warnings
+
+      - name: Tests (whirl-core)
+        if: ${{ !cancelled() && needs.changes.outputs.core == 'true' }}
+        run: cargo test -p whirl-core
+
+      - name: Clippy (whirl-app)
+        if: ${{ !cancelled() && needs.changes.outputs.core == 'true' }}
+        run: cargo clippy --locked -p whirl-app --all-targets -- -D warnings
+
+      - name: Tests (whirl-app)
+        if: ${{ !cancelled() && needs.changes.outputs.core == 'true' }}
+        run: cargo test --locked -p whirl-app
+
+      - name: Clippy (whirl-render)
+        if: ${{ !cancelled() && needs.changes.outputs.core == 'true' }}
+        run: cargo clippy --locked -p whirl-render --all-targets -- -D warnings
+
+      # Timed, so built as the apps are.
+      - name: Tests (whirl-render)
+        if: ${{ !cancelled() && needs.changes.outputs.core == 'true' }}
+        run: cargo test --locked --release -p whirl-render -- --nocapture --test-threads=1
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && needs.changes.outputs.core == 'true' }}
+        with:
+          name: wheel-pictures-portable-macos-latest
+          path: target/pictures-portable/
+
+  # The macOS app, built, started and driven with real events; then the converter on the same image.
+  mac-app:
+    name: mac app and converter (macos-15)
+    needs: [changes, media-unix]
+    if: ${{ !cancelled() && (needs.changes.outputs.mac == 'true' || needs.changes.outputs.convert == 'true') }}
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/next' }}
+
+      - name: Clippy (whirl-desktop)
+        if: ${{ !cancelled() && needs.changes.outputs.mac == 'true' }}
+        run: cargo clippy --locked -p whirl-desktop --all-targets --features e2e -- -D warnings
+
+      # As it ships, without the test feature.
+      - name: Clippy (whirl-desktop, as shipped)
+        if: ${{ !cancelled() && needs.changes.outputs.mac == 'true' }}
+        run: cargo clippy --locked -p whirl-desktop --features app -- -D warnings
+
+      - name: Tests (whirl-desktop)
+        if: ${{ !cancelled() && needs.changes.outputs.mac == 'true' }}
+        run: cargo test --locked -p whirl-desktop --features e2e
+
+      - name: Build
+        if: ${{ !cancelled() && needs.changes.outputs.mac == 'true' }}
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+        run: cargo build --locked --release -p whirl-desktop -p whirl-convert --features whirl-desktop/e2e --bins --example poke
+
+      - name: Drive the app
+        if: ${{ !cancelled() && needs.changes.outputs.mac == 'true' }}
+        timeout-minutes: 20
+        run: bash crates/desktop/ci/drive.sh target/release mac-app-out
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && needs.changes.outputs.mac == 'true' }}
+        with:
+          name: mac-app-macos-15
+          path: mac-app-out/
+          if-no-files-found: warn
+
+      - name: Fetch whirl-media
+        if: ${{ !cancelled() && needs.changes.outputs.convert == 'true' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: whirl-media-macos-arm64
+          path: media-out
+
+      # libavif makes the AVIF that the picture tests read.
+      - name: Install the converter's tools
+        if: ${{ !cancelled() && needs.changes.outputs.convert == 'true' }}
+        run: |
+          brew install libavif
+          chmod +x media-out/whirl-media
+          echo "MEDIA=$PWD/media-out/whirl-media" >> "$GITHUB_ENV"
+
+      - name: Clippy (whirl-convert)
+        if: ${{ !cancelled() && needs.changes.outputs.convert == 'true' }}
+        run: cargo clippy --locked -p whirl-convert --all-targets -- -D warnings
+
+      # The tests look for it beside their own program. The macOS tests keep pictures of the
+      # pages they write.
+      - name: Tests (whirl-convert)
+        if: ${{ !cancelled() && needs.changes.outputs.convert == 'true' }}
+        env:
+          WHIRL_PDF_SHOTS: ${{ github.workspace }}/shots
+        run: |
+          cargo test --locked -p whirl-convert --no-run
+          find target/debug -type f -name 'whirl_convert-*' -perm -u+x | while read -r exe; do
+            ln -sf "$MEDIA" "$(dirname "$exe")/whirl-media"
+          done
+          cargo test --locked -p whirl-convert -- --nocapture
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && needs.changes.outputs.convert == 'true' }}
+        with:
+          name: pdf-pages-macos-arm64
+          path: shots/
+
+      # How large the program is, to hold against the branch it goes into.
+      - name: Size of the converter
+        if: ${{ !cancelled() && needs.changes.outputs.convert == 'true' }}
+        run: |
+          cargo build --locked --release -p whirl-convert
+          echo "converter bytes, this commit: $(stat -f %z target/release/whirl-convert)"
+          git fetch -q --depth=1 origin next
+          git worktree add -q ../base FETCH_HEAD
+          (cd ../base && CARGO_TARGET_DIR="$PWD/../size-base" cargo build --locked --release -p whirl-convert)
+          echo "converter bytes, next $(git rev-parse --short FETCH_HEAD): $(stat -f %z ../size-base/release/whirl-convert)"
+          git fetch -q --depth=1 origin convert-mac
+          git -C ../base checkout -q --detach "$(git rev-parse FETCH_HEAD)"
+          (cd ../base && CARGO_TARGET_DIR="$PWD/../size-base" cargo build --locked --release -p whirl-convert)
+          echo "converter bytes, convert-mac $(git rev-parse --short FETCH_HEAD): $(stat -f %z ../size-base/release/whirl-convert)"
+
+  # The wheel painter of the other systems. Its run on macOS is in the macos job.
+  render:
+    name: render (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/next' }}
+
+      # The languages the pictures are drawn in.
+      - name: Fonts
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fontconfig fonts-dejavu-core fonts-noto-core fonts-noto-cjk
+
+      - name: Clippy (whirl-render)
+        run: cargo clippy --locked -p whirl-render --all-targets -- -D warnings
+
+      # Timed, so built as the apps are.
+      - name: Tests (whirl-render)
+        run: cargo test --locked --release -p whirl-render -- --nocapture --test-threads=1
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: wheel-pictures-portable-${{ matrix.os }}
+          path: target/pictures-portable/
+
   # Built once for every job of the run that needs it.
   ffmpeg:
     needs: changes
     if: needs.changes.outputs.convert == 'true' || needs.changes.outputs.smoke == 'true' || needs.changes.outputs.build == 'true'
     uses: ./.github/workflows/media.yml
 
-  # One job for each family of the converter, so a slow or red one holds no other back. Those that
-  # need no whirl-media.exe do not wait for its build.
+  # The same program for Linux and macOS, in its own workflow so the Windows jobs do not wait for it.
+  media-unix:
+    needs: changes
+    if: needs.changes.outputs.convert == 'true' || needs.changes.outputs.macpack == 'true' || needs.changes.outputs.linpack == 'true'
+    uses: ./.github/workflows/media-unix.yml
+    with:
+      linux: ${{ needs.changes.outputs.convert == 'true' || needs.changes.outputs.linpack == 'true' }}
+      macos: ${{ needs.changes.outputs.convert == 'true' || needs.changes.outputs.macpack == 'true' }}
+      intel: ${{ needs.changes.outputs.intel == 'true' || needs.changes.outputs.macpack == 'true' }}
+
+  # The converter's families, grouped on few machines, each family still its own run of the tests
+  # with its name on a fold of the log. Those that need no whirl-media.exe do not wait for its build.
   convert:
-    name: convert (${{ matrix.family }})
+    name: convert (${{ matrix.name }})
     needs: changes
     if: needs.changes.outputs.convert == 'true'
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { family: core, tests: 'run:: json:: icon::' }
-          - { family: pdf, tests: 'pdf::' }
-          - { family: subtitles, tests: 'media::tests::subtitles media::ffmpeg' }
-          - { family: docs, tests: 'docs:: --skip docs::pdf_out::' }
-          - { family: pdf-out, tests: 'docs::pdf_out::' }
-          - { family: 3d, tests: 'more::mesh::' }
-          - { family: maps, tests: 'more::geo::' }
-          - { family: contacts, tests: 'more::contacts::' }
-          - { family: cad, tests: 'more::dxf::' }
-          - { family: item-icon, tests: 'item_icon::' }
-          - { family: addon, tests: 'addon::' }
+          - group: a
+            name: core, pdf, subtitles, contacts
+            families: >-
+              core|run:: json:: icon::;
+              pdf|pdf::;
+              subtitles|media::tests::subtitles media::ffmpeg;
+              contacts|more::contacts::;
+          - group: b
+            name: docs, pdf-out, 3d, cad
+            families: >-
+              docs|docs:: --skip docs::pdf_out::;
+              pdf-out|docs::pdf_out::;
+              3d|more::mesh::;
+              cad|more::dxf::;
+          - group: c
+            name: maps, item-icon, addon
+            families: >-
+              maps|more::geo::;
+              item-icon|item_icon::;
+              addon|addon::;
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -135,35 +380,44 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
+          save-if: ${{ github.ref == 'refs/heads/next' }}
           shared-key: convert
 
       - name: Clippy
-        if: matrix.family == 'subtitles'
+        if: matrix.group == 'a'
         run: cargo clippy --locked -p whirl-convert --all-targets -- -D warnings
 
       - name: Tests
+        if: ${{ !cancelled() }}
         env:
           WHIRL_PDF_SHOTS: ${{ github.workspace }}/shots
-        run: cargo test --locked -p whirl-convert --lib -- --nocapture ${{ matrix.tests }}
+          FAMILIES: ${{ matrix.families }}
+        shell: bash
+        run: |
+          failed=""
+          IFS=';' read -ra families <<<"$FAMILIES"
+          for family in "${families[@]}"; do
+            family="${family# }"
+            [ -n "${family// }" ] || continue
+            name="${family%%|*}"
+            read -ra filters <<<"${family#*|}"
+            echo "::group::$name"
+            cargo test --locked -p whirl-convert --lib -- --nocapture "${filters[@]}" || failed="$failed $name"
+            echo "::endgroup::"
+          done
+          if [ -n "$failed" ]; then echo "::error::Failed:$failed"; exit 1; fi
 
       # Pages of the written PDFs, drawn by Windows.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always() && matrix.family == 'pdf-out'
+        if: always() && matrix.group == 'b'
         with:
           name: pdf-pages
           path: shots/
 
   convert-media:
-    name: convert (${{ matrix.family }})
+    name: convert (picture, video, audio)
     needs: [changes, ffmpeg]
     if: needs.changes.outputs.convert == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { family: picture, tests: 'picture::' }
-          - { family: video, tests: 'media::tests::video media::video' }
-          - { family: audio, tests: 'media::tests::audio' }
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -177,6 +431,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
+          save-if: ${{ github.ref == 'refs/heads/next' }}
           shared-key: convert
 
       - name: Fetch whirl-media.exe
@@ -194,13 +449,156 @@ jobs:
             cp media-out/whirl-media.exe "$dir/"
           done
 
+      - name: Tests (picture)
+        if: ${{ !cancelled() }}
+        run: cargo test --locked -p whirl-convert --lib -- --nocapture 'picture::'
+
+      - name: Tests (video)
+        if: ${{ !cancelled() }}
+        run: cargo test --locked -p whirl-convert --lib -- --nocapture media::tests::video media::video
+
+      - name: Tests (audio)
+        if: ${{ !cancelled() }}
+        run: cargo test --locked -p whirl-convert --lib -- --nocapture media::tests::audio
+
+  # The converter on the other systems. On macOS the tests run our own whirl-media, on Linux the
+  # FFmpeg of the runner in its place.
+  convert-unix:
+    name: convert (${{ matrix.os }})
+    needs: [changes, media-unix]
+    if: ${{ !cancelled() && needs.changes.outputs.convert == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The Intel Mac only when the converter or the media tools changed.
+        include: >-
+          ${{ fromJSON(needs.changes.outputs.intel == 'true'
+          && '[{"os":"ubuntu-latest","media":"linux-x64"},{"os":"ubuntu-24.04-arm","media":"linux-arm64"},{"os":"macos-15-intel","media":"macos-x64"}]'
+          || '[{"os":"ubuntu-latest","media":"linux-x64"},{"os":"ubuntu-24.04-arm","media":"linux-arm64"}]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/next' }}
+          shared-key: convert-unix
+
+      - name: Fetch whirl-media
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: whirl-media-${{ matrix.media }}
+          path: media-out
+
+      # libavif makes the AVIF that the picture tests read.
+      - name: Install the tools
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            brew install libavif
+            chmod +x media-out/whirl-media
+            echo "MEDIA=$PWD/media-out/whirl-media" >> "$GITHUB_ENV"
+          else
+            sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+            sudo apt-get install -y --no-install-recommends libarchive-tools fonts-lohit-deva \
+              fonts-dejavu-core fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji poppler-utils
+            echo "MEDIA=$(command -v ffmpeg)" >> "$GITHUB_ENV"
+          fi
+
+      - name: Clippy
+        run: cargo clippy --locked -p whirl-convert --all-targets -- -D warnings
+
+      # The tests look for it beside their own program. The macOS tests keep pictures of the
+      # pages they write.
       - name: Tests
-        run: cargo test --locked -p whirl-convert --lib -- --nocapture ${{ matrix.tests }}
+        env:
+          WHIRL_PDF_SHOTS: ${{ github.workspace }}/shots
+        run: |
+          cargo test --locked -p whirl-convert --no-run
+          find target/debug -type f -name 'whirl_convert-*' -perm -u+x | while read -r exe; do
+            ln -sf "$MEDIA" "$(dirname "$exe")/whirl-media"
+          done
+          # HEIC and AVIF need our own whirl-media: on Linux they run below.
+          cargo test --locked -p whirl-convert -- --nocapture --skip heif_tests
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: pdf-pages-${{ matrix.media || matrix.os }}
+          path: shots/
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: runner.os == 'Linux'
+        with:
+          path: cisco
+          key: openh264-2.6.0-${{ endsWith(matrix.media, 'arm64') && 'arm64' || 'x64' }}
+          fail-on-cache-miss: true
+
+      # The converter with Cisco's library as a download leaves it: first the menu says how to
+      # get H.264, then an MP4 is made (of VP9: a stream an MP4 can hold would only be copied).
+      - name: H.264 with Cisco's library
+        if: runner.os == 'Linux'
+        run: |
+          cargo build --locked -p whirl-convert
+          chmod +x media-out/whirl-media
+          cp media-out/whirl-media media-out/libopenh264.so.8 target/debug/
+          export XDG_DATA_HOME="$RUNNER_TEMP/data"
+          addons="$XDG_DATA_HOME/whirl/addons"
+          mkdir -p "$addons" h264
+          target/debug/whirl-media -hide_banner -loglevel error \
+            -filter_complex 'testsrc2=s=320x240:d=1[v]' -map '[v]' -c:v libvpx-vp9 h264/a.webm
+          target/debug/whirl-convert menu --count 1 --ext webm | grep -F 'Download H.264 on the Add-ons page'
+          bunzip2 -c cisco/openh264.bz2 > "$addons/libopenh264.so.8"
+          sum=$(sha256sum "$addons/libopenh264.so.8" | cut -c1-64)
+          bytes=$(for pair in $(echo "$sum" | sed 's/../& /g'); do printf '%d,' "0x$pair"; done)
+          printf '{"version":"","files":[{"name":"libopenh264.so.8","size":%d,"sha256":[%s]}]}' \
+            "$(stat -c %s "$addons/libopenh264.so.8")" "${bytes%,}" > "$addons/openh264.addon.json"
+          if target/debug/whirl-convert menu --count 1 --ext webm | grep -F 'Download H.264'; then exit 1; fi
+          echo '{}' | target/debug/whirl-convert run --to mp4 --out h264 -- h264/a.webm
+          made=$(target/debug/whirl-media -hide_banner -i h264/a.mp4 2>&1 || true)
+          echo "$made"
+          grep -F 'Video: h264' <<<"$made"
+
+      # The system's libcurl is another one on the oldest Linux the program is for: its website
+      # icons and downloads are tested against that one too, with the runner's own toolchain.
+      - name: Icons, downloads, HEIC and AVIF on glibc 2.28
+        if: runner.os == 'Linux'
+        env:
+          IMAGE: almalinux:8@sha256:768bedc30fe0a536adb0a65d2eddb7caad364e514fbddd0ae9e026975f590342
+        run: |
+          chmod +x media-out/whirl-media
+          docker run --rm -v "$PWD:/src" -w /src -v "$(rustc --print sysroot):/rust:ro" \
+            -v "$HOME/.cargo:/cargo" -e CARGO_HOME=/cargo -e CARGO_TARGET_DIR=/tmp/target \
+            "$IMAGE" bash -euc '
+              dnf install -y -q gcc >/dev/null
+              export PATH="/rust/bin:$PATH"
+              cargo test --locked -p whirl-convert --lib --no-run
+              find /tmp/target/debug -type f -name "whirl_convert-*" -perm -u+x | while read -r exe; do
+                ln -sf /src/media-out/whirl-media "$(dirname "$exe")/whirl-media"
+              done
+              cargo test --locked -p whirl-convert --lib -- addon:: item_icon:: curl:: net:: heif_tests::'
+
+      # How large the program is, to hold against the branch it goes into.
+      - name: Size of the converter
+        run: |
+          size() { wc -c < "$1" | tr -d ' '; }
+          cargo build --locked --release -p whirl-convert
+          echo "converter bytes, this commit: $(size target/release/whirl-convert)"
+          git fetch -q --depth=1 origin next
+          git worktree add -q ../base FETCH_HEAD
+          (cd ../base && CARGO_TARGET_DIR="$PWD/../size-base" cargo build --locked --release -p whirl-convert)
+          echo "converter bytes, next $(git rev-parse --short FETCH_HEAD): $(size ../size-base/release/whirl-convert)"
 
   audit:
     name: audit
     needs: changes
-    if: needs.changes.outputs.core == 'true' || needs.changes.outputs.shell == 'true'
+    if: needs.changes.outputs.core == 'true' || needs.changes.outputs.shell == 'true' || needs.changes.outputs.audit == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -236,6 +634,10 @@ jobs:
     if: needs.changes.outputs.shell == 'true'
     runs-on: windows-latest
     timeout-minutes: 60
+    # Names in the stacks of a crash dump, for the part that has shown a crash.
+    env:
+      CARGO_PROFILE_DEV_DEBUG: ${{ matrix.part == 'settings' && 'line-tables-only' || '0' }}
+      CARGO_PROFILE_TEST_DEBUG: ${{ matrix.part == 'settings' && 'line-tables-only' || '0' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -246,6 +648,8 @@ jobs:
           components: clippy, rustfmt
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/next' }}
 
       # The core job is skipped when only the shell changes.
       - name: Format check
@@ -262,11 +666,33 @@ jobs:
         shell: bash
         run: cargo build --locked -p whirl-convert --config 'profile.dev.package."*".opt-level=2'
 
+      - name: Keep crash dumps
+        if: matrix.part == 'settings'
+        shell: pwsh
+        run: |
+          $k = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps'
+          New-Item $k -Force | Out-Null
+          New-ItemProperty $k DumpFolder -PropertyType ExpandString -Value "$env:RUNNER_TEMP\dumps" -Force | Out-Null
+          New-ItemProperty $k DumpType -PropertyType DWord -Value 2 -Force | Out-Null
+
       - name: Tests
         env:
           WHIRL_SHOTS: ${{ github.workspace }}/shots
           WHIRL_CONVERT: ${{ matrix.part == 'app' && format('{0}/target/debug/whirl-convert.exe', github.workspace) || '' }}
         run: cargo test --workspace --exclude whirl-convert -- --nocapture ${{ matrix.tests }}
+
+      # Stacks only: a dump holds the runner's memory and is not uploaded.
+      - name: Stacks of a crash
+        if: failure() && matrix.part == 'settings'
+        shell: pwsh
+        run: |
+          $cdb = "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe"
+          $pdbs = (Get-ChildItem target\debug -Recurse -Filter *.pdb | ForEach-Object DirectoryName | Sort-Object -Unique) -join ';'
+          $sym = "$pdbs;srv*$env:RUNNER_TEMP\sym*https://msdl.microsoft.com/download/symbols"
+          foreach ($d in Get-ChildItem "$env:RUNNER_TEMP\dumps" -Filter *.dmp -ErrorAction Ignore) {
+            Write-Host "dump $($d.Name)"
+            & $cdb -y $sym -z $d.FullName -c '.lines -e; .exr -1; .ecxr; k 80; ~*k 30; q'
+          }
 
       # Pictures of the drawn wheel, taken by its tests.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -319,6 +745,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/next' }}
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -365,6 +793,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/next' }}
 
       - name: Build
         run: cargo build --locked --release -p whirl-shell-test
@@ -395,6 +825,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
+          save-if: ${{ github.ref == 'refs/heads/next' }}
           shared-key: upscale
           cache-on-failure: true
 
@@ -411,12 +842,200 @@ jobs:
           name: upscale
           path: e2e/out/
 
+  # The real add-ons on Linux and macOS, both processors. Upscaling runs on the software Vulkan
+  # driver on Linux; a Mac without usable graphics is said as such.
+  upscale-unix:
+    name: upscale (real engine, ${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.upscale == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/next' }}
+          shared-key: upscale-${{ matrix.os }}
+          cache-on-failure: true
+
+      - name: Vulkan with a software driver, and what the converter downloads with
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libvulkan1 mesa-vulkan-drivers libgomp1 libcurl4
+
+      - name: Build the converter
+        run: cargo build --locked --release -p whirl-convert
+
+      - name: Download and upscale for real
+        run: bash e2e/upscale-real.sh target/release/whirl-convert
+
   site:
     needs: changes
     if: needs.changes.outputs.site == 'true'
     uses: ./.github/workflows/site.yml
 
+  # glibc 2.28, the oldest the program is for, with no fonts and none of the tools the converter
+  # uses when a system has them: it has to start and offer less.
+  convert-oldest:
+    name: convert (glibc 2.28)
+    needs: changes
+    if: needs.changes.outputs.convert == 'true'
+    runs-on: ubuntu-latest
+    container: almalinux:8@sha256:768bedc30fe0a536adb0a65d2eddb7caad364e514fbddd0ae9e026975f590342
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Compiler
+        run: dnf install -y -q gcc
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+      - name: Tests of what is offered
+        run: cargo test --locked -p whirl-convert -- --nocapture exactly_when
+
   # The built program driven for real. It takes whirl-media.exe from the job above when that ran.
+  # The Linux app, built, started and driven with real events on an X screen with no hardware.
+  linux-app:
+    name: linux app (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.linux == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/next' }}
+
+      - name: Clippy (whirl-desktop)
+        run: cargo clippy --locked -p whirl-desktop --all-targets --features e2e -- -D warnings
+
+      # As it ships: an item only the tests compile is missed by the steps around this one.
+      - name: Check without the test feature
+        run: cargo clippy --locked -p whirl-desktop -p whirl-convert --features whirl-desktop/app -- -D warnings
+
+      - name: Tests (whirl-desktop)
+        run: cargo test --locked -p whirl-desktop --features e2e
+
+      - name: Build
+        run: cargo build --locked --release -p whirl-desktop -p whirl-convert --features whirl-desktop/e2e --bins
+
+      - name: Build the virtual mouse
+        run: cargo build --locked --release -p whirl-desktop --example vpointer
+
+      - name: X screen, window manager and the programs that drive it
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb openbox picom xdotool x11-xserver-utils hsetroot imagemagick libglib2.0-bin python3-gi gir1.2-gtk-3.0 fontconfig fonts-dejavu-core python3-xlib xclip xdg-utils jq at-spi2-core x11-xkb-utils
+
+      - name: Drive the app
+        timeout-minutes: 12
+        run: dbus-run-session -- bash crates/desktop/ci/x11.sh target/release linux-app-out
+
+      - name: Drive the settings window
+        timeout-minutes: 10
+        run: dbus-run-session -- bash crates/desktop/ci/settings-linux.sh target/release linux-app-out
+
+      - name: A Wayland compositor without a screen
+        if: ${{ !cancelled() }}
+        run: sudo apt-get install -y --no-install-recommends sway xwayland grim wtype foot wl-clipboard python3-gi gir1.2-gtk-3.0
+
+      - name: Drive the app on Wayland
+        if: ${{ !cancelled() }}
+        timeout-minutes: 8
+        run: dbus-run-session -- bash crates/desktop/ci/wayland.sh target/release linux-app-out
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: linux-app-${{ matrix.os }}
+          path: linux-app-out/
+          if-no-files-found: warn
+
+  # KDE and GNOME on Wayland, each without a screen in a container of its own.
+  linux-desktops:
+    name: linux app (${{ matrix.desktop }})
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        desktop: [kde, gnome]
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:43
+      options: --privileged
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The tool that moves KWin's mouse, from the trial that found the way.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: matrix.desktop == 'kde'
+        with:
+          persist-credentials: false
+          ref: 9ef89aa92e119fc0752977c7ae4f3da8fec9f1e4
+          path: .tmp/trial
+
+      - name: The desktop and what drives it
+        run: |
+          common="gcc dbus-daemon dbus-tools glib2 python3-gobject gtk3 gdk-pixbuf2 mesa-dri-drivers xdg-desktop-portal xdg-desktop-portal-gtk jq dejavu-sans-fonts wl-clipboard xorg-x11-server-Xwayland"
+          if [ ${{ matrix.desktop }} = kde ]; then
+            dnf install -y -q $common kwin kwin-wayland kglobalacceld kf6-kded plasma-workspace xdg-desktop-portal-kde libkscreen
+          else
+            dnf install -y -q $common gnome-shell gnome-settings-daemon gnome-control-center xdg-desktop-portal-gnome pipewire python3-dbusmock
+          fi
+
+      - name: Build
+        run: |
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          . "$HOME/.cargo/env"
+          cargo build --locked --release -p whirl-desktop -p whirl-convert --features whirl-desktop/e2e --bins
+
+      - name: Build the mouse for KWin
+        if: matrix.desktop == 'kde'
+        working-directory: .tmp/trial/trials/linux
+        run: |
+          . "$HOME/.cargo/env"
+          cargo build --release --bin wl
+
+      - name: Drive the app
+        timeout-minutes: 10
+        run: |
+          mkdir -p /run/dbus && dbus-uuidgen --ensure && dbus-daemon --system --fork
+          dbus-run-session -- bash crates/desktop/ci/desktops.sh ${{ matrix.desktop }} target/release linux-desktop-out "$PWD/.tmp/trial/trials/linux/target/release/wl"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: linux-app-${{ matrix.desktop }}
+          path: linux-desktop-out/
+          if-no-files-found: warn
+
   smoke:
     needs: [changes, ffmpeg]
     if: ${{ !cancelled() && needs.changes.outputs.smoke == 'true' && needs.ffmpeg.result != 'failure' }}
@@ -432,9 +1051,21 @@ jobs:
     with:
       ffmpeg: false
 
-  # The scripts release.yml relies on, tried with good and bad input.
-  release-scripts:
-    name: release scripts
+  # The macOS app as it ships. A release has its own job for it.
+  installer-macos:
+    needs: [changes, media-unix]
+    if: ${{ !cancelled() && github.workflow == 'CI' && needs.changes.outputs.macpack == 'true' && needs.media-unix.result == 'success' }}
+    uses: ./.github/workflows/build-macos.yml
+
+  # The Linux packages as they ship. A release has its own job for them.
+  installer-linux:
+    needs: [changes, media-unix]
+    if: ${{ !cancelled() && github.workflow == 'CI' && needs.changes.outputs.linpack == 'true' && needs.media-unix.result == 'success' }}
+    uses: ./.github/workflows/build-linux.yml
+
+  # Three checks of a few seconds each, on one machine.
+  checks:
+    name: checks (release scripts, translations, title)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -442,34 +1073,27 @@ jobs:
         with:
           persist-credentials: false
 
-      - run: bash scripts/release-test.sh
+      # For the changes that do not start the core job, which checks it too.
+      - name: Format check
+        run: cargo fmt --all --check
 
-      - run: bash scripts/changes-test.sh
+      # The scripts release.yml relies on, tried with good and bad input.
+      - name: Release scripts
+        run: bash scripts/release-test.sh
 
-  # The translated READMEs still match the English one; the script tries itself first.
-  readme-translations:
-    name: readme translations
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      - name: Path filters
+        if: ${{ !cancelled() }}
+        run: bash scripts/changes-test.sh
 
-      - run: node scripts/readme-i18n.mjs
+      # The translated READMEs still match the English one; the script tries itself first.
+      - name: Readme translations
+        if: ${{ !cancelled() }}
+        run: node scripts/readme-i18n.mjs
 
-  # A squash merge makes the title the commit. It is read live, so after a fix a re-run passes.
-  pr-title:
-    name: pull request title
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - env:
+      # A squash merge makes the title the commit. It is read live, so after a fix a re-run passes.
+      - name: Pull request title
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
           GH_TOKEN: ${{ github.token }}
           NUMBER: ${{ github.event.pull_request.number }}
         run: |
@@ -477,11 +1101,22 @@ jobs:
           bash scripts/release.sh title "$title"
 
   ci-ok:
+    # On the pull request from next into main another name, so that the required "ci-ok" can only be
+    # the one of the push run.
+    name: ${{ (github.event_name == 'pull_request' && github.head_ref == 'next' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository) && 'NOT TESTED HERE, the push run of next decides' || 'ci-ok' }}
     if: always()
-    needs: [changes, secrets, core, ffmpeg, convert, convert-media, audit, shell, link-media, links, shell-lite, site, smoke, installer, release-scripts, readme-translations, pr-title, upscale]
+    needs: [changes, secrets, core, macos, mac-app, render, ffmpeg, media-unix, linux-app, linux-desktops, convert, convert-unix, convert-oldest, convert-media, audit, shell, link-media, links, shell-lite, site, smoke, installer, installer-macos, installer-linux, checks, upscale, upscale-unix]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # So that the skipped jobs of this run are not read as a green next.
+      - name: The push run of next decides
+        if: github.event_name == 'pull_request' && github.head_ref == 'next' && github.base_ref == 'main'
+        run: |
+          text="Nothing was built or tested in this run. The result of next is in the push run of commit ${{ github.event.pull_request.head.sha }}."
+          echo "::notice::$text"
+          echo "## $text" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Every job passed
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}

@@ -1,14 +1,17 @@
 # Architecture
 
-Whirl is written in Rust and draws with Windows itself. There is no web engine.
+Whirl is written in Rust. There is no web engine. The parts below about processes and limits describe Windows.
 
 ## The parts
 
 | Path | What it holds |
 | --- | --- |
-| `crates/core` | What needs no Windows: the config and its store, the wheel's geometry, layout and state, keys, drag rules, undo, the names of the library icons |
+| `crates/core` | What needs no system: the config and its store, the wheel's geometry, layout and state, keys, drag rules, undo, the names of the library icons |
+| `crates/app` | What the app does and no system decides, so far: what the open wheel does with the mouse, keys and timers, the rules of a drag wheel, Quick mode and Escape, the converter's running and staging, the add-ons, downloading a dragged link, what moves on the wheel, what a painter is told to draw, the icons, own icons and those of apps and sites. A system hands in what only it can do, through `Processes`, `Files` and `Downloader`; for the movement, a function that waits for the screen |
 | `src-tauri` | `whirl.exe`: tray, shortcut, wheel window, settings window, drag and drop, running actions, icons. The folder keeps its old name; Tauri is not used |
 | `crates/convert` | `whirl-convert.exe`: one module for each family of formats |
+| `crates/render` | Draws the wheel on macOS and Linux |
+| `crates/desktop` | The app on macOS and Linux |
 | `crates/shell-test` | The tray, shortcut, single instance and shutdown code in a program of its own, driven by CI |
 | `media-build` | The script that builds `whirl-media.exe`, a trimmed FFmpeg |
 | `installer` | The NSIS script for a per-user install |
@@ -24,7 +27,7 @@ whirl.exe  --starts-->  whirl-convert.exe  --starts-->  whirl-media.exe
 - `whirl.exe` runs once per user session, held by a named mutex. A second start sends the first a message with no data, which opens the wheel.
 - `whirl-convert.exe` is started only when files are to be converted, its options are read or an icon is made, and only from Whirl's own folder. Its commands are `menu`, `settings`, `icon`, `item-icon` (an app's or a website's icon), `run`, `addon-get` and `addon-check`. Only `item-icon` and `addon-get` go online.
 - `whirl-media.exe` is started by the converter, from the same folder, for video, audio and the pictures Windows cannot read or write, and by `whirl.exe` to join or re-encode what a link download fetched. It may open local files only.
-- A dragged link: `crates/core/src/links.rs` holds the pure part (address rules, the listing, the wheel, command lines, progress, messages), `src-tauri/src/video.rs` runs `yt-dlp.exe` (with `qjs.exe`) and `whirl-media.exe` in jobs, and `src-tauri/src/wheel/converting/link.rs` ties them to the wheel.
+- A dragged link: `crates/core/src/links.rs` holds the pure part (address rules, the listing, the wheel, command lines, progress, messages), `crates/app/src/video.rs` runs `yt-dlp.exe` (with `qjs.exe`) and `whirl-media.exe`, in jobs on Windows, and `crates/app/src/session/converting/link.rs` ties them to the wheel.
 
 `whirl.exe` puts the converter in a Windows job before it sends the settings on stdin, and the converter starts nothing until it has read them. The job holds every encoder too. Closing it ends them all.
 
@@ -67,6 +70,7 @@ Whirl has no updater and no telemetry. Search opens the browser with the selecte
 ## What the tests cover
 
 - Unit tests in `crates/core`: config, geometry, state, keys, drag and undo.
+- Tests in `crates/app`, on Linux, macOS and Windows: the open wheel with a made-up clock, drag, Quick mode, Escape, the movement, SVG paths, and a conversion with a stand-in system.
 - Tests in `src-tauri`: the wheel as drawn, the settings window, and the job around the converter.
 - Tests in `crates/convert`: real conversions of each family, the media ones with `whirl-media.exe`.
 - `e2e/`: `shell-drive.ps1` drives the tray and shortcut, `smoke.mjs` drives the built program, `package-check.ps1` installs, upgrades and uninstalls the setup file.

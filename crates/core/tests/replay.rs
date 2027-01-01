@@ -4,7 +4,7 @@
 
 use serde_json::Value;
 use whirl_core::geometry::{self, Arc, Hit, Ring};
-use whirl_core::view::{ItemRef, Mode, Note, ViewItem, ViewSet, WheelModel};
+use whirl_core::view::{ItemRef, Mode, Note, ViewItem, ViewSet, WheelModel, is_converter};
 use whirl_core::wheel_state::{
     Event, Intent, Key, State, announcement, current, expires, hit_at, hub_text, item_name,
     note_of, outer_text, shown, step,
@@ -196,10 +196,9 @@ fn wheel_model(v: &Value) -> WheelModel {
         waiting: v["waiting"] == true,
         sets: sets.collect(),
         active_set: u8::try_from(number(&v["activeSet"])).expect("a set"),
-        note: v["note"]["text"].as_str().map(|t| Note {
-            text: t.to_owned(),
-            undo: v["note"]["undo"] == true,
-        }),
+        note: v["note"]["text"]
+            .as_str()
+            .map(|t| Note { text: t.to_owned() }),
         loading: None,
     }
 }
@@ -299,6 +298,48 @@ fn old_escape(mut state: State) -> (State, Intent) {
     step(state, press(Key::Escape))
 }
 
+/// A search now reaches the third level of every wheel and lists up to ten matches. The
+/// recording has neither, so a sequence is compared up to the first such list.
+fn past_the_recording(state: &State) -> bool {
+    let found = shown(state);
+    if state.query.is_empty() {
+        return false;
+    }
+    let needle = state.query.to_lowercase();
+    // The recording found a child that has options; its options are searched in its place now.
+    let passed_over = state
+        .model
+        .iter()
+        .flat_map(|m| &m.sets)
+        .filter(|set| !is_converter(&set.id))
+        .flat_map(|set| set.slots.iter().flatten())
+        .flat_map(|slot| slot.children.iter().flatten())
+        .any(|child| child.children.is_some() && child.label.to_lowercase().contains(&needle));
+    passed_over
+        || found.len() > 8
+        || found
+            .iter()
+            .flatten()
+            .any(|s| s.item_ref.sub.is_some() && !is_converter(&s.item_ref.set))
+}
+
+/// 9 and 0 used to start a search; now they pick the ninth and the tenth place. The recording is
+/// replayed with what those keys did then.
+fn old_digit(mut state: State, digit: char, repeat: bool) -> (State, Intent) {
+    let typed = state.query.is_empty()
+        && state.model.is_some()
+        && state.holding.is_none()
+        && state.progress.is_none()
+        && note_of(&state).is_none();
+    if !typed {
+        let key = Key::Char(digit);
+        return step(state, Event::Key { key, repeat });
+    }
+    state.query = digit.to_string();
+    (state.on, state.ring, state.sub, state.kid) = (None, None, None, None);
+    (state, Intent::None)
+}
+
 /// The same line `record.mjs` built from the TypeScript state.
 fn observe(state: &State, intent: &Intent) -> String {
     fn num<T: ToString>(v: Option<T>) -> String {
@@ -386,6 +427,7 @@ fn step_matches_the_recording() {
     let sequences = rows(include_str!("fixtures/ts/step.jsonl"));
     let mut bad = Vec::new();
     let mut total = 0;
+    let mut left_out = 0;
     for (q, sequence) in sequences.iter().enumerate() {
         let mut state = State::default();
         let steps = sequence.as_array().expect("a sequence");
@@ -399,9 +441,17 @@ fn step_matches_the_recording() {
                 Event::Key {
                     key: Key::Escape, ..
                 } => old_escape(state.clone()),
+                Event::Key {
+                    key: Key::Char(digit @ ('9' | '0')),
+                    repeat,
+                } => old_digit(state.clone(), digit, repeat),
                 event => step(state.clone(), event),
             };
             state = next;
+            if past_the_recording(&state) {
+                left_out += steps.len() - i;
+                break;
+            }
             let seen = observe(&state, &intent);
             if hash.as_u64() != Some(fnv(&seen)) {
                 // What follows a difference differs too.
@@ -410,6 +460,7 @@ fn step_matches_the_recording() {
             }
         }
     }
+    assert!(left_out * 2 < total, "{left_out} of {total} left out");
     report(&bad, total);
-    println!("{total} steps match");
+    println!("{} steps match, {left_out} left out", total - left_out);
 }

@@ -21,7 +21,7 @@ const BLACK: u32 = 0;
 
 pub(super) fn offers(inputs: &[Kind]) -> Vec<Offer> {
     if inputs.iter().all(|k| k.ext() == "dxf") {
-        vec![Offer::format("svg", "SVG", "Image")]
+        vec![Offer::format("svg", "SVG", "lib:shapes")]
     } else {
         Vec::new()
     }

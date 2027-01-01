@@ -397,6 +397,11 @@ async function expectPick(from, name, reason, runs, before) {
 // Quick mode, the default: the shortcut is held, and letting go picks.
 async function checkQuick() {
   await setPick("quick");
+  // Selected text in the window in front makes the wheel the text wheel, which has no Apps. What
+  // comes to the front when the settings window goes differs by Windows, so every window is put away.
+  powershell("(New-Object -ComObject Shell.Application).MinimizeAll()");
+  await sleep(1000);
+  console.log(`quick check, in front: ${foregroundName()}`);
   const start = readLog().length;
   const child = spawn(EXE, [], { stdio: "ignore" });
   const none = () => new Set(notepadIds());
@@ -463,6 +468,8 @@ async function checkQuick() {
     await checkRepeat("quick, with another key between", true);
   } catch (err) {
     console.log(readLog().slice(start).split("\n").slice(-20).join("\n"));
+    console.log(`in front: ${foregroundName()}`);
+    screen("quick-failed.png");
     throw err;
   } finally {
     keys("alt+q", "up");

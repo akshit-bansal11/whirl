@@ -3,16 +3,23 @@
 
 pub mod addon;
 pub mod contract;
+#[cfg(unix)]
+mod curl;
 pub mod docs;
 pub mod icon;
 pub mod item_icon;
 pub mod media;
 pub mod more;
+mod net;
 pub mod pdf;
 pub mod picture;
 mod run;
 #[cfg(test)]
 mod testing;
+mod turns;
+
+#[cfg(target_os = "macos")]
+mod cf;
 
 pub use contract::{
     Choice, Ctx, Error, Input, Job, Kind, LIMITS, Limits, Offer, Setting, Settings,

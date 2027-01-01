@@ -133,7 +133,7 @@ pub fn place() -> Option<Bounds> {
     Some(wheel_bounds(
         (cursor.x, cursor.y),
         work,
-        f64::from(dpi) / 96.0,
+        f64::from(dpi) / 96.0 * ui::wheel_factor(),
     ))
 }
 

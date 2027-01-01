@@ -1,7 +1,8 @@
 # Converts real files by dragging them onto the wheel, with the built-in converter. Needs an e2e
 # build of whirl and whirl-convert.
-#   1: two JSON files: dropped in the middle, the wheel turns to Tools by mouse wheel and Page keys, and
-#      a click on Format makes two new files; Undo removes only those.
+#   1: two JSON files: dropped in the middle, the wheel turns to Edit by mouse wheel and Page keys, and
+#      a click on Format makes two new files; Ctrl+Z in the wheel
+#      removes only those, and Explorer's and the desktop's own Ctrl+Z do the same.
 #   2: a stand-in converter with three pages: a drop on a choice waits for it.
 #   3: with whirl-convert.exe gone the wheel says so and starts nothing.
 . (Join-Path $PSScriptRoot 'drag-lib.ps1')
@@ -9,7 +10,8 @@ Add-Type -AssemblyName System.Drawing
 
 $pictures = Join-Path $out 'convert'
 New-Item -ItemType Directory -Force $pictures | Out-Null
-$work = Join-Path $env:TEMP "whirl-convert-$PID"
+# Not under TEMP, which is a short name here and Explorer says the long one.
+$work = Join-Path $env:USERPROFILE "whirl-convert-$PID"
 $release = (Resolve-Path 'target/release').Path
 $converter = Join-Path $release 'whirl-convert.exe'
 $saved = Join-Path $release 'whirl-convert.real'
@@ -21,6 +23,40 @@ function New-Folder($name, $files) {
   New-Item -ItemType Directory -Force $folder | Out-Null
   foreach ($file in $files) { Set-Content -LiteralPath (Join-Path $folder $file) "{`"name`":`"$file`",`"list`":[1,2]}" -NoNewline }
   $folder
+}
+
+# Drags $files to the wheel, turns to Edit and clicks Format. It works, so the wheel closes.
+function Convert-Format($what, $files) {
+  $script:source = Start-Source $files
+  $from = (Read-Log $whirlLog).Length
+  Start-FileDrag $what $from (Read-Log $sourceLog).Length
+  Move-Mouse 400 390
+  Assert-Line $what $whirlLog $from 'menu pages=' 30000 | Out-Host
+  Start-Sleep -Milliseconds 500
+  Set-Button $false
+  Assert-Line $what $whirlLog $from 'drag drop files=' | Out-Host
+  Start-Sleep -Milliseconds 700
+  & (Join-Path $PSScriptRoot 'mouse.ps1') -Turn -120
+  Assert-Line $what $whirlLog $from 'set=tools ' 5000 | Out-Host
+  Start-Sleep -Milliseconds 500
+  Invoke-Click 'Format'
+  Assert-Line $what $whirlLog $from 'convert done converted=\d failed=0' 60000 | Out-Host
+  Assert-Line $what $whirlLog $from 'close reason=done' 20000 | Out-Host
+  Stop-Process -Id $script:source.Id
+  Start-Sleep -Seconds 1
+}
+
+# Opens the wheel by its shortcut, which gives it the keyboard, and sends it Ctrl+Z.
+function Undo-InWheel($what, $said) {
+  $from = (Read-Log $whirlLog).Length
+  Send-Keys 'alt+q'
+  Assert-Line $what $whirlLog $from 'open mode=hotkey' | Out-Host
+  Start-Sleep -Seconds 1
+  Send-Keys 'ctrl+z'
+  Assert-Line $what $whirlLog $from 'undo done failed=0' 30000 | Out-Host
+  Assert-Line $what $whirlLog $from "note=Some\(`"$said`"" | Out-Host
+  Send-Keys 'esc'
+  Assert-Line $what $whirlLog $from 'close reason=' 20000 | Out-Host
 }
 
 function Get-Hashes($folder) {
@@ -59,7 +95,7 @@ try {
   Move-Mouse 400 390
   Assert-Line '1' $whirlLog $from 'menu pages=2 items=9' 30000
   Start-Sleep -Milliseconds 500
-  Assert-Equal '1 formats' 'YAML,CSV,XML,TOML,JSONL' (Get-Labels)
+  Assert-Equal '1 formats' 'YAML,CSV,XML,TOML,JSONL,ZIP,7Z' (Get-Labels)
   Assert-Line '1' $whirlLog $from 'hub=\[2 files\|1 of 2\|Drop here for more\]'
   Save-Screen '1-drag.png'
   # The corners of the large window must show what was there before the wheel opened.
@@ -80,7 +116,7 @@ try {
   Send-Keys 'pgdn'
   Assert-Line '1' $whirlLog $mark 'set=tools ' 5000
   Start-Sleep -Milliseconds 500
-  Assert-Equal '1 tools' 'Format,Minify,ZIP,7Z' (Get-Labels)
+  Assert-Equal '1 tools' 'Format,Minify' (Get-Labels)
   Save-Screen '1-tools.png'
   Invoke-Click 'Format'
   Assert-Line '1' $whirlLog $from 'convert done converted=2 failed=0' 60000
@@ -89,25 +125,54 @@ try {
   Assert-Equal '1 files after converting' 'a (2).json,a.json,b (2).json,b.json' (Get-Names $one)
   Assert-Equal '1 originals' $before (Get-Hashes $one)
   Assert-NoConverter '1'
-  Invoke-Click 'Undo'
-  Assert-Line '1' $whirlLog $from 'undo done failed=0' 30000
+  Assert-Line '1' $whirlLog $from 'close reason=done' 20000
+  Stop-Process -Id $source.Id
+  Start-Sleep -Seconds 1
+  Undo-InWheel 'wheel' 'Undone'
   Assert-Equal '1 files after undo' 'a.json,b.json' (Get-Names $one)
   Assert-Equal '1 originals after undo' $before (Get-Hashes $one)
-  Assert-Line '1' $whirlLog $from 'close reason=' 20000
-  Stop-Process -Id $source.Id
+  # Whirl was first: Explorer's Ctrl+Z after it takes nothing and brings nothing back.
+  Undo-InExplorer 'whirl-first' $one (Get-Tree $one) -gone
+
+  # Explorer is first: Whirl then says the files are gone.
+  $again = New-Folder 'run1b' 'a.json'
+  $tree = Get-Tree $again
+  Convert-Format 'explorer-first' @(Join-Path $again 'a.json')
+  Assert-Equal 'explorer-first files' 'a (2).json,a.json' (Get-Names $again)
+  Undo-InExplorer 'explorer-first' $again $tree
+  Undo-InWheel 'explorer-first' 'Already undone'
+
+  # The desktop.
+  $desktop = [Environment]::GetFolderPath('Desktop')
+  $on = Join-Path $desktop 'whirl-undo.json'
+  Set-Content -LiteralPath $on '{"a":1}' -NoNewline
+  $tree = Get-Tree $desktop
+  Convert-Format 'desktop' @($on)
+  Assert-Equal 'desktop new file' $true (Test-Path -LiteralPath (Join-Path $desktop 'whirl-undo (2).json'))
+  (New-Object -ComObject Shell.Application).MinimizeAll()
+  Start-Sleep -Seconds 2
+  # An empty place of the desktop: its icons are on the left, and a runner can have a system
+  # message in the middle.
+  Move-Mouse 900 150
+  Set-Button $true
+  Set-Button $false
+  Start-Sleep -Seconds 1
+  Send-Undo 'desktop' $desktop $tree '^(Progman|WorkerW)$'
+  Save-Screen 'desktop.png'
+  [IO.File]::Delete($on)
   Stop-Process -Id $whirl.Id
   Start-Sleep -Seconds 2
 
   # 2
   Move-Item -LiteralPath $converter $saved -Force
   $menu = @{ pages = @(
-      @{ title = 'Formats'; items = @(
+      @{ title = 'Convert'; items = @(
           @{ id = 'png'; label = 'PNG'; icon = 'Image' },
           @{ id = 'jpg'; label = 'JPG'; icon = 'Image'; options = @(@{ id = 'small'; label = 'Small' }, @{ id = 'balanced'; label = 'Balanced' }, @{ id = 'best'; label = 'Best' }) },
           @{ id = 'pdf'; label = 'PDF'; icon = 'FileText'; choose = $true; options = @(@{ id = 'one'; label = 'One PDF'; join = $true }, @{ id = 'each'; label = 'Separate' }) },
           @{ id = 'webp'; label = 'WEBP'; icon = 'Image' }) },
-      @{ title = 'More'; items = @(@{ id = 'bmp'; label = 'BMP'; icon = 'Image' }, @{ id = 'tiff'; label = 'TIFF'; icon = 'Image' }) },
-      @{ title = 'Tools'; items = @(@{ id = 'half'; label = 'Half'; icon = 'Minimize2' }, @{ id = 'rotate'; label = 'Rotate'; icon = 'RefreshCw' }) }) }
+      @{ title = 'Convert 2'; items = @(@{ id = 'bmp'; label = 'BMP'; icon = 'Image' }, @{ id = 'tiff'; label = 'TIFF'; icon = 'Image' }) },
+      @{ title = 'Edit'; items = @(@{ id = 'half'; label = 'Half'; icon = 'Minimize2' }, @{ id = 'rotate'; label = 'Rotate'; icon = 'RefreshCw' }) }) }
   Set-Content -LiteralPath (Join-Path $release 'menu.json') ($menu | ConvertTo-Json -Depth 8 -Compress) -Encoding Ascii
   Add-Type -OutputType ConsoleApplication -OutputAssembly $converter -TypeDefinition @'
 public static class Program {

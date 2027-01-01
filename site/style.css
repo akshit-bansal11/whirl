@@ -748,6 +748,10 @@ p {
   }
 }
 
+.install-steps + h3 {
+  margin-block-start: 2rem;
+}
+
 .install-step {
   padding: 18px;
   background: var(--disc);

@@ -1,12 +1,16 @@
 //! The only place that sends keystrokes. It types only into the window it was told to expect, and
-//! sends nothing when another one is in front.
+//! sends nothing when another one is in front. Nothing is written into a password field.
 
+use std::sync::mpsc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use index_apps::com::ComGuard;
+use whirl_app::run::{NO_RETURN, PASSWORD, UNCHECKED};
 use whirl_core::keys::{Chord, is_extended};
-use win::clipboard;
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
+use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
+use windows::Win32::UI::Accessibility::{CUIAutomation, IUIAutomation};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYBDINPUT,
     KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, MOUSE_EVENT_FLAGS, MOUSEEVENTF_ABSOLUTE,
@@ -14,19 +18,24 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, VIRTUAL_KEY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetCursorPos, GetSystemMetrics, GetWindowRect, GetWindowThreadProcessId,
-    IsWindowVisible, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_SWAPBUTTON, SM_XVIRTUALSCREEN,
-    SM_YVIRTUALSCREEN, WindowFromPoint,
+    EnumWindows, GUITHREADINFO, GWL_STYLE, GetClassNameW, GetCursorPos, GetGUIThreadInfo,
+    GetSystemMetrics, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsWindowVisible,
+    SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_SWAPBUTTON, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
+    WindowFromPoint,
 };
 use windows::core::BOOL;
 
-use crate::window;
+use crate::{clip, window};
 
 const BLOCKED: &str = "Windows blocked the keystrokes. The app may be running as administrator.";
-pub const NO_RETURN: &str = "Could not return to your window";
 /// An unassigned key.
 const MASK: u16 = 0xE8;
 const BETWEEN_CHORDS: Duration = Duration::from_millis(30);
+/// How long a program may take to say what has the keyboard: one just started needs a moment.
+const FIELD_WAIT: Duration = Duration::from_secs(1);
+/// How long the program in front has to take a paste before the clipboard is given back. There is
+/// no sign of it, so the same wait as on macOS.
+const PASTE_WAIT: Duration = Duration::from_millis(400);
 
 /// Left and right Alt, Ctrl, Shift and Win. The user may still hold the wheel shortcut.
 const MODIFIERS: [u16; 8] = [0xA4, 0xA5, 0xA2, 0xA3, 0xA0, 0xA1, 0x5B, 0x5C];
@@ -81,8 +90,20 @@ fn check(expected: isize, front: (isize, bool)) -> Result<(), String> {
     }
 }
 
+/// The key-ups of the modifiers that are still down, and of no other: the window in front saw Alt
+/// go down and, the wheel having had the keyboard since, not come up. An Alt let go out of nowhere
+/// then opens its menu, which takes the keys that follow.
+fn released_of(down: impl Fn(u16) -> bool) -> Vec<Key> {
+    MODIFIERS
+        .into_iter()
+        .filter(|&vk| down(vk))
+        .map(|vk| Key { vk, up: true })
+        .collect()
+}
+
 fn released() -> Vec<Key> {
-    MODIFIERS.map(|vk| Key { vk, up: true }).to_vec()
+    // SAFETY: only reads the keyboard state.
+    released_of(|vk| unsafe { GetAsyncKeyState(i32::from(vk)) < 0 })
 }
 
 /// Modifiers down, the key tapped, modifiers up in reverse order.
@@ -259,18 +280,136 @@ pub fn release_drag_on(wheel: isize) -> bool {
     send_mouse(&[move_to(at), mouse(up, (0, 0))])
 }
 
-/// Releases held modifiers, then presses the chords in order, looking at the window in front
-/// before each one. The release only lets keys up, so it is sent whatever is in front.
+/// Whether what has the keyboard is a password field.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Field {
+    Plain,
+    Password,
+    /// It could not be told.
+    Unknown,
+}
+
+fn allowed(field: Field) -> Result<(), String> {
+    match field {
+        Field::Plain => Ok(()),
+        Field::Password => {
+            tracing::info!("not typed: password field");
+            Err(PASSWORD.to_owned())
+        }
+        Field::Unknown => {
+            tracing::info!("not typed: field unknown");
+            Err(UNCHECKED.to_owned())
+        }
+    }
+}
+
+/// Whether a chord would put a character into a text field, or change what is there. With Ctrl,
+/// Alt or Win it is a command, except Ctrl with Alt, which is how `AltGr` writes.
+fn writes(chord: &Chord) -> bool {
+    let has = |keys: &[u16]| chord.mods.iter().any(|m| keys.contains(m));
+    let ctrl = has(&[0x11, 0xA2, 0xA3]);
+    let alt = has(&[0x12, 0xA4, 0xA5]);
+    if has(&[0x5B, 0x5C]) || ctrl != alt {
+        return false;
+    }
+    // Backspace, Tab, Enter, Space, Delete, digits, letters, the number pad and punctuation.
+    matches!(
+        chord.key,
+        0x08 | 0x09 | 0x0D | 0x20 | 0x2E | 0x30..=0x39 | 0x41..=0x5A | 0x60..=0x6F
+            | 0xBA..=0xC0 | 0xDB..=0xDF | 0xE2
+    )
+        // Shift+Insert pastes.
+        || (!ctrl && chord.key == 0x2D && has(&[0x10, 0xA0, 0xA1]))
+}
+
+/// A Win32 edit control made for passwords. Read without sending the window anything, so a hung
+/// program holds nothing up.
+fn password_edit(front: isize) -> bool {
+    let mut info = GUITHREADINFO {
+        cbSize: size_of::<GUITHREADINFO>() as u32,
+        ..Default::default()
+    };
+    let mut class = [0u16; 128];
+    // SAFETY: any handle value is accepted; the structure says its size and the buffers outlive
+    // the calls.
+    unsafe {
+        let thread = GetWindowThreadProcessId(HWND(front as *mut _), None);
+        if thread == 0 || GetGUIThreadInfo(thread, &mut info).is_err() {
+            return false;
+        }
+        let length = GetClassNameW(info.hwndFocus, &mut class).max(0) as usize;
+        let name = String::from_utf16_lossy(class.get(..length).unwrap_or_default());
+        // ES_PASSWORD is 0x20.
+        name.to_lowercase().contains("edit")
+            && GetWindowLongW(info.hwndFocus, GWL_STYLE) & 0x20 != 0
+    }
+}
+
+/// Asks UI Automation on a thread of its own, so that a hung program is left behind after
+/// [`FIELD_WAIT`] and not waited for. Never call it on the wheel's thread.
+fn focused_field() -> Field {
+    if password_edit(window::foreground()) {
+        return Field::Password;
+    }
+    let (reply, answer) = mpsc::channel();
+    let asked = thread::Builder::new()
+        .name("field".to_owned())
+        .spawn(move || {
+            let _com = ComGuard::new().ok();
+            // SAFETY: COM was initialised on this thread just above and stays so while it runs.
+            let uia: Result<IUIAutomation, _> =
+                unsafe { CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER) };
+            let Ok(uia) = uia else {
+                return;
+            };
+            let end = Instant::now() + FIELD_WAIT;
+            loop {
+                // SAFETY: a live interface made on this thread, and the element it returned.
+                let password = unsafe {
+                    uia.GetFocusedElement()
+                        .and_then(|focused| focused.CurrentIsPassword())
+                };
+                if let Ok(password) = password {
+                    let _ = reply.send(password.as_bool());
+                    return;
+                }
+                if Instant::now() >= end {
+                    return;
+                }
+                thread::sleep(Duration::from_millis(100));
+            }
+        });
+    if asked.is_err() {
+        return Field::Unknown;
+    }
+    match answer.recv_timeout(FIELD_WAIT) {
+        Ok(true) => Field::Password,
+        Ok(false) => Field::Plain,
+        Err(_) => Field::Unknown,
+    }
+}
+
+/// Releases held modifiers, then presses the chords in order. Before each one that writes, the
+/// field with the keyboard is asked about, and before every one the window in front, last. `pastes`
+/// marks chords that write though they hold Ctrl. The release only lets keys up, so it is sent
+/// whatever is in front.
 fn type_chords(
     chords: &[Chord],
+    pastes: bool,
     expected: isize,
     mut front: impl FnMut() -> (isize, bool),
+    mut field: impl FnMut() -> Field,
     mut send: impl FnMut(&[Key]) -> Result<(), String>,
 ) -> Result<(), String> {
     send(&released())?;
     for (i, chord) in chords.iter().enumerate() {
         if i > 0 {
             thread::sleep(BETWEEN_CHORDS);
+        }
+        if pastes || writes(chord) {
+            // Not asked about a window that will get nothing anyway.
+            check(expected, front())?;
+            allowed(field())?;
         }
         check(expected, front())?;
         send(&events(chord))?;
@@ -280,29 +419,41 @@ fn type_chords(
 
 pub fn send_chords(chords: &[Chord], expected: isize) -> Result<(), String> {
     mask();
-    type_chords(chords, expected, foreground, send)
+    type_chords(chords, false, expected, foreground, focused_field, send)
 }
 
-/// The clipboard is left alone unless the expected window is in front.
-fn paste_with(
+/// The clipboard is left alone unless the expected window is in front, with no password field.
+/// `restore` is told whether the keys went out.
+fn paste_with<T>(
     expected: isize,
     mut front: impl FnMut() -> (isize, bool),
-    write: impl FnOnce() -> Result<(), String>,
+    mut field: impl FnMut() -> Field,
+    write: impl FnOnce() -> Result<T, String>,
     send: impl FnMut(&[Key]) -> Result<(), String>,
+    restore: impl FnOnce(T, bool),
 ) -> Result<(), String> {
     check(expected, front())?;
-    write()?;
+    allowed(field())?;
+    let borrowed = write()?;
     let ctrl_v = Chord {
         mods: vec![0x11],
         key: 0x56,
     };
-    type_chords(&[ctrl_v], expected, front, send)
+    let pressed = type_chords(&[ctrl_v], true, expected, front, field, send);
+    restore(borrowed, pressed.is_ok());
+    pressed
 }
 
 pub fn paste(text: &str, expected: isize) -> Result<(), String> {
-    let write = || clipboard::write_text(text).map_err(|_| "Could not copy it".to_owned());
+    let write = || clip::borrow(text).ok_or_else(|| "Could not copy it".to_owned());
+    let restore = |borrowed, pressed| {
+        if pressed {
+            thread::sleep(PASTE_WAIT);
+        }
+        clip::give_back(borrowed);
+    };
     mask();
-    paste_with(expected, foreground, write, send)
+    paste_with(expected, foreground, focused_field, write, send, restore)
 }
 
 /// A key Windows itself acts on, such as mute, so no window is expected.
@@ -362,16 +513,92 @@ mod tests {
         let mut fronts = [5, 6].into_iter();
         let mut sent = Vec::new();
         let got = type_chords(
-            &[chord(0x41), chord(0x42)],
+            &[chord(0x74), chord(0x75)],
+            false,
             5,
             || (fronts.next().unwrap_or(0), false),
+            || panic!("F5 writes nothing"),
             |keys| {
                 sent.push(keys.to_vec());
                 Ok(())
             },
         );
         assert_eq!(got, Err(NO_RETURN.to_owned()));
-        assert_eq!(sent, [released(), events(&chord(0x41))]);
+        assert_eq!(sent, [released(), events(&chord(0x74))]);
+    }
+
+    #[test]
+    fn only_chords_that_write_are_kept_out_of_password_fields() {
+        let with = |mods: &[u16], key| {
+            writes(&Chord {
+                mods: mods.to_vec(),
+                key,
+            })
+        };
+        for (mods, key) in [
+            (&[][..], 0x41),
+            (&[0x10], 0x31),
+            (&[], 0x0D),
+            (&[0x11, 0x12], 0x45),
+            (&[0x10], 0x2D),
+        ] {
+            assert!(with(mods, key), "{mods:?} {key}");
+        }
+        for (mods, key) in [
+            (&[0x11][..], 0x57),
+            (&[0x12], 0x41),
+            (&[0x5B], 0x52),
+            (&[], 0x74),
+            (&[], 0x1B),
+            (&[], 0x25),
+        ] {
+            assert!(!with(mods, key), "{mods:?} {key}");
+        }
+    }
+
+    #[test]
+    fn a_password_field_or_an_unknown_one_gets_nothing() {
+        for (field, why) in [(Field::Password, PASSWORD), (Field::Unknown, UNCHECKED)] {
+            let pasted = paste_with(
+                5,
+                || (5, false),
+                || field,
+                || -> Result<(), String> { panic!("the clipboard was written") },
+                |_| panic!("keys were sent"),
+                |(), _| panic!("nothing to give back"),
+            );
+            assert_eq!(pasted, Err(why.to_owned()));
+            let mut sent = Vec::new();
+            let typed = type_chords(
+                &[chord(0x41)],
+                false,
+                5,
+                || (5, false),
+                || field,
+                |keys| {
+                    sent.push(keys.to_vec());
+                    Ok(())
+                },
+            );
+            assert_eq!(typed, Err(why.to_owned()));
+            assert_eq!(sent, [released()]);
+        }
+    }
+
+    #[test]
+    fn the_clipboard_is_given_back_when_the_field_changes_before_the_keys() {
+        let mut fields = [Field::Plain, Field::Password].into_iter();
+        let mut restored = None;
+        let got = paste_with(
+            5,
+            || (5, false),
+            || fields.next().unwrap_or(Field::Unknown),
+            || Ok(()),
+            |_| Ok(()),
+            |(), pressed| restored = Some(pressed),
+        );
+        assert_eq!(got, Err(PASSWORD.to_owned()));
+        assert_eq!(restored, Some(false));
     }
 
     #[test]
@@ -379,8 +606,10 @@ mod tests {
         let got = paste_with(
             5,
             || (6, false),
-            || panic!("the clipboard was written"),
+            || panic!("asked about another window"),
+            || -> Result<(), String> { panic!("the clipboard was written") },
             |_| panic!("keys were sent"),
+            |(), _| panic!("nothing to give back"),
         );
         assert_eq!(got, Err(NO_RETURN.to_owned()));
     }
@@ -402,8 +631,11 @@ mod tests {
     }
 
     #[test]
-    fn every_modifier_is_released_first() {
-        assert!(released().iter().all(|k| k.up));
-        assert_eq!(released().len(), MODIFIERS.len());
+    fn only_the_modifiers_still_down_are_released() {
+        let all = released_of(|_| true);
+        assert!(all.iter().all(|k| k.up));
+        assert_eq!(all.len(), MODIFIERS.len());
+        assert_eq!(released_of(|vk| vk == 0x5B), [Key { vk: 0x5B, up: true }]);
+        assert!(released_of(|_| false).is_empty());
     }
 }

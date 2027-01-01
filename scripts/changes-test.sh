@@ -20,7 +20,7 @@ done
 # <what> <output line> <workflow name> <base>
 expect() {
   local out
-  out=$(WORKFLOW=$3 bash "$sh" "$4")
+  out=$(WORKFLOW=$3 GITHUB_HEAD_REF="${HEAD_REF:-}" GITHUB_REF_NAME=x bash "$sh" "$4")
   if grep -qx "$2" <<<"$out"; then
     echo "ok: $1"
   else
@@ -46,5 +46,46 @@ echo text > 'installer/é.nsi'
 commit name
 expect "a name that is not ASCII" build=true CI "$moved"
 expect "a release turns everything on" site=true Release HEAD
+HEAD_REF=next expect "next turns everything on" site=true CI HEAD
+mkdir -p crates/desktop
+echo text > crates/desktop/a.rs
+commit desktop
+expect "the desktop app does not run the Windows programs" smoke=false CI HEAD~1
+expect "the desktop app does run its own jobs" linux=true CI HEAD~1
+# A file of its own for each rule: <what> <path> <the parts that are on>. All others are off.
+only() {
+  local what=$1 path=$2 want="$3" out got
+  mkdir -p "$(dirname "$path")"
+  echo "$what" >> "$path"
+  commit "$what"
+  out=$(WORKFLOW=CI GITHUB_HEAD_REF="" GITHUB_REF_NAME=x bash "$sh" HEAD~1)
+  got=$(sed -n "s/=true$//p" <<<"$out" | tr "\n" " ")
+  if [ "${got% }" = "$want" ]; then
+    echo "ok: $what"
+  else
+    echo "::error::$what: on are \"${got% }\", not \"$want\""
+    failed=1
+  fi
+}
+only "the Linux app" crates/desktop/src/linux/x11/a.rs "linux"
+only "the Linux drive" crates/desktop/ci/x11.sh "linux"
+only "Linux packaging" scripts/linux/a.sh "linpack"
+only "the macOS app" crates/desktop/src/mac/a.rs "mac"
+only "the macOS drive" crates/desktop/ci/drive.sh "mac macpack"
+only "macOS packaging" scripts/mac/a.sh "macpack"
+only "what both desktop apps share" crates/desktop/src/single.rs "linux mac"
+only "the desktop manifest" crates/desktop/Cargo.toml "linux mac audit"
+only "upscaling" e2e/upscale-a.ps1 "upscale smoke"
+only "the converter" crates/convert/src/a.rs "core linux mac shell convert intel smoke"
+only "the media build" media-build/a.sh "convert intel macpack linpack"
+only "a shared crate" crates/app/src/a.rs "core linux mac shell smoke"
+mkdir -p crates/desktop/src/linux crates/desktop/src/mac scripts/mac src-tauri
+echo mixed >> crates/desktop/src/linux/b.rs
+echo mixed >> crates/desktop/src/mac/b.rs
+echo mixed >> scripts/mac/b.sh
+only "a mixed change" src-tauri/b.rs "linux mac shell smoke macpack"
+echo text > something-new
+commit unknown
+expect "a file nothing knows turns everything on" site=true CI HEAD~1
 
 exit "$failed"

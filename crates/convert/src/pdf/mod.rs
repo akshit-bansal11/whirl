@@ -3,6 +3,21 @@
 mod edit;
 mod office;
 mod pages;
+#[cfg(windows)]
+mod render;
+#[cfg(target_os = "macos")]
+#[path = "coregraphics.rs"]
+mod render;
+#[cfg(target_os = "macos")]
+pub(crate) use render::page_count;
+/// One page drawn, for the tests of the documents written here.
+#[cfg(all(test, target_os = "macos"))]
+pub(crate) fn draw(file: &[u8], index: u32, dpi: u32) -> Vec<u8> {
+    let pages = render::Pages::open(file).expect("opens");
+    pages.png(index, dpi, 1 << 26).expect("drawn")
+}
+#[cfg(all(unix, not(target_os = "macos")))]
+#[path = "poppler.rs"]
 mod render;
 #[cfg(test)]
 mod tests;
@@ -12,7 +27,7 @@ use std::path::{Path, PathBuf};
 
 use lopdf::Document;
 
-use crate::picture::{self, img::Img, meta, wic};
+use crate::picture::{self, img::Img, meta, system};
 use crate::{Ctx, Error, Family, Input, Job, Kind, Offer, Setting};
 
 const SETTINGS: &[Setting] = &[
@@ -81,46 +96,68 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
         return Vec::new();
     }
     let mut all = vec![
-        Offer::format("jpg", "JPG", "Image"),
-        Offer::format("docx", "DOCX", "FileText"),
-        Offer::format("png", "PNG", "Image"),
-        Offer::format("tiff", "TIFF", "Image"),
-        Offer::format("txt", "TXT", "FileText"),
-        Offer::format("html", "HTML", "Code"),
+        Offer::format("jpg", "JPG", "lib:file-image"),
+        Offer::format("docx", "DOCX", "lib:file-type"),
+        Offer::format("png", "PNG", "lib:image"),
+        Offer::format("tiff", "TIFF", "lib:layers"),
+        Offer::format("txt", "TXT", "lib:align-left"),
+        Offer::format("html", "HTML", "lib:file-code"),
     ];
+    // The most used edits first.
     if count > 1 {
-        let mut merge = Offer::tool("merge", "Merge", "Files");
+        let mut merge = Offer::tool("merge", "Merge", "lib:combine");
         merge.join = true;
         all.push(merge);
     }
-    all.push(Offer::tool("split", "Split pages", "Copy"));
-    all.push(Offer::tool("pages", "Keep pages", "Scan").options(&[
-        ("range", "Range from settings"),
-        ("odd", "Odd"),
-        ("even", "Even"),
-        ("reverse", "Reverse"),
-        ("first", "First"),
-    ]));
-    all.push(Offer::tool("rotate", "Rotate", "RefreshCw").options(&[
-        ("right", "Right"),
-        ("left", "Left"),
-        ("turn", "Half turn"),
-    ]));
+    all.push(Offer::tool("split", "Split pages", "lib:scissors"));
     all.push(
-        Offer::tool("sheet", "Pages a sheet", "LayoutGrid").options(&[("two", "2"), ("four", "4")]),
+        Offer::tool("compress", "Compress", "lib:compress").options(&[
+            ("high", "High", "lib:signal-high"),
+            ("medium", "Medium", "lib:signal-medium"),
+            ("low", "Low", "lib:signal-low"),
+        ]),
     );
-    all.push(Offer::tool("compress", "Compress", "Minimize2").options(&[
-        ("high", "High"),
-        ("medium", "Medium"),
-        ("low", "Low"),
-    ]));
+    all.push(crate::turns::rotate());
     all.push(
-        Offer::tool("grey", "Greyscale", "Moon")
-            .options(&[("look", "Looks and prints grey; colour data stays")]),
+        Offer::tool("pages", "Keep pages", "lib:keep-pages").options(&[
+            ("range", "Range from settings", "lib:filter"),
+            ("odd", "Odd", "lib:tally-1"),
+            ("even", "Even", "lib:tally-2"),
+            ("reverse", "Reverse", "lib:sort"),
+            ("first", "First", "lib:chevron-first"),
+        ]),
     );
-    all.push(Offer::tool("clean", "Remove info", "Trash2"));
+    all.push(Offer::tool("clean", "Remove info", "lib:eraser"));
+    all.push(
+        Offer::tool("grey", "Greyscale", "lib:greyscale").options(&[(
+            "look",
+            "Looks and prints grey; colour data stays",
+            "lib:greyscale",
+        )]),
+    );
+    all.push(
+        Offer::tool("sheet", "Pages a sheet", "lib:grid")
+            .options(&[("two", "2", "lib:columns"), ("four", "4", "lib:grid-2x2")]),
+    );
+    drawing(&mut all);
     all
 }
+
+/// Pictures of pages need poppler on Linux, and `whirl-media` for the two it cannot write itself.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn drawing(offers: &mut Vec<Offer>) {
+    offers.retain(|o| !matches!(o.id, "jpg" | "tiff") || system::writes(o.id));
+    if !render::installed() {
+        for offer in offers {
+            if matches!(offer.id, "jpg" | "png" | "tiff") {
+                offer.off = Some(render::MISSING.to_owned());
+            }
+        }
+    }
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+fn drawing(_: &mut Vec<Offer>) {}
 
 fn save(ctx: &Ctx, source: &Path, ext: &str, bytes: &[u8]) -> Result<PathBuf, Error> {
     let path = ctx.output(source, ext);
@@ -236,14 +273,14 @@ fn to_pictures(job: &Job, ctx: &Ctx, file: &[u8]) -> Result<Vec<PathBuf>, Error>
         check_cancel(ctx)?;
         let mut bytes = drawn.png(number - 1, dpi, ctx.limits.pixels)?;
         if job.to != "png" {
-            let (img, _) = wic::decode(&bytes, false, ctx.limits.pixels)?;
-            bytes = wic::encode(
+            let (img, _) = system::decode(&bytes, false, ctx.limits.pixels)?;
+            bytes = system::encode(
                 &img,
-                &wic::Options {
+                &system::Options {
                     format: if job.to == "jpg" {
-                        wic::Format::Jpg
+                        system::Format::Jpg
                     } else {
-                        wic::Format::Tiff
+                        system::Format::Tiff
                     },
                     quality: 90,
                     tiff: 4,
@@ -321,7 +358,7 @@ fn shrink(
     quality: u8,
     max_pixels: u64,
 ) -> Option<(u32, u32, Vec<u8>)> {
-    let (img, icc) = wic::decode(jpeg, false, max_pixels).ok()?;
+    let (img, icc) = system::decode(jpeg, false, max_pixels).ok()?;
     // Stored as it lies in the file, so EXIF turning must not be applied.
     if meta::jpeg(jpeg)?.orientation != 1 {
         return None;
@@ -333,10 +370,10 @@ fn shrink(
     } else {
         img
     };
-    let file = wic::encode(
+    let file = system::encode(
         &img,
-        &wic::Options {
-            format: wic::Format::Jpg,
+        &system::Options {
+            format: system::Format::Jpg,
             quality,
             tiff: 0,
             dpi: 0.0,
@@ -416,8 +453,8 @@ pub fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
         "rotate" => edit::rotate(
             &mut doc,
             match option {
-                "left" => 270,
-                "turn" => 180,
+                "l90" => 270,
+                "l180" | "r180" => 180,
                 _ => 90,
             },
         ),

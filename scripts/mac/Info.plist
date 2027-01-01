@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleExecutable</key><string>whirl</string>
+	<key>CFBundleIdentifier</key><string>io.github.akshit-bansal11.whirl</string>
+	<key>CFBundleName</key><string>Whirl</string>
+	<key>CFBundleIconFile</key><string>Whirl</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+	<key>CFBundleShortVersionString</key><string>@VERSION@</string>
+	<key>CFBundleVersion</key><string>@VERSION@</string>
+	<key>LSMinimumSystemVersion</key><string>11.0</string>
+	<key>LSUIElement</key><true/>
+	<key>NSHighResolutionCapable</key><true/>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>Whirl reads the files you give it and writes the converted ones beside them.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>Whirl reads the files you give it and writes the converted ones beside them.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Whirl reads the files you give it and writes the converted ones beside them.</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Whirl asks macOS to do what a slice you chose does, such as restarting the Mac.</string>
+</dict>
+</plist>

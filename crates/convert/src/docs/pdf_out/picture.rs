@@ -1,10 +1,13 @@
-//! Pictures as PDF images: JPG as it is, the others decoded by Windows and packed with Flate.
+//! Pictures as PDF images: JPG as it is, the others decoded by the system and packed with Flate.
 
+#[cfg(windows)]
 use windows::Win32::Graphics::Imaging::{
     CLSID_WICImagingFactory, GUID_WICPixelFormat32bppBGRA, IWICBitmapSource, IWICImagingFactory,
     WICBitmapDitherTypeNone, WICBitmapPaletteTypeCustom, WICDecodeMetadataCacheOnDemand,
 };
+#[cfg(windows)]
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
+#[cfg(windows)]
 use windows_core::Interface;
 
 use super::object::Pdf;
@@ -46,6 +49,21 @@ pub fn clean_jpeg(bytes: &[u8]) -> Option<(Vec<u8>, u8)> {
 }
 
 /// Width, height and pixels as blue, green, red, alpha.
+#[cfg(unix)]
+pub(super) fn decode(
+    bytes: &[u8],
+    max_pixels: u64,
+) -> Result<Option<(u32, u32, Vec<u8>)>, crate::Error> {
+    let (img, _) = crate::picture::system::decode(bytes, false, max_pixels)?;
+    let mut pixels = img.px;
+    for p in pixels.as_chunks_mut::<4>().0 {
+        p.swap(0, 2);
+    }
+    Ok(Some((img.w, img.h, pixels)))
+}
+
+/// Width, height and pixels as blue, green, red, alpha.
+#[cfg(windows)]
 pub(super) fn decode(
     bytes: &[u8],
     max_pixels: u64,
@@ -89,11 +107,6 @@ pub fn image(
     bytes: &[u8],
     max_pixels: u64,
 ) -> Result<Option<(usize, u32, u32)>, String> {
-    let dictionary = |w: u32, h: u32, space: &str| {
-        format!(
-            "/Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /{space} /BitsPerComponent 8"
-        )
-    };
     if bytes.starts_with(&[0xff, 0xd8])
         && let Some((jpeg, components @ (1 | 3))) = clean_jpeg(bytes)
     {
@@ -120,14 +133,32 @@ pub fn image(
     };
     let pixels = pixels.as_chunks::<4>().0;
     let rgb: Vec<u8> = pixels.iter().flat_map(|p| [p[2], p[1], p[0]]).collect();
+    let alpha: Vec<u8> = pixels.iter().map(|p| p[3]).collect();
+    Ok(Some((flate(pdf, w, h, &rgb, &alpha)?, w, h)))
+}
+
+/// Writes straight RGBA pixels as an image and returns its object.
+pub fn rgba(pdf: &mut Pdf, w: u32, h: u32, pixels: &[u8]) -> Result<usize, String> {
+    let pixels = pixels.as_chunks::<4>().0;
+    let rgb: Vec<u8> = pixels.iter().flat_map(|p| [p[0], p[1], p[2]]).collect();
+    let alpha: Vec<u8> = pixels.iter().map(|p| p[3]).collect();
+    flate(pdf, w, h, &rgb, &alpha)
+}
+
+fn flate(pdf: &mut Pdf, w: u32, h: u32, rgb: &[u8], alpha: &[u8]) -> Result<usize, String> {
     let mut entries = dictionary(w, h, "DeviceRGB");
-    if pixels.iter().any(|p| p[3] != 255) {
-        let alpha: Vec<u8> = pixels.iter().map(|p| p[3]).collect();
+    if alpha.iter().any(|&a| a != 255) {
         let mask = pdf.id();
-        pdf.stream(mask, &dictionary(w, h, "DeviceGray"), &alpha)?;
+        pdf.stream(mask, &dictionary(w, h, "DeviceGray"), alpha)?;
         entries.push_str(&format!(" /SMask {mask} 0 R"));
     }
     let id = pdf.id();
-    pdf.stream(id, &entries, &rgb)?;
-    Ok(Some((id, w, h)))
+    pdf.stream(id, &entries, rgb)?;
+    Ok(id)
+}
+
+fn dictionary(w: u32, h: u32, space: &str) -> String {
+    format!(
+        "/Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /{space} /BitsPerComponent 8"
+    )
 }

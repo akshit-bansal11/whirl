@@ -1,14 +1,14 @@
-<!-- source: sha256:7e655bb553c1 -->
+<!-- source: sha256:28aea40d63a9 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
-<p align="center">Un menú circular para Windows que se abre en el puntero del ratón: abre aplicaciones, ejecuta comandos, actúa sobre texto seleccionado y convierte archivos.</p>
+<p align="center">Un menú circular para Windows, macOS y Linux que se abre donde está el puntero del ratón: abre aplicaciones, ejecuta comandos, actúa sobre el texto seleccionado y convierte archivos.</p>
 
 <p align="center">
 <a href="https://github.com/akshit-bansal11/whirl/actions/workflows/ci.yml"><img src="https://github.com/akshit-bansal11/whirl/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 <a href="https://github.com/akshit-bansal11/whirl/releases/latest"><img src="https://img.shields.io/github/v/release/akshit-bansal11/whirl" alt="Última versión"></a>
 <a href="https://github.com/akshit-bansal11/whirl/releases"><img src="https://img.shields.io/github/downloads/akshit-bansal11/whirl/total" alt="Descargas totales"></a>
 <a href="../../LICENSE"><img src="https://img.shields.io/github/license/akshit-bansal11/whirl" alt="Licencia"></a>
-<img src="https://img.shields.io/badge/platform-Windows%2010%20and%2011-informational" alt="Plataforma: Windows 10 y 11">
+<img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-informational" alt="Plataformas: Windows, macOS, Linux">
 <a href="https://akshit-bansal11.github.io/whirl/"><img src="https://img.shields.io/badge/website-akshit--bansal11.github.io%2Fwhirl-black" alt="Sitio web"></a>
 </p>
 
@@ -17,39 +17,46 @@
 <p align="center">Traducido con ayuda de IA. El <a href="../../README.md">README en inglés</a> es el más reciente.</p>
 <!-- languages:end -->
 
-<p align="center"><img src="../../assets/wheel-full.png" width="520" alt="La rueda de Whirl: ocho espacios circulares para aplicaciones, carpetas, comandos y más."></p>
+<p align="center"><img src="../../assets/wheel-full.png" width="520" alt="La rueda de Whirl: de 1 a 10 elementos que llenan el círculo, para aplicaciones, carpetas, comandos y más."></p>
 
 ## Por qué Whirl
 
-Las cosas que usas a menudo están a una tecla y un movimiento de distancia, esté donde esté el puntero. Mantén pulsado **Alt+Q**, apunta y suelta. Los archivos que estés arrastrando se pueden cambiar a otro formato en la misma rueda, en tu propio PC.
+Lo que usas a menudo queda a una tecla y un movimiento, esté donde esté el puntero. Mantén pulsado **Alt+Q** (**Option+Q** en un Mac), apunta y suelta. Los archivos que estás arrastrando pueden cambiar a otro formato en la misma rueda, en tu propio ordenador.
 
 ## Funciones
 
 - Abre aplicaciones, archivos, carpetas y sitios web, ejecuta comandos y pulsa atajos de teclado.
-- Submenús: un espacio de la rueda puede contener hasta ocho más.
+- Una rueda tiene de 1 a 10 elementos, que llenan el círculo. Un elemento puede abrir hasta 10 más, y cada uno de ellos hasta 5 en un tercer nivel.
+- Las cifras del 1 al 9 y el 0 eligen las diez posiciones.
+- Conversor integrado: arrastra archivos sobre un formato.
 - Una rueda distinta para el texto seleccionado y una para cada aplicación que elijas.
-- Un conversor integrado: arrastra archivos sobre un formato.
-- Tus propios iconos. Las aplicaciones muestran su propio icono y los sitios web muestran el suyo.
-- Una ventana de ajustes donde la propia rueda es el editor.
+- Iconos con tres grosores de línea, tus propios iconos y los de tus sitios web; en Windows y macOS, también los de tus aplicaciones.
+- Una ventana de ajustes donde la propia rueda es el editor, y el grupo **Look** (aspecto) para la fuente, los tamaños y el grosor de los iconos.
 
 <details>
 <summary><b>Más sobre las funciones</b></summary>
 
-- Úsalo con el ratón o con el teclado. Escribe para buscar.
-- Hasta 8 ruedas de uso diario, que cambias con Page Up y Page Down, y hasta 32 ruedas para aplicaciones concretas. Se incluye una rueda para VS Code.
-- Las acciones difíciles de deshacer, como reiniciar, solo se ejecutan mientras las mantienes pulsadas.
-- Sigue los temas de contraste de Windows.
-- Tiene 143 iconos más para elegir además del conjunto inicial.
-- Tus propios iconos pueden venir de un archivo SVG, de código SVG pegado o de una imagen.
-- Escrito en Rust. Dibuja con el propio Windows, así que no lleva ningún motor web dentro.
+- Se usa con el ratón o el teclado. Escribe para buscar.
+- Hasta 8 ruedas de uso diario, que cambias con Page Up y Page Down, y hasta 32 ruedas para aplicaciones concretas. En Windows incluye una rueda para VS Code.
+- Las acciones difíciles de deshacer, como Restart (reiniciar), solo se ejecutan mientras las mantienes pulsadas.
+- Tus iconos pueden venir de un archivo SVG, de código SVG pegado o de una imagen.
+- Escrito en Rust. Dibuja su propia rueda, así que no lleva ningún motor web dentro.
 
 </details>
 
-Medido en las máquinas Windows de GitHub en el commit `02d6440`: instalador de 8.3 MB (8,330,304 bytes), instalado 29.8 MB (29,846,424 bytes), 5.2 MB de memoria privada en reposo, la rueda se abre en 22.8 ms (mediana) y 24.2 ms (95 % de las aperturas). En tu PC variará.
+<p align="center"><img src="../../assets/editor.png" width="720" alt="La ventana de ajustes en Windows: la propia rueda es el editor."></p>
+
+<p align="center"><img src="../../assets/look.png" width="390" alt="El grupo Look en Windows: vista previa de la rueda con fuente, tamaño de fuente, tamaño de rueda, tamaño de icono y grosor."> <img src="../../assets/converter.png" width="390" alt="La rueda del conversor para una imagen JPG, con los formatos posibles."></p>
+
+Medido en las máquinas Windows de GitHub en el commit `4739d12`: instalador de 8.5 MB (8,468,848 bytes), 30.3 MB instalado (30,301,409 bytes), 5.1 MB de memoria privada en reposo y la rueda se abre en 17.6 ms (mediana de 11 aperturas; la primera tras el arranque tardó 85.5 ms). En tu PC será distinto. No hay cifras así para macOS ni Linux.
 
 ## Instalación
 
-Whirl necesita Windows 10 u 11 de 64 bits.
+Las versiones para macOS y Linux solo se han comprobado con pruebas automáticas, no por personas en equipos reales. Los tres sistemas tienen la misma ventana de ajustes, donde la propia rueda es el editor.
+
+### Windows
+
+Whirl necesita Windows 10, versión 1607 o posterior, o Windows 11, de 64 bits.
 
 1. Descarga `Whirl-<version>-x64-setup.exe` desde la [página de versiones](https://github.com/akshit-bansal11/whirl/releases/latest).
 2. Ejecútalo. El instalador no tiene firma de código, así que Windows puede mostrar **Windows protegió su PC**. Esto significa que Windows no conoce al editor. Si confías en el archivo, elige **Más información** y luego **Ejecutar de todas formas**.
@@ -68,11 +75,27 @@ Con la [CLI de GitHub](https://cli.github.com) también puedes comprobar que el 
 gh attestation verify .\Whirl-<version>-x64-setup.exe --repo akshit-bansal11/whirl
 ```
 
+### macOS
+
+Whirl necesita macOS 11 o posterior, con Apple silicon o Intel. Descarga `Whirl-<version>-macos-universal.dmg` de la [página de versiones](https://github.com/akshit-bansal11/whirl/releases/latest) y arrastra **Whirl** a **Aplicaciones**.
+
+Apple no ha notarizado Whirl, así que macOS no lo abre a la primera. Si confías en el archivo:
+
+1. Intenta abrir Whirl y cierra el aviso. No muevas Whirl a la Papelera.
+2. Abre **Ajustes del Sistema** y luego **Privacidad y seguridad**.
+3. Baja, haz clic en **Abrir igualmente** y después en **Abrir**.
+
+Más en [Instalar Whirl en macOS](../INSTALL-MACOS.md).
+
+### Linux
+
+Hay archivos `.deb`, `.rpm` y `.tar.gz` para x64 y arm64. Whirl funciona en X11 y en Wayland con KDE Plasma, GNOME o sway, donde algunas acciones aún no funcionan. Consulta [Instalar Whirl en Linux](../INSTALL-LINUX.md).
+
 ## Inicio rápido
 
 1. Mantén pulsado **Alt+Q**. La rueda se abre en el puntero.
-2. Apunta a un espacio o pulsa las teclas de flecha.
-3. Suelta para elegirlo. También sirve un clic o **Enter**. Los espacios con submenú abren un segundo anillo.
+2. Apunta a un elemento, usa las flechas o pulsa su número (del 1 al 9, y 0 para el décimo).
+3. Suelta para elegirlo. También sirven un clic o **Enter**. Un elemento con submenú abre un segundo anillo.
 4. Suelta en el centro, o pulsa **Escape**, para cerrar la rueda.
 5. Selecciona algo de texto y vuelve a mantener pulsado **Alt+Q**. Tendrás una rueda para ese texto.
 
@@ -82,25 +105,25 @@ Todas las teclas están en la [guía del usuario](../USER-GUIDE.md#keys).
 
 ## Arrastrar para convertir
 
-1. Empieza a arrastrar uno o más archivos en el Explorador de archivos. Mantén pulsado el botón del ratón.
+1. Empieza a arrastrar uno o varios archivos en tu gestor de archivos. Mantén pulsado el botón del ratón.
 2. Pulsa **Alt+Q**. La rueda muestra en qué se pueden convertir esos archivos.
-3. La rueda toma los archivos al momento: suelta el botón del ratón y elige un formato.
+3. Suelta el botón del ratón y elige un formato. En un Mac, y en Linux con Wayland, mueve antes un poco el puntero para que la rueda vea los archivos.
 
 Los archivos nuevos se guardan junto a los originales. Los originales no se modifican y no se sobrescribe nada. Funciona con imágenes, PDF, vídeo, audio, subtítulos, documentos, hojas de cálculo, datos, archivos comprimidos, libros electrónicos, fuentes, modelos 3D, mapas, contactos y dibujos. La [lista completa de formatos](../USER-GUIDE.md#what-it-converts) y los límites están en la guía del usuario.
 
 ## Escalar imágenes
 
-Haz una imagen 2, 4, 8 o 16 veces más ancha y alta con un modelo de IA que se ejecuta en tu PC. Descarga un modelo en Ajustes, página **Add-ons** (Complementos), y luego elige **Upscale** (Escalar) en la página **Tools** (Herramientas) de la rueda del conversor. Necesita una tarjeta gráfica con Vulkan, y el resultado tiene como máximo 268 megapíxeles.
+En Windows, macOS y Linux x64. Haz una imagen 2, 4, 8 o 16 veces más ancha y alta con un modelo de IA que se ejecuta en tu PC. Descarga un modelo en los ajustes, página **Add-ons** (complementos), y elige **Upscale** (ampliar) en la página **Edit** (editar) de la rueda del conversor. Necesita una tarjeta gráfica con Vulkan, y el resultado tiene como máximo 268 megapíxeles.
 
 ## Descargar desde un enlace
 
-Arrastra un enlace y pulsa **Alt+Q**: la rueda lo toma. Guarda el vídeo como MP4, WEBM o MKV, en las calidades que tenga el enlace, o solo el sonido como MP3, M4A u Opus, o sus subtítulos. Esto usa yt-dlp, que descargas en Ajustes, página **Add-ons**. Descarga solo aquello a lo que tengas derecho; muchos sitios lo prohíben en sus condiciones.
+Arrastra un enlace y pulsa **Alt+Q**: la rueda lo recoge. Guarda el vídeo como MP4, WEBM o MKV, en las calidades que tenga el enlace, o solo el sonido como MP3, M4A u Opus, o sus subtítulos. Usa yt-dlp, que descargas en los ajustes, página **Add-ons**. Descarga solo lo que tengas derecho a descargar; muchos sitios lo prohíben en sus condiciones.
 
 ## Ajustes
 
-Haz clic derecho en el icono de la bandeja y elige **Settings** (Ajustes). Arrastras una casilla, como aplicación, sitio web o submenú, a un espacio de la rueda, arrastras los espacios para moverlos y sueltas uno en **Bin** (Papelera) para quitarlo. También puedes soltar archivos, programas y enlaces web sobre un espacio. Además, puedes cambiar el atajo de teclado, activar **Start with Windows** (Iniciar con Windows) y elegir cómo se guardan los archivos convertidos. Los cambios se guardan solos y **Undo** (Deshacer) revierte los cambios en tus ruedas uno por uno.
+Abre el menú del icono de la bandeja (el de la barra de menús en un Mac) y elige **Settings** (ajustes). Arrastras una ficha, como App, Website o Submenu (submenú), a la rueda, o pulsas **Add item** (añadir elemento), arrastras los elementos para moverlos y sueltas uno en **Bin** (papelera) para quitarlo. También puedes soltar archivos, programas y enlaces web en la rueda. En **Look**, en la página **General**, ajustas la fuente, el tamaño de fuente, el tamaño de la rueda, el de los iconos y su grosor. También puedes cambiar el atajo, activar **Start with Windows** (iniciar con Windows; en macOS y Linux se llama **Start at login**) y decidir cómo se guardan los archivos convertidos. Los cambios se guardan solos, y **Undo** (deshacer) revierte los cambios de tus ruedas uno a uno.
 
-La primera vez que se ejecuta Whirl, las aplicaciones de la rueda que tienen el icono estándar o un círculo liso reciben su propio icono. Un icono que tú elegiste nunca se reemplaza.
+En Windows, la primera vez que se ejecuta Whirl, las aplicaciones de la rueda que tienen el icono estándar o un círculo liso reciben su propio icono. Un icono que hayas elegido nunca se sustituye.
 
 ## Documentación
 
@@ -112,8 +135,8 @@ La primera vez que se ejecuta Whirl, las aplicaciones de la rueda que tienen el 
 ## Seguridad y privacidad
 
 - Sin cuenta y sin seguimiento. Whirl no se actualiza solo; las herramientas de descarga tienen un botón **Update** (Actualizar).
-- Tus archivos se convierten y se escalan en tu PC. No se suben a ningún sitio.
-- Whirl se conecta a internet por su cuenta solo para una cosa: el icono de un sitio web que pongas en la rueda, pedido a ese mismo sitio web. Puedes desactivarlo.
+- Tus archivos se convierten en tu ordenador. No se suben a ningún sitio.
+- Whirl se conecta por su cuenta para una sola cosa: el icono de un sitio web que hayas puesto en la rueda, pedido a ese sitio. Puedes desactivarlo en los ajustes.
 - Solo se obtiene un complemento cuando pulsas **Download** (Descargar) o **Update**. Solo se consulta un enlace después de que la rueda lo haya tomado.
 - **Search** (Buscar) sobre texto seleccionado abre tu navegador en Google con ese texto.
 - `config.json` contiene comandos que se ejecutan cuando los eliges. No uses uno de alguien en quien no confíes.
@@ -121,6 +144,8 @@ La primera vez que se ejecuta Whirl, las aplicaciones de la rueda que tienen el 
 Los detalles y cómo informar de un problema están en [SECURITY.md](../../SECURITY.md).
 
 ## Desinstalación
+
+Para macOS y Linux, consulta las páginas de instalación de arriba. En Windows:
 
 1. Haz clic derecho en el icono de la bandeja y elige **Quit** (Salir).
 2. Abre **Configuración** de Windows, luego **Aplicaciones** y después **Aplicaciones instaladas**.
@@ -150,9 +175,9 @@ Una estrella, un informe de error o contárselo a alguien ayuda igual.
 
 ## Créditos
 
-- Iconos de [Lucide](https://lucide.dev) (ISC). Parte de ellos procede de [Feather](https://github.com/feathericons/feather) (MIT).
+- Los iconos son de la biblioteca de iconos propia del proyecto, con licencia MIT.
 - El conversor usa [FFmpeg](https://ffmpeg.org), sin modificar, bajo la GNU Lesser General Public License, versión 2.1 o posterior. Su código fuente es [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz), y cada versión incluye el código fuente en `Whirl-<version>-media-sources.zip`.
-- FFmpeg incluye LAME, libopus, libvorbis, libogg, libvpx, libwebp, dav1d, zlib y el entorno de ejecución de mingw-w64, cada uno bajo su propia licencia.
+- FFmpeg incluye otras bibliotecas, cada una con su propia licencia.
 - Los complementos no forman parte del instalador; los descargas en Ajustes. Son yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), los modelos Real-ESRGAN (BSD-3-Clause) y 4xHFA2k de Philip Hofmann (CC BY 4.0, convertido a ncnn).
 - Todas las demás licencias están en `THIRD-PARTY-NOTICES.txt`, que se instala con Whirl. La opción **Licences** (Licencias) del menú de la bandeja lo abre.
-- Whirl está inspirado en Kando y Arc. No está afiliado ni respaldado por ninguno de ellos, ni por Microsoft. Windows es una marca comercial de Microsoft.
+- Whirl se inspira en Kando y Arc. No está afiliado a ellos, ni a Microsoft ni a Apple, ni cuenta con su respaldo. Windows es una marca de Microsoft, macOS de Apple y Linux de Linus Torvalds.

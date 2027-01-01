@@ -9,7 +9,8 @@ Add-Type -AssemblyName System.Drawing, System.IO.Compression, System.IO.Compress
 
 $pictures = Join-Path $out "real-$Part"
 New-Item -ItemType Directory -Force $pictures | Out-Null
-$work = Join-Path $env:TEMP "whirl-real-$PID"
+# Not under TEMP, which is a short name here and Explorer says the long one.
+$work = Join-Path $env:USERPROFILE "whirl-real-$PID"
 New-Item -ItemType Directory -Force $work | Out-Null
 $media = (Resolve-Path 'target/release/whirl-media.exe').Path
 $config = Join-Path $env:APPDATA 'Whirl/config.json'
@@ -119,14 +120,6 @@ function Test-Rotate($source, $option, $size, $corner) {
   Assert-Equal "$what red corner" $corner ($red -join ', ')
 }
 
-# Every file under a folder, with its hash.
-function Get-Tree($folder) {
-  (Get-ChildItem -LiteralPath $folder -Recurse -Force | Sort-Object FullName | ForEach-Object {
-      $name = $_.FullName.Substring($folder.Length + 1)
-      if ($_.PSIsContainer) { $name } else { "$name $((Get-FileHash -LiteralPath $_.FullName).Hash)" }
-    }) -join '; '
-}
-
 # Drags the files onto the wheel and waits for its menu. Returns where the log was then.
 function Start-Drag($what, $files) {
   $script:source = Start-Source $files
@@ -138,7 +131,8 @@ function Start-Drag($what, $files) {
   $from
 }
 
-# One conversion: drop on the slot (and take a choice), check what is new, undo, check again.
+# One conversion: drop on the slot (and take a choice), check what is new, take it back with
+# Ctrl+Z in Explorer, check again.
 function Test-Conversion($what, $folder, $files, $slot, $new, [scriptblock]$check, $choice, [switch]$pages) {
   Write-Host "--- $what"
   $before = Get-Tree $folder
@@ -160,11 +154,10 @@ function Test-Conversion($what, $folder, $files, $slot, $new, [scriptblock]$chec
   Assert-Equal "$what new files" $new (($made | ForEach-Object Name) -join ',')
   if ($check -and $made) { Assert-Equal "$what result" $true ([bool](& $check $made)) }
   Assert-NoConverter $what
-  Invoke-Click 'Undo'
-  Assert-Line $what $whirlLog $from 'undo done failed=0' 30000
-  Assert-Line $what $whirlLog $from 'close reason=' 20000
-  Assert-Equal "$what after undo" $before (Get-Tree $folder)
+  # It worked, so there is no note: the wheel is gone by itself.
+  Assert-Line $what $whirlLog $from 'close reason=done' 20000
   Stop-Process -Id $script:source.Id
+  Undo-InExplorer $what $folder $before
 }
 
 function Test-Start($file, $text) {
@@ -291,11 +284,11 @@ try {
     $webm = Join-Path $turn 'plain.webm'
     New-Corner $webm '-c:v', 'libvpx-vp9', '-c:a', 'libopus'
     foreach ($video in $plain, $mkv, $webm) {
-      Test-Rotate $video 'right' '240x320' 'right top'
-      Test-Rotate $video 'left' '240x320' 'left bottom'
+      Test-Rotate $video 'r90' '240x320' 'right top'
+      Test-Rotate $video 'l90' '240x320' 'left bottom'
     }
-    Test-Rotate $phone 'right' '320x240' 'left top'
-    Test-Rotate $phone 'left' '320x240' 'right bottom'
+    Test-Rotate $phone 'r90' '320x240' 'left top'
+    Test-Rotate $phone 'l90' '320x240' 'right bottom'
 
     $whirl = Start-Whirl
     Test-Conversion 'mp4-gif' $mp4 @(Join-Path $mp4 'clip.mp4') 'GIF' 'clip.gif' { param($m) Test-Start $m[0] 'GIF89a' } -pages
@@ -304,7 +297,7 @@ try {
     # Dropped straight on a format, the wheel has the keyboard: Escape closes it.
     Write-Host '--- escape during progress'
     $from = Start-Drag 'escape' @(Join-Path $mid 'mid.mp4')
-    $at = Find-Label 'MP4 smaller'
+    $at = Find-Label 'GIF'
     Move-Mouse $at[0] $at[1]
     Start-Sleep -Milliseconds 400
     Set-Button $false
@@ -317,16 +310,18 @@ try {
     Assert-Equal 'escape: no note comes back' $false ((Read-Log $whirlLog).Substring($from) -match 'note=Some')
     Stop-Process -Id $script:source.Id
 
-    Write-Host '--- escape on the result note'
+    # A failure is still said. The note has no keyboard after a click elsewhere.
+    Write-Host '--- escape on the note of a failure'
     Start-Sleep -Seconds 2
-    $from = Start-Drag 'escape-note' @(Join-Path $wav 'tone.wav')
+    $broken = New-Case 'broken'
+    Set-Content -LiteralPath (Join-Path $broken 'bad.wav') 'no sound here'
+    $from = Start-Drag 'escape-note' @(Join-Path $broken 'bad.wav')
     $at = Find-Label 'MP3'
     Move-Mouse $at[0] $at[1]
     Start-Sleep -Milliseconds 400
     Set-Button $false
-    Assert-Line 'escape-note' $whirlLog $from 'convert done converted=1 failed=0' 60000
+    Assert-Line 'escape-note' $whirlLog $from 'convert done converted=0 failed=1' 60000
     Start-Sleep -Milliseconds 700
-    # A click elsewhere leaves the note open and takes the keyboard away from it.
     Move-Mouse 900 100
     Set-Button $true
     Set-Button $false
@@ -335,12 +330,13 @@ try {
     Assert-Line 'escape-note' $whirlLog $from 'convert done[\s\S]*escape without the keyboard[\s\S]*close reason=esc'
     Stop-Process -Id $script:source.Id
 
-    # Closed by the shortcut while converting: the note comes back by itself, without the
-    # keyboard, and Escape still closes it.
+    # Closed by the shortcut while converting: the note of a partly failed run comes back by
+    # itself, without the keyboard, and Escape still closes it.
     Write-Host '--- escape on a note that opened by itself'
     Start-Sleep -Seconds 2
-    $from = Start-Drag 'escape-own' @(Join-Path $mid 'mid.mp4')
-    $at = Find-Label 'MP4 smaller'
+    Set-Content -LiteralPath (Join-Path $mid 'other.mp4') 'no video here'
+    $from = Start-Drag 'escape-own' @((Join-Path $mid 'mid.mp4'), (Join-Path $mid 'other.mp4'))
+    $at = Find-Label 'GIF'
     Move-Mouse $at[0] $at[1]
     Start-Sleep -Milliseconds 400
     Set-Button $false
@@ -357,7 +353,7 @@ try {
     Write-Host '--- cancel'
     $before = Get-Tree $long
     $from = Start-Drag 'cancel' @(Join-Path $long 'long.mp4')
-    $at = Find-Label 'MP4 smaller'
+    $at = Find-Label 'GIF'
     Move-Mouse $at[0] $at[1]
     Start-Sleep -Milliseconds 400
     Set-Button $false

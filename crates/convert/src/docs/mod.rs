@@ -1,7 +1,7 @@
 //! Documents, sheets and data. Each has one model in the middle, so every reader serves every
 //! writer.
 
-mod archive;
+pub(crate) mod archive;
 pub(crate) mod base64;
 pub(crate) mod csv;
 mod data;
@@ -104,22 +104,24 @@ fn targets(kind: &str) -> &'static [&'static str] {
 
 fn offer(id: &'static str) -> Offer {
     match id {
-        "xlsx" => Offer::format(id, "XLSX", "FileSpreadsheet"),
-        "ods" => Offer::format(id, "ODS", "FileSpreadsheet"),
-        "csv" => Offer::format(id, "CSV", "FileSpreadsheet").options(&[
-            ("comma", "Comma"),
-            ("semicolon", "Semicolon"),
-            ("tab", "Tab"),
-            ("pipe", "Pipe"),
+        "xlsx" => Offer::format(id, "XLSX", "lib:file-spreadsheet"),
+        "ods" => Offer::format(id, "ODS", "lib:grid"),
+        "csv" => Offer::format(id, "CSV", "lib:table").options(&[
+            ("comma", "Comma", "lib:dot"),
+            ("semicolon", "Semicolon", "lib:tally-2"),
+            ("tab", "Tab", "lib:arrow-right-to-line"),
+            ("pipe", "Pipe", "lib:separator-vertical"),
         ]),
-        "tsv" => Offer::format(id, "TSV", "FileSpreadsheet"),
-        "json" => Offer::format(id, "JSON", "FileText")
-            .options(&[("format", "Formatted"), ("minify", "Minified")]),
-        "jsonl" => Offer::format(id, "JSONL", "FileText"),
-        "yaml" => Offer::format(id, "YAML", "FileText"),
-        "toml" => Offer::format(id, "TOML", "FileText"),
-        "xml" => Offer::format(id, "XML", "FileText"),
-        _ => Offer::format("html", "HTML", "FileText"),
+        "tsv" => Offer::format(id, "TSV", "lib:rows"),
+        "json" => Offer::format(id, "JSON", "lib:braces").options(&[
+            ("format", "Formatted", "lib:indent"),
+            ("minify", "Minified", "lib:compress"),
+        ]),
+        "jsonl" => Offer::format(id, "JSONL", "lib:brackets"),
+        "yaml" => Offer::format(id, "YAML", "lib:list-tree"),
+        "toml" => Offer::format(id, "TOML", "lib:sliders"),
+        "xml" => Offer::format(id, "XML", "lib:code"),
+        _ => Offer::format("html", "HTML", "lib:file-code"),
     }
 }
 
@@ -134,19 +136,28 @@ fn packed(id: &'static str) -> Offer {
         "tar.xz" => "TAR.XZ",
         _ => "TAR.ZST",
     };
-    Offer::format(id, label, "Archive")
+    let icon = match id {
+        "zip" => "lib:archive",
+        "7z" => "lib:file-archive",
+        "tar" => "lib:package",
+        "tar.gz" => "lib:box",
+        "tar.xz" => "lib:boxes",
+        _ => "lib:container",
+    };
+    Offer::format(id, label, icon)
 }
 
 fn archive_offers(inputs: &[Kind]) -> Vec<Offer> {
     // A comic book is a ZIP of pictures, so unpacking it gives them.
     let mut offers = vec![if inputs.iter().all(|k| k.ext() == "cbz") {
-        Offer::format("extract", "Pictures out", "Image")
+        Offer::format("extract", "Pictures out", "lib:gallery")
     } else {
-        Offer::format("extract", "Extract", "FolderOpen")
+        Offer::format("extract", "Extract", "lib:folder-open")
     }];
     offers.extend(
         PACKED
             .iter()
+            .filter(|id| **id != "7z" || archive::has_tar())
             .filter(|id| !inputs.iter().all(|k| k.ext() == **id))
             .map(|id| packed(id)),
     );
@@ -160,8 +171,8 @@ fn together(count: usize) -> Vec<Offer> {
     }
     ["zip", "7z"]
         .into_iter()
+        .filter(|id| *id != "7z" || archive::has_tar())
         .map(|id| Offer {
-            tool: true,
             join: true,
             ..packed(id)
         })
@@ -176,13 +187,17 @@ fn archives(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
     let repack = kind.is_any(archive::ARCHIVES) && job.inputs.len() == 1;
     let level = if job.to == "cbz" { "store" } else { level };
     // What Windows knows about where the archive came from goes to what comes out of it.
-    let mark = archive::read_mark(source);
+    let mark = archive::mark_of(job.inputs)?;
+    // A result that cannot carry the mark is not left behind.
+    let keep_mark = |target: &Path| {
+        archive::mark(target, mark.as_deref()).inspect_err(|_| {
+            let _ = std::fs::remove_file(target);
+        })
+    };
     if job.to != "extract" && !repack {
         let target = ctx.output(source, job.to);
         packed_into(ctx, job.inputs, job.to, level, &target)?;
-        if job.to != "cbz" {
-            archive::mark(&target, mark.as_deref());
-        }
+        keep_mark(&target)?;
         return Ok(vec![target]);
     }
     let name = source.file_stem().unwrap_or_default().to_string_lossy();
@@ -202,7 +217,7 @@ fn archives(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
             _ => ctx.note(&format!("{links} links left out")),
         }
         if job.to == "extract" {
-            archive::mark(&root, mark.as_deref());
+            archive::mark(&root, mark.as_deref())?;
             return Ok(root.clone());
         }
         let parts: Vec<PathBuf> = std::fs::read_dir(&root)?
@@ -210,7 +225,7 @@ fn archives(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
             .collect::<Result<_, _>>()?;
         let target = ctx.output(source, job.to);
         packed_into(ctx, &parts, job.to, level, &target)?;
-        archive::mark(&target, mark.as_deref());
+        keep_mark(&target)?;
         Ok(target)
     });
     // The unpacked folder is ours: it stays only as the result of a good extraction.
@@ -240,6 +255,13 @@ fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
         return Vec::new();
     };
     if inputs.iter().all(|k| k.is_any(archive::ARCHIVES)) {
+        if !archive::has_tar()
+            && inputs
+                .iter()
+                .any(|k| k.is_any(&["7z", "rar", "iso", "cab"]))
+        {
+            return Vec::new();
+        }
         return archive_offers(inputs);
     }
     if inputs.iter().all(font::is_font) {
@@ -255,7 +277,7 @@ fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
     if inputs.iter().all(|k| k.is_any(PAGES)) {
         offers.push(Offer {
             join: true,
-            ..Offer::format("cbz", "CBZ", "BookOpen")
+            ..Offer::format("cbz", "CBZ", "lib:book")
         });
     }
     if let Some(pdf) = pdf_out::offers(inputs) {
@@ -263,8 +285,8 @@ fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
     }
     // Only JSON can be laid out again without changing what it says.
     if inputs.iter().all(|k| k.ext() == "json") {
-        offers.push(Offer::tool("format", "Format", "FileText"));
-        offers.push(Offer::tool("minify", "Minify", "Minimize2"));
+        offers.push(Offer::tool("format", "Format", "lib:indent"));
+        offers.push(Offer::tool("minify", "Minify", "lib:compress"));
     }
     offers.extend(together(count));
     offers

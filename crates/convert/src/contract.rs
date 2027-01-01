@@ -58,6 +58,9 @@ pub struct Choice {
     /// What `--option` gets. A sub-option names its parent in it too where the run needs both.
     pub id: Cow<'static, str>,
     pub label: Cow<'static, str>,
+    /// Its own icon, a name as in `Offer::icon`. Without one it shows the offer's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<&'static str>,
     /// All inputs go into one job, not one job each.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub join: bool,
@@ -77,6 +80,7 @@ impl Choice {
         Choice {
             id: id.into(),
             label: label.into(),
+            icon: None,
             join: false,
             options: Vec::new(),
             off: None,
@@ -90,7 +94,7 @@ impl Choice {
 pub struct Offer {
     pub id: &'static str,
     pub label: &'static str,
-    /// A Lucide icon name from Whirl's own set, for example "Image" or "FileText".
+    /// An icon of the project's icon library, for example "lib:image" or "lib:docs".
     pub icon: &'static str,
     /// At most 8 are shown.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -101,7 +105,7 @@ pub struct Offer {
     /// A drop on the slot itself does nothing: one of the options has to be taken.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub choose: bool,
-    /// Shown on the Tools page, not on a formats page.
+    /// Shown on the Edit pages, not on the Convert pages: the file type stays.
     #[serde(skip)]
     pub tool: bool,
     /// Without an option, all inputs go into one job.
@@ -124,7 +128,7 @@ impl Offer {
         }
     }
 
-    /// Like `format`, on the Tools page.
+    /// Like `format`, on the Edit pages.
     pub fn tool(id: &'static str, label: &'static str, icon: &'static str) -> Offer {
         Offer {
             tool: true,
@@ -132,11 +136,12 @@ impl Offer {
         }
     }
 
-    pub fn options(mut self, options: &[(&'static str, &'static str)]) -> Offer {
+    pub fn options(mut self, options: &[(&'static str, &'static str, &'static str)]) -> Offer {
         self.options = options
             .iter()
-            .map(|&(id, label)| Choice {
+            .map(|&(id, label, icon)| Choice {
                 join: self.join,
+                icon: Some(icon),
                 ..Choice::new(id, label)
             })
             .collect();
@@ -369,14 +374,13 @@ impl Ctx<'_> {
         tick: &mut dyn FnMut(&str),
     ) -> Result<String, Error> {
         let missing = || Error::new("A part of Whirl is missing. Install Whirl again.");
-        let exe = std::env::current_exe()?
-            .parent()
-            .ok_or_else(missing)?
-            .join("whirl-media.exe");
-        if !exe.is_file() {
-            return Err(missing());
-        }
+        let exe = media_program().ok_or_else(missing)?;
         let mut command = Command::new(exe);
+        die_with_us(&mut command);
+        // Cisco's library, found before the stand-in that lies beside the program.
+        if let Some(dir) = crate::addon::openh264() {
+            command.env("LD_LIBRARY_PATH", dir);
+        }
         command.args(["-hide_banner", "-nostdin", "-n", "-progress", "pipe:1"]);
         for arg in args {
             if arg == "-i" {
@@ -429,4 +433,35 @@ impl Ctx<'_> {
             Err(Error::new("The file could not be converted"))
         }
     }
+}
+
+/// The one answer for a job this system has no way to do. Its entry is left out of the menu.
+#[cfg(not(any(windows, target_os = "macos")))]
+pub(crate) fn not_here() -> Error {
+    Error::new("This is not possible on this system")
+}
+
+/// `whirl-media`, if it lies next to this program.
+pub(crate) fn media_program() -> Option<PathBuf> {
+    let name = format!("whirl-media{}", std::env::consts::EXE_SUFFIX);
+    let path = std::env::current_exe().ok()?.parent()?.join(name);
+    path.is_file().then_some(path)
+}
+
+/// On Windows the job of whirl.exe holds every child. On Linux the child asks to be killed when
+/// this program ends; macOS has no such request, and relies on the process group.
+pub(crate) fn die_with_us(command: &mut Command) {
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::process::CommandExt;
+        // SAFETY: `prctl` is safe to call between fork and exec.
+        unsafe {
+            command.pre_exec(|| {
+                libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
+                Ok(())
+            });
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = command;
 }

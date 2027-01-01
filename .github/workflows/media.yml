@@ -20,10 +20,10 @@ jobs:
       # A release never ships a cached program: a tag always builds, with the hash check.
       - id: cache
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: media-out
-          key: whirl-media-${{ hashFiles('media-build/**') }}
+          key: whirl-media-ubuntu-24.04-${{ hashFiles('media-build/**', '.github/workflows/media.yml') }}
 
       - name: Install the cross compiler
         if: steps.cache.outputs.cache-hit != 'true'
@@ -33,7 +33,13 @@ jobs:
 
       - name: Build
         if: steps.cache.outputs.cache-hit != 'true'
-        run: bash media-build/build.sh "$RUNNER_TEMP/media" media-out
+        run: bash media-build/build.sh windows-x64 "$RUNNER_TEMP/media" media-out
+
+      - if: ${{ (github.ref == 'refs/heads/next' || github.ref == 'refs/heads/wheel-ten') && steps.cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: media-out
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
       - name: Sizes
         run: cat media-out/sizes.txt media-out/dlls.txt

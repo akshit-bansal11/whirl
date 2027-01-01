@@ -2,10 +2,15 @@
 //! from the site itself for a website. It runs here, away from `whirl.exe`, because every file it
 //! reads may come from a stranger. No error names a path or an address.
 
+#[cfg(windows)]
 mod shell;
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests;
 pub(crate) mod web;
+#[cfg(test)]
+mod web_tests;
+#[cfg(target_os = "macos")]
+mod workspace;
 
 use std::io::{BufRead, Read};
 use std::thread;
@@ -15,7 +20,9 @@ use serde_json::Value;
 
 use crate::Error;
 use crate::picture::img::Img;
-use crate::picture::{read_webp_still, svg, wic};
+#[cfg(any(windows, target_os = "macos"))]
+use crate::picture::read_webp_still;
+use crate::picture::{svg, system};
 
 /// The side of the picture that is written.
 const SIDE: u32 = 96;
@@ -69,7 +76,16 @@ pub fn run(mut input: impl BufRead) -> Result<Vec<u8>, Error> {
 
 fn make(ask: Ask, picture: &[u8]) -> Result<Vec<u8>, Error> {
     let img = match ask {
+        #[cfg(windows)]
         Ask::App(target) => shell::icon(&target)?,
+        #[cfg(target_os = "macos")]
+        Ask::App(target) => workspace::icon(&target)?,
+        // An app is not asked for its icon from this program on this system.
+        #[cfg(not(any(windows, target_os = "macos")))]
+        Ask::App(target) => {
+            drop(target);
+            return Err(crate::contract::not_here());
+        }
         Ask::Site(address) => web::icon(&address, web::is_outside)?,
         Ask::Picture => picked(picture)?,
     };
@@ -103,13 +119,14 @@ fn decode(file: &[u8]) -> Result<Img, Error> {
         || file.starts_with(b"GIF8")
         || file.starts_with(b"BM");
     if raster {
-        return Ok(wic::decode(file, ico, MAX_PIXELS)?.0);
+        return Ok(system::decode(file, ico, MAX_PIXELS)?.0);
     }
     if is_webp(file) {
+        let made = system::decode(file, false, MAX_PIXELS).map(|(img, _)| img);
         // Windows without the WEBP extension.
-        return wic::decode(file, false, MAX_PIXELS)
-            .map(|(img, _)| img)
-            .or_else(|error| read_webp_still(file, MAX_PIXELS).ok_or(error));
+        #[cfg(any(windows, target_os = "macos"))]
+        let made = made.or_else(|error| read_webp_still(file, MAX_PIXELS).ok_or(error));
+        return made;
     }
     let start = file.strip_prefix(b"\xef\xbb\xbf").unwrap_or(file);
     let markup = start.trim_ascii_start().starts_with(b"<");

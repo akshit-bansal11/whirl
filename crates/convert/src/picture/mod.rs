@@ -7,10 +7,11 @@ mod jxl;
 mod media;
 pub(crate) mod meta;
 pub(crate) mod svg;
+#[cfg_attr(windows, path = "wic.rs")]
+pub(crate) mod system;
 #[cfg(test)]
 mod tests;
 pub(crate) mod upscale;
-pub(crate) mod wic;
 
 use std::path::{Path, PathBuf};
 
@@ -162,14 +163,12 @@ pub(crate) const FAMILY: Family = Family {
 };
 
 fn has_media() -> bool {
-    std::env::current_exe()
-        .ok()
-        .and_then(|exe| Some(exe.parent()?.join("whirl-media.exe").is_file()))
-        .unwrap_or(false)
+    crate::contract::media_program().is_some()
 }
 
 pub(crate) fn readable(kind: &Kind) -> bool {
-    kind.is_any(NATIVE) || kind.is_any(RAW) || (kind.is_any(RARE) && has_media())
+    ((kind.is_any(NATIVE) || kind.is_any(RAW)) && system::reads(kind.ext()))
+        || (kind.is_any(RARE) && has_media())
 }
 
 pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
@@ -178,19 +177,25 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
     }
     let mut all: Vec<Offer> = TARGETS
         .iter()
-        .filter(|(id, _)| !inputs.iter().all(|k| k.ext() == *id))
+        .filter(|(id, _)| system::writes(id) && !inputs.iter().all(|k| k.ext() == *id))
         .map(|&(id, label)| {
             if id == "pdf" && count > 1 {
-                let mut offer = Offer::format(id, label, "FileText");
+                let mut offer = Offer::format(id, label, icon(id));
                 offer.join = true;
-                let mut offer = offer.options(&[("one", "One PDF"), ("separate", "Separate")]);
+                let mut offer = offer.options(&[
+                    ("one", "One PDF", "lib:files"),
+                    ("separate", "Separate", "lib:copy"),
+                ]);
                 offer.options[1].join = false;
                 offer.choose = true;
                 offer
             } else {
-                let offer = Offer::format(id, label, "Image");
+                let offer = Offer::format(id, label, icon(id));
                 if id == "webp" && has_media() {
-                    offer.options(&[("lossy", "Lossy"), ("lossless", "Lossless")])
+                    offer.options(&[
+                        ("lossy", "Lossy", "lib:feather"),
+                        ("lossless", "Lossless", "lib:gem"),
+                    ])
                 } else {
                     offer
                 }
@@ -198,36 +203,42 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
         })
         .collect();
     if has_media() {
-        all.push(Offer::format("jp2", "JP2", "Image"));
-        all.push(Offer::format("tga", "TGA", "Image"));
-        all.push(Offer::format("qoi", "QOI", "Image"));
+        for (id, label) in [("jp2", "JP2"), ("tga", "TGA"), ("qoi", "QOI")] {
+            all.push(Offer::format(id, label, icon(id)));
+        }
     }
-    all.push(Offer::tool("resize", "Resize", "Scan").options(&[
-        ("half", "Half"),
-        ("double", "Double"),
-        ("p25", "25%"),
-        ("p75", "75%"),
-        ("long1920", "1920 px"),
-        ("long1280", "1280 px"),
+    // The most used edits first.
+    all.push(Offer::tool("resize", "Resize", "lib:resize").options(&[
+        ("half", "Half", "lib:shrink"),
+        ("double", "Double", "lib:expand"),
+        ("p25", "25%", "lib:minimize"),
+        ("p75", "75%", "lib:maximize"),
+        ("long1920", "1920 px", "lib:tv"),
+        ("long1280", "1280 px", "lib:monitor"),
     ]));
-    all.push(Offer::tool("rotate", "Rotate", "RefreshCw").options(&[
-        ("right", "Right"),
-        ("left", "Left"),
-        ("turn", "Half turn"),
-        ("fliph", "Mirror"),
-        ("flipv", "Upside down"),
-    ]));
-    all.push(Offer::tool("grey", "Greyscale", "Moon"));
-    all.push(Offer::tool("compress", "Compress", "Minimize2").options(&[
-        ("high", "High"),
-        ("medium", "Medium"),
-        ("low", "Low"),
-        ("mb1", "Under 1 MB"),
-        ("kb200", "Under 200 KB"),
-    ]));
-    all.push(Offer::tool("clean", "Remove info", "Trash2"));
-    all.push(Offer::tool("trim", "Trim edges", "Minus"));
+    all.push(
+        Offer::tool("compress", "Compress", "lib:compress").options(&[
+            ("high", "High", "lib:signal-high"),
+            ("medium", "Medium", "lib:signal-medium"),
+            ("low", "Low", "lib:signal-low"),
+            ("mb1", "Under 1 MB", "lib:hard-drive"),
+            ("kb200", "Under 200 KB", "lib:feather"),
+        ]),
+    );
+    all.extend([crate::turns::rotate(), crate::turns::flip()]);
+    if count > 1 {
+        let mut join = Offer::tool("join", "Join", "lib:combine");
+        join.join = true;
+        all.push(join.options(&[
+            ("down", "Below", "lib:arrow-down"),
+            ("right", "Side by side", "lib:arrow-right"),
+            ("long", "Long picture", "lib:gallery-vertical"),
+        ]));
+    }
     all.push(upscale::offer());
+    all.push(Offer::tool("clean", "Remove info", "lib:eraser"));
+    all.push(Offer::tool("trim", "Trim edges", "lib:crop"));
+    all.push(Offer::tool("grey", "Greyscale", "lib:greyscale"));
     // What holds one picture says which one it takes from an animation.
     if inputs.iter().any(|k| k.is_any(&["gif", "jxl"])) {
         for offer in &mut all {
@@ -242,21 +253,30 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
             }
             let one = STILL.contains(&offer.id) || offer.id == "pdf";
             if one && offer.options.is_empty() {
-                let still = std::mem::replace(offer, Offer::format("", "", "Image"));
-                *offer = still.options(&[("first", "First frame")]);
+                let still = std::mem::replace(offer, Offer::format("", "", "lib:image"));
+                *offer = still.options(&[("first", "First frame", "lib:camera")]);
             }
         }
     }
-    if count > 1 {
-        let mut join = Offer::tool("join", "Join", "LayoutGrid");
-        join.join = true;
-        all.push(join.options(&[
-            ("down", "Below"),
-            ("right", "Side by side"),
-            ("long", "Long picture"),
-        ]));
-    }
     all
+}
+
+/// The icon of one format.
+fn icon(id: &str) -> &'static str {
+    match id {
+        "jpg" => "lib:file-image",
+        "webp" => "lib:globe",
+        "pdf" => "lib:docs",
+        "gif" => "lib:image-play",
+        "bmp" => "lib:grid-2x2",
+        "tiff" => "lib:layers",
+        "ico" => "lib:app-window",
+        "icns" => "lib:apple",
+        "jp2" => "lib:aperture",
+        "tga" => "lib:gamepad",
+        "qoi" => "lib:bolt",
+        _ => "lib:image",
+    }
 }
 
 /// A decoded input. Still pictures have one frame.
@@ -285,6 +305,10 @@ impl Picture {
 
 /// What a person has to install when Windows cannot open this kind.
 fn codec_hint(kind: &Kind) -> Option<&'static str> {
+    // Elsewhere there is nothing a person could install.
+    if cfg!(not(windows)) {
+        return None;
+    }
     match kind.ext() {
         "heic" | "heif" => Some(
             "Windows needs the HEIF Image Extensions and HEVC Video Extensions codecs from the \
@@ -322,7 +346,7 @@ pub(crate) fn decode(source: &Path, ctx: &Ctx) -> Result<Picture, Error> {
         });
     }
     if kind.is_any(RARE) {
-        let (img, icc) = wic::decode(&media::to_png(source, ctx)?, false, max)?;
+        let (img, icc) = system::decode(&media::to_png(source, ctx)?, false, max)?;
         return Ok(Picture::still(img, icc));
     }
     if file.starts_with(b"GIF8") {
@@ -344,7 +368,7 @@ pub(crate) fn decode(source: &Path, ctx: &Ctx) -> Result<Picture, Error> {
     if file.starts_with(b"icns") {
         let png = icons::icns_largest_png(&file)
             .ok_or_else(|| Error::new("This icon file has no picture that can be read"))?;
-        let (img, icc) = wic::decode(png, false, max)?;
+        let (img, icc) = system::decode(png, false, max)?;
         return Ok(Picture::still(img, icc));
     }
     if kind.ext() == "webp"
@@ -354,7 +378,7 @@ pub(crate) fn decode(source: &Path, ctx: &Ctx) -> Result<Picture, Error> {
     }
     if kind.is_any(&["tiff", "heic", "heif", "avif"]) {
         let hint = |e| codec_hint(&kind).map_or(e, Error::new);
-        let mut all = wic::pages(&file, max).map_err(hint)?.into_iter();
+        let mut all = system::pages(&file, max).map_err(hint)?.into_iter();
         let (img, icc) = all
             .next()
             .ok_or_else(|| Error::new("This picture is damaged"))?;
@@ -365,17 +389,22 @@ pub(crate) fn decode(source: &Path, ctx: &Ctx) -> Result<Picture, Error> {
         picture.pages = picture.frames.len() > 1;
         return Ok(picture);
     }
+    #[cfg(target_os = "macos")]
+    if kind.is_any(RAW) {
+        let (img, icc) = system::raw(&file, kind.ext(), max)?;
+        return Ok(Picture::still(img, icc));
+    }
     let mut file = file;
     if kind.ext() == "cur" {
         icons::cursor_as_icon(&mut file);
     }
-    match wic::decode(&file, kind.is_any(&["ico", "cur"]), max) {
+    match system::decode(&file, kind.is_any(&["ico", "cur"]), max) {
         Ok((img, icc)) => Ok(Picture::still(img, icc)),
         // Windows without the WEBP extension.
         Err(error) if kind.ext() == "webp" => read_webp(&file, max).ok_or(error),
         // Windows reads only the block-compressed kinds of DDS.
         Err(_) if kind.ext() == "dds" && has_media() => {
-            let (img, icc) = wic::decode(&media::to_png(source, ctx)?, false, max)?;
+            let (img, icc) = system::decode(&media::to_png(source, ctx)?, false, max)?;
             Ok(Picture::still(img, icc))
         }
         Err(error) => Err(codec_hint(&kind).map_or(error, Error::new)),
@@ -444,6 +473,7 @@ pub(crate) fn first_frame_only(picture: &mut Picture, kind: &Kind) -> Result<(),
 const STILL: &[&str] = &["jpg", "bmp", "tiff", "ico", "icns", "jp2", "tga", "qoi"];
 
 /// The pixels of a still WEBP, for an icon on a Windows without the extension.
+#[cfg(any(windows, target_os = "macos"))]
 pub(crate) fn read_webp_still(file: &[u8], max_pixels: u64) -> Option<Img> {
     read_webp(file, max_pixels)?
         .frames
@@ -596,10 +626,10 @@ fn icon_png(img: &Img) -> Result<Vec<u8>, Error> {
 }
 
 fn png_of(img: &Img, icc: &[u8]) -> Result<Vec<u8>, Error> {
-    wic::encode(
+    system::encode(
         img,
-        &wic::Options {
-            format: wic::Format::Png,
+        &system::Options {
+            format: system::Format::Png,
             quality: 100,
             tiff: 0,
             dpi: 0.0,
@@ -612,11 +642,11 @@ fn png_of(img: &Img, icc: &[u8]) -> Result<Vec<u8>, Error> {
 fn encode(picture: &Picture, write: &Write) -> Result<Vec<u8>, Error> {
     let first = &picture.frames[0].img;
     let format = match write.format {
-        "jpg" => wic::Format::Jpg,
-        "bmp" => wic::Format::Bmp,
-        "tiff" => wic::Format::Tiff,
+        "jpg" => system::Format::Jpg,
+        "bmp" => system::Format::Bmp,
+        "tiff" => system::Format::Tiff,
         "png" if picture.frames.len() > 1 => return anim::write_apng(&picture.frames),
-        "png" => wic::Format::Png,
+        "png" => system::Format::Png,
         "gif" => return anim::write_gif(&picture.frames),
         "webp" => return webp(picture, write),
         "ico" => {
@@ -639,12 +669,12 @@ fn encode(picture: &Picture, write: &Write) -> Result<Vec<u8>, Error> {
         _ => return Err(Error::new("This format cannot be written")),
     };
     let mut img = first.clone();
-    if format == wic::Format::Jpg {
+    if format == system::Format::Jpg {
         img.flatten(background(write.settings));
     }
-    wic::encode(
+    system::encode(
         &img,
-        &wic::Options {
+        &system::Options {
             format,
             quality: write.quality,
             tiff: match write.settings.text("tiff.compression") {
@@ -715,7 +745,7 @@ fn compress(
     let clear = picture.frames.iter().any(|f| !f.img.opaque());
     let format = match source_format {
         "gif" => "gif",
-        _ if clear => "png",
+        _ if clear || !system::writes("jpg") => "png",
         _ => "jpg",
     };
     for _ in 0..40 {
@@ -895,11 +925,16 @@ pub fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
         }
         "rotate" => {
             picture.map(|i| match option {
-                "left" => i.rotate(3),
-                "turn" => i.rotate(2),
-                "fliph" => i.flip_horizontal(),
-                "flipv" => i.flip_vertical(),
-                _ => i.rotate(1),
+                "l90" => i.rotate(3),
+                "r90" => i.rotate(1),
+                _ => i.rotate(2),
+            });
+            same_format(&kind)
+        }
+        "flip" => {
+            picture.map(|i| match option {
+                "v" => i.flip_vertical(),
+                _ => i.flip_horizontal(),
             });
             same_format(&kind)
         }

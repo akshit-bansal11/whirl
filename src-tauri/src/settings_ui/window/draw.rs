@@ -1,6 +1,7 @@
 //! What the window draws itself: the wheel, the icons, the check boxes and the colours.
 
 use super::*;
+use whirl_core::view::{Context, Mode, config_session};
 
 /// Redraws the wheel if what it shows has changed.
 pub(super) fn draw_wheel_again(win: &Win, state: &State) {
@@ -8,7 +9,7 @@ pub(super) fn draw_wheel_again(win: &Win, state: &State) {
         return;
     };
     let art = &mut *art;
-    let Some(model) = state.model.as_ref().filter(|m| m.page == Page::Wheels) else {
+    let Some(model) = state.session.model().filter(|m| m.page == Page::Wheels) else {
         art.wheel = None;
         art.since = None;
         return;
@@ -18,7 +19,7 @@ pub(super) fn draw_wheel_again(win: &Win, state: &State) {
         Some(Target::Spot(spot)) => Some(spot),
         _ => None,
     });
-    let picture = canvas::picture_of(model, over);
+    let picture = wheel::picture_of(model, over);
     let side = u32::try_from(client(state.top.canvas).right).unwrap_or(0);
     if side == 0
         || art
@@ -61,6 +62,82 @@ pub(super) fn draw_wheel_again(win: &Win, state: &State) {
         None => {}
     }
     render(win, art);
+}
+
+/// Draws the preview of the General page, if it is on screen. At 100 % its square is as wide as
+/// the control, which the ring fills two thirds of: a larger wheel grows into the rest.
+pub(super) fn draw_preview(win: &Win, state: &State) {
+    let Ok(mut art) = win.art.try_borrow_mut() else {
+        return;
+    };
+    let at = state
+        .panel
+        .items
+        .iter()
+        .position(|item| matches!(item, Item::Preview));
+    let control = at.and_then(|at| state.panel.controls.get(at));
+    let Some((control, model)) = control.zip(state.session.model()) else {
+        art.preview = None;
+        return;
+    };
+    let config = model.config();
+    let look = config.look();
+    let side = client(control.window).right * i32::from(look.wheel_size);
+    let Ok(side) = u32::try_from(side / 100) else {
+        return;
+    };
+    if side == 0 {
+        return;
+    }
+    let kept = art.preview.take().map(|(painter, _)| painter);
+    let Some(mut painter) = kept.or_else(|| {
+        Painter::new()
+            .map_err(|e| tracing::warn!("no painter: {e}"))
+            .ok()
+    }) else {
+        return;
+    };
+    painter.set_look(&look);
+    let colours = if win.look.contrast {
+        Colours::system()
+    } else {
+        Colours::slate()
+    };
+    let wheel = config_session(config, Context::Everyday, 0, Mode::Hotkey).model;
+    match painter.preview(wheel, 0, None, side, &colours) {
+        Ok(surface) => art.preview = Some((painter, surface)),
+        Err(e) => tracing::warn!("no preview of the wheel: {e}"),
+    }
+    // SAFETY: our own control.
+    let _ = unsafe { InvalidateRect(Some(control.window), None, false) };
+}
+
+pub fn paint_preview(window: HWND, preview: HWND) {
+    let Some(win) = win(window) else {
+        return;
+    };
+    let mut paint = PAINTSTRUCT::default();
+    let area = client(preview);
+    // SAFETY: between BeginPaint and EndPaint of our own control.
+    unsafe {
+        let dc = BeginPaint(preview, &mut paint);
+        FillRect(dc, &area, win.look.card_brush);
+        if let Ok(art) = win.art.try_borrow()
+            && let Some((_, picture)) = &art.preview
+        {
+            let side = picture.size as i32;
+            let middle = |across: i32| (across - side) / 2;
+            canvas::blend(
+                dc,
+                picture,
+                middle(area.right),
+                middle(area.bottom),
+                side,
+                255,
+            );
+        }
+        let _ = EndPaint(preview, &paint);
+    }
 }
 
 /// How far the slide is, eased. 1 when nothing moves.
@@ -152,6 +229,7 @@ pub fn paint_canvas(window: HWND, canvas: HWND) {
             && let Some((_, picture)) = &art.wheel
         {
             canvas::blend(dc, picture, 0, 0, area.right, 255);
+            landing_mark(win, dc, area.right);
             if GetFocus() == canvas && win.look.contrast {
                 let _ = DrawFocusRect(dc, &area);
             }
@@ -212,7 +290,7 @@ fn draw_icon_button(win: &Win, draw: &NMCUSTOMDRAW) {
     let look = &win.look;
     let (dc, mut area) = (draw.hdc, draw.rc);
     let name = win.state.try_borrow().ok().and_then(|state| {
-        let model = state.model.as_ref()?;
+        let model = state.session.model()?;
         model.face().map(|f| f.icon.to_owned())
     });
     let hot = draw.uItemState.0 & CDIS_HOT.0 != 0;
@@ -340,4 +418,29 @@ pub(super) fn colours(win: &Win, parent: HWND, message: u32, dc: HDC, control: H
         look.background_brush
     };
     LRESULT(brush.0 as isize)
+}
+
+/// While something is dragged between two items, a line shows where it lands.
+fn landing_mark(win: &Win, dc: HDC, side: i32) {
+    let Some(over) = win.drag.get().filter(|d| d.moving).and_then(|d| d.over) else {
+        return;
+    };
+    let line = win.state.try_borrow().ok().and_then(|state| {
+        let model = state.session.model()?;
+        wheel::mark(model, over)
+    });
+    let Some(line) = line else {
+        return;
+    };
+    let unit = f64::from(side) / whirl_core::geometry::SIZE;
+    let [from, to] = line.map(|(x, y)| ((x * unit) as i32, (y * unit) as i32));
+    // SAFETY: GDI calls on the DC we were given; the pen is made and deleted here.
+    unsafe {
+        let pen = CreatePen(PS_SOLID, win.look.px(5), win.look.text);
+        let old = SelectObject(dc, pen.into());
+        let _ = MoveToEx(dc, from.0, from.1, None);
+        let _ = LineTo(dc, to.0, to.1);
+        SelectObject(dc, old);
+        let _ = DeleteObject(pen.into());
+    }
 }

@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::time::Duration;
 
 use windows::Win32::Foundation::GENERIC_WRITE;
 use windows::Win32::Graphics::Imaging::{
@@ -10,11 +11,11 @@ use windows::Win32::System::Com::{
 };
 use windows::core::HSTRING;
 
+use whirl_app::own_icons::{MAX_IN, TOO_LARGE, file};
+
 use super::*;
 use crate::converter::tests::Temp;
-use crate::library_icons::DRAWINGS;
 use crate::paint::{Painter, rgb};
-use crate::svg;
 
 /// The converter that CI builds beside the tests.
 fn helper() -> PathBuf {
@@ -48,7 +49,7 @@ fn an_import_is_stored_under_its_content() {
         import_with(&helper(), &icons, TWO.as_bytes()),
         Ok(name.clone())
     );
-    assert_eq!(list_in(&icons), std::slice::from_ref(&name));
+    assert_eq!(app::list(&icons), std::slice::from_ref(&name));
     let icon = load(&icons, &name).expect("load");
     assert!(icon.own && icon.parts.len() == 2);
     // Only the finished file is left.
@@ -66,102 +67,6 @@ fn a_refusal_of_the_helper_is_passed_on() {
     );
     assert_eq!(refused(&vec![b' '; MAX_IN + 1]), TOO_LARGE);
     assert_eq!(std::fs::read_dir(dir.path()).expect("folder").count(), 0);
-}
-
-#[test]
-fn a_name_with_dots_opens_nothing() {
-    let dir = Temp::new("own-dots");
-    for name in [
-        "own:../config",
-        r"own:..\..\..\..\a.json",
-        "own:0123456789abcde/",
-        "own:0123456789ABCDEF",
-        "0123456789abcdef",
-        "own:",
-    ] {
-        assert!(file(dir.path(), name).is_none(), "{name}");
-        assert!(load(dir.path(), name).is_none(), "{name}");
-        assert!(
-            remove(name, &whirl_core::defaults::defaults()).is_err(),
-            "{name}"
-        );
-    }
-}
-
-#[test]
-fn damaged_json_is_no_icon() {
-    let one = |d: &str, rule: &str, color: &str, alpha: &str| {
-        format!(
-            r##"{{"v":1,"own":false,"paths":[{{"d":"{d}","rule":"{rule}","color":"{color}","alpha":{alpha}}}]}}"##
-        )
-    };
-    let good = one("M1 1L9 1L9 9Z", "nonzero", "#000000", "1");
-    assert!(parse(good.as_bytes()).is_some());
-    let many = format!("M0 0{}", "L1 1".repeat(20_000));
-    let damaged = [
-        String::new(),
-        "{".to_owned(),
-        good.replace("\"v\":1", "\"v\":2"),
-        good.replace("\"own\"", "\"more\":1,\"own\""),
-        r#"{"v":1,"own":false,"paths":[]}"#.to_owned(),
-        one("L1 1", "nonzero", "#000000", "1"),
-        one("M1", "nonzero", "#000000", "1"),
-        one("M1 1Q2 2 3 3", "nonzero", "#000000", "1"),
-        one("M1 1L1e999 2", "nonzero", "#000000", "1"),
-        one("M1 1LNaN 2", "nonzero", "#000000", "1"),
-        one("M1 1L49 2", "nonzero", "#000000", "1"),
-        one("M1 1", "odd", "#000000", "1"),
-        one("M1 1", "nonzero", "#+00000", "1"),
-        one("M1 1", "nonzero", "#000000", "2"),
-        one(&many, "nonzero", "#000000", "1"),
-    ];
-    for json in damaged {
-        assert!(parse(json.as_bytes()).is_none(), "{json:.120}");
-    }
-    let dir = Temp::new("own-damaged");
-    dir.file("0123456789abcdef.json", b"{broken");
-    assert!(load(dir.path(), "own:0123456789abcdef").is_none());
-}
-
-#[test]
-fn a_slot_in_any_wheel_counts_as_use() {
-    let mut config = whirl_core::defaults::defaults();
-    assert!(!used(&config, "own:0123456789abcdef"));
-    let slot = config.text.slots.iter_mut().flatten().next().expect("slot");
-    slot.icon = "own:0123456789abcdef".to_owned();
-    assert!(used(&config, "own:0123456789abcdef"));
-}
-
-#[test]
-fn every_library_icon_is_read_and_stays_on_the_grid() {
-    assert_eq!(DRAWINGS.len(), 143);
-    for ((strokes, fills), (name, _)) in DRAWINGS.iter().zip(whirl_core::library_names::LIBRARY) {
-        let mut segments = 0;
-        for d in std::iter::once(strokes).chain(*fills) {
-            for segment in svg::parse(d) {
-                let points: Vec<f32> = match segment {
-                    Segment::Move(x, y) | Segment::Line(x, y) => vec![x, y],
-                    Segment::Cubic(c) => vec![c[4], c[5]],
-                    Segment::Arc { to, .. } => vec![to.0, to.1],
-                    Segment::Close => vec![],
-                };
-                assert!(
-                    points.iter().all(|v| (0.0..=24.0).contains(v)),
-                    "{name}: {points:?}"
-                );
-                segments += 1;
-            }
-        }
-        // Every command letter of the data became a segment, so none ended it early.
-        let letters: usize = std::iter::once(strokes)
-            .chain(*fills)
-            .map(|d| d.bytes().filter(u8::is_ascii_alphabetic).count())
-            .sum();
-        assert!(
-            segments >= letters && segments > 1,
-            "{name}: {segments} of {letters}"
-        );
-    }
 }
 
 /// Every library icon and sample at 24, 32 and 64 px, on the wheel's disc colour.
@@ -205,8 +110,8 @@ fn a_sheet_of_the_icons_is_drawn() {
             .map(|(name, _)| format!("lib:{name}")),
     );
     const COLUMNS: usize = 8;
-    const SIZES: [usize; 3] = [24, 32, 64];
-    const CELL: usize = 8 + 24 + 8 + 32 + 8 + 64 + 16;
+    const SIZES: [usize; 4] = [12, 24, 32, 64];
+    const CELL: usize = 8 + 12 + 8 + 24 + 8 + 32 + 8 + 64 + 16;
     const ROW: usize = 72;
     let width = COLUMNS * CELL;
     let height = names.len().div_ceil(COLUMNS) * ROW;
@@ -273,48 +178,6 @@ fn write_png(path: &Path, width: u32, height: u32, pixels: &[u8]) {
         frame.Commit().expect("end frame");
         encoder.Commit().expect("end");
     }
-}
-
-#[test]
-fn a_file_with_other_content_is_not_replaced() {
-    let dir = Temp::new("own-other");
-    let path = dir.path().join("0123456789abcdef.json");
-    store_file(&path, b"one").expect("new");
-    store_file(&path, b"one").expect("the same again");
-    assert!(store_file(&path, b"two").is_err());
-    assert_eq!(std::fs::read(&path).expect("read"), b"one");
-    assert_eq!(std::fs::read_dir(dir.path()).expect("folder").count(), 1);
-}
-
-#[test]
-fn a_message_of_the_helper_is_cut() {
-    let long = format!(r#"{{"message":"{}"}}"#, "é".repeat(500));
-    assert_eq!(sentence(long.as_bytes()).chars().count(), 200);
-    assert_eq!(sentence(b"panic"), FAILED);
-}
-
-#[test]
-fn an_icon_is_kept_unless_the_settings_can_be_read_and_do_not_use_it() {
-    let dir = Temp::new("own-kept");
-    let name = "own:0123456789abcdef";
-    let plain = whirl_core::defaults::defaults();
-    let mut editing = plain.clone();
-    let slot = editing
-        .text
-        .slots
-        .iter_mut()
-        .flatten()
-        .next()
-        .expect("slot");
-    slot.icon = name.to_owned();
-    // No file: refused, and none is written.
-    assert!(unused(dir.path(), &plain, name).is_err());
-    assert_eq!(std::fs::read_dir(dir.path()).expect("folder").count(), 0);
-    dir.file("config.json", b"{broken");
-    assert!(unused(dir.path(), &plain, name).is_err());
-    store::save(dir.path(), &plain).expect("save");
-    assert!(unused(dir.path(), &plain, name).is_ok());
-    assert!(unused(dir.path(), &editing, name).is_err());
 }
 
 /// The fonts are read outside the drawing's time, and everything else inside it.

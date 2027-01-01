@@ -1,0 +1,205 @@
+name: Media (Linux and macOS)
+
+# Builds whirl-media for Linux and macOS. Called by CI. The Windows program is media.yml.
+# Artifacts: whirl-media-<target> (the program, on Linux with libopenh264.so.8 beside it; the
+# execute bit is lost in an artifact) and whirl-media-sources-<target>.
+on:
+  workflow_call:
+    inputs:
+      linux: { type: boolean, default: true }
+      macos: { type: boolean, default: true }
+      # The Intel build of the macOS program.
+      intel: { type: boolean, default: true }
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: linux-${{ matrix.arch }}
+    if: inputs.linux
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, os: ubuntu-24.04 }
+          - { arch: arm64, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      TARGET: linux-${{ matrix.arch }}
+      # glibc 2.28, the oldest the program is for.
+      IMAGE: almalinux:8@sha256:768bedc30fe0a536adb0a65d2eddb7caad364e514fbddd0ae9e026975f590342
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # A release never ships a cached program: a tag always builds, with the hash check.
+      - id: cache
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: media-out
+          key: whirl-media-${{ env.TARGET }}-${{ matrix.os }}-${{ hashFiles('media-build/**', '.github/workflows/media-unix.yml') }}
+
+      - name: Build
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src "$IMAGE" bash -euc '
+            dnf install -y -q dnf-plugins-core
+            dnf config-manager --set-enabled powertools
+            dnf install -y -q gcc gcc-c++ make nasm meson ninja-build pkgconf-pkg-config perl \
+              diffutils findutils which xz bzip2 tar zip unzip gnupg2 python3
+            bash media-build/build.sh "$1" /tmp/media media-out
+          ' build "$TARGET"
+
+      # Cisco's library, for the checks only: never built in, never uploaded. One fetch a run,
+      # then from the cache, also in the jobs that follow.
+      - id: cisco
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: cisco
+          key: openh264-2.6.0-${{ matrix.arch }}
+
+      - name: Fetch Cisco's library
+        if: steps.cisco.outputs.cache-hit != 'true'
+        run: |
+          file=linux64
+          [ "${{ matrix.arch }}" = x64 ] || file=linux-arm64
+          mkdir -p cisco
+          curl -sSfL --retry 5 --retry-delay 3 -o cisco/openh264.bz2 \
+            "https://ciscobinary.openh264.org/libopenh264-2.6.0-$file.8.so.bz2"
+
+      - if: steps.cisco.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: cisco
+          key: openh264-2.6.0-${{ matrix.arch }}
+
+      - name: Check, on glibc 2.28
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -w /src -e OPENH264_BZ2=/src/cisco/openh264.bz2 "$IMAGE" bash -euc '
+            dnf install -y -q binutils bzip2
+            cat media-out/sizes.txt media-out/needed.txt
+            bash media-build/check.sh media-out/whirl-media
+          '
+
+      # The same program on a glibc new enough for Cisco's library: there H.264 has to work.
+      - name: Check, on the runner's own glibc
+        run: OPENH264_BZ2="$PWD/cisco/openh264.bz2" bash media-build/check.sh media-out/whirl-media
+
+      - if: ${{ github.ref == 'refs/heads/next' && steps.cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: media-out
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: whirl-media-${{ env.TARGET }}
+          path: |
+            media-out
+            !media-out/whirl-media-sources.zip
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: whirl-media-sources-${{ env.TARGET }}
+          path: media-out/whirl-media-sources.zip
+          if-no-files-found: error
+
+  # Both on one Apple silicon machine: x64 is cross-built there and run through Rosetta. A failure of
+  # one does not stop the other.
+  macos:
+    name: macos (arm64, x64)
+    if: inputs.macos
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # A release never ships a cached program: a tag always builds, with the hash check.
+      - id: cache_arm64
+        if: ${{ !cancelled() && !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: media-arm64
+          key: whirl-media-macos-arm64-macos-15-${{ hashFiles('media-build/**', '.github/workflows/media-unix.yml') }}
+
+      # A release never ships a cached program: a tag always builds, with the hash check.
+      - id: cache_x64
+        if: ${{ !cancelled() && inputs.intel && !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: media-x64
+          key: whirl-media-macos-x64-macos-15-${{ hashFiles('media-build/**', '.github/workflows/media-unix.yml') }}
+
+      - name: Build tools
+        if: steps.cache_arm64.outputs.cache-hit != 'true' || (inputs.intel && steps.cache_x64.outputs.cache-hit != 'true')
+        run: brew install bash nasm meson ninja pkgconf gnupg
+
+      - name: Build (macos-arm64)
+        if: ${{ !cancelled() && steps.cache_arm64.outputs.cache-hit != 'true' }}
+        run: '"$(brew --prefix)/bin/bash" media-build/build.sh macos-arm64 "$RUNNER_TEMP/media-arm64" media-arm64'
+
+      - name: Check (macos-arm64)
+        id: check_arm64
+        if: ${{ !cancelled() }}
+        run: |
+          cat media-arm64/sizes.txt media-arm64/needed.txt
+          bash media-build/check.sh media-arm64/whirl-media
+
+      - if: ${{ !cancelled() && steps.check_arm64.outcome == 'success' && github.ref == 'refs/heads/next' && steps.cache_arm64.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: media-arm64
+          key: ${{ steps.cache_arm64.outputs.cache-primary-key }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.check_arm64.outcome == 'success' }}
+        with:
+          name: whirl-media-macos-arm64
+          path: |
+            media-arm64
+            !media-arm64/whirl-media-sources.zip
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.check_arm64.outcome == 'success' }}
+        with:
+          name: whirl-media-sources-macos-arm64
+          path: media-arm64/whirl-media-sources.zip
+          if-no-files-found: error
+
+      - name: Build (macos-x64)
+        if: ${{ !cancelled() && inputs.intel && steps.cache_x64.outputs.cache-hit != 'true' }}
+        run: '"$(brew --prefix)/bin/bash" media-build/build.sh macos-x64 "$RUNNER_TEMP/media-x64" media-x64'
+
+      - name: Check (macos-x64)
+        id: check_x64
+        if: ${{ !cancelled() && inputs.intel }}
+        run: |
+          cat media-x64/sizes.txt media-x64/needed.txt
+          bash media-build/check.sh media-x64/whirl-media
+
+      - if: ${{ !cancelled() && steps.check_x64.outcome == 'success' && github.ref == 'refs/heads/next' && steps.cache_x64.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: media-x64
+          key: ${{ steps.cache_x64.outputs.cache-primary-key }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.check_x64.outcome == 'success' }}
+        with:
+          name: whirl-media-macos-x64
+          path: |
+            media-x64
+            !media-x64/whirl-media-sources.zip
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.check_x64.outcome == 'success' }}
+        with:
+          name: whirl-media-sources-macos-x64
+          path: media-x64/whirl-media-sources.zip
+          if-no-files-found: error

@@ -3,9 +3,9 @@
   const D = document, M = Math, $ = (id) => D.getElementById(id), on = (e, ev, fn, o) => e.addEventListener(ev, fn, o);
   const I18N = JSON.parse($("whirl-i18n").textContent), DATA = JSON.parse($("whirl-data").textContent);
   const G = DATA.geometry, C = G.c, R = G.r, HUB = G.hub, RIN = G.g, OUT = G.outer, SZ = G.size, IO = G.icon;
-  const COL = DATA.colors, HUES = COL.hues, SEL = DATA.selectedHues, TIM = DATA.timing;
+  const COL = DATA.colors, HUES = COL.hues, TIM = DATA.timing;
   const RIM = "rgba(255,255,255,0.141)", GRV = "rgba(255,255,255,0.059)", FOC = { preventScroll: true };
-  const OFF = [];
+  const OFF = [], LOW = G.g + (G.outer - G.g) * 0.75;
   for (let y = -20; y <= 20; y++) for (let x = -20; x <= 20; x++) OFF.push([x, y, x * x + y * y]);
   OFF.sort((a, b) => a[2] - b[2]);
   const CACHE = new Map(), RED = matchMedia("(prefers-reduced-motion: reduce)");
@@ -39,26 +39,26 @@
 
   const clip = (s, max) => { const c = Array.from(s); return c.length > max ? c.slice(0, max - 1).join("") + "\u2026" : s; };
 
-  function inSec(b, a0, a1) {
-    if (M.hypot(clamp(C, b[0], b[2]) - C, clamp(C, b[1], b[3]) - C) < RIN + 3) return false;
+  function inSec(b, a0, a1, out) {
+    if (M.hypot(clamp(C, b[0], b[2]) - C, clamp(C, b[1], b[3]) - C) < RIN + 2) return false;
     const past = (dx, dy, d) => dx * M.cos((d * M.PI) / 180) + dy * M.sin((d * M.PI) / 180);
     for (const [x, y] of [[b[0], b[1]], [b[2], b[1]], [b[0], b[3]], [b[2], b[3]]]) {
       const dx = x - C, dy = y - C;
-      if (M.hypot(dx, dy) > OUT - 3 || past(dx, dy, a0) < 5.5 || past(dx, dy, a1) > -5.5) return false;
+      if (M.hypot(dx, dy) > out - 2 || past(dx, dy, a0) < 5.5 || past(dx, dy, a1) > -5.5) return false;
     }
     return true;
   }
 
   function placeO(x, y, f) { const top = y - (IO + 4 + f) / 2, tt = top + IO + 4; return { x, iY: top + IO / 2, tt, tY: tt + f * 0.8, f }; }
-  function outerLbl(a0, a1, ch) {
-    const k = `${a0}|${a1}|${ch}`;
+  function outerLbl(a0, a1, ch, out) {
+    const k = `${a0}|${a1}|${ch}|${out}`;
     if (CACHE.has(k)) return CACHE.get(k);
-    const [px, py] = pt((RIN + OUT) / 2, (a0 + a1) / 2);
+    const [px, py] = pt((RIN + out) / 2, (a0 + a1) / 2);
     for (const f of [13, 12, 11]) {
       const hw = (ch * G.charWidth * f) / 2;
       for (const [dx, dy] of OFF) {
         const p = placeO(px + dx, py + dy, f);
-        if (inSec([p.x - hw, p.tt, p.x + hw, p.tt + f], a0, a1) && inSec([p.x - IO / 2, p.iY - IO / 2, p.x + IO / 2, p.iY + IO / 2], a0, a1)) return CACHE.set(k, p), p;
+        if (inSec([p.x - hw, p.tt, p.x + hw, p.tt + f], a0, a1, out) && inSec([p.x - IO / 2, p.iY - IO / 2, p.x + IO / 2, p.iY + IO / 2], a0, a1, out)) return CACHE.set(k, p), p;
       }
     }
     const fb = placeO(px, py, 11); return CACHE.set(k, fb), fb;
@@ -68,28 +68,36 @@
     if (!st.sets.length) return [];
     if (!st.q) return (st.sets[st.set] && st.sets[st.set].slots) || [];
     const q = st.q.toLowerCase(), o = [];
-    for (const s of st.sets) for (const it of s.slots) if (it) for (const x of it.children || [it]) if (o.length < 8 && x.label.toLowerCase().includes(q)) o.push(x);
+    for (const s of st.sets) for (const it of s.slots) for (const x of it.children || [it]) if (o.length < 10 && x.label.toLowerCase().includes(q)) o.push(x);
     return o;
   }
 
-  const paged = (st) => st.sets.length > 1 && st.conv && st.sets.every((s) => s.id === "convert" || s.id === "more" || s.id === "tools");
+  const paged = (st) => st.sets.length > 1 && st.conv && st.sets.every((s) => /^(convert|edit)2?$/.test(s.id));
+
+  // The open ring: a slot's children, or one child (full height) followed by its options (lower),
+  // starting where that child was.
+  function fan(st) {
+    const list = slots(st), kids = st.ring !== null && list[st.ring] && list[st.ring].children;
+    if (!kids || !kids.length) return { items: [], width: 0, start: 0 };
+    const arc = childArc(st.ring, list.length, kids.length), at = st.sub;
+    return at === null ? { items: kids, ...arc } : { items: [kids[at], ...kids[at].children], width: arc.width, start: arc.start + at * arc.width };
+  }
 
   function curItem(st) {
-    const list = slots(st);
-    if (st.kid !== null && st.ring !== null) { const p = list[st.ring]; return p && p.children ? p.children[st.kid] || null : null; }
-    return st.on !== null ? list[st.on] || null : null;
+    if (st.kid !== null) return fan(st).items[st.kid] || null;
+    return st.on !== null ? slots(st)[st.on] || null : null;
   }
 
   function hitAt(st, x, y) {
     const dx = x - C, dy = y - C, r = M.hypot(dx, dy);
     if (r < HUB) return { kind: "hub" };
-    const a = ((M.atan2(dy, dx) * 180) / M.PI + 450) % 360, list = slots(st), n = list.length;
+    const a = ((M.atan2(dy, dx) * 180) / M.PI + 450) % 360, n = slots(st).length;
     if (r <= R && n > 0) { const step = 360 / n; return { kind: "slot", index: M.floor(((a + step / 2) % 360) / step) }; }
     if (st.ring !== null && r >= R && r <= OUT + 30) {
-      const kids = list[st.ring] && list[st.ring].children;
-      if (kids && kids.length) {
-        const arc = childArc(st.ring, n, kids.length), i = M.floor((((a - arc.start + arc.width / 2) % 360 + 360) % 360) / arc.width);
-        if (i < kids.length) return { kind: "child", index: i };
+      const f = fan(st);
+      if (f.items.length) {
+        const i = M.floor((((a - f.start + f.width / 2) % 360 + 360) % 360) / f.width);
+        if (i < f.items.length) return { kind: "child", index: i };
       }
     }
     return r > RIN ? { kind: "outside" } : { kind: "none" };
@@ -103,11 +111,12 @@
   }
   const circ = (cx, cy, r, fill, stroke, sw) => el("circle", { cx, cy, r, fill: fill || "none", ...(stroke ? { stroke, "stroke-width": sw || 1 } : {}) });
 
+  // The app's own drawings on a 24 grid: lines with round ends, then filled shapes.
   function drawIcon(name, x, y, side, ink) {
-    const g = el("g", { transform: `translate(${(x - side / 2).toFixed(2)} ${(y - side / 2).toFixed(2)}) scale(${(side / 24).toFixed(4)})`, fill: "none", stroke: ink, "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round" });
-    for (const s of DATA.icons[name] || DATA.icons.Circle) {
-      g.appendChild(s[0] === "p" ? el("path", { d: s[1] }) : s[0] === "c" ? circ(s[1], s[2], s[3]) : el("rect", { x: s[1], y: s[2], width: s[3], height: s[4], rx: s[5], ry: s[5] }));
-    }
+    const g = el("g", { transform: `translate(${(x - side / 2).toFixed(2)} ${(y - side / 2).toFixed(2)}) scale(${(side / 24).toFixed(4)})` });
+    const [line, ...fills] = DATA.icons[name] || DATA.icons.circle;
+    if (line) g.appendChild(el("path", { d: line, fill: "none", stroke: ink, "stroke-width": 1.5, "stroke-linecap": "round", "stroke-linejoin": "round" }));
+    for (const d of fills) g.appendChild(el("path", { d, fill: ink, "fill-rule": "evenodd" }));
     return g;
   }
 
@@ -122,7 +131,7 @@
 
   function createWheel(opts) {
     const { svg, anchor, anim, stage } = opts;
-    const st = { sets: opts.sets || [], set: 0, on: null, ring: null, kid: null, q: "", open: opts.startOpen !== false, conv: !!opts.converter, ttl: "", hr: 0, ht: null, hs: 0, dt: 0, di: null, lp: null };
+    const st = { sets: opts.sets || [], set: 0, on: null, ring: null, sub: null, kid: null, q: "", open: opts.startOpen !== false, conv: !!opts.converter, ttl: "", hr: 0, ht: null, hs: 0, dt: 0, di: null, lp: null };
     let spinG = null, hArc = null;
     const seen = {};
     // The wheel is redrawn on every change, so an animation resumes where it was.
@@ -135,7 +144,7 @@
       node.animate([from, {}], { duration: ms, easing: TIM.ease }).currentTime = at;
     }
     const note = (k, v) => opts.onNote && opts.onNote(t(k, v));
-    const clrSel = () => (st.on = st.ring = st.kid = null);
+    const clrSel = () => (st.on = st.ring = st.sub = st.kid = null);
 
     function stopDwell() { if (st.dt) clearTimeout(st.dt); st.dt = 0; st.di = null; }
     function stopHold(cancel) {
@@ -161,19 +170,18 @@
       st.hr = requestAnimationFrame(tick);
     }
     function runOrHold(it, key) { if (it.hold) { if (key) startHold(it); } else opts.onActivate(it, st); }
-    function drawSec(p, it, hi, sel, r0, r1, a0, a1, gap, outer) {
+    // Names are white on every level; the icon and the rim carry the colour.
+    function drawSec(p, it, hue, key, sel, r0, r1, a0, a1, gap, outer) {
       const s = sector(r0, r1, a0, a1, gap), g = el("g", { class: "wheel-sector" });
-      if (!it) return g.appendChild(el("path", { d: secPath(s), fill: COL.disc, stroke: GRV, "stroke-width": 1 })), p.appendChild(g);
-      const idx = hi % HUES.length, hue = HUES[idx], ink = sel ? COL.text : hue;
-      g.append(el("path", { d: secPath(s), fill: sel ? SEL[idx] : COL.disc }), el("path", { d: rimPath(s.rim), fill: "none", stroke: hue, "stroke-width": sel ? 5 : 2 }));
+      g.append(el("path", { d: secPath(s), fill: sel ? `color-mix(in oklab, ${hue} 42%, ${COL.disc})` : COL.disc }), el("path", { d: rimPath(s.rim), fill: "none", stroke: hue, "stroke-width": sel ? 5 : 2 }));
       let pos, lbl, iSz;
-      if (outer) { lbl = clip(it.label, G.labelMax); pos = outerLbl(a0, a1, lbl.length); iSz = IO; }
-      else { const [px, py] = pt((r0 + r1) / 2 + r1 * 0.03, (a0 + a1) / 2); pos = { x: px, iY: py - 10, tY: py + 18, f: 13 }; lbl = it.label; iSz = 24; }
-      g.append(drawIcon(it.icon, pos.x, pos.iY, iSz, ink), el("text", { x: pos.x.toFixed(1), y: pos.tY.toFixed(1), "text-anchor": "middle", fill: ink, "font-size": pos.f, class: "wheel-label" }, lbl));
+      if (outer) { lbl = clip(it.label, G.labelMax); pos = outerLbl(a0, a1, lbl.length, r1); iSz = IO; }
+      else { const [px, py] = pt((r0 + r1) / 2 + r1 * 0.03, (a0 + a1) / 2); pos = { x: px, iY: py - 10, tY: py + 18, f: 13 }; lbl = clip(it.label, 11); iSz = 24; }
+      g.append(drawIcon(it.icon, pos.x, pos.iY, iSz, sel ? COL.text : hue), el("text", { x: pos.x.toFixed(1), y: pos.tY.toFixed(1), "text-anchor": "middle", fill: COL.text, "font-size": pos.f, class: "wheel-label" }, lbl));
       p.appendChild(g);
       if (sel) {
-        tween(g.firstChild, "hi", `${st.set}:${outer}:${hi}`, 80, { fill: COL.disc });
-        tween(g.children[1], "rim", `${st.set}:${outer}:${hi}`, 80, { strokeWidth: 2 });
+        tween(g.firstChild, "hi", `${st.set}:${key}`, 80, { fill: COL.disc });
+        tween(g.children[1], "rim", `${st.set}:${key}`, 80, { strokeWidth: 2 });
       }
     }
 
@@ -189,16 +197,19 @@
       const list = slots(st), cnt = list.length;
       if (cnt > 0) {
         const w = 360 / cnt, sv = cnt > 1 ? 0 : 0.05;
-        for (let i = 0; i < cnt; i++) drawSec(spinG, list[i], i, i === st.ring || (i === st.on && st.kid === null), HUB + 4, R, (i - 0.5) * w, (i + 0.5) * w - sv, cnt > 1 ? 1.5 : 0, false);
+        for (let i = 0; i < cnt; i++) drawSec(spinG, list[i], HUES[i % HUES.length], i, i === st.ring || (i === st.on && st.kid === null), HUB + 4, R, (i - 0.5) * w, (i + 0.5) * w - sv, cnt > 1 ? 1.5 : 0, false);
       }
       for (let i = 1; i <= 8; i++) spinG.appendChild(circ(C, C, (HUB + ((R - HUB) * i) / 9).toFixed(2), 0, GRV));
-      if (st.ring !== null && list[st.ring] && list[st.ring].children) {
-        const kids = list[st.ring].children, n = kids.length;
-        if (n > 0) {
-          const fan = el("g", { class: "wheel-ring" });
-          spinG.appendChild(fan);
-          const arc = childArc(st.ring, cnt, n), sv = n > 1 ? 0 : 0.05;
-          for (let i = 0; i < n; i++) drawSec(fan, kids[i], st.ring + i + 1, i === st.kid, RIN, OUT, arc.start + (i - 0.5) * arc.width, arc.start + (i + 0.5) * arc.width - sv, 5, true);
+      const f = fan(st), n = f.items.length;
+      if (n > 0) {
+        const ringG = el("g", { class: "wheel-ring" }), first = st.sub === null ? 0 : 1, hue = HUES[st.ring % HUES.length];
+        spinG.appendChild(ringG);
+        for (let i = 0; i < n; i++) {
+          // Shades of the slot's colour, light to dark.
+          const at = i - first, many = n - first;
+          const ink = at < 0 || many < 2 ? hue : `oklch(from ${hue} ${(0.92 - (0.27 * at) / (many - 1)).toFixed(3)} c h)`;
+          const anchored = first && i === 0;
+          drawSec(ringG, f.items[i], ink, `${st.ring}:${st.sub}:${i}`, i === st.kid || anchored, RIN, first && i > 0 ? LOW : OUT, f.start + (i - 0.5) * f.width, f.start + (i + 0.5) * f.width - (n > 1 ? 0 : 0.05), 5, true);
         }
       }
       if (st.ring === null) spinG.appendChild(el("circle", { cx: C, cy: C, r: OUT - 1, fill: "none", stroke: RIM, "stroke-dasharray": "2 8" }));
@@ -251,49 +262,55 @@
       return true;
     }
     function openRing(idx, label, kidIdx, noteKey) {
-      st.ring = idx; st.kid = kidIdx; render(); note(noteKey || "ui.ringOpened", { label });
+      st.ring = idx; st.sub = null; st.kid = kidIdx; render(); note(noteKey || "ui.ringOpened", { label });
     }
+    // The options of the ring's child take the ring's place, from where that child was.
+    function openSub(idx, kidIdx) {
+      const it = fan(st).items[idx];
+      st.on = null; st.sub = idx; st.kid = kidIdx; render(); note("ui.ringOpened", { label: it.label });
+    }
+    const deeper = (i) => st.sub === null && !!(fan(st).items[i] || {}).children;
     function pick(fromKey) {
       const list = slots(st); let p = curItem(st);
-      if (!p && fromKey) { const f = list.findIndex(Boolean); if (f < 0) return; st.on = f; st.kid = null; p = list[f]; }
+      if (!p && fromKey) { if (!list.length) return; st.on = 0; st.kid = null; p = list[0]; }
       if (!p) return;
-      if (p.children && p.children.length && st.kid === null) return openRing(st.on, p.label, fromKey ? 0 : null);
+      if (st.kid === null && p.children) return openRing(st.on, p.label, fromKey ? 0 : null);
+      if (st.kid !== null && deeper(st.kid)) return openSub(st.kid, fromKey ? 1 : 0);
       runOrHold(p, fromKey);
     }
     function step(fwd) {
-      const list = slots(st);
-      if (st.kid !== null && st.ring !== null) {
-        const kids = list[st.ring] && list[st.ring].children;
-        if (kids && kids.length) { st.kid = (st.kid + (fwd ? 1 : kids.length - 1)) % kids.length; render(); }
+      const turn = (from, n) => (from + (fwd ? 1 : n - 1)) % n;
+      if (st.kid !== null) {
+        const n = fan(st).items.length;
+        if (n) { st.kid = turn(st.kid, n); render(); }
         return;
       }
-      const filled = list.map((v, i) => (v ? i : -1)).filter((i) => i >= 0);
-      if (!filled.length) return;
-      const pos = st.on !== null ? filled.indexOf(st.on) : -1;
-      st.on = filled[pos < 0 ? 0 : (pos + (fwd ? 1 : filled.length - 1)) % filled.length];
-      st.ring = st.kid = null; render();
+      const n = slots(st).length;
+      if (!n) return;
+      st.on = st.on === null ? 0 : turn(st.on, n);
+      st.ring = st.sub = st.kid = null; render();
     }
     function handleHover(hit, imm) {
       if (st.ht) {
-        const list = slots(st), it = hit.kind === "slot" ? list[hit.index] : hit.kind === "child" && st.ring !== null ? (list[st.ring].children || [])[hit.index] : null;
+        const it = hit.kind === "slot" ? slots(st)[hit.index] : hit.kind === "child" ? fan(st).items[hit.index] : null;
         if (it !== st.ht) stopHold(true);
       }
+      // Moving inward is the way back from the third level.
+      const back = st.sub !== null && (hit.kind === "slot" || hit.kind === "hub");
+      if (back) st.sub = null;
       const nO = hit.kind === "slot" ? hit.index : null, nK = hit.kind === "child" ? hit.index : null;
-      if (nO !== st.on || nK !== st.kid) { st.on = nO; st.kid = nK; render(); }
-      if (hit.kind === "slot") {
-        const it = slots(st)[hit.index];
-        if (it && it.children && it.children.length) {
-          if (st.ring !== hit.index) {
-            if (imm) { st.ring = hit.index; st.kid = null; render(); }
-            else if (st.di !== hit.index) {
-              stopDwell(); st.di = hit.index;
-              st.dt = setTimeout(() => { st.dt = 0; st.di = null; if (st.open && st.on === hit.index) { st.ring = hit.index; st.kid = null; render(); } }, TIM.dwellMs);
-            }
-          }
-          return;
-        }
+      if (back || nO !== st.on || nK !== st.kid) { st.on = nO; st.kid = nK; render(); }
+      let open = null, key = null;
+      if (nO !== null && (slots(st)[nO] || {}).children && st.ring !== nO) {
+        key = "s" + nO; open = () => { if (st.on === nO) { st.ring = nO; st.sub = st.kid = null; render(); } };
+      } else if (nK !== null && deeper(nK)) {
+        key = "k" + nK; open = () => { if (st.kid === nK && st.sub === null) { st.sub = nK; st.kid = 0; render(); } };
       }
-      stopDwell();
+      if (!open) return stopDwell();
+      if (imm) return open();
+      if (st.di === key) return;
+      stopDwell(); st.di = key;
+      st.dt = setTimeout(() => { st.dt = 0; st.di = null; if (st.open) open(); }, TIM.dwellMs);
     }
     function svgCoords(cx, cy) { const r = rect(svg), v = svg.viewBox.baseVal; return r.width && r.height ? [v.x + ((cx - r.left) * v.width) / r.width, v.y + ((cy - r.top) * v.height) / r.height] : [-1, -1]; }
 
@@ -308,7 +325,7 @@
       e.stopPropagation(); svg.focus(FOC);
       const hit = hitAt(st, ...svgCoords(e.clientX, e.clientY));
       if (hit.kind === "hub") {
-        if (st.ring !== null) { st.on = st.ring; st.ring = st.kid = null; render(); return note("ui.ringClosed"); }
+        if (st.ring !== null) { st.on = st.ring; st.ring = st.sub = st.kid = null; render(); return note("ui.ringClosed"); }
         return opts.closable && closeWheel();
       }
       if (hit.kind === "outside") return opts.closable && stage && openWheel(e.clientX, e.clientY, true);
@@ -319,7 +336,8 @@
         if (it.children && it.children.length && (it.choose || !it.out || opts.alwaysOpenRing)) return openRing(hit.index, it.label, null, it.choose ? "ui.convertChoose" : "ui.ringOpened");
         render(); runOrHold(it, true);
       } else if (hit.kind === "child" && st.ring !== null) {
-        const p = list[st.ring], ch = p && p.children ? p.children[hit.index] : null; if (!ch) return;
+        const ch = fan(st).items[hit.index]; if (!ch) return;
+        if (deeper(hit.index) && (ch.choose || !ch.out || opts.alwaysOpenRing)) return openSub(hit.index, 0);
         st.kid = hit.index; render(); runOrHold(ch, true);
       }
     });
@@ -329,17 +347,18 @@
       if (!st.open || e.altKey || e.ctrlKey || e.metaKey) return;
       const k = e.key;
       if (k === "ArrowRight" || k === "ArrowLeft") { e.preventDefault(); step(k === "ArrowRight"); }
-      else if (k === "ArrowUp") { e.preventDefault(); const it = curItem(st); if (it && it.children && it.children.length && st.kid === null) openRing(st.on, it.label, 0); }
-      else if (k === "ArrowDown" && st.ring !== null) { e.preventDefault(); st.on = st.ring; st.ring = st.kid = null; render(); note("ui.ringClosed"); }
+      else if (k === "ArrowUp") { e.preventDefault(); const it = curItem(st); if (it && it.children && (st.kid === null || deeper(st.kid))) pick(true); }
+      else if (k === "ArrowDown" && st.sub !== null) { e.preventDefault(); st.on = null; st.kid = st.sub; st.sub = null; render(); note("ui.ringClosed"); }
+      else if (k === "ArrowDown" && st.ring !== null) { e.preventDefault(); st.on = st.ring; st.ring = st.sub = st.kid = null; render(); note("ui.ringClosed"); }
       else if (k === "PageUp" || k === "PageDown") { e.preventDefault(); switchSet(k === "PageDown" ? 1 : -1); }
       else if (k === "Enter" || k === " ") { e.preventDefault(); if (!e.repeat) pick(true); }
       else if (k === "Backspace" && st.q) { e.preventDefault(); st.q = st.q.slice(0, -1); clrSel(); render(); }
-      else if (!st.q && /^[1-8]$/.test(k)) {
+      else if (!st.q && /^[0-9]$/.test(k)) {
         e.preventDefault(); if (e.repeat) return;
-        const idx = +k - 1, list = slots(st);
-        if (st.ring !== null && list[st.ring] && list[st.ring].children && list[st.ring].children[idx]) {
-          st.kid = idx; render(); runOrHold(list[st.ring].children[idx], true);
-        } else if (list[idx]) { st.on = idx; st.ring = st.kid = null; pick(true); }
+        // 1 to 9, and 0 for the tenth. Among the options of a child, 1 is the first option.
+        const idx = (+k + 9) % 10, inRing = idx + (st.sub === null ? 0 : 1), ch = fan(st).items[inRing];
+        if (ch) { st.kid = inRing; render(); if (deeper(inRing)) openSub(inRing, 1); else runOrHold(ch, true); }
+        else if (slots(st)[idx]) { st.on = idx; st.ring = st.sub = st.kid = null; pick(true); }
       } else if (k.length === 1 && !/\s/.test(k) && !e.repeat) { e.preventDefault(); st.q += k; clrSel(); render(); }
     });
     on(svg, "keyup", (e) => { if ((e.key === "Enter" || e.key === " ") && st.ht) stopHold(true); });
@@ -427,10 +446,10 @@
       if (hit.kind === "slot" && list[hit.index]) {
         const it = list[hit.index]; conv.state.on = hit.index;
         if (it.choose && it.children && it.children.length) {
-          conv.state.ring = hit.index; conv.state.kid = null; conv.render(); cOut.textContent = t("ui.convertChoose", { label: it.label });
+          conv.state.ring = hit.index; conv.state.sub = conv.state.kid = null; conv.render(); cOut.textContent = t("ui.convertChoose", { label: it.label });
         } else { conv.render(); showConv(it); }
       } else if (hit.kind === "child" && conv.state.ring !== null) {
-        const p = list[conv.state.ring], ch = p && p.children ? p.children[hit.index] : null;
+        const ch = fan(conv.state).items[hit.index];
         if (ch) { conv.state.kid = hit.index; conv.render(); showConv(ch); }
       }
     } else {

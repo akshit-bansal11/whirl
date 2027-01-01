@@ -9,12 +9,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock, mpsc};
 
-use whirl_core::config::Config;
-use whirl_core::convert::Setting;
-use whirl_core::editor::{self, Spot};
-use whirl_core::picture_icon::What;
-use whirl_core::store::CHANGED;
-use whirl_core::validate::validate;
+use whirl_core::editor::{self, Dest};
 use whirl_core::wheel_state::State as Wheel;
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
@@ -36,30 +31,32 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyIcon, DestroyWindow, GA_ROOT, GWLP_USERDATA,
-    GetAncestor, GetCursorPos, GetNextDlgTabItem, GetParent, GetWindowLongPtrW, GetWindowRect,
-    HICON, HWND_TOPMOST, IDC_ARROW, IMAGE_ICON, IsChild, IsIconic, IsWindow, KillTimer,
-    LR_DEFAULTCOLOR, LoadCursorW, LoadIconW, LoadImageW, MINMAXINFO, MSG, PostQuitMessage,
-    RegisterClassExW, SM_CXICON, SM_CXSMICON, SM_CYICON, SM_CYSMICON, SPI_GETCLIENTAREAANIMATION,
-    SPI_GETWORKAREA, SW_RESTORE, SW_SHOW, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW,
-    SYSTEM_METRICS_INDEX, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetForegroundWindow, SetTimer,
-    SetWindowLongPtrW, SetWindowPos, ShowWindow, SystemParametersInfoW, WINDOW_EX_STYLE,
-    WINDOW_STYLE, WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN, WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX,
-    WM_CTLCOLORSTATIC, WM_DESTROY, WM_DPICHANGED, WM_DRAWITEM, WM_ERASEBKGND, WM_GETDLGCODE,
-    WM_GETMINMAXINFO, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL,
-    WM_NCDESTROY, WM_NOTIFY, WM_PAINT, WM_QUERYENDSESSION, WM_SIZE, WM_SYSKEYDOWN, WM_TIMER,
-    WM_VSCROLL, WNDCLASSEXW,
+    GetAncestor, GetCursorPos, GetLastActivePopup, GetNextDlgTabItem, GetParent, GetWindowLongPtrW,
+    GetWindowRect, HICON, HWND_TOPMOST, IDC_ARROW, IMAGE_ICON, IsChild, IsIconic, IsWindow,
+    KillTimer, LR_DEFAULTCOLOR, LoadCursorW, LoadIconW, LoadImageW, MINMAXINFO, MSG,
+    PostQuitMessage, RegisterClassExW, SM_CXICON, SM_CXSMICON, SM_CYICON, SM_CYSMICON,
+    SPI_GETCLIENTAREAANIMATION, SPI_GETWORKAREA, SW_RESTORE, SW_SHOW, SWP_NOACTIVATE, SWP_NOSIZE,
+    SWP_NOZORDER, SWP_SHOWWINDOW, SYSTEM_METRICS_INDEX, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
+    SetForegroundWindow, SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+    SystemParametersInfoW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN,
+    WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC, WM_DESTROY, WM_DPICHANGED, WM_DRAWITEM,
+    WM_ERASEBKGND, WM_GETDLGCODE, WM_GETMINMAXINFO, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY, WM_NOTIFY, WM_PAINT, WM_QUERYENDSESSION, WM_SIZE,
+    WM_SYSKEYDOWN, WM_TIMER, WM_VSCROLL, WNDCLASSEXW,
 };
 use windows::core::{HSTRING, PCWSTR, Result, w};
 
 use super::Shared;
-use super::addons_page::Addons;
-use super::canvas::{self, Target};
+use super::canvas;
 use super::controls::*;
-use super::form::{self, Cmd, Field, Item, ItemKey, Model, Page, Tile, Value};
+use super::form::{Cmd, Field, Item, Model, Page, Value};
 use super::look::Look;
-use super::{grid, pages, slide, system};
+use super::{grid, slide, system};
 use crate::paint::{Colours, Frame, Painter, Surface};
-use crate::settings::{self, App, AppChoice, Seen};
+use crate::settings::App;
+use whirl_app::settings_ui::drag::{Carried, Drag, Rest, SLOP};
+use whirl_app::settings_ui::session::{self, Effect, Keyboard, Session, Timer, Work};
+use whirl_app::settings_ui::wheel::{self, Target};
 
 mod commands;
 mod drag;
@@ -72,15 +69,12 @@ pub use commands::{before_dialog, follow_focus};
 #[cfg(test)]
 use commands::{chord, recorder};
 use commands::{command, run};
-use drag::{cancel_drag, drag_move, dropped, forget, import, import_file, point_of, release, rest};
+use drag::{cancel_drag, drag_move, dropped, forget, point_of, release, rest};
 pub use drag::{press_canvas, press_tile};
-use draw::{animate, colours, custom_draw, draw_wheel_again};
-pub use draw::{paint_canvas, paint_grid, scaled};
+use draw::{animate, colours, custom_draw, draw_preview, draw_wheel_again};
+pub use draw::{paint_canvas, paint_grid, paint_preview, scaled};
 
-use save::{
-    close_window, flush, keep_editing, load, pump, save_what_is_valid, schedule, start_timer,
-    stop_download, stop_timer, work,
-};
+use save::{act, close_dialog, close_window, load, now, perform, start_timer, stop_timer, work};
 use view::refresh;
 
 // Messages of our own, from WM_APP.
@@ -109,6 +103,8 @@ pub const APP_FORGET: u32 = 0x800b;
 const APP_LEFT: u32 = 0x800c;
 /// Show the Add-ons page.
 pub const APP_ADDONS: u32 = 0x800d;
+/// Closes without saving: asked for by a button, whose own code still runs when it asks.
+const APP_DISCARD: u32 = 0x800e;
 
 // Control ids. 1 and 2 are what Enter and Escape send.
 const ID_ENTER: usize = 1;
@@ -122,12 +118,12 @@ const ID_NAV: usize = 120;
 const ID_TRAY: usize = 121;
 const ID_PANEL: usize = 122;
 
-const AUTOSAVE_MS: u32 = 400;
 const TIMER: usize = 1;
 /// A drag resting on a submenu opens it.
 const REST_TIMER: usize = 2;
-const REST_MS: u32 = 350;
 const ANIMATION_TIMER: usize = 3;
+/// Closes the dialog that is open, so that the window can follow it.
+const DIALOG_TIMER: usize = 4;
 const ANIMATION_MS: f32 = 150.0;
 
 const OVERLAPPED: u32 = 0x00cf_0000;
@@ -135,8 +131,6 @@ const POPUP: u32 = 0x8000_0000;
 const BORDER: u32 = 0x0080_0000;
 const SS_CENTER: u32 = 0x1;
 const SS_RIGHT: u32 = 0x2;
-/// How far the pointer goes before a press is a drag, in logical units.
-const SLOP: i32 = 6;
 
 // Notifications.
 const EN_CHANGE: u32 = 0x300;
@@ -145,24 +139,6 @@ const CBN_SELENDOK: u32 = 9;
 const CBN_SELENDCANCEL: u32 = 10;
 const LBN_SELCHANGE: u32 = 1;
 const CLICKED: u32 = 0;
-
-/// Results of the threads that do the slow things.
-enum Work {
-    Apps(Vec<AppChoice>),
-    Options(std::result::Result<Vec<Setting>, String>),
-    Icon(What, String, std::result::Result<String, String>),
-    /// An own icon was made, or not, for this item.
-    Imported(ItemKey, std::result::Result<String, String>),
-    /// Bytes so far and in all of the download.
-    Progress(u64, u64),
-    Downloaded(std::result::Result<(), String>),
-}
-
-/// The download that runs.
-struct Download {
-    thread: std::thread::JoinHandle<()>,
-    cancelled: Arc<AtomicBool>,
-}
 
 struct Top {
     title: HWND,
@@ -199,23 +175,9 @@ struct State {
     nav: Column,
     tray: Column,
     panel: Column,
-    model: Option<Model>,
-    load_error: String,
-    seen: Seen,
-    /// What was wrong with the file when it was loaded.
-    problem: Option<String>,
-    /// An edit is not in the file: it waits for its timer, or its save failed.
-    pending: bool,
-    /// The last edited config that passed validation, for a shutdown.
-    valid: Option<Config>,
-    /// "Close without saving?" is showing.
-    asking: bool,
-    /// What a screen reader was told last.
-    said: String,
-    saved: bool,
+    session: Session,
     focused: HWND,
-    download: Option<Download>,
-    send: mpsc::Sender<Work>,
+    /// What the session's threads sent.
     receive: mpsc::Receiver<Work>,
 }
 
@@ -225,29 +187,14 @@ struct Art {
     painter: Option<Painter>,
     /// The wheel on screen, and what it was drawn from.
     wheel: Option<(Wheel, Surface)>,
+    /// The wheel in the user's look, while the General page shows it. A painter of its own:
+    /// the editor's wheel stays in Whirl's own look.
+    preview: Option<(Painter, Surface)>,
     /// Where each item came from, while they slide to their places.
     slide: slide::Shift,
     /// A ring is on its way out of its slot.
     opening: bool,
     since: Option<std::time::Instant>,
-}
-
-/// What a drag carries.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Carried {
-    Item(Spot),
-    New(Tile),
-}
-
-/// The button held down on something that can be dragged.
-#[derive(Clone, Copy)]
-struct Drag {
-    what: Carried,
-    from: POINT,
-    /// The pointer has gone far enough for it to be a drag.
-    moving: bool,
-    over: Option<Target>,
-    ghost: HWND,
 }
 
 struct Win {
@@ -261,8 +208,14 @@ struct Win {
     state: RefCell<State>,
     art: RefCell<Art>,
     drag: Cell<Option<Drag>>,
+    /// The label that follows the pointer during a drag.
+    ghost: Cell<HWND>,
     /// A dialog of ours is open.
     modal: Cell<bool>,
+    /// A close that waits for the dialog to be gone.
+    closing: Cell<bool>,
+    /// A new DPI that waits for the dialog to be gone, or 0.
+    waiting_dpi: Cell<u32>,
 }
 
 fn win<'a>(window: HWND) -> Option<&'a Win> {
@@ -404,25 +357,22 @@ pub fn create(app: Arc<dyn App>, forced_dpi: Option<u32>, shared: Arc<Shared>) -
     // SAFETY: a plain query.
     let dpi = forced_dpi.unwrap_or_else(|| unsafe { GetDpiForWindow(window) });
     let look = Look::new(dpi);
-    let (send, receive) = mpsc::channel();
+    let (to_window, receive) = mpsc::channel();
+    let raw = window.0 as isize;
+    // A queue and a posted message: no thread waits for the window.
+    let answers: session::Post = Arc::new(move |work| {
+        if to_window.send(work).is_ok() {
+            post(HWND(raw as *mut c_void), APP_WORK, 0, 0);
+        }
+    });
     let state = match build(&look, window) {
         Ok((top, nav, tray, panel)) => State {
             top,
             nav,
             tray,
             panel,
-            model: None,
-            load_error: String::new(),
-            seen: None,
-            problem: None,
-            pending: false,
-            valid: None,
-            asking: false,
-            said: String::new(),
-            saved: false,
+            session: Session::new(app.clone(), answers),
             focused: HWND::default(),
-            download: None,
-            send,
             receive,
         },
         Err(e) => {
@@ -441,7 +391,10 @@ pub fn create(app: Arc<dyn App>, forced_dpi: Option<u32>, shared: Arc<Shared>) -
         state: RefCell::new(state),
         art: RefCell::default(),
         drag: Cell::new(None),
+        ghost: Cell::default(),
         modal: Cell::new(false),
+        closing: Cell::new(false),
+        waiting_dpi: Cell::new(0),
     });
     let pointer = Rc::into_raw(data);
     // SAFETY: freed at WM_NCDESTROY.
@@ -549,29 +502,7 @@ pub static SAID: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new(
 
 /// Runs `change` on the model, saves later if the config changed, and redraws.
 fn edit_model(win: &Win, change: impl FnOnce(&mut Model)) {
-    {
-        let Ok(mut state) = win.state.try_borrow_mut() else {
-            return;
-        };
-        let state = &mut *state;
-        let Some(model) = &mut state.model else {
-            return;
-        };
-        let before = model.config().clone();
-        let waiting = model.wanted.clone();
-        change(model);
-        model.settle();
-        let asks = model.wanted != waiting;
-        if *model.config() != before {
-            if validate(model.config()).is_ok() {
-                state.valid = Some(model.config().clone());
-            }
-            schedule(win, state);
-        } else if asks {
-            start_timer(win, TIMER, AUTOSAVE_MS);
-        }
-    }
-    post(win.window, APP_REFRESH, 0, 0);
+    act(win, |session| session.edit(change));
 }
 
 unsafe extern "system" fn procedure(
@@ -725,7 +656,12 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
             LRESULT(0)
         }
         WM_DPICHANGED => {
-            rescale(win, (wparam.0 & 0xffff) as u32);
+            // It makes the columns again, so not under a dialog: see `refresh`.
+            if win.modal.get() {
+                win.waiting_dpi.set((wparam.0 & 0xffff) as u32);
+            } else {
+                rescale(win, (wparam.0 & 0xffff) as u32);
+            }
             set_icons(window, (wparam.0 & 0xffff) as u32);
             // SAFETY: the pointer of this message is the suggested place.
             if let Some(rect) = unsafe { (lparam.0 as *const RECT).as_ref() } {
@@ -749,19 +685,13 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
             match wparam.0 {
                 REST_TIMER => rest(win),
                 ANIMATION_TIMER => animate(win),
-                _ => {
-                    flush(win);
-                    refresh(win);
-                }
+                DIALOG_TIMER => close_dialog(win),
+                _ => now(win, |session| session.timer(Timer::Save)),
             }
             LRESULT(0)
         }
         APP_WORK => {
-            if work(win) {
-                view::progress(win);
-            } else {
-                refresh(win);
-            }
+            work(win);
             LRESULT(0)
         }
         APP_STEP => {
@@ -769,36 +699,26 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
             LRESULT(0)
         }
         APP_PRESS => {
-            edit_model(win, |model| {
-                canvas::key(model, wparam.0 as u32, lparam.0 != 0);
-            });
+            act(win, |session| session.key(wparam.0 as u32, lparam.0 != 0));
             LRESULT(0)
         }
         APP_LEFT => {
-            // Not left when the keyboard is in the same field, made again.
             // SAFETY: a plain query.
             let focus = unsafe { GetFocus() };
-            // Nor when another program took the keyboard: it comes back to the field.
-            // Nor while "Close without saving?" has it: that is no answer yet.
-            let still = focus.is_invalid()
-                || win.state.try_borrow().is_ok_and(|state| {
-                    state.asking
-                        || state.panel.items.iter().zip(&state.panel.controls).any(
-                            |(item, control)| {
-                                control.window == focus
-                                    && matches!(
-                                        item,
-                                        Item::Edit {
-                                            field: Field::Value(_),
-                                            ..
-                                        }
-                                    )
-                            },
-                        )
-                });
-            if !still {
-                edit_model(win, Model::field_left);
-            }
+            let keyboard = if focus.is_invalid() {
+                Keyboard::Elsewhere
+            } else {
+                Keyboard::Ours(win.state.try_borrow().ok().and_then(|state| {
+                    let panel = state.panel.items.iter().zip(&state.panel.controls);
+                    panel
+                        .filter(|(_, control)| control.window == focus)
+                        .find_map(|(item, _)| match item {
+                            Item::Edit { field, .. } => Some(*field),
+                            _ => None,
+                        })
+                }))
+            };
+            act(win, |session| session.field_left(keyboard));
             LRESULT(0)
         }
         APP_FORGET => {
@@ -847,17 +767,12 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
                 }
                 let _ = SetForegroundWindow(window);
             }
-            // The file is read again only when it changed outside, and never over a dialog or
-            // over what is not saved.
+            // Never read again over a dialog.
             let stale = !win.modal.get()
-                && win.state.try_borrow().is_ok_and(|state| {
-                    !state.pending
-                        && state
-                            .model
-                            .as_ref()
-                            .is_none_or(|m| m.errors.is_empty() && !m.has_typed())
-                        && (state.model.is_none() || settings::changed(&*win.app, &state.seen))
-                });
+                && win
+                    .state
+                    .try_borrow_mut()
+                    .is_ok_and(|mut state| !state.session.shown_again().is_empty());
             if stale {
                 load(win);
                 refresh(win);
@@ -865,8 +780,13 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
             LRESULT(0)
         }
         WM_QUERYENDSESSION => {
-            save_what_is_valid(win);
+            now(win, Session::shutdown);
             LRESULT(1)
+        }
+        APP_DISCARD => {
+            // SAFETY: our own window.
+            let _ = unsafe { DestroyWindow(window) };
+            LRESULT(0)
         }
         WM_CLOSE => {
             close_window(win);
@@ -875,9 +795,7 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
         WM_DESTROY => {
             stop_timer(win);
             // Closing Settings, and so Quit, cancels a download.
-            if let Ok(mut state) = win.state.try_borrow_mut() {
-                stop_download(&mut state);
-            }
+            act(win, Session::destroy);
             drop_icons(window);
             // SAFETY: our own window, and the end of this thread's loop.
             unsafe {
@@ -972,7 +890,7 @@ pub fn borrowed(window: HWND) -> bool {
 /// Whether an edited config is kept for a shutdown.
 #[cfg(test)]
 pub fn holds_valid(window: HWND) -> bool {
-    win(window).is_some_and(|win| win.state.borrow().valid.is_some())
+    win(window).is_some_and(|win| win.state.borrow().session.holds_valid())
 }
 
 /// Whether a control is on screen as far as its window knows.

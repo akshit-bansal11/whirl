@@ -1,5 +1,6 @@
 //! What the keys, the buttons and the fields do.
 
+use super::super::form::{self, Recording};
 use super::*;
 
 fn held(key: i32) -> bool {
@@ -27,10 +28,7 @@ pub(super) fn recorder(state: &State, window: HWND) -> Option<Field> {
         .zip(&state.panel.controls)
         .filter(|(_, control)| control.window == window)
         .find_map(|(item, _)| match item {
-            Item::Edit {
-                field: field @ (Field::Shortcut | Field::Keys | Field::StepKeys(_)),
-                ..
-            } => Some(*field),
+            Item::Edit { field, .. } if field.is_recorder() => Some(*field),
             _ => None,
         })
 }
@@ -61,20 +59,18 @@ pub fn before_dialog(window: HWND, message: &MSG) -> bool {
         .ok()
         .and_then(|state| recorder(&state, message.hwnd));
     if let Some(field) = recording {
-        const TAB: u32 = 0x9;
-        const ESCAPE: u32 = 0x1b;
-        const F4: u32 = 0x73;
-        if key == TAB || (key == F4 && alt) {
-            return false;
-        }
-        if key == ESCAPE {
-            // SAFETY: moves on from our own control.
-            unsafe {
-                if let Ok(next) = GetNextDlgTabItem(window, Some(message.hwnd), false) {
-                    let _ = SetFocus(Some(next));
+        match form::recording(key, alt) {
+            Recording::Pass => return false,
+            Recording::Next => {
+                // SAFETY: moves on from our own control.
+                unsafe {
+                    if let Ok(next) = GetNextDlgTabItem(window, Some(message.hwnd), false) {
+                        let _ = SetFocus(Some(next));
+                    }
                 }
+                return true;
             }
-            return true;
+            Recording::Take => {}
         }
         let scan = ((message.lParam.0 >> 16) & 0xff) as u8;
         let extended = message.lParam.0 & (1 << 24) != 0;
@@ -83,9 +79,14 @@ pub fn before_dialog(window: HWND, message: &MSG) -> bool {
         }
         return true;
     }
-    // A held Enter or Escape presses nothing more. In a field of several lines Enter is a new line.
+    // A held Enter, Escape or Delete presses nothing more. In a field of several lines Enter is
+    // a new line, and in any field Delete goes on deleting.
     let repeated = message.lParam.0 & (1 << 30) != 0;
-    if repeated && (key == 0x1b || (key == 0xd && !paragraph(message.hwnd))) {
+    if repeated
+        && (key == 0x1b
+            || (key == 0xd && !paragraph(message.hwnd))
+            || (key == 0x2e && class_of(message.hwnd) != "Edit"))
+    {
         return true;
     }
     // Enter and Escape belong to an open list. The dialog keys would take Enter from it.
@@ -167,15 +168,11 @@ pub fn follow_focus(window: HWND) {
 
 /// A shortcut pressed in a recorder field.
 pub(super) fn chord(win: &Win, field: Field, mods: [bool; 4], code: &str) {
-    if mods == [true, false, false, false] && code == "KeyZ" {
-        // Left to Undo, as everywhere.
-        return undo(win);
-    }
-    edit_model(win, |model| form::record(model, field, mods, code));
+    act(win, |session| session.record(field, mods, code));
 }
 
 pub(super) fn undo(win: &Win) {
-    edit_model(win, Model::undo);
+    act(win, Session::undo);
 }
 
 /// Whether this tells of a row that was chosen, not only passed over in an open list.
@@ -194,12 +191,9 @@ pub(super) fn command(win: &Win, id: usize, code: u32, control: HWND) {
     }
     match (id, code) {
         (ID_ENTER, CLICKED) => return enter(win),
-        (ID_KEEP, CLICKED) => return keep_editing(win),
-        (ID_DISCARD, CLICKED) => {
-            // SAFETY: our own window.
-            let _ = unsafe { DestroyWindow(win.window) };
-            return;
-        }
+        (ID_KEEP, CLICKED) => return act(win, Session::keep_editing),
+        // Posted: destroyed here, the button would go while its own click is being handled.
+        (ID_DISCARD, CLICKED) => return post(win.window, APP_DISCARD, 0, 0),
         (ID_ESCAPE, CLICKED) => return escape(win),
         (ID_UNDO, CLICKED) => return undo(win),
         (ID_RELOAD, CLICKED) => {
@@ -232,10 +226,7 @@ pub(super) fn command(win: &Win, id: usize, code: u32, control: HWND) {
             .find_map(|column| column.control(id))?;
         match item {
             Item::Button { cmd, .. } if code == CLICKED => Some(Told::Press(*cmd)),
-            Item::Edit { field, .. }
-                if code == EN_CHANGE
-                    && !matches!(field, Field::Shortcut | Field::Keys | Field::StepKeys(_)) =>
-            {
+            Item::Edit { field, .. } if code == EN_CHANGE && !field.is_recorder() => {
                 Some(Told::Field(*field))
             }
             Item::Choice { field, .. } if chosen(code, control) => Some(Told::Field(*field)),
@@ -261,220 +252,42 @@ pub(super) fn command(win: &Win, id: usize, code: u32, control: HWND) {
         },
         _ => Value::Index(usize::from(send(control, BM_GETCHECK, 0, 0) == 1)),
     };
-    match (field, value) {
-        (Field::Autostart, Value::Index(on)) => {
-            let result = win.app.set_autostart(on == 1);
-            edit_model(win, |m| match result {
-                Ok(()) => {
-                    m.autostart = on == 1;
-                    m.autostart_error = None;
-                }
-                Err(e) => m.autostart_error = Some(e),
-            });
-        }
-        (Field::OutputFolder, Value::Index(2)) => {
-            // Not borrowed: the dialog runs its own messages.
-            match pick(win, true) {
-                Some(folder) => edit_model(win, |m| pages::set_folder(m, folder)),
-                None => post(win.window, APP_REFRESH, 0, 0),
-            }
-        }
-        (field, value) => edit_model(win, |m| form::change(m, field, value)),
-    }
+    act(win, |session| session.change(field, value));
 }
 
 /// The file or folder dialog. None also when the window went away while it was open.
-fn pick(win: &Win, folder: bool) -> Option<String> {
+pub(super) fn pick(win: &Win, folder: bool) -> Option<String> {
     let window = win.window;
     win.modal.set(true);
     let picked = system::pick(window, folder);
     win.modal.set(false);
+    // What was left out while the dialog was open.
+    post(window, APP_REFRESH, 0, 0);
+    // Posted: the click that opened the dialog is still being handled.
+    let dpi = win.waiting_dpi.replace(0);
+    if dpi != 0 {
+        post(window, WM_DPICHANGED, dpi as usize, 0);
+    }
+    if win.closing.replace(false) {
+        // SAFETY: our own timer.
+        let _ = unsafe { KillTimer(Some(window), DIALOG_TIMER) };
+        post(window, WM_CLOSE, 0, 0);
+    }
     // SAFETY: only asks whether the handle is still a window.
     picked.filter(|_| unsafe { IsWindow(Some(window)) }.as_bool())
 }
 
-/// Escape closes what is open, and the window when nothing is.
+/// Escape ends a drag first, then closes what is open, and the window when nothing is.
 fn escape(win: &Win) {
     if cancel_drag(win) {
         return;
     }
-    let (asking, open) = {
-        let Ok(state) = win.state.try_borrow() else {
-            return;
-        };
-        let open = state
-            .model
-            .as_ref()
-            .is_some_and(|m| m.icons || m.new_wheel.is_some() || m.confirm_reset);
-        (state.asking, open)
-    };
-    if asking {
-        // The second Escape gives up what was only half typed.
-        let typed = win
-            .state
-            .try_borrow()
-            .is_ok_and(|s| !s.pending && s.model.as_ref().is_some_and(Model::has_typed));
-        if typed {
-            // SAFETY: our own window.
-            let _ = unsafe { DestroyWindow(win.window) };
-            return;
-        }
-        return keep_editing(win);
-    }
-    if open {
-        return edit_model(win, |m| {
-            m.icons = false;
-            m.new_wheel = None;
-            m.confirm_reset = false;
-        });
-    }
-    // Posted, not called: this may run with the key still in hand. Closing writes what waits to
-    // be saved, and asks about what cannot be.
-    post(win.window, WM_CLOSE, 0, 0);
+    act(win, Session::escape);
 }
 
 /// What a button does.
 pub(super) fn run(win: &Win, cmd: Cmd) {
-    match cmd {
-        Cmd::Retry => {
-            load(win);
-            post(win.window, APP_REFRESH, 0, 0);
-        }
-        Cmd::Wheel(i) => edit_model(win, |m| {
-            if let Some(id) = m.wheel_ids().get(i) {
-                m.new_wheel = None;
-                m.show_wheel(id.clone());
-            }
-        }),
-        Cmd::NewWheel => edit_model(win, |m| {
-            m.page = Page::Wheels;
-            m.icons = false;
-            m.message = None;
-            m.new_wheel = Some(Default::default());
-        }),
-        Cmd::General | Cmd::Converter | Cmd::Addons => {
-            edit_model(win, |m| {
-                m.page = match cmd {
-                    Cmd::General => Page::General,
-                    Cmd::Converter => Page::Converter,
-                    _ => Page::Addons,
-                };
-                // Something may have changed in the folder since.
-                m.addons.scan();
-                m.confirm_reset = false;
-                m.new_wheel = None;
-            });
-            if let Ok(mut state) = win.state.try_borrow_mut() {
-                state.panel.top();
-            }
-        }
-        Cmd::Add(tile) => edit_model(win, |m| {
-            // A click puts it in the selected place, if that is free.
-            if !m.hub && m.face().is_none() {
-                m.add(tile, m.sel);
-            } else {
-                m.message =
-                    Some("Drag it onto the wheel, or choose an empty slot first.".to_owned());
-            }
-        }),
-        Cmd::Bin => edit_model(win, |m| {
-            if m.face().is_some() {
-                m.delete(m.sel);
-            } else {
-                m.message = Some("Drag something here to delete it.".to_owned());
-            }
-        }),
-        Cmd::More => edit_model(win, |m| m.more = !m.more),
-        Cmd::Duplicate => edit_model(win, Model::duplicate),
-        Cmd::Delete => edit_model(win, |m| m.delete(m.sel)),
-        Cmd::DeleteWheel => edit_model(win, |m| {
-            let wheel = m.wheel.clone();
-            m.editor.apply(None, |c| editor::remove_wheel(c, &wheel));
-            m.hub = false;
-        }),
-        Cmd::Icons => edit_model(win, |m| {
-            m.icons = !m.icons;
-            m.search.clear();
-        }),
-        Cmd::Automatic => edit_model(win, Model::automatic),
-        Cmd::ChooseIcon => {
-            if let Some(path) = pick(win, false) {
-                import_file(win, &path);
-            }
-        }
-        Cmd::PasteSvg => {
-            let text = system::clipboard_text(&win.look, win.window);
-            if text.contains("<svg") {
-                import(win, text.into_bytes(), true);
-            } else {
-                edit_model(win, |m| {
-                    m.message = Some("The clipboard holds no SVG.".to_owned());
-                });
-            }
-        }
-        Cmd::BrowseFile(step) | Cmd::BrowseFolder(step) => {
-            if let Some(path) = pick(win, matches!(cmd, Cmd::BrowseFolder(_))) {
-                edit_model(win, |m| m.set_value(step, path, false));
-            }
-        }
-        Cmd::AddStep => edit_model(win, Model::add_step),
-        Cmd::RemoveStep => edit_model(win, Model::remove_step),
-        Cmd::NewEveryday => edit_model(win, |m| {
-            m.new_wheel = None;
-            m.new_everyday_wheel();
-        }),
-        Cmd::NewForApp => {
-            let programs = win.app.programs();
-            edit_model(win, |m| {
-                m.programs = programs;
-                if let Some(new) = &mut m.new_wheel {
-                    new.for_app = true;
-                }
-            });
-        }
-        Cmd::BrowseProgram => {
-            let name = pick(win, false).and_then(|path| {
-                std::path::Path::new(&path)
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .map(str::to_lowercase)
-            });
-            if let Some(name) = name {
-                edit_model(win, |m| {
-                    if !m.programs.contains(&name) {
-                        m.programs.push(name.clone());
-                    }
-                    if let Some(new) = &mut m.new_wheel {
-                        new.program = name;
-                    }
-                });
-            }
-        }
-        Cmd::CreateForApp => edit_model(win, Model::new_app_wheel),
-        Cmd::Cancel => edit_model(win, |m| m.new_wheel = None),
-        Cmd::Reset => edit_model(win, |m| m.confirm_reset = true),
-        Cmd::ResetNo => edit_model(win, |m| m.confirm_reset = false),
-        Cmd::ResetYes => edit_model(win, |m| {
-            m.confirm_reset = false;
-            m.editor.apply(None, |c| {
-                let first = whirl_core::defaults::defaults();
-                c.sets = first.sets;
-                c.text = first.text;
-                c.apps = first.apps;
-            });
-        }),
-        Cmd::AllOptions => edit_model(win, |m| m.all_options = !m.all_options),
-        Cmd::Addon(i) => {
-            edit_model(win, |m| m.addons.press(i));
-            // What was removed is checked again if it comes back.
-            crate::addons::forget();
-            pump(win);
-        }
-        Cmd::AddonUpdate(i) => {
-            edit_model(win, |m| m.addons.download(i));
-            pump(win);
-        }
-    }
+    act(win, |session| session.press(cmd));
 }
 
 /// Enter on the wheel opens a submenu, on an icon picks it, on a button presses it.
@@ -486,7 +299,7 @@ fn enter(win: &Win) {
         .try_borrow()
         .is_ok_and(|state| state.top.canvas == focus);
     if canvas {
-        return edit_model(win, |m| canvas::key(m, 0xd, false));
+        return act(win, |session| session.key(wheel::keys::ENTER, false));
     }
     match class_of(focus).as_str() {
         "Button" => {
@@ -495,7 +308,7 @@ fn enter(win: &Win) {
         "ListBox" => {
             send(focus, WM_KEYDOWN, 0xd, 0);
         }
-        "Edit" => edit_model(win, Model::field_left),
+        "Edit" => act(win, Session::enter_field),
         _ => {}
     }
 }

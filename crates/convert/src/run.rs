@@ -2,17 +2,19 @@
 
 use std::cell::{Cell, RefCell};
 use std::io::BufRead;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
+use crate::docs::archive::{mark, mark_of};
 use crate::{
     Choice, Ctx, Error, FAMILIES, Family, Input, Job, Kind, LIMITS, Offer, Setting, Settings,
 };
+use whirl_core::config::SLOTS;
 
-const SLOTS: usize = 8;
 /// The most bytes of settings that are read.
 const SETTINGS_LIMIT: u64 = 1 << 20;
 
@@ -73,7 +75,9 @@ fn offers(kinds: &[Kind], count: usize) -> Vec<(&'static Family, Offer)> {
     all
 }
 
-/// The JSON of the wheel: the pages Formats, More and Tools, each only if it has items.
+/// The JSON of the wheel. The conversions, which make another kind of file, are on "Convert" and
+/// "Convert 2"; the edits, which keep the kind, on "Edit" and "Edit 2". A page is there only if
+/// it has items. No family offers more than two pages of either (see the tests).
 pub fn menu(extensions: &[&str], count: usize) -> String {
     menu_for(extensions, count, &[])
 }
@@ -83,24 +87,26 @@ pub fn menu_for(extensions: &[&str], count: usize, files: &[PathBuf]) -> String 
     let kinds: Vec<Kind> = extensions.iter().map(|e| Kind::new(e)).collect();
     let mut all: Vec<Offer> = offers(&kinds, count).into_iter().map(|(_, o)| o).collect();
     crate::picture::upscale::size_up(&mut all, files);
-    let (tools, formats): (Vec<Offer>, Vec<Offer>) = all
-        .into_iter()
-        .map(|mut offer| {
-            offer.options.truncate(SLOTS);
-            offer
-        })
-        .partition(|o| o.tool);
-    let mut formats = formats.into_iter();
-    let pages = [
-        ("Formats", formats.by_ref().take(SLOTS).collect()),
-        ("More", formats.take(SLOTS).collect()),
-        ("Tools", tools.into_iter().take(SLOTS).collect()),
-    ];
-    let pages: Vec<Page> = pages
-        .into_iter()
-        .map(|(title, items): (_, Vec<Offer>)| Page { title, items })
-        .filter(|p| !p.items.is_empty())
-        .collect();
+    let (edits, conversions): (Vec<Offer>, Vec<Offer>) = all.into_iter().partition(|o| o.tool);
+    let mut pages = Vec::new();
+    for (titles, list) in [
+        (["Convert", "Convert 2"], conversions),
+        (["Edit", "Edit 2"], edits),
+    ] {
+        // A second page only when one cannot hold them, and never for a single entry.
+        let first = if list.len() > SLOTS {
+            SLOTS.min(list.len() - 2)
+        } else {
+            list.len()
+        };
+        let mut list = list.into_iter();
+        for (title, count) in titles.into_iter().zip([first, SLOTS]) {
+            let items: Vec<Offer> = list.by_ref().take(count).collect();
+            if !items.is_empty() {
+                pages.push(Page { title, items });
+            }
+        }
+    }
     json!({ "pages": pages }).to_string()
 }
 
@@ -135,6 +141,18 @@ pub fn settings_list() -> String {
     Value::Array(list).to_string()
 }
 
+/// A request for something that is not offered. macOS and Linux leave out what they cannot make,
+/// so the sentence names the system.
+fn refused(text: &str) -> Error {
+    Error::new(if cfg!(windows) {
+        text.to_owned()
+    } else if cfg!(target_os = "macos") {
+        format!("{text} on macOS")
+    } else {
+        format!("{text} on Linux")
+    })
+}
+
 /// The choice with this id that can be run: one without choices of its own, at either level.
 fn choice<'a>(options: &'a [Choice], id: &str) -> Option<&'a Choice> {
     options.iter().find_map(|c| {
@@ -144,6 +162,37 @@ fn choice<'a>(options: &'a [Choice], id: &str) -> Option<&'a Choice> {
             choice(&c.options, id)
         }
     })
+}
+
+/// Whether a result of this format can carry something active, and so gets the mark of its inputs.
+/// The question is whether the program that usually opens it can run something from the content:
+/// in archives (CBZ is a ZIP, and so are 3MF and KMZ), web pages and SVG, XML and what is written
+/// in it, Office formats, sheets as text (Excel runs their formulas), Markdown, PDF, e-books,
+/// fonts (their instructions are copied), SAMI and ASS subtitles, contacts, calendars, maps,
+/// drawings and Windows Media. Where in doubt, it can. Raster pictures, sound, video, other
+/// subtitles, plain text, plain data and meshes cannot: Whirl has written every byte of those anew,
+/// and a mark would only bring needless warnings. A new format has to be put here; until then it
+/// counts as active.
+fn known(format: &str) -> Option<bool> {
+    Some(match format {
+        "zip" | "7z" | "rar" | "tar" | "tar.gz" | "tgz" | "tar.bz2" | "tar.xz" | "tar.zst"
+        | "gz" | "bz2" | "xz" | "zst" | "iso" | "cab" | "cbz" | "3mf" | "kmz" | "html" | "svg"
+        | "svgz" | "xml" | "epub" | "mobi" | "docx" | "xlsx" | "pptx" | "odt" | "ods" | "odp"
+        | "rtf" | "csv" | "tsv" | "md" | "pdf" | "ttf" | "otf" | "woff" | "woff2" | "smi"
+        | "ass" | "ssa" | "ttml" | "vcf" | "ics" | "kml" | "gpx" | "dxf" | "wma" => true,
+        "jpg" | "png" | "apng" | "webp" | "gif" | "bmp" | "tiff" | "ico" | "icns" | "jp2"
+        | "tga" | "qoi" | "jxl" | "heic" | "avif" => false,
+        "mp4" | "m4v" | "mov" | "mkv" | "webm" | "avi" | "mp3" | "m4a" | "m4r" | "wav" | "flac"
+        | "ogg" | "opus" | "aac" | "ac3" | "aiff" => false,
+        "srt" | "vtt" | "lrc" | "txt" | "json" | "jsonl" | "yaml" | "toml" | "geojson" | "stl"
+        | "obj" | "ply" | "glb" | "gltf" => false,
+        _ => return None,
+    })
+}
+
+/// Whether this result gets the mark of the inputs. A folder holds extracted files.
+fn carries_mark(output: &Path) -> bool {
+    output.is_dir() || known(Kind::of(output).ext()).unwrap_or(true)
 }
 
 /// Runs the offer `to` on the files. Every line given to `emit` is one JSON event:
@@ -161,11 +210,14 @@ pub fn run(
     let (family, offer) = offers(&kinds, files.len())
         .into_iter()
         .find(|(_, o)| o.id == to)
-        .ok_or_else(|| Error::new("These files cannot be converted like that"))?;
+        .ok_or_else(|| refused("These files cannot be converted like that"))?;
+    if let Some(why) = &offer.off {
+        return Err(Error::new(why.clone()));
+    }
     let join = match option {
         Some(id) => {
             choice(&offer.options, id)
-                .ok_or_else(|| Error::new("That option is not known"))?
+                .ok_or_else(|| refused("That option is not known"))?
                 .join
         }
         None if offer.choose => return Err(Error::new("Choose one of the options")),
@@ -210,14 +262,26 @@ pub fn run(
                 list: family.settings,
             },
         };
-        let result = (family.run)(&job, &ctx).and_then(|outputs| {
+        let run = || guarded(|| (family.run)(&job, &ctx));
+        let made = mark_of(inputs).and_then(|note| Ok((note, run()?)));
+        let result = made.and_then(|(note, outputs)| {
             // Only what is really there and inside the output folder is called done.
             let good = !outputs.is_empty()
                 && outputs
                     .iter()
                     .all(|o| o.parent() == Some(out) && o.symlink_metadata().is_ok());
-            good.then_some(outputs)
-                .ok_or_else(|| Error::new("Nothing could be saved"))
+            let outputs = good
+                .then_some(outputs)
+                .ok_or_else(|| Error::new("Nothing could be saved"))?;
+            for output in outputs.iter().filter(|o| carries_mark(o)) {
+                mark(output, note.as_deref()).inspect_err(|_| {
+                    for output in &outputs {
+                        let _ = std::fs::remove_file(output);
+                        let _ = std::fs::remove_dir_all(output);
+                    }
+                })?;
+            }
+            Ok(outputs)
         });
         match result {
             Ok(outputs) => {
@@ -242,9 +306,31 @@ pub fn run(
     failed.map_or(Ok(()), Err)
 }
 
+/// A panic in a parser fails its own file, not the ones after it.
+fn guarded<T>(run: impl FnOnce() -> Result<T, Error>) -> Result<T, Error> {
+    catch_unwind(AssertUnwindSafe(run))
+        .unwrap_or_else(|_| Err(Error::new("The file could not be converted")))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use whirl_core::config::{MAX_CHILDREN, MAX_OPTIONS};
+
+    #[test]
+    fn a_panic_fails_one_file_and_the_next_is_still_done() {
+        let made: Vec<bool> = [true, false]
+            .into_iter()
+            .map(|broken| {
+                guarded(|| {
+                    assert!(!broken, "a parser gave up");
+                    Ok(())
+                })
+                .is_ok()
+            })
+            .collect();
+        assert_eq!(made, [false, true]);
+    }
 
     #[test]
     fn settings_are_read_whole_or_not_at_all() {
@@ -299,22 +385,27 @@ mod tests {
             .expect("pages")
             .last()
             .expect("page");
-        assert_eq!(tools["title"], "Tools");
+        assert_eq!(tools["title"], "Edit");
         assert_eq!(tools["items"][0]["id"], "format");
     }
 
     /// Whirl draws only the icons it has.
     #[test]
     fn every_icon_offered_is_one_whirl_has() {
-        let have = include_str!("../../../src-tauri/src/icons.rs");
+        let have = include_str!("../../core/src/library_names.rs");
         let kinds = "jpg png gif webp bmp tiff ico heic avif jxl svg pdf mp4 mkv mov webm avi mp3 \
                      m4a wav flac ogg srt ass vtt docx odt rtf eml md html txt epub fb2 mobi azw3 \
                      cbz pptx odp xlsx xls ods csv tsv json jsonl yaml toml xml zip 7z rar tar \
                      tar.gz tar.bz2 gz bz2 iso cab ttf otf woff woff2 stl obj geojson gpx vcf ics";
         for ext in kinds.split_whitespace() {
             for (_, offer) in offers(&[Kind::new(ext), Kind::new(ext)], 2) {
-                let entry = format!("\"{}\",", offer.icon);
-                assert!(have.contains(&entry), "{ext}: no icon {}", offer.icon);
+                let inner = offer.options.iter().flat_map(|c| &c.options);
+                let choices = offer.options.iter().chain(inner).filter_map(|c| c.icon);
+                for icon in choices.chain([offer.icon]) {
+                    let name = icon.strip_prefix("lib:").expect("a library icon");
+                    let entry = format!("(\"{name}\",");
+                    assert!(have.contains(&entry), "{ext}: no icon {icon}");
+                }
             }
         }
     }
@@ -322,6 +413,30 @@ mod tests {
     #[test]
     fn nothing_for_an_unknown_kind() {
         assert_eq!(menu(&["nothing"], 1), r#"{"pages":[]}"#);
+    }
+
+    #[test]
+    fn every_format_offered_is_in_the_table_of_marks() {
+        // Entries named for what they do, not for a format.
+        let other = [
+            "compress",
+            "extract",
+            "audio",
+            "frames",
+            "subtitles",
+            "pictures",
+        ];
+        for ext in KNOWN.split_whitespace() {
+            for count in [1, 2] {
+                for (_, offer) in offers(&vec![Kind::new(ext); count], count) {
+                    if !offer.tool && !other.contains(&offer.id) {
+                        assert!(known(offer.id).is_some(), "{ext}: {}", offer.id);
+                    }
+                }
+            }
+        }
+        assert!(carries_mark(Path::new("a.unheard-of")));
+        assert!(!carries_mark(Path::new("a.png")));
     }
 
     #[test]
@@ -351,8 +466,9 @@ mod tests {
             .map(|p| {
                 let items = list(&p["items"]);
                 for item in &items {
-                    assert!(item["options"].as_array().is_none_or(|o| o.len() <= SLOTS));
+                    ring(&item["options"]);
                 }
+                distinct(&items);
                 (
                     text(&p["title"]),
                     items.iter().map(|i| text(&i["label"])).collect(),
@@ -361,11 +477,113 @@ mod tests {
             .collect()
     }
 
+    /// The entries of one page or ring are at most ten and their icons all differ.
+    fn distinct(entries: &[Value]) {
+        assert!(entries.len() <= SLOTS, "{entries:?}");
+        let mut icons: Vec<&str> = entries
+            .iter()
+            .map(|e| e["icon"].as_str().expect("an icon of its own"))
+            .collect();
+        icons.sort_unstable();
+        icons.dedup();
+        assert_eq!(icons.len(), entries.len(), "an icon twice: {entries:?}");
+    }
+
+    fn ring(options: &Value) {
+        if let Some(options) = options.as_array() {
+            distinct(options);
+            for option in options {
+                let third = option["options"].as_array();
+                assert!(third.is_none_or(|t| t.len() <= MAX_OPTIONS), "{option:?}");
+                ring(&option["options"]);
+            }
+        }
+    }
+
     fn page(extensions: &[&str], count: usize, title: &str) -> Vec<String> {
         pages(extensions, count)
             .into_iter()
             .find(|p| p.0 == title)
             .map_or_else(Vec::new, |p| p.1)
+    }
+
+    /// Every label of every menu, at every place of a wheel, is inside its slice; those of the
+    /// slots are not even cut.
+    #[test]
+    fn every_label_offered_stays_inside_its_slice() {
+        use std::collections::BTreeSet;
+        use whirl_core::geometry::{
+            child_arc, child_holds, hub_name, ring_label, slot_holds, slot_label, text_width,
+        };
+
+        fn options(value: &Value, into: &mut BTreeSet<String>) {
+            for option in value.as_array().into_iter().flatten() {
+                into.insert(option["label"].as_str().expect("label").to_owned());
+                options(&option["options"], into);
+            }
+        }
+
+        let (mut slots, mut children) = (BTreeSet::new(), BTreeSet::new());
+        for extension in KNOWN.split_whitespace() {
+            for count in [1, 2] {
+                let extensions = vec![extension; count];
+                let menu: Value = serde_json::from_str(&menu(&extensions, count)).expect("JSON");
+                for page in menu["pages"].as_array().expect("pages") {
+                    for item in page["items"].as_array().expect("items") {
+                        slots.insert(item["label"].as_str().expect("label").to_owned());
+                        options(&item["options"], &mut children);
+                    }
+                }
+            }
+        }
+        // The middle of the wheel shows every name of a slot whole.
+        for label in &slots {
+            let at = hub_name(label, &mut text_width);
+            let shown = format!("{} {}", at.text, at.more);
+            assert_eq!(shown.trim_end(), label);
+        }
+        for label in &children {
+            assert!(hub_name(label, &mut text_width).font >= 11.0);
+        }
+        for n in 1..=SLOTS {
+            let width = 360.0 / n as f64;
+            for i in 0..n {
+                let a0 = (i as f64 - 0.5) * width;
+                let a1 = a0 + width - if n > 1 { 0.0 } else { 0.05 };
+                for label in &slots {
+                    let at = slot_label(a0, a1, label, &mut text_width);
+                    assert!(slot_holds(&at, a0, a1, &mut text_width), "{n}/{i}: {at:?}");
+                    let shown = format!("{} {}", at.text, at.more);
+                    assert_eq!(shown.trim_end(), label, "{n}/{i}");
+                }
+                for count in 1..=MAX_CHILDREN {
+                    let arc = child_arc(i, n, count);
+                    let (a0, a1) = (arc.start - arc.width / 2.0, arc.start + arc.width / 2.0);
+                    for label in &children {
+                        let at = ring_label(a0, a1, label, &mut text_width);
+                        assert!(child_holds(&at, a0, a1, &mut text_width), "{n}/{i}: {at:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// Nothing is left out, and no conversion comes after an edit.
+    fn complete(extensions: &[&str], count: usize) {
+        let kinds: Vec<Kind> = extensions.iter().map(|e| Kind::new(e)).collect();
+        let pages = pages(extensions, count);
+        let shown: usize = pages.iter().map(|p| p.1.len()).sum();
+        assert_eq!(
+            shown,
+            offers(&kinds, count).len(),
+            "{extensions:?}: {pages:?}"
+        );
+        let order: Vec<&str> = pages.iter().map(|p| p.0.as_str()).collect();
+        let expected: Vec<&str> = ["Convert", "Convert 2", "Edit", "Edit 2"]
+            .into_iter()
+            .filter(|title| order.contains(title))
+            .collect();
+        assert_eq!(order, expected, "{extensions:?}");
     }
 
     #[test]
@@ -386,6 +604,7 @@ mod tests {
             assert!(claims.len() <= 1, "{ext} is claimed by families {claims:?}");
             for count in [1, 2] {
                 let kinds = vec![ext; count];
+                complete(&kinds, count);
                 let pages = pages(&kinds, count);
                 println!("{ext} x{count}: {pages:?}");
                 let mut labels: Vec<_> = pages.iter().flat_map(|p| p.1.clone()).collect();
@@ -393,7 +612,6 @@ mod tests {
                 labels.sort();
                 labels.dedup();
                 assert_eq!(labels.len(), all, "{ext}: a label twice");
-                assert!(pages.len() <= 3 && pages.iter().all(|p| p.1.len() <= SLOTS));
                 let ids: Vec<_> = offers(&[Kind::new(ext)], count)
                     .iter()
                     .map(|(_, o)| o.id)
@@ -405,17 +623,47 @@ mod tests {
         }
     }
 
+    /// Several files of different kinds together.
+    #[test]
+    fn mixed_drops_drop_nothing() {
+        let known: Vec<&str> = KNOWN.split_whitespace().collect();
+        for pair in known.windows(2) {
+            complete(pair, 2);
+        }
+    }
+
     #[test]
     fn the_most_useful_come_first() {
-        assert_eq!(page(&["jpg"], 1, "Formats")[..3], ["PNG", "WEBP", "PDF"]);
+        assert_eq!(page(&["jpg"], 1, "Convert")[..3], ["PNG", "WEBP", "PDF"]);
+        // Linux with a glibc too old for Cisco's library has no H.264: no MP4, nothing to share.
+        // A newer one shows them, switched off until the library is downloaded.
+        let linux = cfg!(target_os = "linux") && !whirl_core::addons::h264_possible();
+        for ext in ["mp4", "mov"] {
+            let convert = page(&[ext], 1, "Convert");
+            if linux {
+                assert_eq!(convert[..2], ["GIF", "MP3"]);
+            } else {
+                assert_eq!(convert[..3], ["MP4", "GIF", "MP3"]);
+            }
+        }
+        if cfg!(any(windows, target_os = "macos")) {
+            assert_eq!(page(&["pdf"], 1, "Convert")[..2], ["JPG", "DOCX"]);
+        }
+        let mut edits = vec![
+            "Compress",
+            "For sharing",
+            "Resize",
+            "Rotate",
+            "Flip",
+            "Mute",
+            "Speed",
+        ];
+        if linux {
+            edits.retain(|e| *e != "For sharing");
+        }
+        assert_eq!(page(&["mp4"], 1, "Edit"), edits);
         assert_eq!(
-            page(&["mp4"], 1, "Formats")[..3],
-            ["MP4 smaller", "GIF", "MP3"]
-        );
-        assert_eq!(page(&["mov"], 1, "Formats")[..3], ["MP4", "GIF", "MP3"]);
-        assert_eq!(page(&["pdf"], 1, "Formats")[..2], ["JPG", "DOCX"]);
-        assert_eq!(
-            page(&["pdf", "pdf"], 2, "Tools")[..2],
+            page(&["pdf", "pdf"], 2, "Edit")[..2],
             ["Merge", "Split pages"]
         );
     }
@@ -424,7 +672,7 @@ mod tests {
     fn a_mixed_drop_offers_only_what_takes_all() {
         let mixed: Vec<&str> = KNOWN.split_whitespace().step_by(5).take(20).collect();
         assert_eq!(mixed.len(), 20);
-        assert_eq!(page(&mixed, 20, "Tools"), ["ZIP", "7Z"]);
+        assert_eq!(page(&mixed, 20, "Convert"), ["ZIP", "7Z"]);
         assert_eq!(pages(&mixed, 20).len(), 1);
     }
 }

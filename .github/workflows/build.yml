@@ -37,6 +37,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         with:
+          save-if: ${{ github.ref == 'refs/heads/next' || github.ref == 'refs/heads/wheel-ten' }}
           shared-key: smoke-release
           cache-on-failure: true
 
@@ -119,6 +120,16 @@ jobs:
             if ($text -match '(?i)webview2loader|embeddedbrowserwebview|vcruntime\d+\.dll|msvcp\d+\.dll|api-ms-win-crt') { throw "$exe names $($Matches[0])" }
           }
 
+      # What Windows must export for the programs to start at all, for the oldest version promised.
+      - name: List the imported functions
+        shell: pwsh
+        run: |
+          $dumpbin = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -find '**\Hostx64\x64\dumpbin.exe' | Select-Object -First 1
+          foreach ($exe in 'target/release/whirl.exe', 'target/release/whirl-convert.exe', 'media-out/whirl-media.exe') {
+            & $dumpbin /nologo /imports $exe
+            if ($LASTEXITCODE) { throw "dumpbin failed on $exe" }
+          }
+
       - name: Install, measure, upgrade and uninstall
         shell: pwsh
         run: ./e2e/package-check.ps1 -Setup (Get-Item dist-installer/*-setup.exe).FullName
@@ -130,4 +141,35 @@ jobs:
             dist-installer/*-setup.exe
             dist-installer/*-media-sources.zip
             dist-installer/SHA256SUMS
+
+      # package-check.ps1 compares the installed notices with this file.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notices
+          path: THIRD-PARTY-NOTICES.txt
+
+  # The same installer on the oldest Windows GitHub offers: Server 2022, build 20348. Not Windows 10.
+  installer-2022:
+    name: installer (windows-2022)
+    needs: installer
+    if: ${{ !cancelled() && needs.installer.result == 'success' }}
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installer
+          path: dist-installer
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: notices
+
+      - name: Install, measure, upgrade and uninstall
+        shell: pwsh
+        run: ./e2e/package-check.ps1 -NoBuild -Setup (Get-Item dist-installer/*-setup.exe).FullName
 

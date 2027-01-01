@@ -9,16 +9,14 @@
 pub mod addons;
 pub mod auto_icons;
 mod autostart;
+mod clip;
 mod context;
 pub mod converter;
 mod drag;
 mod drop_target;
 mod escape;
-mod icons;
 mod input;
-mod library_icons;
-mod logfile;
-mod motion;
+mod launched;
 pub mod own_icons;
 mod paint;
 mod run;
@@ -30,12 +28,13 @@ mod shell_hotkey;
 mod shell_instance;
 mod shell_tray;
 mod shell_window;
-mod svg;
 mod ui;
 mod uia;
 mod video;
 mod wheel;
 mod window;
+
+pub(crate) use whirl_app::{library_icons, logfile, motion, svg};
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -162,7 +161,7 @@ fn start() -> bool {
     let created = data_dir().is_some_and(|dir| !dir.join("config.json").exists());
     let loaded = load_config();
     let hotkey = loaded.config.hotkey.clone();
-    let state = STATE.get_or_init(|| wheel::AppState::new(loaded, Box::new(Shell)));
+    let state = STATE.get_or_init(|| wheel::new(loaded, Box::new(Shell)));
     // Before the shortcut, so that a press with a file held finds the drop target.
     if let Err(e) = wheel::create(state) {
         tracing::error!("no wheel window: {e}");

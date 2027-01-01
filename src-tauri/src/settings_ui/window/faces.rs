@@ -18,11 +18,12 @@ use windows::Win32::UI::Controls::{
 use windows::Win32::UI::Input::KeyboardAndMouse::GetFocus;
 use windows::Win32::UI::WindowsAndMessaging::{GetParent, GetWindowRect};
 
-use super::super::canvas::{self, Target};
+use super::super::canvas;
 use super::super::controls::{send, text_of};
 use super::super::form::{Cmd, Item, Style, TILES, Tile};
 use super::super::look::{Look, colour};
 use super::{Carried, Win};
+use whirl_app::settings_ui::wheel::Target;
 
 const SOFT: u32 = 0x26262a;
 const HOVER: u32 = 0x303035;
@@ -70,12 +71,12 @@ pub fn face(cmd: Cmd, style: Style, current: bool) -> Face {
             Kind::Tile(tile)
         }
         (Cmd::More, _) => {
-            icon = "LayoutGrid";
+            icon = "lib:more";
             tint = 0xa5a5ab;
             Kind::Soft
         }
         (Cmd::Bin, _) => {
-            icon = "Trash2";
+            icon = "lib:trash";
             tint = 0xa5a5ab;
             Kind::Bin
         }

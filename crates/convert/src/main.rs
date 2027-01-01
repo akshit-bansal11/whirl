@@ -12,7 +12,7 @@ use std::process::ExitCode;
 use serde_json::json;
 use whirl_convert::Error;
 use whirl_convert::addon::{self, Trust};
-use whirl_core::addons::{ADDONS, Line};
+use whirl_core::addons::{Line, here};
 
 const USAGE: &str = "Unknown command";
 
@@ -77,7 +77,7 @@ fn command(args: &[OsString]) -> Result<(), Error> {
             // Sent by whirl.exe when its job holds this program.
             whirl_convert::settings_from(std::io::stdin().lock())?;
             let say = |said: &Line| line(serde_json::to_string(said).unwrap_or_default());
-            addon::get(ADDONS, id, &dir, Trust::Real, &mut |done, total| {
+            addon::get(here(), id, &dir, Trust::Real, &mut |done, total| {
                 say(&Line::Progress { done, total });
             })?;
             say(&Line::Done);
@@ -87,7 +87,7 @@ fn command(args: &[OsString]) -> Result<(), Error> {
             let id = text("--id").ok_or_else(usage)?;
             let dir = PathBuf::from(flag("--dir").ok_or_else(usage)?);
             // On stdout either way: "ok", or why not.
-            out(match addon::check(ADDONS, id, &dir) {
+            out(match addon::check(here(), id, &dir) {
                 Ok(()) => "ok".to_owned(),
                 Err(error) => error.0,
             })
@@ -112,7 +112,57 @@ fn command(args: &[OsString]) -> Result<(), Error> {
     }
 }
 
+/// What the job of whirl.exe does on Windows, as far as this program can do it itself: it ends
+/// with its parent, its children end with it, and it has a memory limit.
+#[cfg(unix)]
+fn hold() {
+    // SAFETY: plain calls about this process, before any other thread or child exists.
+    unsafe {
+        libc::setpgid(0, 0);
+    }
+    #[cfg(target_os = "linux")]
+    // SAFETY: as above. macOS does not enforce `RLIMIT_AS`.
+    unsafe {
+        libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
+        let mut most = libc::rlimit {
+            rlim_cur: 0,
+            rlim_max: 0,
+        };
+        libc::getrlimit(libc::RLIMIT_AS, &mut most);
+        // Only the soft limit: a graphics driver reserves far more, and the engine lifts it.
+        most.rlim_cur = most.rlim_max.min(4 << 30);
+        libc::setrlimit(libc::RLIMIT_AS, &most);
+    }
+    #[cfg(target_os = "macos")]
+    watch_parent();
+}
+
+/// Ends the whole process group when the parent ends.
+#[cfg(target_os = "macos")]
+fn watch_parent() {
+    // SAFETY: plain getters.
+    let (parent, group) = unsafe { (libc::getppid(), libc::getpgrp()) };
+    std::thread::spawn(move || {
+        // SAFETY: one event in and at most one out, both owned here.
+        unsafe {
+            let queue = libc::kqueue();
+            let mut event: libc::kevent = std::mem::zeroed();
+            event.ident = parent as libc::uintptr_t;
+            event.filter = libc::EVFILT_PROC;
+            event.flags = libc::EV_ADD;
+            event.fflags = libc::NOTE_EXIT;
+            let none = std::ptr::null();
+            let mut got: libc::kevent = std::mem::zeroed();
+            if libc::kevent(queue, &event, 1, &mut got, 1, none) == 1 {
+                libc::killpg(group, libc::SIGKILL);
+            }
+        }
+    });
+}
+
 fn main() -> ExitCode {
+    #[cfg(unix)]
+    hold();
     // A panic message of a parser could hold a path or file content.
     std::panic::set_hook(Box::new(|_| {
         line(json!({"event": "error", "message": "The file could not be converted"}).to_string());

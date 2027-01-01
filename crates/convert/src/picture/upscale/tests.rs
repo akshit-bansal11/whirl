@@ -14,6 +14,27 @@ fn picture(path: &Path, w: u32, h: u32) {
     write_png(path, &Img::new(w, h, [10, 20, 30, 255])).expect("png");
 }
 
+#[cfg(windows)]
+fn engine(path: &Path, script: &str) {
+    fs::write(path, format!("@echo off\r\n{script}\r\n")).expect("engine");
+}
+
+#[cfg(unix)]
+fn engine(path: &Path, script: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    let text = format!("#!/bin/sh\n[ \"$1\" = --probe ] && exit 0\n{script}\n");
+    fs::write(path, text).expect("engine");
+    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).expect("engine");
+    // Another test's new process may hold the file open for a moment, and it cannot be run then.
+    while std::process::Command::new(path)
+        .arg("--probe")
+        .status()
+        .is_err()
+    {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 /// A folder with a source, an output folder, and a script as the engine. It writes a copy of the
 /// file beside it that has the name of the output, if there is one.
 struct Bench {
@@ -21,17 +42,17 @@ struct Bench {
 }
 
 impl Bench {
+    #[cfg(windows)]
     const COPY: &str = "if exist \"%~dp0%~nx4\" copy /y \"%~dp0%~nx4\" \"%~4\" >nul\r\n\
                         echo 50.00%%>&2";
+    #[cfg(unix)]
+    const COPY: &str = "cp \"$(dirname \"$0\")/$(basename \"$4\")\" \"$4\" 2>/dev/null\n\
+                        echo 50.00% >&2";
 
     fn new(script: &str) -> Bench {
         let dir = tempfile::tempdir().expect("folder");
         fs::create_dir(dir.path().join("out")).expect("out");
-        fs::write(
-            dir.path().join("engine.cmd"),
-            format!("@echo off\r\n{script}\r\n"),
-        )
-        .expect("engine");
+        engine(&dir.path().join("engine.cmd"), script);
         picture(&dir.path().join("photo.png"), 8, 8);
         Bench { dir }
     }
@@ -74,7 +95,7 @@ impl Bench {
 
 fn size_of(path: &Path) -> (u32, u32) {
     let file = fs::read(path).expect("result");
-    let (img, _) = wic::decode(&file, false, MAX_PIXELS).expect("picture");
+    let (img, _) = system::decode(&file, false, MAX_PIXELS).expect("picture");
     (img.w, img.h)
 }
 
@@ -110,13 +131,14 @@ fn every_amount_ends_at_its_size() {
 
 #[test]
 fn an_engine_that_makes_nothing_or_the_wrong_size_is_a_failure() {
-    let bench = Bench::new("exit /b 0");
+    let bench = Bench::new(if cfg!(windows) { "exit /b 0" } else { "exit 0" });
     assert_eq!(bench.run(4, false).0, Err(NO_PICTURE.to_owned()));
     let bench = Bench::new(Bench::COPY);
     bench.will_write("0.png", 31);
     assert_eq!(bench.run(4, false).0, Err(NO_PICTURE.to_owned()));
 }
 
+#[cfg(windows)]
 #[test]
 fn a_bad_end_of_the_engine_is_said_plainly() {
     let bench = Bench::new("echo invalid gpu device>&2\r\nexit /b -1");
@@ -129,9 +151,23 @@ fn a_bad_end_of_the_engine_is_said_plainly() {
     assert!(said.contains("memory"), "{said}");
 }
 
+#[cfg(unix)]
+#[test]
+fn a_bad_end_of_the_engine_is_said_plainly() {
+    let bench = Bench::new("echo invalid gpu device >&2\nexit 255");
+    assert_eq!(bench.run(4, false).0, Err(NO_VULKAN.to_owned()));
+    let bench = Bench::new("exit 127");
+    let said = bench.run(4, false).0.expect_err("no libraries");
+    assert!(said.contains("libgomp.so.1"), "{said}");
+}
+
 #[test]
 fn cancel_stops_the_run() {
-    let bench = Bench::new("ping -n 60 127.0.0.1 >nul");
+    let bench = Bench::new(if cfg!(windows) {
+        "ping -n 60 127.0.0.1 >nul"
+    } else {
+        "sleep 60"
+    });
     let began = Instant::now();
     assert!(bench.run(4, true).0.is_err());
     assert!(began.elapsed() < Duration::from_secs(20));
@@ -228,6 +264,7 @@ fn a_file_that_blocks_leaves_the_size_unknown_and_the_menu_on_time() {
     assert!(began.elapsed() < Duration::from_secs(10));
 }
 
+#[cfg(windows)]
 #[test]
 fn a_file_that_is_only_in_the_cloud_is_not_opened() {
     assert!(away(0x40_0000) && away(0x1000));

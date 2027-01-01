@@ -8,15 +8,19 @@ use crate::config::{
     Action, AppWheel, Body, Child, Config, ConvertSource, SLOTS, SetDef, Slot, SystemCommand,
     TextOp,
 };
+pub use crate::config::{MAX_CHILDREN, MAX_OPTIONS};
 use crate::icon_name::{self, IconName};
 use crate::library_names::LIBRARY;
+use crate::validate::is_program;
 
 mod arrange;
-pub use arrange::{Refused, Spot, duplicate, fresh, insert, label_at, move_item, remove, ring};
+pub use arrange::{
+    Dest, Entry, Refused, Spot, duplicate, entry, face_mut, fresh, insert, into_item, into_submenu,
+    label_at, len_of, move_item, remove, ring,
+};
 
 pub const MAX_SETS: usize = 8;
 pub const MAX_APPS: usize = 32;
-pub const MAX_CHILDREN: usize = 8;
 pub const MIN_STEPS: usize = 2;
 pub const MAX_STEPS: usize = 8;
 const HISTORY: usize = 50;
@@ -134,11 +138,11 @@ fn find_wheel_mut<'a>(c: &'a mut Config, id: &str) -> Option<&'a mut SetDef> {
 }
 
 pub fn slot<'a>(c: &'a Config, set: &str, index: usize) -> Option<&'a Slot> {
-    find_wheel(c, set)?.slots.get(index)?.as_ref()
+    find_wheel(c, set)?.slots.get(index)
 }
 
 pub fn slot_mut<'a>(c: &'a mut Config, set: &str, index: usize) -> Option<&'a mut Slot> {
-    find_wheel_mut(c, set)?.slots.get_mut(index)?.as_mut()
+    find_wheel_mut(c, set)?.slots.get_mut(index)
 }
 
 /// Swaps two slots.
@@ -152,8 +156,14 @@ pub fn move_slot(c: &mut Config, set: &str, from: usize, to: usize) {
 }
 
 pub fn set_slot(c: &mut Config, set: &str, index: usize, slot: Option<Slot>) {
-    if let Some(place) = find_wheel_mut(c, set).and_then(|set| set.slots.get_mut(index)) {
-        *place = slot;
+    let Some(set) = find_wheel_mut(c, set) else {
+        return;
+    };
+    match slot {
+        Some(slot) if index < set.slots.len() => set.slots[index] = slot,
+        Some(slot) if set.slots.len() < SLOTS => set.slots.push(slot),
+        None if index < set.slots.len() => drop(set.slots.remove(index)),
+        _ => {}
     }
 }
 
@@ -174,8 +184,9 @@ fn new_child(action: Action) -> Child {
     Child {
         id: new_id(),
         label: "Item".to_owned(),
-        icon: "Circle".to_owned(),
-        action,
+        icon: "lib:circle".to_owned(),
+        action: Some(action),
+        items: Vec::new(),
     }
 }
 
@@ -210,7 +221,7 @@ fn empty_set(name: String) -> SetDef {
     SetDef {
         id: new_id(),
         name,
-        slots: vec![None; SLOTS],
+        slots: Vec::new(),
     }
 }
 
@@ -236,13 +247,15 @@ pub fn remove_set(c: &mut Config, id: &str) {
 pub fn new_app_exe(c: &Config, typed: &str) -> Option<String> {
     let exe = typed.trim().to_lowercase();
     let free = c.apps.len() < MAX_APPS && !c.apps.iter().any(|a| a.exe.to_lowercase() == exe);
-    (exe.len() > ".exe".len() && exe.ends_with(".exe") && free).then_some(exe)
+    (is_program(&exe) && free).then_some(exe)
 }
 
 /// The new wheel's id.
 pub fn add_app_wheel(c: &mut Config, exe: &str) -> Option<String> {
     let exe = new_app_exe(c, exe)?;
-    let set = empty_set(exe.clone());
+    // A wheel's name is shorter than a program's may be. The program is matched by the full one.
+    let name: String = exe.chars().take(24).collect();
+    let set = empty_set(name.trim_end().to_owned());
     let id = set.id.clone();
     c.apps.push(AppWheel { exe, set });
     Some(id)
@@ -335,7 +348,7 @@ pub fn set_slot_type(c: &mut Config, set: &str, index: usize, wanted: SlotType) 
         None => Slot {
             id: new_id(),
             label: "New".to_owned(),
-            icon: "Circle".to_owned(),
+            icon: "lib:circle".to_owned(),
             body,
         },
     };
@@ -424,6 +437,8 @@ pub fn default_action(kind: Kind) -> Action {
 /// Where one action sits in a slot: the slot's own or a ring item's, and maybe a combo step in it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ActionAt {
+    /// The item of the third level behind `child`.
+    pub option: Option<usize>,
     pub child: Option<usize>,
     pub step: Option<usize>,
 }
@@ -431,7 +446,13 @@ pub struct ActionAt {
 pub fn action_mut(slot: &mut Slot, at: ActionAt) -> Option<&mut Action> {
     let action = match (&mut slot.body, at.child) {
         (Body::Action(action), None) => action,
-        (Body::Ring(children), Some(child)) => &mut children.get_mut(child)?.action,
+        (Body::Ring(children), Some(child)) => {
+            let child = children.get_mut(child)?;
+            match at.option {
+                Some(option) => child.items.get_mut(option)?.action.as_mut()?,
+                None => child.action.as_mut()?,
+            }
+        }
         _ => return None,
     };
     match (at.step, action) {
@@ -501,73 +522,13 @@ pub const CONVERT_SOURCES: [(ConvertSource, &str); 3] = [
     (ConvertSource::ClipboardFiles, "Clipboard files"),
 ];
 
-/// The icons a slot can have.
-pub const ICON_NAMES: [&str; 58] = [
-    "LayoutGrid",
-    "Folder",
-    "Terminal",
-    "Repeat",
-    "Scan",
-    "AppWindow",
-    "Clipboard",
-    "Settings",
-    "StickyNote",
-    "Calculator",
-    "Activity",
-    "Download",
-    "FileText",
-    "Image",
-    "Clock",
-    "Monitor",
-    "RefreshCw",
-    "Network",
-    "Play",
-    "Sparkles",
-    "FileDown",
-    "Files",
-    "FolderOpen",
-    "History",
-    "Trash2",
-    "Moon",
-    "VolumeX",
-    "Wifi",
-    "Lock",
-    "Power",
-    "PowerOff",
-    "Smile",
-    "SkipForward",
-    "SkipBack",
-    "Wrench",
-    "Search",
-    "Copy",
-    "CaseSensitive",
-    "CaseUpper",
-    "CaseLower",
-    "Minus",
-    "Hash",
-    "FlaskConical",
-    "GitBranch",
-    "AlignLeft",
-    "Bug",
-    "PenLine",
-    "Video",
-    "Music",
-    "Minimize2",
-    "MapPinOff",
-    "Equal",
-    "Sparkle",
-    "Circle",
-    "Undo2",
-    "Globe",
-    "Mail",
-    "Code",
-];
-
 /// The stored shortcut ("Alt+KeyQ") as printed on the keys ("Alt+Q"). Display only.
 pub fn shortcut_label(stored: &str) -> String {
     let cap = |part: &str| -> String {
         let named = match part {
-            "Super" => "Win",
+            "Super" if cfg!(windows) => "Win",
+            "Super" if cfg!(target_os = "macos") => "Cmd",
+            "Alt" if cfg!(target_os = "macos") => "Option",
             "Backquote" => "`",
             "Minus" => "-",
             "Equal" => "=",
@@ -594,34 +555,6 @@ pub fn shortcut_label(stored: &str) -> String {
     stored.split('+').map(cap).collect::<Vec<_>>().join("+")
 }
 
-/// Built-in icons that the library draws as well. They are still drawn, but not offered again.
-const IN_LIBRARY: [&str; 24] = [
-    "LayoutGrid",
-    "Folder",
-    "Terminal",
-    "Settings",
-    "Download",
-    "FileText",
-    "Clock",
-    "Monitor",
-    "RefreshCw",
-    "Play",
-    "Moon",
-    "VolumeX",
-    "Wifi",
-    "Lock",
-    "Power",
-    "SkipForward",
-    "SkipBack",
-    "Search",
-    "Hash",
-    "Trash2",
-    "Undo2",
-    "Globe",
-    "Mail",
-    "Code",
-];
-
 /// One icon a person can pick.
 pub struct IconChoice {
     /// As stored in the settings.
@@ -631,26 +564,20 @@ pub struct IconChoice {
     pub words: String,
 }
 
-/// Every built-in icon on offer: the library first, then those it has nothing for.
+/// Every built-in icon on offer.
 pub fn icon_choices() -> Vec<IconChoice> {
-    let choice = |name: String, extra: &str| {
-        let label = icon_label(&name);
-        let words = format!("{} {extra}", label.to_lowercase())
-            .trim_end()
-            .to_owned();
-        IconChoice { name, label, words }
-    };
-    let library = LIBRARY
+    LIBRARY
         .iter()
-        .map(|(name, words)| choice(format!("lib:{name}"), words));
-    let others = ICON_NAMES
-        .iter()
-        .filter(|name| !IN_LIBRARY.contains(name))
-        .map(|name| choice((*name).to_owned(), ""));
-    library.chain(others).collect()
+        .map(|(name, words)| {
+            let name = format!("lib:{name}");
+            let label = icon_label(&name);
+            let words = format!("{} {words}", label.to_lowercase());
+            IconChoice { name, label, words }
+        })
+        .collect()
 }
 
-/// An icon's stored name ("LayoutGrid") in plain words ("Layout grid"). Display only.
+/// An icon's stored name ("lib:sticky-note") in plain words ("Sticky note"). Display only.
 pub fn icon_label(name: &str) -> String {
     let kind = icon_name::parse(name);
     if let Some(IconName::Own(_)) = kind {
@@ -673,20 +600,7 @@ pub fn icon_label(name: &str) -> String {
             }
         };
     }
-    let mut label = String::new();
-    let mut lower_before = false;
-    for c in name.trim_end_matches(|c: char| c.is_ascii_digit()).chars() {
-        if lower_before && c.is_ascii_uppercase() {
-            label.push(' ');
-        }
-        lower_before = c.is_ascii_lowercase();
-        if label.is_empty() {
-            label.extend(c.to_uppercase());
-        } else {
-            label.extend(c.to_lowercase());
-        }
-    }
-    label
+    name.to_owned()
 }
 
 /// The name a shortcut stores for the key at this place on the keyboard (its scan code, and

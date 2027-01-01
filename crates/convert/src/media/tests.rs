@@ -16,7 +16,7 @@ use crate::{Ctx, Job, LIMITS, Settings};
 fn ffmpeg(args: &[&str]) -> (bool, String) {
     let exe = std::env::current_exe()
         .expect("test program")
-        .with_file_name("whirl-media.exe");
+        .with_file_name(format!("whirl-media{}", std::env::consts::EXE_SUFFIX));
     let out = Command::new(&exe)
         .args(["-hide_banner", "-nostdin", "-y"])
         .args(args)
@@ -92,6 +92,7 @@ mod video {
     use super::*;
 
     const MPEG4: &[&str] = &["-c:v", "mpeg4", "-c:a", "aac"];
+    #[cfg(windows)]
     const MPEG2: &[&str] = &["-c:v", "mpeg2video", "-c:a", "ac3"];
 
     fn every_target(name: &str, options: &[&str]) {
@@ -109,7 +110,13 @@ mod video {
             ("m4a", "", "aac"),
             ("wav", "", "pcm_s16le"),
         ] {
-            let info = look(&one(&bench, to, None));
+            // Linux offers no MP4 or MOV: there is no H.264 encoder.
+            if cfg!(target_os = "linux") && matches!(to, "mp4" | "mov") {
+                continue;
+            }
+            // An MP4 is made an MP4 again only with a codec named.
+            let option = (to == "mp4" && name.ends_with(".mp4")).then_some("h264");
+            let info = look(&one(&bench, to, option));
             let (got_video, got_sound) = codecs(&info);
             close(&info, 2.0);
             if !video.is_empty() {
@@ -135,8 +142,9 @@ mod video {
     }
 
     macro_rules! reads {
-        ($($test:ident: $name:literal, $options:expr;)*) => {
+        ($($(#[$only:meta])* $test:ident: $name:literal, $options:expr;)*) => {
             $(#[test]
+            $(#[$only])*
             fn $test() {
                 every_target($name, $options);
             })*
@@ -148,19 +156,88 @@ mod video {
         from_m4v: "a.m4v", &["-c:v", "mpeg4", "-c:a", "aac", "-f", "mp4"];
         from_mov: "a.mov", MPEG4;
         from_mkv: "a.mkv", MPEG4;
+        #[cfg(windows)]
         from_webm: "a.webm", &["-c:v", "libvpx-vp9", "-c:a", "libopus"];
         from_avi: "a.avi", &["-c:v", "mpeg4", "-c:a", "libmp3lame"];
         from_wmv: "a.wmv", &["-c:v", "mpeg4", "-c:a", "libmp3lame", "-f", "asf"];
+        #[cfg(windows)]
         from_flv: "a.flv", &["-c:v", "h264_mf", "-c:a", "aac"];
+        #[cfg(windows)]
         from_mpeg: "a.mpeg", &["-c:v", "mpeg2video", "-c:a", "ac3", "-f", "vob"];
+        #[cfg(windows)]
         from_mpg: "a.mpg", &["-c:v", "mpeg2video", "-c:a", "ac3", "-f", "vob"];
+        #[cfg(windows)]
         from_ts: "a.ts", MPEG2;
+        #[cfg(windows)]
         from_m2ts: "a.m2ts", &["-c:v", "mpeg2video", "-c:a", "ac3", "-f", "mpegts"];
         from_3gp: "a.3gp", &["-c:v", "mpeg4", "-c:a", "aac", "-f", "3gp"];
+        #[cfg(windows)]
         from_vob: "a.vob", MPEG2;
+        #[cfg(windows)]
         from_mxf: "a.mxf", &["-c:v", "mpeg2video", "-c:a", "pcm_s16le"];
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn h264_by_videotoolbox() {
+        let dir = folder();
+        let sample = make(dir.path(), "a.avi", 2.0, "320x240", MPEG4);
+        let bench = Bench::new(&[("a.avi", &sample)]);
+        assert_eq!(codecs(&look(&one(&bench, "mp4", Some("h264")))).0, "h264");
+        assert_eq!(codecs(&look(&one(&bench, "mp4", Some("hevc")))).0, "hevc");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn what_linux_cannot_make_is_refused_by_name() {
+        let dir = folder();
+        let sample = make(dir.path(), "a.avi", 1.0, "160x120", MPEG4);
+        let bench = Bench::new(&[("a.avi", &sample)]);
+        for to in ["mp4", "mov", "share"] {
+            let error = bench.run(to, None).expect_err(to);
+            assert!(
+                error.0.contains("Linux") || error.0.contains("Add-ons"),
+                "{}",
+                error.0
+            );
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn edits_of_an_mp4_are_made_as_mkv_with_vp9() {
+        let dir = folder();
+        let sample = make(dir.path(), "a.mp4", 4.0, "1280x720", MPEG4);
+        let bench = Bench::new(&[("a.mp4", &sample)]);
+        for (to, option, seconds) in [
+            ("compress", "strong", 4.0),
+            ("resize", "480", 4.0),
+            ("speed", "2", 2.0),
+        ] {
+            let out = one(&bench, to, Some(option));
+            assert_eq!(
+                out.extension().and_then(|e| e.to_str()),
+                Some("mkv"),
+                "{to}"
+            );
+            let info = look(&out);
+            assert_eq!(codecs(&info).0, "vp9", "{to}");
+            close(&info, seconds);
+        }
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn pictures_are_taken_into_their_folder() {
+        let dir = folder();
+        let sample = make(dir.path(), "a.mkv", 3.0, "160x120", MPEG4);
+        let bench = Bench::new(&[("a.mkv", &sample)]);
+        let frames = one(&bench, "frames", Some("second"));
+        assert!(std::fs::read_dir(frames).expect("frames").count() >= 3);
+    }
+
+    // Needs the H.264 encoder of Media Foundation.
+    #[cfg(windows)]
     #[test]
     fn h264_by_windows_and_copied_after() {
         let dir = folder();
@@ -187,6 +264,8 @@ mod video {
         assert_eq!(codecs(&look(&one(&again, "mkv", None))).0, "h264");
     }
 
+    // Needs the H.264 encoder of Media Foundation.
+    #[cfg(windows)]
     #[test]
     fn tools() {
         let dir = folder();
@@ -222,6 +301,145 @@ mod video {
         }
     }
 
+    /// Rotate and Flip make new pixels: every player shows the same picture, whatever it does
+    /// with a stored turn or with pixels that are not square.
+    #[test]
+    fn rotate_and_flip_make_upright_square_pixels() {
+        // The corners, in the order top left, top right, bottom left, bottom right.
+        const COLOURS: [[bool; 3]; 4] = [
+            [true, false, false],
+            [false, true, false],
+            [false, false, true],
+            [true, true, false],
+        ];
+        // For each place of the result, the corner of the picture it shows.
+        const LEFT: [usize; 4] = [1, 3, 0, 2];
+        const CHOICES: [(&str, &str, [usize; 4], bool); 6] = [
+            ("rotate", "l90", LEFT, true),
+            ("rotate", "r90", [2, 0, 3, 1], true),
+            ("rotate", "l180", [3, 2, 1, 0], false),
+            ("rotate", "r180", [3, 2, 1, 0], false),
+            ("flip", "h", [1, 0, 3, 2], false),
+            ("flip", "v", [2, 3, 0, 1], false),
+        ];
+        let dir = folder();
+        let text = |p: &Path| p.to_str().expect("path").to_owned();
+        for (name, width, height, sar, stored) in [
+            ("land.mp4", 320, 240, (1, 1), false),
+            ("port.mp4", 240, 320, (1, 1), false),
+            ("wide.mp4", 320, 240, (4, 3), false),
+            ("turned.mp4", 320, 240, (1, 1), true),
+            ("both.mp4", 320, 240, (4, 3), true),
+        ] {
+            let (w, h) = (width / 2, height / 2);
+            let graph = format!(
+                "color=red:s={w}x{h}:r=25:d=1[a];color=lime:s={w}x{h}:r=25:d=1[b];\
+                 color=blue:s={w}x{h}:r=25:d=1[c];color=yellow:s={w}x{h}:r=25:d=1[d];\
+                 [a][b]hstack[top];[c][d]hstack[low];[top][low]vstack,setsar={}/{}[v]",
+                sar.0, sar.1
+            );
+            let plain = dir.path().join(format!("plain-{name}"));
+            let (ok, log) = ffmpeg(&[
+                "-filter_complex",
+                &graph,
+                "-map",
+                "[v]",
+                "-c:v",
+                "mpeg4",
+                "-q:v",
+                "2",
+                &text(&plain),
+            ]);
+            assert!(ok, "{name}: {log}");
+            let source = if stored {
+                let path = dir.path().join(name);
+                let (ok, log) = ffmpeg(&[
+                    "-display_rotation",
+                    "90",
+                    "-i",
+                    &text(&plain),
+                    "-c",
+                    "copy",
+                    &text(&path),
+                ]);
+                assert!(ok, "{name}: {log}");
+                assert_eq!(look(&path).rotation, 90, "{name}");
+                path
+            } else {
+                plain
+            };
+            let bench = Bench::new(&[(name, &std::fs::read(source).expect("sample"))]);
+            for (tool, option, shows, quarter) in CHOICES {
+                let what = format!("{name} {tool} {option}");
+                let out = one(&bench, tool, Some(option));
+                let info = look(&out);
+                assert_eq!(info.rotation, 0, "{what}");
+                let (_, log) = ffmpeg(&[
+                    "-i",
+                    &text(&out),
+                    "-c",
+                    "copy",
+                    "-t",
+                    "0",
+                    "-f",
+                    "null",
+                    "-",
+                ]);
+                assert!(
+                    !log.contains("SAR ") || log.contains("SAR 1:1 "),
+                    "{what}: {log}"
+                );
+
+                // What the source shows: its stored turn, then the chosen one.
+                let (mut w, mut h) = (width, height);
+                let (mut num, mut den) = sar;
+                for turned in [stored, quarter] {
+                    if turned {
+                        (w, h, num, den) = (h, w, den, num);
+                    }
+                }
+                let even = |side: u32, up: u32, down: u32| (side * up).div_ceil(down * 2) * 2;
+                let size = if num >= den {
+                    (even(w, num, den), h)
+                } else {
+                    (w, even(h, den, num))
+                };
+                let v = info.video().expect("picture");
+                assert_eq!((v.width, v.height), size, "{what}");
+
+                let raw = dir.path().join(format!("{name}-{tool}-{option}.raw"));
+                let (ok, log) = ffmpeg(&[
+                    "-i",
+                    &text(&out),
+                    "-frames:v",
+                    "1",
+                    "-f",
+                    "rawvideo",
+                    "-pix_fmt",
+                    "rgb24",
+                    &text(&raw),
+                ]);
+                assert!(ok, "{what}: {log}");
+                let pixels = std::fs::read(raw).expect("frame");
+                let (w, h) = (size.0 as usize, size.1 as usize);
+                let at = |x: usize, y: usize| {
+                    let p = (y * w + x) * 3;
+                    [pixels[p] > 128, pixels[p + 1] > 128, pixels[p + 2] > 128]
+                };
+                let got = [
+                    at(w / 8, h / 8),
+                    at(w * 7 / 8, h / 8),
+                    at(w / 8, h * 7 / 8),
+                    at(w * 7 / 8, h * 7 / 8),
+                ];
+                let base = if stored { LEFT } else { [0, 1, 2, 3] };
+                assert_eq!(got, shows.map(|i| COLOURS[base[i]]), "{what}");
+            }
+        }
+    }
+
+    // Needs the H.264 encoder of Media Foundation.
+    #[cfg(windows)]
     #[test]
     fn joins_in_the_order_asked() {
         let dir = folder();
@@ -277,19 +495,27 @@ mod video {
         ]);
         assert!(ok, "{log}");
         let bench = Bench::new(&[("a.mkv", &std::fs::read(path).expect("sample"))]);
-        let info = look(&one(&bench, "mp4", None));
+        // FFmpeg wrote the sample's subtitles as ASS, and MKV to MKV copies them.
+        let (to, subtitles) = if cfg!(target_os = "linux") {
+            ("mkv", "ass")
+        } else {
+            ("mp4", "mov_text")
+        };
+        let info = look(&one(&bench, to, None));
         assert_eq!(info.audio().count(), 2);
         assert_eq!(
             info.subtitles()
                 .map(|s| s.codec.as_str())
                 .collect::<Vec<_>>(),
-            ["mov_text"]
+            [subtitles]
         );
         let text = std::fs::read_to_string(one(&bench, "subtitles", None)).expect("srt");
         assert!(text.contains("Hello"));
         assert_eq!(look(&one(&bench, "audio", None)).audio().count(), 2);
     }
 
+    // Needs the H.264 encoder of Media Foundation.
+    #[cfg(windows)]
     #[test]
     fn odd_names_are_only_names() {
         let dir = folder();
@@ -452,6 +678,8 @@ mod video {
         lines.iter().any(|l| l.contains("looks incomplete"))
     }
 
+    // Needs the H.264 encoder of Media Foundation.
+    #[cfg(windows)]
     #[test]
     fn a_half_downloaded_source_is_said_to_be_one() {
         let dir = folder();
@@ -509,7 +737,7 @@ mod video {
         super::super::video::palette_pass(&mut all, "[0:v]null", palette.as_os_str());
         let exe = std::env::current_exe()
             .expect("test program")
-            .with_file_name("whirl-media.exe");
+            .with_file_name(format!("whirl-media{}", std::env::consts::EXE_SUFFIX));
         // Read no faster than it plays, so that the run takes long enough to report often.
         let mut run = Command::new(exe)
             .args(["-hide_banner", "-nostdin", "-loglevel", "error"])
@@ -539,6 +767,8 @@ mod video {
         assert!(palette.metadata().is_ok_and(|m| m.len() > 0));
     }
 
+    // Needs the H.264 encoder of Media Foundation.
+    #[cfg(windows)]
     #[test]
     fn every_frame_of_a_long_video_is_refused() {
         let dir = folder();
@@ -565,6 +795,8 @@ mod video {
         }
     }
 
+    // Needs the H.264 encoder of Media Foundation.
+    #[cfg(windows)]
     /// whirl.exe gives the converter and its encoders 2 GB at the least.
     #[test]
     fn four_k_stays_under_the_memory_limit() {
@@ -572,7 +804,7 @@ mod video {
         make(dir.path(), "a.mp4", 3.0, "3840x2160", MPEG4);
         let source = format!("file:{}", dir.path().join("a.mp4").display());
         for codec in ["vp9", "h264"] {
-            let encoder = super::super::video::encoder(codec, 20_000_000, false);
+            let encoder = super::super::video::encoder(codec, 20_000_000, false).expect("encoder");
             let mut args = vec!["-benchmark", "-i", &source, "-vf", "format=yuv420p"];
             args.extend(encoder.iter().map(|a| a.to_str().expect("text")));
             args.extend(["-c:a", "aac", "-f", "null", "-"]);
@@ -589,6 +821,8 @@ mod video {
         }
     }
 
+    // Needs the H.264 encoder of Media Foundation.
+    #[cfg(windows)]
     #[test]
     fn ten_seconds_of_1080p() {
         let dir = folder();
@@ -714,6 +948,10 @@ mod audio {
                 for to in [
                     "m4a", "aac", "m4r", "mp3", "ogg", "opus", "flac", "mp4", "ac3",
                 ] {
+                    // Linux makes no MP4.
+                    if cfg!(target_os = "linux") && to == "mp4" {
+                        continue;
+                    }
                     let name = format!("{place}, {channels} channels, to {to}");
                     let (dir, wav, mkv) = (dir.clone(), wav.clone(), mkv.clone());
                     bad.extend(within_a_minute(name.clone(), move || {

@@ -2,17 +2,18 @@
 //! is logged, apart from which wheel it led to.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, mpsc};
+use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use index_apps::com::ComGuard;
-use whirl_core::config::Config;
+use whirl_app::session::choose;
 use whirl_core::view::{Context, Mode, Session, config_session};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::Win32::UI::Accessibility::{CUIAutomation, IUIAutomation};
 
 use crate::input;
+use crate::wheel::AppState;
 
 /// How long an open waits for the selection.
 const READ_LIMIT: Duration = Duration::from_millis(60);
@@ -85,19 +86,8 @@ fn uia_reader() -> impl FnMut() -> Option<String> {
     }
 }
 
-/// Selected text wins, then a listed app, then the everyday wheel.
-fn choose<'a>(cfg: &Config, selection: Option<&str>, exe: Option<&'a str>) -> Context<'a> {
-    if selection.is_some() {
-        return Context::Text;
-    }
-    match exe {
-        Some(exe) if cfg.apps.iter().any(|app| app.exe == exe) => Context::App(exe),
-        _ => Context::Everyday,
-    }
-}
-
 /// The session for a shortcut press. Call it before the wheel takes focus from `foreground`.
-pub fn session(reader: &Reader, config: &Mutex<Config>, foreground: isize, id: u32) -> Session {
+pub fn session(reader: &Reader, app: &AppState, foreground: isize, id: u32) -> Session {
     let began = Instant::now();
     let (selection, exe) = if input::is_ours(foreground) {
         (None, None)
@@ -106,7 +96,7 @@ pub fn session(reader: &Reader, config: &Mutex<Config>, foreground: isize, id: u
         let exe = exe.map(|exe| exe.to_lowercase());
         (reader.selection(READ_LIMIT), exe)
     };
-    let config = config.lock().unwrap_or_else(PoisonError::into_inner);
+    let config = app.config();
     let context = choose(&config, selection.as_deref(), exe.as_deref());
     let kind = match context {
         Context::Everyday => "everyday",
