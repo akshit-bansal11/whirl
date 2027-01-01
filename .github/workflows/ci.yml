@@ -534,7 +534,7 @@ jobs:
           fail-on-cache-miss: true
 
       # The converter with Cisco's library as a download leaves it: first the menu says how to
-      # get H.264, then an MP4 is made.
+      # get H.264, then an MP4 is made (of VP9: a stream an MP4 can hold would only be copied).
       - name: H.264 with Cisco's library
         if: runner.os == 'Linux'
         run: |
@@ -545,16 +545,17 @@ jobs:
           addons="$XDG_DATA_HOME/whirl/addons"
           mkdir -p "$addons" h264
           target/debug/whirl-media -hide_banner -loglevel error \
-            -filter_complex 'testsrc2=s=320x240:d=1[v]' -map '[v]' -c:v mpeg4 h264/a.mkv
-          target/debug/whirl-convert menu --count 1 --ext mkv | grep -F 'Download H.264 on the Add-ons page'
+            -filter_complex 'testsrc2=s=320x240:d=1[v]' -map '[v]' -c:v libvpx-vp9 h264/a.webm
+          target/debug/whirl-convert menu --count 1 --ext webm | grep -F 'Download H.264 on the Add-ons page'
           bunzip2 -c cisco/openh264.bz2 > "$addons/libopenh264.so.8"
           sum=$(sha256sum "$addons/libopenh264.so.8" | cut -c1-64)
           bytes=$(for pair in $(echo "$sum" | sed 's/../& /g'); do printf '%d,' "0x$pair"; done)
           printf '{"version":"","files":[{"name":"libopenh264.so.8","size":%d,"sha256":[%s]}]}' \
             "$(stat -c %s "$addons/libopenh264.so.8")" "${bytes%,}" > "$addons/openh264.addon.json"
-          if target/debug/whirl-convert menu --count 1 --ext mkv | grep -F 'Download H.264'; then exit 1; fi
-          echo '{}' | target/debug/whirl-convert run --to mp4 --out h264 -- h264/a.mkv
+          if target/debug/whirl-convert menu --count 1 --ext webm | grep -F 'Download H.264'; then exit 1; fi
+          echo '{}' | target/debug/whirl-convert run --to mp4 --out h264 -- h264/a.webm
           made=$(target/debug/whirl-media -hide_banner -i h264/a.mp4 2>&1 || true)
+          echo "$made"
           grep -F 'Video: h264' <<<"$made"
 
       # The system's libcurl is another one on the oldest Linux the program is for: its website
