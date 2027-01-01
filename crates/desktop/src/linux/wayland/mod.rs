@@ -4,6 +4,7 @@
 //! comes, the wheel opens in the middle of the output), and opens by `whirl --open`, which the
 //! person binds to a key in the desktop's settings.
 
+mod data;
 mod keys;
 mod launch;
 mod reader;
@@ -20,7 +21,10 @@ use std::time::Duration;
 
 use wayland_client::backend::ObjectId;
 use wayland_client::globals::{GlobalList, registry_queue_init};
-use wayland_client::protocol::{wl_compositor, wl_output, wl_seat, wl_shm, wl_subcompositor};
+use wayland_client::protocol::{
+    wl_compositor, wl_data_device_manager, wl_data_offer, wl_output, wl_seat, wl_shm,
+    wl_subcompositor,
+};
 use wayland_client::{Connection, EventQueue, QueueHandle};
 use wayland_protocols::wp::fractional_scale::v1::client::wp_fractional_scale_manager_v1;
 use wayland_protocols::wp::viewporter::client::wp_viewporter;
@@ -62,6 +66,7 @@ pub struct Globals {
     fractional: Option<wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1>,
     /// One clear pixel, stretched over the output where there is a viewporter.
     clear: Option<Buffer>,
+    data: Option<wl_data_device_manager::WlDataDeviceManager>,
 }
 
 /// What the reader thread and the thread of the wheel both touch.
@@ -80,6 +85,8 @@ struct Shared {
     mods: u16,
     enter_down: bool,
     outputs: HashMap<ObjectId, i32>,
+    /// What is on the clipboard, told while a surface of ours has the keyboard.
+    clipboard: Option<wl_data_offer::WlDataOffer>,
 }
 
 pub struct Wayland {
@@ -104,6 +111,12 @@ pub enum Event {
     Key { code: u8, mods: u16, down: bool },
     Redraw,
     Closed,
+    /// A drag of files or a link came over the wheel.
+    Drag(wl_data_offer::WlDataOffer, (i16, i16)),
+    Carried(String),
+    DragMove((i16, i16)),
+    DragLeave,
+    Drop,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -132,6 +145,7 @@ fn bind(conn: &Connection) -> Option<(GlobalList, EventQueue<State>, Globals)> {
         viewporter: list.bind(&queue, 1..=1, ()).ok(),
         fractional: list.bind(&queue, 1..=1, ()).ok(),
         clear: None,
+        data: list.bind(&queue, 1..=3, ()).ok(),
         queue: queue.clone(),
     };
     globals.clear = Buffer::new(&globals, 1, 1);
@@ -143,7 +157,10 @@ pub fn connect() -> Option<&'static dyn Display> {
     let conn = Connection::connect_to_env().ok()?;
     let (list, events, globals) = bind(&conn)?;
     let queue = events.handle();
-    let _: wl_seat::WlSeat = list.bind(&queue, 1..=5, ()).ok()?;
+    let seat: wl_seat::WlSeat = list.bind(&queue, 1..=5, ()).ok()?;
+    if let Some(manager) = &globals.data {
+        manager.get_data_device(&seat, &queue, ());
+    }
     let registry = list.registry();
     list.contents().with_list(|all| {
         for global in all.iter().filter(|g| g.interface == "wl_output") {
@@ -167,6 +184,7 @@ pub fn connect() -> Option<&'static dyn Display> {
         over: false,
         focused: false,
         lost: false,
+        dragging: false,
     };
     *lock(&wayland.queue) = Some((events, state));
     let _ = WAYLAND.set(wayland);
@@ -414,7 +432,8 @@ impl Display for Wayland {
     }
 
     fn clipboard_files(&self) -> Result<Vec<PathBuf>, String> {
-        Err("Files on the clipboard cannot be read on Wayland yet".to_owned())
+        let offer = self.shared().clipboard.clone();
+        Ok(offer.map_or_else(Vec::new, |offer| data::copied_files(&self.conn, &offer)))
     }
 
     fn takes_drops(&self) -> bool {
@@ -424,7 +443,7 @@ impl Display for Wayland {
     fn drag(&self, _app: &AppState, _step: DragStep) {}
 
     fn dragging(&self) -> bool {
-        false
+        data::active()
     }
 }
 
@@ -493,5 +512,20 @@ pub fn handle(app: &AppState, wheel: u32, event: Event) {
         }
         Event::Redraw => ui::expose(),
         Event::Closed => ui::focus(false),
+        Event::Drag(offer, at) => data::enter(app, offer, at),
+        Event::Carried(list) => data::carried(app, &list),
+        Event::DragMove(at) => data::moved(at),
+        Event::DragLeave => data::leave(app),
+        Event::Drop => data::drop_here(app),
     }
+}
+
+fn send_event(wheel: u32, event: Event) {
+    send(Msg::Wayland(wheel, event));
+}
+
+/// Where the open wheel is.
+fn bounds() -> Option<Bounds> {
+    let wayland = WAYLAND.get()?;
+    wayland.shared().overlay.as_ref().and_then(|o| o.bounds)
 }

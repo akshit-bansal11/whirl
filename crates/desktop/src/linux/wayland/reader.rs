@@ -6,10 +6,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use wayland_client::globals::GlobalListContents;
 use wayland_client::protocol::{
-    wl_buffer, wl_callback, wl_compositor, wl_keyboard, wl_output, wl_pointer, wl_region,
+    wl_buffer, wl_callback, wl_compositor, wl_data_device, wl_data_device_manager, wl_data_offer,
+    wl_keyboard, wl_output, wl_pointer, wl_region,
     wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_subcompositor, wl_subsurface, wl_surface,
 };
-use wayland_client::{Connection, Dispatch, Proxy as _, QueueHandle, WEnum, delegate_noop};
+use wayland_client::{
+    Connection, Dispatch, Proxy as _, QueueHandle, WEnum, delegate_noop, event_created_child,
+};
 use wayland_protocols::wp::fractional_scale::v1::client::{
     wp_fractional_scale_manager_v1, wp_fractional_scale_v1,
 };
@@ -17,6 +20,7 @@ use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_layer_surface_v1};
 
+use super::data::{self, Mimes};
 use super::window::Role;
 use super::{Event, Wayland};
 use crate::linux::run::{Msg, send};
@@ -34,6 +38,8 @@ pub struct State {
     pub focused: bool,
     /// The keyboard left the wheel, and has not come back yet.
     pub lost: bool,
+    /// A drag of files or a link is over the wheel.
+    pub dragging: bool,
 }
 
 impl State {
@@ -435,3 +441,81 @@ impl Dispatch<wl_callback::WlCallback, u32> for State {
         }
     }
 }
+
+impl Dispatch<wl_data_device::WlDataDevice, ()> for State {
+    event_created_child!(State, wl_data_device::WlDataDevice, [
+        wl_data_device::EVT_DATA_OFFER_OPCODE => (wl_data_offer::WlDataOffer, Mimes::default()),
+    ]);
+
+    fn event(
+        state: &mut Self,
+        _: &wl_data_device::WlDataDevice,
+        event: wl_data_device::Event,
+        _: &(),
+        conn: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        match event {
+            wl_data_device::Event::Enter {
+                serial,
+                surface,
+                x,
+                y,
+                id: Some(offer),
+            } if state.is_wheel(&surface) => {
+                if !data::offers(&offer, data::URI_LIST) {
+                    offer.accept(serial, None);
+                    offer.destroy();
+                    return;
+                }
+                offer.accept(serial, Some(data::URI_LIST.to_owned()));
+                if offer.version() >= 3 {
+                    let copy = wl_data_device_manager::DndAction::Copy;
+                    offer.set_actions(copy, copy);
+                }
+                state.dragging = true;
+                let at = (x.round() as i16, y.round() as i16);
+                state.tell(Event::Drag(offer.clone(), at));
+                let wheel = state.wayland.shared().wheel;
+                data::fetch(conn.clone(), offer, wheel);
+            }
+            wl_data_device::Event::Motion { x, y, .. } if state.dragging => {
+                state.tell(Event::DragMove((x.round() as i16, y.round() as i16)));
+            }
+            wl_data_device::Event::Drop if state.dragging => {
+                state.dragging = false;
+                state.tell(Event::Drop);
+            }
+            wl_data_device::Event::Leave if std::mem::take(&mut state.dragging) => {
+                state.tell(Event::DragLeave);
+            }
+            wl_data_device::Event::Selection { id } => {
+                let old = std::mem::replace(&mut state.wayland.shared().clipboard, id);
+                if let Some(old) = old {
+                    old.destroy();
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<wl_data_offer::WlDataOffer, Mimes> for State {
+    fn event(
+        _: &mut Self,
+        _: &wl_data_offer::WlDataOffer,
+        event: wl_data_offer::Event,
+        kinds: &Mimes,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let wl_data_offer::Event::Offer { mime_type } = event {
+            let mut kinds = kinds
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            kinds.push(mime_type);
+        }
+    }
+}
+
+delegate_noop!(State: wl_data_device_manager::WlDataDeviceManager);
