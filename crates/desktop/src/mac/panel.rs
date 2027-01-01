@@ -151,6 +151,18 @@ pub fn show(bounds: Bounds) {
     }
 }
 
+/// A CoreGraphics image, as AppKit is handed one.
+#[repr(C)]
+pub struct CGImage {
+    _private: [u8; 0],
+}
+
+// SAFETY: the encoding of `CGImageRef`.
+unsafe impl objc2::RefEncode for CGImage {
+    const ENCODING_REF: objc2::Encoding =
+        objc2::Encoding::Pointer(&objc2::Encoding::Struct("CGImage", &[]));
+}
+
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
     fn CGColorSpaceCreateDeviceRGB() -> Ref;
@@ -215,9 +227,23 @@ fn set_contents(image: Ref, scale: f64) {
 
 /// Shows `pixels`, a square of `side` premultiplied RGBA pixels, `scale` of them in a point.
 pub fn present(pixels: Vec<u8>, side: usize, scale: f64) {
+    if let Some(image) = image(pixels, side) {
+        set_contents(image, scale);
+        release(image);
+    }
+}
+
+/// Gives up an image of [`image`].
+pub fn release(image: Ref) {
+    // SAFETY: one reference of ours.
+    unsafe { CGImageRelease(image) };
+}
+
+/// An image of a square of premultiplied RGBA pixels, to be given to [`release`].
+pub fn image(pixels: Vec<u8>, side: usize) -> Option<Ref> {
     let length = pixels.len();
     if length != side * side * 4 {
-        return;
+        return None;
     }
     let pixels = Box::new(pixels);
     let data = pixels.as_ptr().cast();
@@ -240,10 +266,9 @@ pub fn present(pixels: Vec<u8>, side: usize, scale: f64) {
             false,
             0,
         );
-        set_contents(image, scale);
-        CGImageRelease(image);
         CGColorSpaceRelease(space);
         CGDataProviderRelease(provider);
+        (!image.is_null()).then_some(image)
     }
 }
 

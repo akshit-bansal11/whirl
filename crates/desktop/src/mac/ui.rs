@@ -108,7 +108,7 @@ fn warm() {
 }
 
 /// macOS's "reduce motion", the other way round.
-fn motion() -> bool {
+pub(super) fn motion() -> bool {
     // SAFETY: reads one setting of the workspace.
     let reduced: bool = unsafe {
         let workspace: Id = msg_send![class!(NSWorkspace), sharedWorkspace];
