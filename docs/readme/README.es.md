@@ -1,4 +1,4 @@
-<!-- source: sha256:091a1fabf13b -->
+<!-- source: sha256:c6927e65d5cf -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Un menú circular para Windows que se abre en el puntero del ratón: abre aplicaciones, ejecuta comandos, actúa sobre texto seleccionado y convierte archivos.</p>
@@ -17,7 +17,7 @@
 <p align="center">Traducido con ayuda de IA. El <a href="../../README.md">README en inglés</a> es el más reciente.</p>
 <!-- languages:end -->
 
-<p align="center"><img src="../../assets/wheel-full.png" width="520" alt="La rueda de Whirl: ocho espacios circulares para aplicaciones, carpetas, comandos y más."></p>
+<p align="center"><img src="../../assets/wheel-full.png" width="520" alt="La rueda de Whirl: de 1 a 10 elementos que llenan el círculo, para aplicaciones, carpetas, comandos y más."></p>
 
 ## Por qué Whirl
 
@@ -26,7 +26,7 @@ Las cosas que usas a menudo están a una tecla y un movimiento de distancia, est
 ## Funciones
 
 - Abre aplicaciones, archivos, carpetas y sitios web, ejecuta comandos y pulsa atajos de teclado.
-- Submenús: un espacio de la rueda puede contener hasta ocho más.
+- Submenús: un elemento puede contener hasta 10 más, y cada uno de ellos hasta 5 en un tercer nivel.
 - Una rueda distinta para el texto seleccionado y una para cada aplicación que elijas.
 - Un conversor integrado: arrastra archivos sobre un formato.
 - Tus propios iconos. Las aplicaciones muestran su propio icono y los sitios web muestran el suyo.

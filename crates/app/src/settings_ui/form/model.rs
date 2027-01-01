@@ -289,6 +289,22 @@ impl Model {
         (end.index() >= end.limit()).then(|| end.full())
     }
 
+    /// What the line under the wheel says is full: the open submenu that is chosen, else the
+    /// level where "Add" puts a new item.
+    pub fn full_line(&self) -> Option<Refused> {
+        let open = !self.hub
+            && match self.sel {
+                Spot::Slot(slot) => self.ring == Some(slot),
+                Spot::Child(_, child) => self.sub == Some(child),
+                Spot::Sub(..) => false,
+            };
+        let inside = self.sel.child(0).filter(|_| open).and_then(|first| {
+            let len = editor::len_of(self.config(), &self.wheel, first);
+            (len >= first.limit()).then(|| first.full())
+        });
+        inside.or_else(|| self.level_full())
+    }
+
     /// Adds a new item of this kind at the end of the level that is chosen.
     pub fn add_at_end(&mut self, tile: Tile) {
         self.add(tile, Dest::Before(self.level_end()));

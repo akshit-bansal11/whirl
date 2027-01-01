@@ -1,4 +1,4 @@
-<!-- source: sha256:091a1fabf13b -->
+<!-- source: sha256:c6927e65d5cf -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Ein rundes Menü für Windows, das sich am Mauszeiger öffnet: Apps öffnen, Befehle ausführen, markierten Text bearbeiten und Dateien umwandeln.</p>
@@ -17,7 +17,7 @@
 <p align="center">Mit KI-Hilfe übersetzt. Die <a href="../../README.md">englische README</a> ist die aktuellste.</p>
 <!-- languages:end -->
 
-<p align="center"><img src="../../assets/wheel-full.png" width="520" alt="Das Whirl-Rad: acht runde Plätze für Apps, Ordner, Befehle und mehr."></p>
+<p align="center"><img src="../../assets/wheel-full.png" width="520" alt="Das Whirl-Rad: 1 bis 10 Einträge, die den Kreis füllen, für Apps, Ordner, Befehle und mehr."></p>
 
 ## Warum Whirl
 
@@ -26,7 +26,7 @@ Die Dinge, die du oft brauchst, sind nur einen Tastendruck und eine Mausbewegung
 ## Funktionen
 
 - Apps, Dateien, Ordner und Websites öffnen, Befehle ausführen und Tastenkombinationen senden.
-- Untermenüs: Ein Platz auf dem Rad kann bis zu acht weitere enthalten.
+- Untermenüs: Ein Eintrag kann bis zu 10 weitere enthalten, und jeder davon bis zu 5 auf einer dritten Ebene.
 - Ein eigenes Rad für markierten Text und eines für jede App, die du auswählst.
 - Eingebauter Konverter: Ziehe Dateien einfach auf ein Format.
 - Eigene Symbole. Apps zeigen ihr eigenes Symbol und Websites ihres.

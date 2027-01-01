@@ -114,7 +114,7 @@ impl Refused {
         match self {
             Self::WheelFull => "A wheel holds up to 10 items.",
             Self::RingFull => "A submenu holds up to 10 items.",
-            Self::SubFull => "A third level holds up to 5 items.",
+            Self::SubFull => "The third level holds up to 5 items.",
             Self::Nested => "A submenu cannot go that deep.",
             Self::OpenWindows => "Open windows goes on the wheel itself only.",
             Self::Gone => "There is nothing there.",

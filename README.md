@@ -15,7 +15,7 @@
 <p align="center"><a href="README.md">English</a> · <a href="docs/readme/README.ar.md">العربية</a> · <a href="docs/readme/README.de.md">Deutsch</a> · <a href="docs/readme/README.es.md">Español</a> · <a href="docs/readme/README.fr.md">Français</a> · <a href="docs/readme/README.hi.md">हिन्दी</a> · <a href="docs/readme/README.it.md">Italiano</a> · <a href="docs/readme/README.ja.md">日本語</a> · <a href="docs/readme/README.ko.md">한국어</a> · <a href="docs/readme/README.nl.md">Nederlands</a> · <a href="docs/readme/README.pl.md">Polski</a> · <a href="docs/readme/README.pt-BR.md">Português (Brasil)</a> · <a href="docs/readme/README.ru.md">Русский</a> · <a href="docs/readme/README.tr.md">Türkçe</a> · <a href="docs/readme/README.zh-CN.md">简体中文</a></p>
 <!-- languages:end -->
 
-<p align="center"><img src="assets/wheel-full.png" width="520" alt="The Whirl wheel: eight round places for apps, folders, commands and more."></p>
+<p align="center"><img src="assets/wheel-full.png" width="520" alt="The Whirl wheel: 1 to 10 items that fill the circle, for apps, folders, commands and more."></p>
 
 ## Why Whirl
 
@@ -24,7 +24,7 @@ The things you use often are one key press and one movement away, wherever your 
 ## Features
 
 - Open apps, files, folders and websites, run commands, and press shortcuts.
-- Submenus: one place on the wheel can hold up to eight more.
+- Submenus: an item can hold up to 10 more, and each of those up to 5 on a third level.
 - A different wheel for selected text, and one for each app you choose.
 - A built-in converter: drag files onto a format.
 - Your own icons. Apps show their own icon and websites show theirs.

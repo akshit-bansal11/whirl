@@ -126,7 +126,7 @@
     "heading": "Make it yours",
     "lead": "Right-click the tray icon and choose Settings. Drag a tile onto the wheel to add an item, drag places to move them, and drop one on the Bin to remove it. Changes save by themselves, and Undo takes back changes to your wheels.",
     "point1Title": "Submenus on any slot",
-    "point1Body": "Turn any of the 8 slots into a ring of up to 8 items that fans out on hover, click, or arrow keys.",
+    "point1Body": "Turn any of up to 10 items into a ring of up to 10, with a third level of up to 5, that fans out on hover, click, or arrow keys.",
     "point2Title": "Wheels per app",
     "point2Body": "Assign up to 32 app-specific wheels by executable name. A VS Code wheel for code.exe is included out of the box.",
     "point3Title": "Up to 8 sets and selected text",
@@ -205,7 +205,7 @@
   "llms": {
     "summary": "Whirl is a lightweight, native round radial menu for Windows 10 and 11 written in Rust using Windows Direct2D and Win32 with no web engine.",
     "sectionWheel": "Wheel & Triggers",
-    "sectionWheelBody": "Hold Alt+Q (configurable, including Win key) to open an 8-slot wheel at the mouse pointer, point at an item and let go. That is Quick mode; in Manual mode you press Alt+Q once, then click. Supports nested submenus (rings up to 8 items), up to 8 wheel sets, up to 32 per-app wheels (VS Code included), and an automatic Selected text wheel via Windows UI Automation.",
+    "sectionWheelBody": "Hold Alt+Q (configurable, including Win key) to open a wheel of 1 to 10 items, which fill the circle, at the mouse pointer, point at an item and let go. That is Quick mode; in Manual mode you press Alt+Q once, then click. Supports nested submenus (rings up to 10 items, a third level up to 5), the digits 1 to 9 and 0, up to 8 wheel sets, up to 32 per-app wheels (VS Code included), and an automatic Selected text wheel via Windows UI Automation.",
     "sectionConvert": "Built-in Local Converter",
     "sectionConvertBody": "Drag files from File Explorer onto the wheel (or pick Last file, Copied or Pick file) to convert locally without overwriting originals: pictures, PDF, video, audio, subtitles, documents, slides, sheets, structured data, archives, e-books (no DRM), fonts, 3D models, maps, contacts/calendars, and text DXF drawings. With add-ons downloaded in Settings it also upscales pictures (2x to 16x, needs a graphics card with Vulkan, result at most 268 megapixels) and saves the video, sound or subtitles of a link dropped on the wheel, with yt-dlp. Only download what you have the right to; many sites forbid it in their terms.",
     "sectionNumbers": "Measured Footprint",

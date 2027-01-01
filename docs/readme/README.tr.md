@@ -1,4 +1,4 @@
-<!-- source: sha256:091a1fabf13b -->
+<!-- source: sha256:c6927e65d5cf -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Windows için fare işaretçinizin olduğu yerde açılan yuvarlak menü: uygulama açın, komut çalıştırın, seçili metin üzerinde işlem yapın ve dosya dönüştürün.</p>
@@ -17,7 +17,7 @@
 <p align="center">Yapay zeka yardımıyla çevrildi. En günceli <a href="../../README.md">İngilizce README</a> dosyasıdır.</p>
 <!-- languages:end -->
 
-<p align="center"><img src="../../assets/wheel-full.png" width="520" alt="Whirl çarkı: uygulamalar, klasörler, komutlar ve daha fazlası için sekiz yuvarlak yuva."></p>
+<p align="center"><img src="../../assets/wheel-full.png" width="520" alt="Whirl çarkı: uygulamalar, klasörler, komutlar ve daha fazlası için çemberi dolduran 1 ila 10 öğe."></p>
 
 ## Neden Whirl
 
@@ -26,7 +26,7 @@ Sık kullandığınız şeyler, işaretçiniz nerede olursa olsun bir tuş ve bi
 ## Özellikler
 
 - Uygulama, dosya, klasör ve web sitesi açın; komut çalıştırın ve kısayol tuşlarına basın.
-- Alt menüler: çarktaki tek bir yuva sekiz yuva daha barındırabilir.
+- Alt menüler: bir öğe 10 öğe daha barındırabilir; bunların her biri de üçüncü düzeyde 5 öğeye kadar alabilir.
 - Seçili metin için ayrı bir çark ve seçtiğiniz her uygulama için birer çark.
 - Yerleşik dönüştürücü: dosyaları bir biçimin üzerine sürükleyin.
 - Kendi simgeleriniz. Uygulamalar kendi simgesini, web siteleri de kendi simgesini gösterir.

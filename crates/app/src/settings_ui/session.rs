@@ -1005,7 +1005,7 @@ impl Session {
             rows,
             row,
             hint: model.map_or_else(String::new, |m| {
-                let full = m.level_full().map(|full| full.text());
+                let full = m.full_line().map(|full| full.text());
                 let empty = m.level_end() == Spot::Slot(0);
                 m.message
                     .as_deref()

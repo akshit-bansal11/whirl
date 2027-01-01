@@ -1,4 +1,4 @@
-<!-- source: sha256:091a1fabf13b -->
+<!-- source: sha256:c6927e65d5cf -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Okrągłe menu dla systemu Windows, które otwiera się przy kursorze myszy: otwieraj aplikacje, uruchamiaj polecenia, działaj na zaznaczonym tekście i konwertuj pliki.</p>
@@ -17,7 +17,7 @@
 <p align="center">Przetłumaczono z pomocą AI. Najnowszy jest <a href="../../README.md">angielski plik README</a>.</p>
 <!-- languages:end -->
 
-<p align="center"><img src="../../assets/wheel-full.png" width="520" alt="Koło Whirl: osiem okrągłych miejsc na aplikacje, foldery, polecenia i nie tylko."></p>
+<p align="center"><img src="../../assets/wheel-full.png" width="520" alt="Koło Whirl: od 1 do 10 pozycji wypełniających okrąg, na aplikacje, foldery, polecenia i nie tylko."></p>
 
 ## Dlaczego Whirl
 
@@ -26,7 +26,7 @@ Dzieli Cię od rzeczy, których używasz często, tylko jedno naciśnięcie klaw
 ## Funkcje
 
 - Otwieraj aplikacje, pliki, foldery i strony internetowe, uruchamiaj polecenia i naciskaj skróty klawiszowe.
-- Podmenu: jedno miejsce na kole może pomieścić do ośmiu kolejnych pozycji.
+- Podmenu: pozycja może pomieścić do 10 kolejnych, a każda z nich do 5 na trzecim poziomie.
 - Osobne koło dla zaznaczonego tekstu i po jednym dla każdej wybranej aplikacji.
 - Wbudowany konwerter: przeciągnij pliki na wybrany format.
 - Własne ikony. Aplikacje pokazują swoją ikonę, a strony internetowe swoją.

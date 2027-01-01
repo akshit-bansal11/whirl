@@ -455,7 +455,7 @@ fn every_level_has_its_limit_and_says_which_is_full() {
     );
     assert_eq!(
         Refused::SubFull.text(),
-        "A third level holds up to 5 items."
+        "The third level holds up to 5 items."
     );
     assert_eq!(
         into_submenu(&mut c, "set-a", Spot::Sub(2, 0, 0)),
