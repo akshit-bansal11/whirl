@@ -1,4 +1,4 @@
-<!-- source: sha256:f402dc5482e6 -->
+<!-- source: sha256:28aea40d63a9 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Windows, macOS और Linux के लिए एक गोल मेनू जो माउस पॉइंटर पर खुलता है: ऐप खोलें, कमांड चलाएँ, चुने हुए टेक्स्ट पर काम करें और फ़ाइलें बदलें।</p>

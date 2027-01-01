@@ -1,4 +1,4 @@
-<!-- source: sha256:f402dc5482e6 -->
+<!-- source: sha256:28aea40d63a9 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">マウスポインターの位置に開く、Windows・macOS・Linux 向けの円形メニュー。アプリを開き、コマンドを実行し、選択したテキストを操作し、ファイルを変換します。</p>

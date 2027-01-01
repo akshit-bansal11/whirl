@@ -1,4 +1,4 @@
-<!-- source: sha256:f402dc5482e6 -->
+<!-- source: sha256:28aea40d63a9 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">适用于 Windows、macOS 和 Linux 的环形菜单，在鼠标指针处打开：打开应用、运行命令、处理选中的文本、转换文件。</p>

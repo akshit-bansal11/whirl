@@ -1,4 +1,4 @@
-<!-- source: sha256:f402dc5482e6 -->
+<!-- source: sha256:28aea40d63a9 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">마우스 포인터 위치에 열리는 Windows, macOS, Linux용 원형 메뉴: 앱을 열고, 명령을 실행하고, 선택한 텍스트를 다루고, 파일을 변환합니다.</p>
