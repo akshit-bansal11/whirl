@@ -172,6 +172,52 @@ fn tile_class() -> &'static AnyClass {
     })
 }
 
+/// A right click on an icon of the grid.
+extern "C-unwind" fn icon_other(this: *mut AnyObject, _: Sel, _: Id) {
+    guard(|| window::forget_icon(this));
+}
+
+/// With Control a click is a right click.
+extern "C-unwind" fn icon_down(this: *mut AnyObject, _: Sel, event: Id) {
+    guard(|| {
+        // SAFETY: a mouse event.
+        let flags: usize = unsafe { msg_send![event, modifierFlags] };
+        if flags & (1 << 18) != 0 {
+            window::forget_icon(this);
+        } else {
+            // SAFETY: hands the event on to the class above.
+            unsafe {
+                let _: () = msg_send![super(&*this, class!(NSButton)), mouseDown: event];
+            }
+        }
+    });
+}
+
+extern "C-unwind" fn icon_key(this: *mut AnyObject, _: Sel, event: Id) {
+    guard(|| {
+        if !window::icon_key(this, event) {
+            // SAFETY: hands the event on to the class above.
+            unsafe {
+                let _: () = msg_send![super(&*this, class!(NSButton)), keyDown: event];
+            }
+        }
+    });
+}
+
+/// A button of the grid of icons, which can also remove an icon of one's own.
+fn icon_class() -> &'static AnyClass {
+    static CLASS: OnceLock<&'static AnyClass> = OnceLock::new();
+    subclass(&CLASS, c"WhirlIcon", class!(NSButton), |class| {
+        // SAFETY: each takes an event, as the method it takes the place of.
+        unsafe {
+            class.add_method(sel!(rightMouseDown:), icon_other as Mouse);
+            class.add_method(sel!(mouseDown:), icon_down as Mouse);
+            class.add_method(sel!(keyDown:), icon_key as Mouse);
+        }
+        focusable(class);
+    })
+}
+
 /// The wheel takes the mouse itself: the buttons on it are for keys and screen readers.
 extern "C-unwind" fn whole(this: *mut AnyObject, _: Sel, at: NSPoint) -> Id {
     // SAFETY: asks the class above whether the point is on this view at all.
@@ -243,6 +289,8 @@ pub enum Look {
     Push,
     /// A row of a list: flat until it is the selected one.
     Row,
+    /// One of the grid of icons, which looks as a row does.
+    Icon,
     /// A tall button of the row of new items.
     Tile,
     /// The box that shows the icon of an item.
@@ -253,10 +301,10 @@ pub enum Look {
 }
 
 pub fn button(look: Look, target: &AnyObject) -> Obj {
-    let class = if look == Look::Tile {
-        tile_class()
-    } else {
-        button_class()
+    let class = match look {
+        Look::Tile => tile_class(),
+        Look::Icon => icon_class(),
+        _ => button_class(),
     };
     // SAFETY: a new button, sent its action on the main thread to a target the window keeps.
     unsafe {
@@ -265,7 +313,7 @@ pub fn button(look: Look, target: &AnyObject) -> Obj {
             // Momentary push in, rounded.
             Look::Push => (7, 1),
             // Push on push off, recessed.
-            Look::Row => (1, 13),
+            Look::Row | Look::Icon => (1, 13),
             // Momentary push in, regular square.
             Look::Tile | Look::Square => (7, 2),
             // Momentary push in, without a bezel.
@@ -282,7 +330,7 @@ pub fn button(look: Look, target: &AnyObject) -> Obj {
         if bezel != 0 {
             let _: () = msg_send![&*button, setBezelStyle: bezel];
         }
-        if look == Look::Row {
+        if matches!(look, Look::Row | Look::Icon) {
             // Left.
             let _: () = msg_send![&*button, setAlignment: 0isize];
             let _: () = msg_send![&*button, setShowsBorderOnlyWhileMouseInside: true];
@@ -306,6 +354,32 @@ pub fn button(look: Look, target: &AnyObject) -> Obj {
 pub fn popup(target: &AnyObject) -> Obj {
     static CLASS: OnceLock<&'static AnyClass> = OnceLock::new();
     let class = subclass(&CLASS, c"WhirlPopup", class!(NSPopUpButton), focusable);
+    popup_of(class, target)
+}
+
+extern "C-unwind" fn steps_down(this: *mut AnyObject, _: Sel, event: Id) {
+    guard(|| {
+        if !window::steps_key(this, event) {
+            // SAFETY: hands the event on to the class above, as not overriding would.
+            unsafe {
+                let _: () = msg_send![super(&*this, class!(NSPopUpButton)), keyDown: event];
+            }
+        }
+    });
+}
+
+/// The list of the steps of an item: Option and an arrow move the chosen one.
+pub fn steps(target: &AnyObject) -> Obj {
+    static CLASS: OnceLock<&'static AnyClass> = OnceLock::new();
+    let class = subclass(&CLASS, c"WhirlSteps", class!(NSPopUpButton), |class| {
+        // SAFETY: takes an event, as the method it takes the place of.
+        unsafe { class.add_method(sel!(keyDown:), steps_down as Mouse) };
+        focusable(class);
+    });
+    popup_of(class, target)
+}
+
+fn popup_of(class: &AnyClass, target: &AnyObject) -> Obj {
     // SAFETY: as for a button.
     unsafe {
         let popup: Obj = msg_send![class, new];
