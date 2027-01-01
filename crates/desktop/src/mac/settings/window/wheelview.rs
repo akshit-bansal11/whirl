@@ -277,9 +277,33 @@ fn under(win: &Win, at: (i32, i32), carried: Option<Carried>) -> Option<Target> 
     wheel::under(session.model()?, at, canvas, bin, carried)
 }
 
+/// While something is dragged the bin says what a drop on it does.
+fn bin(win: &Win, removing: bool) {
+    let view = win.columns.try_borrow().ok().and_then(|columns| {
+        let tray = &columns[TRAY];
+        let is_bin = |item: &Item| matches!(item, Item::Button { cmd: Cmd::Bin, .. });
+        let at = tray.items.iter().position(is_bin)?;
+        tray.controls.get(at).map(|(_, view)| view.clone())
+    });
+    let Some(view) = view else {
+        return;
+    };
+    let (words, ink) = if removing {
+        ("Remove", 0xf4655d)
+    } else {
+        ("Bin", 0x8a8f98)
+    };
+    // SAFETY: our own button.
+    unsafe {
+        let _: () = msg_send![&*view, setTitle: &*ns(words)];
+    }
+    set_image(&view, glyph(win, "Trash2", 20, ink).as_ref());
+}
+
 /// The words that follow the pointer.
 fn ghost(win: &Win, said: Option<(&str, (i32, i32))>) {
     hide(&win.ghost, said.is_none());
+    bin(win, said.is_some());
     if let Some((words, (x, y))) = said {
         set_text(&win.ghost, words);
         let w = win.ruler.text(Font::Body, words, 0).0 + 16;
