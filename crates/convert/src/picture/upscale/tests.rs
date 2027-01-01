@@ -131,7 +131,7 @@ fn every_amount_ends_at_its_size() {
 
 #[test]
 fn an_engine_that_makes_nothing_or_the_wrong_size_is_a_failure() {
-    let bench = Bench::new("exit /b 0");
+    let bench = Bench::new(if cfg!(windows) { "exit /b 0" } else { "exit 0" });
     assert_eq!(bench.run(4, false).0, Err(NO_PICTURE.to_owned()));
     let bench = Bench::new(Bench::COPY);
     bench.will_write("0.png", 31);
