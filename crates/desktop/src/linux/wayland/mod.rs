@@ -1,4 +1,5 @@
-//! Whirl on a Wayland compositor that has layer-shell: the wheel lies over the whole output.
+//! Whirl on Wayland. With layer-shell the wheel lies over the whole output; GNOME has none, so
+//! there it lies on a maximised see-through window.
 //! It learns the pointer from the first `enter` (sway is asked for one, see `sway`; where none
 //! comes, the wheel opens in the middle of the output), and opens by `whirl --open`, which the
 //! person binds to a key in the desktop's settings.
@@ -23,6 +24,7 @@ use wayland_client::protocol::{wl_compositor, wl_output, wl_seat, wl_shm, wl_sub
 use wayland_client::{Connection, EventQueue, QueueHandle};
 use wayland_protocols::wp::fractional_scale::v1::client::wp_fractional_scale_manager_v1;
 use wayland_protocols::wp::viewporter::client::wp_viewporter;
+use wayland_protocols::xdg::shell::client::xdg_wm_base;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1;
 use whirl_app::run::Launch;
 use whirl_app::session::{AppState, DragStep, quick};
@@ -43,13 +45,19 @@ const CONFIGURE: Duration = Duration::from_secs(1);
 const WHEEL: isize = 1;
 static WAYLAND: OnceLock<&Wayland> = OnceLock::new();
 
+/// How a surface lies over the other windows.
+pub enum OnTop {
+    Layer(zwlr_layer_shell_v1::ZwlrLayerShellV1),
+    Window(xdg_wm_base::XdgWmBase),
+}
+
 /// What the compositor offers, bound once.
 pub struct Globals {
     pub queue: QueueHandle<State>,
     pub compositor: wl_compositor::WlCompositor,
     subcompositor: wl_subcompositor::WlSubcompositor,
     shm: wl_shm::WlShm,
-    layer_shell: zwlr_layer_shell_v1::ZwlrLayerShellV1,
+    on_top: OnTop,
     viewporter: Option<wp_viewporter::WpViewporter>,
     fractional: Option<wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1>,
     /// One clear pixel, stretched over the output where there is a viewporter.
@@ -99,16 +107,25 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+fn gnome() -> bool {
+    std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|all| all.split(':').any(|one| one == "GNOME"))
+}
+
 fn bind(conn: &Connection) -> Option<(GlobalList, EventQueue<State>, Globals)> {
     let (list, events) = registry_queue_init::<State>(conn).ok()?;
     let queue = events.handle();
-    // The one thing without which this is not the way to draw the wheel.
-    let layer_shell = list.bind(&queue, 1..=4, ()).ok()?;
+    let on_top = match list.bind(&queue, 1..=4, ()) {
+        Ok(layers) => OnTop::Layer(layers),
+        // GNOME has no layers, and XWayland does not know where the pointer rests there. Any
+        // other compositor without them is served by X11.
+        Err(_) if gnome() => OnTop::Window(list.bind(&queue, 1..=2, ()).ok()?),
+        Err(_) => return None,
+    };
     let mut globals = Globals {
         compositor: list.bind(&queue, 4..=4, ()).ok()?,
         subcompositor: list.bind(&queue, 1..=1, ()).ok()?,
         shm: list.bind(&queue, 1..=1, ()).ok()?,
-        layer_shell,
+        on_top,
         viewporter: list.bind(&queue, 1..=1, ()).ok(),
         fractional: list.bind(&queue, 1..=1, ()).ok(),
         clear: None,

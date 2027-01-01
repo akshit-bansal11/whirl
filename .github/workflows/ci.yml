@@ -889,6 +889,68 @@ jobs:
           path: linux-app-out/
           if-no-files-found: warn
 
+  # KDE and GNOME on Wayland, each without a screen in a container of its own.
+  linux-desktops:
+    name: linux app (${{ matrix.desktop }})
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        desktop: [kde, gnome]
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:43
+      options: --privileged
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The tool that moves KWin's mouse, from the trial that found the way.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: matrix.desktop == 'kde'
+        with:
+          persist-credentials: false
+          ref: 9ef89aa
+          path: .tmp/trial
+
+      - name: The desktop and what drives it
+        run: |
+          common="gcc dbus-daemon dbus-tools glib2 python3-gobject gtk3 gdk-pixbuf2 mesa-dri-drivers xdg-desktop-portal xdg-desktop-portal-gtk jq dejavu-sans-fonts"
+          if [ ${{ matrix.desktop }} = kde ]; then
+            dnf install -y -q $common kwin kwin-wayland kglobalacceld kf6-kded plasma-workspace xdg-desktop-portal-kde
+          else
+            dnf install -y -q $common gnome-shell gnome-settings-daemon gnome-control-center xdg-desktop-portal-gnome pipewire python3-dbusmock
+          fi
+
+      - name: Build
+        run: |
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          . "$HOME/.cargo/env"
+          cargo build --locked --release -p whirl-desktop --features e2e --bin whirl
+
+      - name: Build the mouse for KWin
+        if: matrix.desktop == 'kde'
+        working-directory: .tmp/trial/trials/linux
+        run: |
+          . "$HOME/.cargo/env"
+          cargo build --release --bin wl
+
+      - name: Drive the app
+        timeout-minutes: 10
+        run: |
+          mkdir -p /run/dbus && dbus-uuidgen --ensure && dbus-daemon --system --fork
+          dbus-run-session -- bash crates/desktop/ci/desktops.sh ${{ matrix.desktop }} target/release linux-desktop-out "$PWD/.tmp/trial/trials/linux/target/release/wl"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: linux-app-${{ matrix.desktop }}
+          path: linux-desktop-out/
+          if-no-files-found: warn
+
   smoke:
     needs: [changes, ffmpeg]
     if: ${{ !cancelled() && needs.changes.outputs.smoke == 'true' && needs.ffmpeg.result != 'failure' }}
@@ -958,7 +1020,7 @@ jobs:
     # the one of the push run.
     name: ${{ (github.event_name == 'pull_request' && github.head_ref == 'next' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository) && 'NOT TESTED HERE, the push run of next decides' || 'ci-ok' }}
     if: always()
-    needs: [changes, secrets, core, macos, mac-app, render, ffmpeg, media-unix, linux-app, convert, convert-unix, convert-oldest, convert-media, audit, shell, link-media, links, shell-lite, site, smoke, installer, installer-macos, installer-linux, checks, upscale]
+    needs: [changes, secrets, core, macos, mac-app, render, ffmpeg, media-unix, linux-app, linux-desktops, convert, convert-unix, convert-oldest, convert-media, audit, shell, link-media, links, shell-lite, site, smoke, installer, installer-macos, installer-linux, checks, upscale]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
