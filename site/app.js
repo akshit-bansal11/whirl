@@ -88,8 +88,12 @@
     return st.on !== null ? slots(st)[st.on] || null : null;
   }
 
+  const marks = (st) => { const n = st.q ? 0 : st.sets.length, gap = M.min(18, 84 / (n - 1)); return n < 2 ? [] : st.sets.map((_, i) => C + (i - (n - 1) / 2) * gap); };
+
   function hitAt(st, x, y) {
     const dx = x - C, dy = y - C, r = M.hypot(dx, dy);
+    const near = marks(st).map((mx) => M.abs(x - mx));
+    if (near.length && r < HUB && y >= C + 34) return { kind: "page", index: near.indexOf(M.min(...near)) };
     if (r < HUB) return { kind: "hub" };
     const a = ((M.atan2(dy, dx) * 180) / M.PI + 450) % 360, n = slots(st).length;
     if (r <= R && n > 0) { const step = 360 / n; return { kind: "slot", index: M.floor(((a + step / 2) % 360) / step) }; }
@@ -125,7 +129,7 @@
     const set = st.sets[st.set], list = slots(st), picked = curItem(st), count = { n: st.set + 1, total: st.sets.length };
     const top = st.q ? t("ui.find") : st.ttl || (set ? set.name : "");
     const idle = st.q ? (list.length ? st.q : t("ui.noMatch")) : paged(st) ? t("ui.pageOf", count) : t("ui.hubBrand");
-    const low = picked && picked.hold ? t("ui.hold") : !picked && !st.q && st.sets.length > 1 ? t(!paged(st) ? "ui.setOf" : st.dragging ? "ui.dropForMore" : "ui.scrollForMore", count) : "";
+    const low = picked && picked.hold ? t("ui.hold") : "";
     return [clip(top, 14), clip(picked ? picked.label : idle, 11), low];
   }
 
@@ -145,6 +149,7 @@
     }
     const note = (k, v) => opts.onNote && opts.onNote(t(k, v));
     const clrSel = () => (st.on = st.ring = st.sub = st.kid = null);
+    const shut = () => { st.on = st.ring; st.ring = st.sub = st.kid = null; render(); note("ui.ringClosed"); };
 
     function stopDwell() { if (st.dt) clearTimeout(st.dt); st.dt = 0; st.di = null; }
     function stopHold(cancel) {
@@ -216,11 +221,13 @@
       const hubG = el("g", { class: "wheel-hub" });
       hArc = el("path", { d: "", fill: "none", stroke: COL.text, "stroke-width": 5, "stroke-linecap": "round" });
       const [tT, mT, lT] = hubLines(st);
+      const line = (dy, size, fill, cls, txt, w) => el("text", { x: C, y: C + dy, "text-anchor": "middle", fill, "font-size": size, ...(w && { "font-weight": w }), class: cls }, txt);
       hubG.append(
         circ(C, C, HUB, COL.hub, RIM), hArc,
-        el("text", { x: C, y: C - 16, "text-anchor": "middle", fill: COL.sub, "font-size": 13, class: "hub-top" }, tT),
-        el("text", { x: C, y: C + 6, "text-anchor": "middle", fill: COL.text, "font-size": 18, "font-weight": 500, class: "hub-mid" }, mT),
-        ...lT.split(/ (?=for more$)/).map((line, i) => el("text", { x: C, y: C + 27 + 15 * i, "text-anchor": "middle", fill: COL.sub, "font-size": 13, class: "hub-low" }, line))
+        line(-16, 13, COL.sub, "hub-top", tT),
+        line(6, 18, COL.text, "hub-mid", mT, 500),
+        line(27, 13, COL.sub, "hub-low", lT),
+        ...marks(st).map((mx, i) => circ(mx, C + 46, 3.5, i === st.set ? COL.text : "#7a7a80"))
       );
       svg.append(circ(C, C, R, 0, RIM), hubG);
       tween(spinG.querySelector(".wheel-ring"), "ring", st.ring === null ? null : `${st.set}:${st.ring}`, 130, { transform: "scale(.68) rotate(-8deg)", opacity: 0 });
@@ -296,7 +303,7 @@
         if (it !== st.ht) stopHold(true);
       }
       // Moving inward is the way back from the third level.
-      const back = st.sub !== null && (hit.kind === "slot" || hit.kind === "hub");
+      const back = st.sub !== null && /slot|hub|page/.test(hit.kind);
       if (back) st.sub = null;
       const nO = hit.kind === "slot" ? hit.index : null, nK = hit.kind === "child" ? hit.index : null;
       if (back || nO !== st.on || nK !== st.kid) { st.on = nO; st.kid = nK; render(); }
@@ -324,8 +331,9 @@
       if (!st.open || e.button !== 0) return;
       e.stopPropagation(); svg.focus(FOC);
       const hit = hitAt(st, ...svgCoords(e.clientX, e.clientY));
+      if (hit.kind === "page") return switchSet(0, hit.index);
       if (hit.kind === "hub") {
-        if (st.ring !== null) { st.on = st.ring; st.ring = st.sub = st.kid = null; render(); return note("ui.ringClosed"); }
+        if (st.ring !== null) return shut();
         return opts.closable && closeWheel();
       }
       if (hit.kind === "outside") return opts.closable && stage && openWheel(e.clientX, e.clientY, true);
@@ -349,7 +357,7 @@
       if (k === "ArrowRight" || k === "ArrowLeft") { e.preventDefault(); step(k === "ArrowRight"); }
       else if (k === "ArrowUp") { e.preventDefault(); const it = curItem(st); if (it && it.children && (st.kid === null || deeper(st.kid))) pick(true); }
       else if (k === "ArrowDown" && st.sub !== null) { e.preventDefault(); st.on = null; st.kid = st.sub; st.sub = null; render(); note("ui.ringClosed"); }
-      else if (k === "ArrowDown" && st.ring !== null) { e.preventDefault(); st.on = st.ring; st.ring = st.sub = st.kid = null; render(); note("ui.ringClosed"); }
+      else if (k === "ArrowDown" && st.ring !== null) { e.preventDefault(); shut(); }
       else if (k === "PageUp" || k === "PageDown") { e.preventDefault(); switchSet(k === "PageDown" ? 1 : -1); }
       else if (k === "Enter" || k === " ") { e.preventDefault(); if (!e.repeat) pick(true); }
       else if (k === "Backspace" && st.q) { e.preventDefault(); st.q = st.q.slice(0, -1); clrSel(); render(); }
@@ -424,11 +432,12 @@
     on(c, "click", () => { if (skipClk) return (skipClk = false); loadPreset(c.dataset.preset, true); cSvg.focus(FOC); });
     on(c, "pointerdown", (e) => { if (e.button === 0) drag = { preset: c.dataset.preset, label: c.querySelector(".chip-name").textContent, x: e.clientX, y: e.clientY, on: false }; });
   });
+  const unghost = () => { ghost.classList.add("is-hidden"); cStage.classList.remove("is-drop-ready"); };
   on(window, "pointermove", (e) => {
     if (!drag) return;
     if (!drag.on && M.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4) {
-      drag.on = true; conv.state.dragging = true; ghost.textContent = drag.label; ghost.classList.remove("is-hidden"); cStage.classList.add("is-drop-ready");
-      if (curPre !== drag.preset) loadPreset(drag.preset, false); else conv.render();
+      drag.on = true; ghost.textContent = drag.label; ghost.classList.remove("is-hidden"); cStage.classList.add("is-drop-ready");
+      if (curPre !== drag.preset) loadPreset(drag.preset, false);
     }
     if (!drag.on) return;
     ghost.style.left = e.clientX + "px"; ghost.style.top = e.clientY + "px";
@@ -438,12 +447,13 @@
   on(window, "pointerup", (e) => {
     if (!drag) return;
     const cur = drag; drag = null; if (!cur.on) return;
-    ghost.classList.add("is-hidden"); cStage.classList.remove("is-drop-ready");
+    unghost();
     skipClk = true; setTimeout(() => { skipClk = false; }, 0);
     if (has(rect(cSvg), e.clientX, e.clientY)) {
       const hit = hitAt(conv.state, ...conv.svgCoords(e.clientX, e.clientY)), list = slots(conv.state);
-      conv.state.dragging = false; conv.render();
-      if (hit.kind === "slot" && list[hit.index]) {
+      if (hit.kind === "page") {
+        conv.switchSet(0, hit.index);
+      } else if (hit.kind === "slot" && list[hit.index]) {
         const it = list[hit.index]; conv.state.on = hit.index;
         if (it.choose && it.children && it.children.length) {
           conv.state.ring = hit.index; conv.state.sub = conv.state.kid = null; conv.render(); cOut.textContent = t("ui.convertChoose", { label: it.label });
@@ -453,11 +463,10 @@
         if (ch) { conv.state.kid = hit.index; conv.render(); showConv(ch); }
       }
     } else {
-      conv.state.dragging = false; conv.render();
       if (has(rect(cStage), e.clientX, e.clientY)) loadPreset(cur.preset, true);
     }
   });
-  on(window, "pointercancel", () => { if (drag) { drag = null; ghost.classList.add("is-hidden"); cStage.classList.remove("is-drop-ready"); conv.state.dragging = false; conv.stopDwell(); conv.render(); } });
+  on(window, "pointercancel", () => { if (drag) { drag = null; unghost(); conv.stopDwell(); } });
 
   const fIn = $("format-filter"), fRows = Array.from(D.querySelectorAll(".format-row")), fCnt = $("format-count"), fEmpty = $("format-empty");
   function applyFilter() {

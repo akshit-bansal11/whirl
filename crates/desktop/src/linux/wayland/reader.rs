@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
 
 use wayland_client::globals::GlobalListContents;
 use wayland_client::protocol::{
@@ -23,6 +24,7 @@ use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::{
     zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1,
 };
 use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_layer_surface_v1};
+use whirl_app::swipe::Swipe;
 
 use super::data::{self, Mimes};
 use super::window::Role;
@@ -32,6 +34,8 @@ use crate::linux::run::{Msg, send};
 /// The main and the second mouse button, by their evdev numbers.
 const LEFT: u32 = 272;
 const RIGHT: u32 = 273;
+/// Touch pad axis units per notch.
+const AXIS_STEP: f64 = 10.0;
 
 pub struct State {
     pub wayland: &'static Wayland,
@@ -44,6 +48,9 @@ pub struct State {
     pub lost: bool,
     /// A drag of files or a link is over the wheel.
     pub dragging: bool,
+    /// The source of axis events in the current pointer frame.
+    pub axis_source: Option<wl_pointer::AxisSource>,
+    pub swipe: Swipe,
 }
 
 impl State {
@@ -199,11 +206,32 @@ impl Dispatch<wl_pointer::WlPointer, ()> for State {
                     state.tell(Event::Secondary);
                 }
             }
+            wl_pointer::Event::AxisSource { axis_source } => {
+                state.axis_source = match axis_source {
+                    WEnum::Value(source) => Some(source),
+                    WEnum::Unknown(_) => None,
+                };
+            }
             wl_pointer::Event::Axis {
-                axis: WEnum::Value(wl_pointer::Axis::VerticalScroll),
+                axis:
+                    WEnum::Value(wl_pointer::Axis::VerticalScroll | wl_pointer::Axis::HorizontalScroll),
                 value,
                 ..
-            } if value != 0.0 => state.tell(Event::Scroll(if value > 0.0 { 1.0 } else { -1.0 })),
+            } if value != 0.0 => {
+                let touch = matches!(
+                    state.axis_source,
+                    Some(wl_pointer::AxisSource::Finger | wl_pointer::AxisSource::Continuous)
+                );
+                let turn = if touch {
+                    state.swipe.add(value / AXIS_STEP, Instant::now())
+                } else {
+                    Some(if value > 0.0 { 1.0 } else { -1.0 })
+                };
+                if let Some(turn) = turn {
+                    state.tell(Event::Scroll(turn));
+                }
+            }
+            wl_pointer::Event::Frame => state.axis_source = None,
             _ => {}
         }
     }

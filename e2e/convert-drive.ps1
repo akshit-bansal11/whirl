@@ -96,14 +96,14 @@ try {
   Assert-Line '1' $whirlLog $from 'menu pages=2 items=9' 30000
   Start-Sleep -Milliseconds 500
   Assert-Equal '1 formats' 'YAML,CSV,XML,TOML,JSONL,ZIP,7Z' (Get-Labels)
-  Assert-Line '1' $whirlLog $from 'hub=\[2 files\|1 of 2\|Drop here for more\]'
+  Assert-Line '1' $whirlLog $from 'hub=\[2 files\|1 of 2\|\]'
   Save-Screen '1-drag.png'
   # The corners of the large window must show what was there before the wheel opened.
   Assert-Unchanged '1' '0-before.png' '1-drag.png' @((245, 345), (245, 0), (245, 15), (240, 345), (210, 0), (240, 180), (230, 225), (230, 315))
   # Let go in the middle: nothing is picked, and the wheel turns without a click first.
   Set-Button $false
   Assert-Line '1' $whirlLog $from 'drag drop files=2'
-  Assert-Line '1' $whirlLog $from 'hub=\[2 files\|1 of 2\|Scroll for more\]'
+  Assert-Line '1' $whirlLog $from 'hub=\[2 files\|1 of 2\|\]'
   Start-Sleep -Milliseconds 700
   Save-Screen '1-dropped.png'
   Assert-Equal '1 nothing converted' 'a.json,b.json' (Get-Names $one)

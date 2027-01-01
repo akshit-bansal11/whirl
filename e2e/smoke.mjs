@@ -156,6 +156,36 @@ async function measureViews() {
   }
 }
 
+// The second of the two page dots, with the wheel opened at 512,384 on a screen at 100%.
+const SECOND_DOT = ["-X", "521", "-Y", "430"];
+
+// A swipe on a touch pad turns one page, and a click on a page dot turns to it.
+async function checkPages() {
+  const cases = [
+    ["page by swipe", ["-Turn", "-30", "-Times", "12"]],
+    ["page by dot click", [...SECOND_DOT, "-Click"]],
+  ];
+  for (const [name, args] of cases) {
+    await sleep(DEBOUNCE_GAP_MS);
+    runPs1(MOUSE_PS1, ["-X", "512", "-Y", "384"]);
+    const from = readLog().length;
+    await openWheel(from, name);
+    const asked = readLog().length;
+    runPs1(MOUSE_PS1, args);
+    await waitForMatch(asked, /view set=1 /, 3000, name);
+    await sleep(1000);
+    const log = readLog().slice(asked);
+    const turns = log.match(/view set=/g)?.length ?? 0;
+    if (turns !== 1 || CLOSE_RE.test(log)) {
+      throw new Error(`${name}: ${turns} page turns\n${log}`);
+    }
+    await shot(`${name.replaceAll(" ", "-")}.png`);
+    await tap("esc");
+    await waitForMatch(asked, CLOSE_RE, 3000, `close reason= (${name})`);
+    console.log(`pages ok: ${name}`);
+  }
+}
+
 // The Windows ring (6) lists what is open. Nothing in it is picked.
 async function captureWindows(offset) {
   const opened = await openWheel(offset, "windows");
@@ -464,6 +494,18 @@ async function checkQuick() {
     keys("alt+q", "up");
     await expectPick(from, "a click while holding", "run", 1, before);
 
+    // Resting on a page dot turns to it while the shortcut is held.
+    from = await holdWheel("dot");
+    const asked = readLog().length;
+    runPs1(MOUSE_PS1, SECOND_DOT);
+    await sleep(500);
+    // A turn by the dwell timer is no timed input, so only the state line tells.
+    await waitForMatch(asked, /state .*set=more /, 3000, "a page by resting on its dot");
+    keys("esc");
+    await waitForMatch(from, CLOSE_RE, 3000, "close reason= (dot)");
+    keys("alt+q", "up");
+    console.log("quick ok: rest on a page dot");
+
     await checkRepeat("quick", false);
     await checkRepeat("quick, with another key between", true);
   } catch (err) {
@@ -568,6 +610,7 @@ async function main() {
 
     await captureMenu(offset);
     await measureViews();
+    await checkPages();
     await openNotepad(readLog().length);
     await measureSelection();
     await checkRepeat("manual", true);

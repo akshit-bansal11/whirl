@@ -6,6 +6,7 @@ use std::cell::RefCell;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
+use whirl_app::swipe::Swipe;
 #[cfg(feature = "e2e")]
 use whirl_app::view::DWELL_MS;
 use whirl_app::view::{Close, Effect, Input, TimerId, View};
@@ -26,9 +27,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetCursorPos, KillTimer, SC_KEYMENU, SPI_GETCLIENTAREAANIMATION, SPI_GETHIGHCONTRAST,
     SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetTimer, SystemParametersInfoW, WA_INACTIVE, WM_ACTIVATE,
     WM_APP, WM_CAPTURECHANGED, WM_CHAR, WM_CLOSE, WM_DPICHANGED, WM_GETOBJECT, WM_HOTKEY,
-    WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL,
-    WM_RBUTTONDOWN, WM_SETTINGCHANGE, WM_SYSCHAR, WM_SYSCOLORCHANGE, WM_SYSCOMMAND, WM_SYSKEYDOWN,
-    WM_SYSKEYUP, WM_TIMER,
+    WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEMOVE,
+    WM_MOUSEWHEEL, WM_RBUTTONDOWN, WM_SETTINGCHANGE, WM_SYSCHAR, WM_SYSCOLORCHANGE, WM_SYSCOMMAND,
+    WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER,
 };
 use windows::core::BOOL;
 
@@ -77,6 +78,7 @@ struct Ui {
     swallow: bool,
     tracking: bool,
     surrogate: u16,
+    swipe: Swipe,
     #[cfg(feature = "e2e")]
     line: String,
     /// Test builds only: the input last taken, and the set and ring last drawn.
@@ -821,12 +823,28 @@ pub fn message(hwnd: isize, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
         }
         // A lost capture cancels a hold.
         WM_CAPTURECHANGED => run(Input::Release),
-        WM_MOUSEWHEEL => {
+        WM_MOUSEWHEEL | WM_MOUSEHWHEEL => {
             let delta = (wparam.0 >> 16) as u16 as i16;
-            // Down is the next set.
-            #[cfg(feature = "e2e")]
-            let _ = with(Ui::asked);
-            run(Input::Scroll(-f32::from(delta)));
+            // Down (negative vertical) and right (positive horizontal) are the next set.
+            let raw = if msg == WM_MOUSEWHEEL {
+                -f64::from(delta)
+            } else {
+                f64::from(delta)
+            };
+            let now = Instant::now();
+            let turn = with(|ui| {
+                if delta % 120 == 0 && !ui.swipe.running(now) {
+                    (delta != 0).then_some(raw as f32)
+                } else {
+                    ui.swipe.add(raw / 120.0, now)
+                }
+            })
+            .flatten();
+            if let Some(turn) = turn {
+                #[cfg(feature = "e2e")]
+                let _ = with(Ui::asked);
+                run(Input::Scroll(turn));
+            }
         }
         WM_KEYDOWN => key_down(wparam.0 as u16, repeat),
         // With Alt down a release is a system one.

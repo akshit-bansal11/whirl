@@ -7,6 +7,7 @@ use std::time::Instant;
 
 use objc2::{class, msg_send};
 use whirl_app::session::{self, AppState, converting};
+use whirl_app::swipe::Swipe;
 use whirl_app::view::{Close, Effect, Input, TimerId, View};
 use whirl_core::config::Look;
 use whirl_core::geometry::SIZE;
@@ -37,7 +38,7 @@ struct Ui {
     painted: Option<u32>,
     /// A next frame is asked for.
     ticking: bool,
-    scrolled: f64,
+    swipe: Swipe,
     #[cfg(feature = "e2e")]
     line: String,
 }
@@ -471,20 +472,20 @@ pub fn leave() {
     run(Input::Left);
 }
 
-/// Scrolling down is the next set. A touch pad sends many small steps.
-pub fn scroll(delta: f64, precise: bool) {
+/// Scrolling down or moving the content left is the next set. A touch pad sends many small steps.
+pub fn scroll(x: f64, y: f64, precise: bool) {
+    let now = Instant::now();
     let step = with(|ui| {
         if !precise {
-            return delta;
+            let delta = if y != 0.0 { y } else { x };
+            return (delta != 0.0 && delta.is_finite()).then_some(-delta as f32);
         }
-        ui.scrolled += delta;
-        if ui.scrolled.abs() < SCROLL_STEP {
-            return 0.0;
-        }
-        std::mem::take(&mut ui.scrolled)
-    });
-    if let Some(step) = step.filter(|&step| step != 0.0) {
-        run(Input::Scroll(-step as f32));
+        let delta = if x.abs() > y.abs() { x } else { y };
+        ui.swipe.add(-delta / SCROLL_STEP, now)
+    })
+    .flatten();
+    if let Some(step) = step {
+        run(Input::Scroll(step));
     }
 }
 

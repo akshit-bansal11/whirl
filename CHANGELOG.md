@@ -16,6 +16,7 @@ The macOS and Linux versions were checked only by automatic tests, not by people
 - Two ways to pick: **Quick** (the default) keeps the wheel open while the shortcut is held, and letting go picks; **Manual** is press once, then click.
 - Actions for apps, files, folders, websites, commands, shortcuts, open windows, the clipboard and the system. What is hard to take back is held to confirm.
 - Wheel sets, a wheel for selected text and wheels for single apps.
+- Page dots in the middle of the wheel: click or rest on one to change page, alongside the mouse wheel, a two-finger swipe and Page Up and Page Down.
 - A built-in converter for dragged, copied or picked files, with progress, cancel and undo: pictures, PDF, video, audio, subtitles, documents, slides, sheets, data, archives, e-books, fonts, 3D models, maps, contacts and DXF drawings.
 - **Rotate** for videos, pictures and PDF, and **Flip** for videos and pictures.
 - Text and pasted text are not sent into password fields.
