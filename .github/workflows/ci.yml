@@ -6,6 +6,7 @@ on:
   push:
     branches: [main, next]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   # release.yml runs all of this as its quality gate.
   workflow_call:
 
@@ -27,7 +28,8 @@ jobs:
   changes:
     name: changes
     # Skipped, and with it all that needs it, on the pull request from next into main.
-    if: ${{ !(github.event_name == 'pull_request' && github.head_ref == 'next' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository) }}
+    # A draft of the branches of the new wheel has the lane of fast.yml instead.
+    if: ${{ !(github.event.pull_request.draft && contains('wheel-ten library-icons icon-motion wheel-editor', github.head_ref)) && !(github.event_name == 'pull_request' && github.head_ref == 'next' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -517,7 +519,8 @@ jobs:
           find target/debug -type f -name 'whirl_convert-*' -perm -u+x | while read -r exe; do
             ln -sf "$MEDIA" "$(dirname "$exe")/whirl-media"
           done
-          cargo test --locked -p whirl-convert -- --nocapture
+          # HEIC and AVIF need our own whirl-media: on Linux they run below.
+          cargo test --locked -p whirl-convert -- --nocapture --skip heif_tests
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -525,9 +528,41 @@ jobs:
           name: pdf-pages-${{ matrix.media || matrix.os }}
           path: shots/
 
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: runner.os == 'Linux'
+        with:
+          path: cisco
+          key: openh264-2.6.0-${{ endsWith(matrix.media, 'arm64') && 'arm64' || 'x64' }}
+          fail-on-cache-miss: true
+
+      # The converter with Cisco's library as a download leaves it: first the menu says how to
+      # get H.264, then an MP4 is made (of VP9: a stream an MP4 can hold would only be copied).
+      - name: H.264 with Cisco's library
+        if: runner.os == 'Linux'
+        run: |
+          cargo build --locked -p whirl-convert
+          chmod +x media-out/whirl-media
+          cp media-out/whirl-media media-out/libopenh264.so.8 target/debug/
+          export XDG_DATA_HOME="$RUNNER_TEMP/data"
+          addons="$XDG_DATA_HOME/whirl/addons"
+          mkdir -p "$addons" h264
+          target/debug/whirl-media -hide_banner -loglevel error \
+            -filter_complex 'testsrc2=s=320x240:d=1[v]' -map '[v]' -c:v libvpx-vp9 h264/a.webm
+          target/debug/whirl-convert menu --count 1 --ext webm | grep -F 'Download H.264 on the Add-ons page'
+          bunzip2 -c cisco/openh264.bz2 > "$addons/libopenh264.so.8"
+          sum=$(sha256sum "$addons/libopenh264.so.8" | cut -c1-64)
+          bytes=$(for pair in $(echo "$sum" | sed 's/../& /g'); do printf '%d,' "0x$pair"; done)
+          printf '{"version":"","files":[{"name":"libopenh264.so.8","size":%d,"sha256":[%s]}]}' \
+            "$(stat -c %s "$addons/libopenh264.so.8")" "${bytes%,}" > "$addons/openh264.addon.json"
+          if target/debug/whirl-convert menu --count 1 --ext webm | grep -F 'Download H.264'; then exit 1; fi
+          echo '{}' | target/debug/whirl-convert run --to mp4 --out h264 -- h264/a.webm
+          made=$(target/debug/whirl-media -hide_banner -i h264/a.mp4 2>&1 || true)
+          echo "$made"
+          grep -F 'Video: h264' <<<"$made"
+
       # The system's libcurl is another one on the oldest Linux the program is for: its website
       # icons and downloads are tested against that one too, with the runner's own toolchain.
-      - name: Icons and downloads on glibc 2.28
+      - name: Icons, downloads, HEIC and AVIF on glibc 2.28
         if: runner.os == 'Linux'
         env:
           IMAGE: almalinux:8@sha256:768bedc30fe0a536adb0a65d2eddb7caad364e514fbddd0ae9e026975f590342
@@ -539,10 +574,10 @@ jobs:
               dnf install -y -q gcc >/dev/null
               export PATH="/rust/bin:$PATH"
               cargo test --locked -p whirl-convert --lib --no-run
-              find /tmp/target/debug/deps -type f -name "whirl_convert-*" -perm -u+x | while read -r exe; do
+              find /tmp/target/debug -type f -name "whirl_convert-*" -perm -u+x | while read -r exe; do
                 ln -sf /src/media-out/whirl-media "$(dirname "$exe")/whirl-media"
               done
-              cargo test --locked -p whirl-convert --lib -- addon:: item_icon:: curl:: net::'
+              cargo test --locked -p whirl-convert --lib -- addon:: item_icon:: curl:: net:: heif_tests::'
 
       # How large the program is, to hold against the branch it goes into.
       - name: Size of the converter
@@ -802,6 +837,41 @@ jobs:
           name: upscale
           path: e2e/out/
 
+  # The real add-ons on Linux, both processors. Upscaling runs on the software Vulkan driver.
+  upscale-linux:
+    name: upscale (real engine, ${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.upscale == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/next' }}
+          shared-key: upscale-linux-${{ matrix.os }}
+          cache-on-failure: true
+
+      - name: Vulkan with a software driver, and what the converter downloads with
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libvulkan1 mesa-vulkan-drivers libgomp1 libcurl4
+
+      - name: Build the converter
+        run: cargo build --locked --release -p whirl-convert
+
+      - name: Download and upscale for real
+        run: bash e2e/upscale-real.sh target/release/whirl-convert
+
   site:
     needs: changes
     if: needs.changes.outputs.site == 'true'
@@ -863,6 +933,9 @@ jobs:
       - name: Build
         run: cargo build --locked --release -p whirl-desktop -p whirl-convert --features whirl-desktop/e2e --bins
 
+      - name: Build the virtual mouse
+        run: cargo build --locked --release -p whirl-desktop --example vpointer
+
       - name: X screen, window manager and the programs that drive it
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb openbox picom xdotool x11-xserver-utils hsetroot imagemagick libglib2.0-bin python3-gi gir1.2-gtk-3.0 fontconfig fonts-dejavu-core python3-xlib xclip xdg-utils jq at-spi2-core
 
@@ -870,11 +943,82 @@ jobs:
         timeout-minutes: 12
         run: dbus-run-session -- bash crates/desktop/ci/x11.sh target/release linux-app-out
 
+      - name: A Wayland compositor without a screen
+        if: ${{ !cancelled() }}
+        run: sudo apt-get install -y --no-install-recommends sway grim wtype foot
+
+      - name: Drive the app on Wayland
+        if: ${{ !cancelled() }}
+        timeout-minutes: 8
+        run: dbus-run-session -- bash crates/desktop/ci/wayland.sh target/release linux-app-out
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: linux-app-${{ matrix.os }}
           path: linux-app-out/
+          if-no-files-found: warn
+
+  # KDE and GNOME on Wayland, each without a screen in a container of its own.
+  linux-desktops:
+    name: linux app (${{ matrix.desktop }})
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        desktop: [kde, gnome]
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:43
+      options: --privileged
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The tool that moves KWin's mouse, from the trial that found the way.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: matrix.desktop == 'kde'
+        with:
+          persist-credentials: false
+          ref: 9ef89aa92e119fc0752977c7ae4f3da8fec9f1e4
+          path: .tmp/trial
+
+      - name: The desktop and what drives it
+        run: |
+          common="gcc dbus-daemon dbus-tools glib2 python3-gobject gtk3 gdk-pixbuf2 mesa-dri-drivers xdg-desktop-portal xdg-desktop-portal-gtk jq dejavu-sans-fonts"
+          if [ ${{ matrix.desktop }} = kde ]; then
+            dnf install -y -q $common kwin kwin-wayland kglobalacceld kf6-kded plasma-workspace xdg-desktop-portal-kde
+          else
+            dnf install -y -q $common gnome-shell gnome-settings-daemon gnome-control-center xdg-desktop-portal-gnome pipewire python3-dbusmock
+          fi
+
+      - name: Build
+        run: |
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          . "$HOME/.cargo/env"
+          cargo build --locked --release -p whirl-desktop --features e2e --bin whirl
+
+      - name: Build the mouse for KWin
+        if: matrix.desktop == 'kde'
+        working-directory: .tmp/trial/trials/linux
+        run: |
+          . "$HOME/.cargo/env"
+          cargo build --release --bin wl
+
+      - name: Drive the app
+        timeout-minutes: 10
+        run: |
+          mkdir -p /run/dbus && dbus-uuidgen --ensure && dbus-daemon --system --fork
+          dbus-run-session -- bash crates/desktop/ci/desktops.sh ${{ matrix.desktop }} target/release linux-desktop-out "$PWD/.tmp/trial/trials/linux/target/release/wl"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: linux-app-${{ matrix.desktop }}
+          path: linux-desktop-out/
           if-no-files-found: warn
 
   smoke:
@@ -897,6 +1041,12 @@ jobs:
     needs: [changes, media-unix]
     if: ${{ !cancelled() && github.workflow == 'CI' && needs.changes.outputs.macpack == 'true' && needs.media-unix.result == 'success' }}
     uses: ./.github/workflows/build-macos.yml
+
+  # The Linux packages as they ship. A release has its own job for them.
+  installer-linux:
+    needs: [changes, media-unix]
+    if: ${{ !cancelled() && github.workflow == 'CI' && needs.changes.outputs.linpack == 'true' && needs.media-unix.result == 'success' }}
+    uses: ./.github/workflows/build-linux.yml
 
   # Three checks of a few seconds each, on one machine.
   checks:
@@ -940,7 +1090,7 @@ jobs:
     # the one of the push run.
     name: ${{ (github.event_name == 'pull_request' && github.head_ref == 'next' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository) && 'NOT TESTED HERE, the push run of next decides' || 'ci-ok' }}
     if: always()
-    needs: [changes, secrets, core, macos, mac-app, render, ffmpeg, media-unix, linux-app, convert, convert-unix, convert-oldest, convert-media, audit, shell, link-media, links, shell-lite, site, smoke, installer, installer-macos, checks, upscale]
+    needs: [changes, secrets, core, macos, mac-app, render, ffmpeg, media-unix, linux-app, linux-desktops, convert, convert-unix, convert-oldest, convert-media, audit, shell, link-media, links, shell-lite, site, smoke, installer, installer-macos, installer-linux, checks, upscale, upscale-linux]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

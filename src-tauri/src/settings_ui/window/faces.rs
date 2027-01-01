@@ -71,12 +71,12 @@ pub fn face(cmd: Cmd, style: Style, current: bool) -> Face {
             Kind::Tile(tile)
         }
         (Cmd::More, _) => {
-            icon = "LayoutGrid";
+            icon = "lib:more";
             tint = 0xa5a5ab;
             Kind::Soft
         }
         (Cmd::Bin, _) => {
-            icon = "Trash2";
+            icon = "lib:trash";
             tint = 0xa5a5ab;
             Kind::Bin
         }

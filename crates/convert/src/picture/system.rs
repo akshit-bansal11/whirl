@@ -4,9 +4,13 @@
 //! profile.
 
 use std::borrow::Cow;
+#[cfg(not(target_os = "macos"))]
+use std::fs::File;
 use std::io::Cursor;
 #[cfg(not(target_os = "macos"))]
 use std::io::{Read, Write};
+#[cfg(not(target_os = "macos"))]
+use std::os::fd::FromRawFd;
 #[cfg(not(target_os = "macos"))]
 use std::process::{Command, Stdio};
 
@@ -26,12 +30,13 @@ use imageio::{decode as other, encode as other_encode};
 
 /// Read through `whirl-media`.
 #[cfg(not(target_os = "macos"))]
-const BY_MEDIA: &[&str] = &["jpg", "bmp", "dib", "tiff", "dds", "ico", "cur"];
+const BY_MEDIA: &[&str] = &[
+    "jpg", "bmp", "dib", "tiff", "dds", "ico", "cur", "heic", "heif", "avif",
+];
 /// Nothing here reads these.
 #[cfg(not(target_os = "macos"))]
 const UNREAD: &[&str] = &[
-    "heic", "heif", "avif", "jxr", "wdp", "cr2", "cr3", "nef", "arw", "dng", "orf", "rw2", "raf",
-    "pef", "srw",
+    "jxr", "wdp", "cr2", "cr3", "nef", "arw", "dng", "orf", "rw2", "raf", "pef", "srw",
 ];
 const FAILED: &str = "This picture could not be converted";
 
@@ -77,8 +82,20 @@ fn too_large() -> Error {
 }
 
 #[cfg(not(target_os = "macos"))]
-/// One run of `whirl-media`, the input on stdin and the result from stdout.
-fn media(before: &[&str], after: &[&str], input: &[u8], most: u64) -> Result<Vec<u8>, Error> {
+/// One run of `whirl-media`, the input on stdin and the result from stdout. With `seek` the input
+/// is a file in memory, for a demuxer that goes back and forth.
+fn media(
+    before: &[&str],
+    after: &[&str],
+    input: &[u8],
+    seek: bool,
+    most: u64,
+) -> Result<Vec<u8>, Error> {
+    let (protocol, name, stdin) = if seek {
+        ("file", "/dev/stdin", Stdio::from(in_memory(input)?))
+    } else {
+        ("pipe", "pipe:0", Stdio::piped())
+    };
     let failed = || Error::new(FAILED);
     let mut command = Command::new(media_program().ok_or_else(not_here)?);
     command
@@ -87,25 +104,27 @@ fn media(before: &[&str], after: &[&str], input: &[u8], most: u64) -> Result<Vec
             "-loglevel",
             "error",
             "-protocol_whitelist",
-            "pipe",
+            protocol,
         ])
         .args(before)
-        .args(["-i", "pipe:0"])
+        .args(["-i", name])
         .args(after)
         .args(["-f", "image2pipe", "pipe:1"])
-        .stdin(Stdio::piped())
+        .stdin(stdin)
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
     die_with_us(&mut command);
     let mut child = command.spawn()?;
-    let mut to = child.stdin.take().ok_or_else(failed)?;
+    let to = child.stdin.take();
     let from = child.stdout.take().ok_or_else(failed)?;
     let mut out = Vec::new();
     let read = std::thread::scope(|scope| {
         // A program that stops reading shows in its status.
-        scope.spawn(move || {
-            let _ = to.write_all(input);
-        });
+        if let Some(mut to) = to {
+            scope.spawn(move || {
+                let _ = to.write_all(input);
+            });
+        }
         let read = from.take(most).read_to_end(&mut out);
         if out.len() as u64 >= most {
             let _ = child.kill();
@@ -118,6 +137,85 @@ fn media(before: &[&str], after: &[&str], input: &[u8], most: u64) -> Result<Vec
         Ok(out)
     } else {
         Err(failed())
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn in_memory(bytes: &[u8]) -> Result<File, Error> {
+    // SAFETY: a fixed name; the descriptor that comes back is owned by nobody else.
+    let made = unsafe { libc::memfd_create(c"whirl".as_ptr(), libc::MFD_CLOEXEC) };
+    if made < 0 {
+        return Err(std::io::Error::last_os_error().into());
+    }
+    // SAFETY: as above.
+    let mut file = unsafe { File::from_raw_fd(made) };
+    file.write_all(bytes)?;
+    Ok(file)
+}
+
+/// HEIC or AVIF, by the brand of the first box.
+#[cfg(not(target_os = "macos"))]
+fn is_heif(file: &[u8]) -> bool {
+    const BRANDS: [&[u8]; 10] = [
+        b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"mif1", b"msf1", b"avif", b"avis",
+    ];
+    file.get(4..8) == Some(b"ftyp".as_slice())
+        && file.get(8..12).is_some_and(|brand| BRANDS.contains(&brand))
+}
+
+/// Whether a size the file states (`ispe`: of a picture, a tile or a whole grid) is over the
+/// limit. The decoder's own limit does not cover the picture a grid is put together into.
+#[cfg(not(target_os = "macos"))]
+fn states_more_than(file: &[u8], max_pixels: u64) -> bool {
+    let number = |at: usize| {
+        let bytes = file.get(at..at + 4)?.try_into().ok()?;
+        Some(u64::from(u32::from_be_bytes(bytes)))
+    };
+    file.windows(4)
+        .enumerate()
+        .filter(|(_, name)| *name == b"ispe")
+        .any(|(at, _)| {
+            let size = number(at + 8).zip(number(at + 12));
+            size.is_some_and(|(w, h)| w.saturating_mul(h) > max_pixels)
+        })
+}
+
+/// Whether the file states Display P3 by its numbers only (`colr` of kind `nclx`: primaries 12
+/// with the curve of sRGB), as AVIF often does. Nothing after this reads those numbers.
+#[cfg(not(target_os = "macos"))]
+fn states_p3(file: &[u8]) -> bool {
+    file.windows(12)
+        .any(|b| b.starts_with(b"colrnclx\0\x0c\0\x0d"))
+}
+
+/// Display P3 to sRGB, which is what a picture without a profile is taken for. Both have the
+/// same curve; a colour sRGB does not have is cut to the nearest it has.
+#[cfg(not(target_os = "macos"))]
+fn p3_to_srgb(img: &mut Img) {
+    let linear: Vec<f32> = (0..=255u8)
+        .map(|v| {
+            let v = f32::from(v) / 255.0;
+            if v <= 0.04045 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        })
+        .collect();
+    let curved = |v: f32| {
+        let v = v.clamp(0.0, 1.0);
+        let v = if v <= 0.003_130_8 {
+            v * 12.92
+        } else {
+            1.055 * v.powf(1.0 / 2.4) - 0.055
+        };
+        (v * 255.0).round() as u8
+    };
+    for px in img.px.as_chunks_mut::<4>().0 {
+        let [r, g, b] = [0, 1, 2].map(|i| linear[usize::from(px[i])]);
+        px[0] = curved(1.224_940_1 * r - 0.224_940_4 * g);
+        px[1] = curved(-0.042_056_9 * r + 1.042_057_1 * g);
+        px[2] = curved(-0.019_637_6 * r - 0.078_636_1 * g + 1.098_273_5 * b);
     }
 }
 
@@ -176,6 +274,9 @@ pub fn decode(file: &[u8], _largest: bool, max_pixels: u64) -> Result<(Img, Vec<
 
 #[cfg(not(target_os = "macos"))]
 fn other(file: &[u8], _: bool, max_pixels: u64) -> Result<(Img, Vec<u8>), Error> {
+    if is_heif(file) {
+        return heif(file, max_pixels);
+    }
     let demuxer = match file {
         [0xff, 0xd8, 0xff, ..] => "jpeg_pipe",
         [b'B', b'M', ..] => "bmp_pipe",
@@ -192,7 +293,7 @@ fn other(file: &[u8], _: bool, max_pixels: u64) -> Result<(Img, Vec<u8>), Error>
         before.extend(["-frame_size", &whole]);
     }
     let after = ["-frames:v", "1", "-c:v", "png"];
-    let made = media(&before, &after, file, max_pixels.saturating_mul(8))?;
+    let made = media(&before, &after, file, false, max_pixels.saturating_mul(8))?;
     let (mut img, _) = png(&made, max_pixels)?;
     let mut icc = Vec::new();
     if let Some(info) = meta::jpeg(file) {
@@ -200,6 +301,102 @@ fn other(file: &[u8], _: bool, max_pixels: u64) -> Result<(Img, Vec<u8>), Error>
         if info.icc.get(16..20) == Some(b"RGB ".as_slice()) {
             icc = info.icc;
         }
+    }
+    Ok((img, icc))
+}
+
+#[cfg(not(target_os = "macos"))]
+const TURNED_TILES: &str =
+    "This picture is made of turned tiles, which would come out wrong. It was not converted";
+
+/// The boxes that follow one another in `data`: the name and the inside of each.
+#[cfg(not(target_os = "macos"))]
+fn boxes(mut data: &[u8]) -> impl Iterator<Item = (&[u8], &[u8])> {
+    std::iter::from_fn(move || {
+        let size = u32::from_be_bytes(data.get(..4)?.try_into().ok()?) as usize;
+        // 0 is "to the end"; the long form of a size is not used by what is looked for here.
+        let size = if size == 0 { data.len() } else { size };
+        let one = data.get(..size)?;
+        data = &data[size..];
+        Some((one.get(4..8)?, one.get(8..)?))
+    })
+}
+
+/// Whether a tile of a grid has a turn or a mirror of its own. FFmpeg applies it, and then that
+/// of the whole picture again.
+#[cfg(not(target_os = "macos"))]
+fn turns_tiles(file: &[u8]) -> bool {
+    turned_tile(file).is_some()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn turned_tile(file: &[u8]) -> Option<()> {
+    fn inside<'a>(data: &'a [u8], name: &[u8]) -> Option<&'a [u8]> {
+        boxes(data).find(|b| b.0 == name).map(|b| b.1)
+    }
+    // A number of `long` bytes, taken off the front.
+    let take = |data: &mut &[u8], long: usize| {
+        let all: &[u8] = data;
+        let (head, rest) = all.split_at_checked(long)?;
+        *data = rest;
+        Some(head.iter().fold(0_u32, |n, &b| n << 8 | u32::from(b)))
+    };
+    // These two have a version and flags before what they hold.
+    let meta = inside(file, b"meta")?.get(4..)?;
+    let mut iref = inside(meta, b"iref")?;
+    let long = if take(&mut iref, 4)? >> 24 == 0 { 2 } else { 4 };
+    let mut tiles = Vec::new();
+    for (name, mut body) in boxes(iref) {
+        if name == b"dimg" {
+            take(&mut body, long)?;
+            for _ in 0..take(&mut body, 2)? {
+                tiles.push(take(&mut body, long)?);
+            }
+        }
+    }
+    let iprp = inside(meta, b"iprp")?;
+    // Counted from 1, as the items name them.
+    let turns: Vec<u32> = boxes(inside(iprp, b"ipco")?)
+        .zip(1..)
+        .filter(|((name, body), _)| {
+            *name == b"imir" || (*name == b"irot" && body.first().is_some_and(|a| a & 3 != 0))
+        })
+        .map(|(_, at)| at)
+        .collect();
+    let mut ipma = inside(iprp, b"ipma")?;
+    let head = take(&mut ipma, 4)?;
+    let item = if head >> 24 == 0 { 2 } else { 4 };
+    let wide = if head & 1 == 0 { 1 } else { 2 };
+    for _ in 0..take(&mut ipma, 4)? {
+        let tile = tiles.contains(&take(&mut ipma, item)?);
+        for _ in 0..take(&mut ipma, 1)? {
+            // The top bit says whether the property has to be understood.
+            let at = take(&mut ipma, wide)? & !(1 << (8 * wide - 1));
+            if tile && turns.contains(&at) {
+                return Some(());
+            }
+        }
+    }
+    None
+}
+
+#[cfg(not(target_os = "macos"))]
+/// HEIC and AVIF. `whirl-media` puts the tiles of a grid together, turns and mirrors as the file
+/// says, adds the transparency and keeps the colour profile.
+fn heif(file: &[u8], max_pixels: u64) -> Result<(Img, Vec<u8>), Error> {
+    if states_more_than(file, max_pixels) {
+        return Err(too_large());
+    }
+    if turns_tiles(file) {
+        return Err(Error::new(TURNED_TILES));
+    }
+    let pixels = max_pixels.to_string();
+    let before = ["-max_pixels", &pixels, "-f", "mov"];
+    let after = ["-frames:v", "1", "-c:v", "png"];
+    let made = media(&before, &after, file, true, max_pixels.saturating_mul(8))?;
+    let (mut img, icc) = png(&made, max_pixels)?;
+    if icc.is_empty() && states_p3(file) {
+        p3_to_srgb(&mut img);
     }
     Ok((img, icc))
 }
@@ -308,7 +505,7 @@ fn other_encode(img: &Img, options: &Options) -> Result<Vec<u8>, Error> {
     };
     let png = write_png(img, &[])?;
     let most = u64::from(img.w) * u64::from(img.h) * 8 + (1 << 20);
-    let mut out = media(&["-f", "png_pipe"], after, &png, most)?;
+    let mut out = media(&["-f", "png_pipe"], after, &png, false, most)?;
     // One APP2 segment holds a profile of up to 65519 bytes; a larger one is left out.
     if options.format == Format::Jpg
         && (1..=65_519).contains(&options.icc.len())
@@ -323,3 +520,7 @@ fn other_encode(img: &Img, options: &Options) -> Result<Vec<u8>, Error> {
     }
     Ok(out)
 }
+
+#[cfg(all(test, not(target_os = "macos")))]
+#[path = "system/heif_tests.rs"]
+mod heif_tests;

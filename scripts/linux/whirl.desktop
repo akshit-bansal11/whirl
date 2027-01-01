@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Whirl
+Comment=A round menu at the mouse pointer
+Exec=whirl
+Icon=@ID@
+Categories=Utility;
+Terminal=false
+StartupNotify=false

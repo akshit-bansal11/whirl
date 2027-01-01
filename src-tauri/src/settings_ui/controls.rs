@@ -606,7 +606,7 @@ fn scroll_bar(panel: HWND, height: i32, visible: i32, at: i32) {
 
 /// Keys are pressed into these, not typed.
 fn read_only(field: Field) -> bool {
-    matches!(field, Field::Shortcut | Field::Keys | Field::StepKeys(_))
+    field.is_recorder()
 }
 
 fn create(look: &Look, panel: HWND, item: &Item, id: usize) -> Result<Control> {
@@ -692,6 +692,13 @@ fn create(look: &Look, panel: HWND, item: &Item, id: usize) -> Result<Control> {
         Item::Title { name, size } => {
             let window = label(look, panel, name, PLAIN, id)?;
             text = Some(label(look, panel, size, HINT, id + CHECK_TEXT)?);
+            window
+        }
+        Item::Preview => {
+            // Its text is its name for a screen reader; the picture is drawn over it.
+            let text = "Preview of the wheel";
+            let window = child(look, panel, w!("STATIC"), text, SS_PLAIN, id, 0)?;
+            subclass(window, super::canvas::preview_procedure);
             window
         }
         Item::Progress { .. } => {
@@ -819,6 +826,7 @@ fn update(item: &Item, control: &Control) {
         Item::Progress { permille, .. } => {
             send(window, PBM_SETPOS, usize::from(*permille), 0);
         }
+        Item::Preview => {}
     }
 }
 

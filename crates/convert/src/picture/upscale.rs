@@ -2,6 +2,7 @@
 //! child of this program, so the job that holds this program holds it too.
 
 use std::io::{Read, Seek, SeekFrom};
+#[cfg(windows)]
 use std::os::windows::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -9,7 +10,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-use whirl_core::addons::{ADDONS, present};
+use whirl_core::addons::{folder, here, present};
 use whirl_core::upscale::{
     AMOUNTS, ENGINE, MAX_PIXELS, MODELS, Model, NO_PICTURE, NO_VULKAN, OFFER, Step, args, check,
     option, overall, passes, percent, steps, why,
@@ -17,7 +18,9 @@ use whirl_core::upscale::{
 
 use super::img::Img;
 use super::{decode, system};
+#[cfg(windows)]
 use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+#[cfg(windows)]
 use windows::core::HSTRING;
 
 use crate::{Choice, Ctx, Error, Job, Kind, Offer};
@@ -33,42 +36,39 @@ const QUIET: Duration = Duration::from_secs(30 * 60);
 const PROBE: Duration = Duration::from_secs(1);
 const FULL: &str = "The disk is full.";
 
-/// The add-ons folder, as whirl.exe has it.
-fn folder() -> Option<PathBuf> {
-    let local = std::env::var_os("LOCALAPPDATA")?;
-    Some(PathBuf::from(local).join("Whirl").join("addons"))
-}
-
 fn installed() -> Vec<&'static Model> {
     let Some(dir) = folder() else {
         return Vec::new();
     };
     MODELS
         .iter()
-        .filter(|m| present(&dir, ADDONS, m.addon).is_some())
+        .filter(|m| present(&dir, here(), m.addon).is_some())
         .collect()
 }
 
 fn model_icon(key: &str) -> &'static str {
     match key {
-        "photo" => "Camera",
-        "drawings" => "Brush",
-        "fast" => "Zap",
-        _ => "Gem",
+        "photo" => "lib:camera",
+        "drawings" => "lib:brush",
+        "fast" => "lib:bolt",
+        _ => "lib:gem",
     }
 }
 
 /// The entry for these models. Without one it has no options, and whirl.exe opens the Add-ons
 /// page for it.
 fn entry(models: &[&Model]) -> Offer {
-    let mut offer = Offer::tool(OFFER, "Upscale", "Sparkles");
+    let mut offer = Offer::tool(OFFER, "Upscale", "lib:sparkles");
+    if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
+        offer.off = Some(whirl_core::addons::NO_ENGINE.to_owned());
+    }
     if models.is_empty() {
         return offer;
     }
     offer.choose = true;
     offer.options = AMOUNTS
         .iter()
-        .zip(["Sparkle", "Sparkles", "Flame", "Rocket"])
+        .zip(["lib:sparkle", "lib:sparkles", "lib:flame", "lib:rocket"])
         .map(|(amount, icon)| {
             let label = format!("{amount}x");
             match models {
@@ -109,8 +109,10 @@ enum Probe {
 
 /// FILE_ATTRIBUTE_OFFLINE and FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS: opening such a file would
 /// fetch it.
+#[cfg(windows)]
 const AWAY: u32 = 0x1000 | 0x40_0000;
 
+#[cfg(windows)]
 fn away(attributes: u32) -> bool {
     attributes & AWAY != 0
 }
@@ -122,7 +124,7 @@ fn probe(path: &Path) -> Probe {
     if kind.is_any(super::RARE) || kind.is_any(&["svg", "svgz", "jxl", "icns"]) {
         return Probe::Unknown;
     }
-    let there = std::fs::metadata(path).is_ok_and(|m| m.is_file() && !away(m.file_attributes()));
+    let there = std::fs::metadata(path).is_ok_and(|m| m.is_file() && !in_the_cloud(&m));
     if !there {
         return Probe::Unknown;
     }
@@ -130,11 +132,70 @@ fn probe(path: &Path) -> Probe {
         return Probe::Several;
     }
     let icon = kind.is_any(&["ico", "cur"]);
-    match system::dimensions(path) {
+    match dimensions(path) {
         Ok((w, h, frames)) if frames == 1 || icon => Probe::Size(w, h),
         Ok(_) => Probe::Several,
         Err(_) => Probe::Unknown,
     }
+}
+
+#[cfg(windows)]
+fn in_the_cloud(file: &std::fs::Metadata) -> bool {
+    away(file.file_attributes())
+}
+
+/// Unix has no common mark for a file that is not really here.
+#[cfg(unix)]
+fn in_the_cloud(_: &std::fs::Metadata) -> bool {
+    false
+}
+
+#[cfg(windows)]
+fn dimensions(path: &Path) -> Result<(u32, u32, u32), Error> {
+    system::dimensions(path)
+}
+
+// ponytail: only PNG and JPEG are told from their headers; the others get no note, and the run
+// checks their size.
+#[cfg(unix)]
+fn dimensions(path: &Path) -> Result<(u32, u32, u32), Error> {
+    let mut head = Vec::new();
+    std::fs::File::open(path)?
+        .take(256 << 10)
+        .read_to_end(&mut head)?;
+    header_size(&head)
+        .map(|(w, h)| (w, h, 1))
+        .ok_or_else(|| Error::new(NO_PICTURE))
+}
+
+#[cfg(unix)]
+fn header_size(file: &[u8]) -> Option<(u32, u32)> {
+    let number = |at: usize, long: usize| {
+        let bytes = file.get(at..at + long)?;
+        Some(bytes.iter().fold(0, |n, &b| n << 8 | u32::from(b)))
+    };
+    if file.starts_with(b"\x89PNG") {
+        return Some((number(16, 4)?, number(20, 4)?));
+    }
+    if !file.starts_with(b"\xff\xd8") {
+        return None;
+    }
+    let mut at = 2;
+    while *file.get(at)? == 0xff {
+        let marker = *file.get(at + 1)?;
+        // A start of frame; the other three of the range are tables.
+        if (0xc0..=0xcf).contains(&marker) && ![0xc4, 0xc8, 0xcc].contains(&marker) {
+            return Some((number(at + 7, 2)?, number(at + 5, 2)?));
+        }
+        at += 2 + number(at + 2, 2)? as usize;
+    }
+    None
+}
+
+#[cfg(unix)]
+fn has_vulkan() -> bool {
+    // SAFETY: a fixed name. The library stays loaded, which is of no account.
+    !unsafe { libc::dlopen(c"libvulkan.so.1".as_ptr(), libc::RTLD_LAZY) }.is_null()
 }
 
 /// An APNG or an animated WEBP, which Windows may read as one still picture.
@@ -207,6 +268,7 @@ fn largest(
     Some(largest)
 }
 
+#[cfg(windows)]
 fn has_vulkan() -> bool {
     std::env::var_os("SystemRoot")
         .is_some_and(|root| Path::new(&root).join("System32/vulkan-1.dll").is_file())
@@ -254,7 +316,7 @@ pub(super) fn run(job: &Job, ctx: &Ctx) -> Result<Vec<PathBuf>, Error> {
         .and_then(option)
         .ok_or_else(|| Error::new(GET_ONE))?;
     let dir = folder()
-        .filter(|dir| present(dir, ADDONS, model.addon).is_some())
+        .filter(|dir| present(dir, here(), model.addon).is_some())
         .ok_or_else(|| Error::new(GET_ONE))?;
     upscale(&dir.join(ENGINE), &dir, &job.inputs[0], amount, model, ctx)
 }
@@ -316,6 +378,8 @@ fn upscale(
                     .current_dir(dir);
                 // The last few percent are for what comes after the engine.
                 let bytes = size.0 * size.1 * 4;
+                #[cfg(target_os = "linux")]
+                free_memory(&mut command);
                 one_pass(command, ctx, &|p| {
                     ctx.progress(overall(&sizes, pass, p) * 0.95);
                 })
@@ -355,13 +419,55 @@ fn upscale(
     Ok(vec![path])
 }
 
+/// A graphics driver reserves far more addresses than the limit of this program allows. The
+/// engine ends with this program.
+#[cfg(target_os = "linux")]
+fn free_memory(command: &mut Command) {
+    use std::os::unix::process::CommandExt;
+    crate::contract::die_with_us(command);
+    // SAFETY: `getrlimit` and `setrlimit` are safe to call between fork and exec.
+    unsafe {
+        command.pre_exec(|| {
+            let mut most = libc::rlimit {
+                rlim_cur: 0,
+                rlim_max: 0,
+            };
+            libc::getrlimit(libc::RLIMIT_AS, &mut most);
+            most.rlim_cur = most.rlim_max;
+            libc::setrlimit(libc::RLIMIT_AS, &most);
+            Ok(())
+        });
+    }
+}
+
 /// `error`, unless there was no room for the `need` bytes of the step that failed: the engine
 /// says nothing of a full disk, it leaves no picture.
+#[cfg(windows)]
 fn or_full(dir: &Path, need: u64, error: Error) -> Error {
     let mut free = 0;
     // SAFETY: a folder's path and one plain out value.
     let asked = unsafe { GetDiskFreeSpaceExW(&HSTRING::from(dir), Some(&mut free), None, None) };
     if asked.is_ok() && free < need {
+        Error::new(FULL)
+    } else {
+        error
+    }
+}
+
+#[cfg(unix)]
+fn or_full(dir: &Path, need: u64, error: Error) -> Error {
+    use std::os::unix::ffi::OsStrExt;
+    let Ok(dir) = std::ffi::CString::new(dir.as_os_str().as_bytes()) else {
+        return error;
+    };
+    // SAFETY: a zeroed out value and a folder's path that ends with a zero.
+    let free = unsafe {
+        let mut all: libc::statvfs = std::mem::zeroed();
+        (libc::statvfs(dir.as_ptr(), &mut all) == 0)
+            // The types differ from system to system.
+            .then(|| (all.f_bavail as u64).saturating_mul(all.f_frsize as u64))
+    };
+    if free.is_some_and(|free| free < need) {
         Error::new(FULL)
     } else {
         error

@@ -1,4 +1,4 @@
-<!-- source: sha256:fd21bab79a59 -->
+<!-- source: sha256:c6927e65d5cf -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Windows के लिए एक गोल मेनू जो आपके माउस पॉइंटर पर खुलता है: ऐप खोलें, कमांड चलाएँ, चुने हुए टेक्स्ट पर काम करें और फ़ाइलें कन्वर्ट करें।</p>
@@ -17,7 +17,7 @@
 <p align="center">AI की मदद से अनूदित। <a href="../../README.md">अंग्रेज़ी README</a> सबसे नया है।</p>
 <!-- languages:end -->
 
-<p align="center"><img src="../../assets/wheel-full.png" width="520" alt="Whirl व्हील: ऐप, फ़ोल्डर, कमांड और अन्य चीज़ों के लिए आठ गोल जगहें।"></p>
+<p align="center"><img src="../../assets/wheel-full.png" width="520" alt="Whirl व्हील: 1 से 10 आइटम जो पूरा घेरा भरते हैं, ऐप, फ़ोल्डर, कमांड और अन्य चीज़ों के लिए।"></p>
 
 ## Whirl क्यों
 
@@ -26,7 +26,7 @@
 ## विशेषताएँ
 
 - ऐप, फ़ाइलें, फ़ोल्डर और वेबसाइट खोलें, कमांड चलाएँ और शॉर्टकट दबाएँ।
-- सबमेनू: व्हील की एक जगह में आठ और विकल्प रखे जा सकते हैं।
+- सबमेनू: एक आइटम में 10 तक और आइटम रखे जा सकते हैं, और उनमें से हर एक में तीसरे स्तर पर 5 तक।
 - चुने हुए टेक्स्ट के लिए एक अलग व्हील, और आपके चुने हुए हर ऐप के लिए अपना अलग व्हील।
 - इनबिल्ट कन्वर्टर: फ़ाइलों को किसी फ़ॉर्मेट पर ड्रैग कर दें।
 - आपके अपने आइकन। ऐप अपना खुद का आइकन दिखाते हैं और वेबसाइटें अपना।
@@ -150,7 +150,7 @@ Whirl मुफ़्त है। अगर यह आपके काम आ�
 
 ## श्रेय
 
-- आइकन [Lucide](https://lucide.dev) (ISC) से हैं। इनके कुछ हिस्से [Feather](https://github.com/feathericons/feather) (MIT) से लिए गए हैं।
+- आइकन इस प्रोजेक्ट की आइकन लाइब्रेरी से हैं। कुछ [Lucide](https://lucide.dev) (ISC) से दोबारा बनाए गए हैं, जिसके कुछ हिस्से [Feather](https://github.com/feathericons/feather) (MIT) से लिए गए हैं।
 - कन्वर्टर बिना किसी बदलाव के [FFmpeg](https://ffmpeg.org) का उपयोग करता है, जो GNU Lesser General Public License, संस्करण 2.1 या उसके बाद के अंतर्गत है। इसका सोर्स [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz) है, और हर रिलीज़ में सोर्स `Whirl-<version>-media-sources.zip` में शामिल होता है।
 - FFmpeg के साथ LAME, libopus, libvorbis, libogg, libvpx, libwebp, dav1d, zlib और mingw-w64 रनटाइम आते हैं, जिनमें से प्रत्येक अपने अलग लाइसेंस के अंतर्गत है।
 - ऐड-ऑन इंस्टॉलर का हिस्सा नहीं हैं; आप उन्हें Settings में डाउनलोड करते हैं। ये हैं yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), Real-ESRGAN मॉडल (BSD-3-Clause) और Philip Hofmann का 4xHFA2k (CC BY 4.0, ncnn में बदला गया)।

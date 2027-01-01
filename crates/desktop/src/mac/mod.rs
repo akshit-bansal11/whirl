@@ -47,7 +47,7 @@ pub fn run() {
     let socket = single::path(None, &places.data);
     let Some(_lock) = lock(&places.data) else {
         tracing::info!("already running");
-        if single::ask(&socket).is_err() {
+        if single::ask(&socket, single::Word::Settings).is_err() {
             tracing::warn!("the running copy did not answer");
         }
         return;
@@ -72,7 +72,12 @@ pub fn run() {
     tray::create(&app);
     hotkey::install(&app);
     let asking = app.clone();
-    let asked = move || asking.post(|app| app.host().open_settings());
+    // The shortcut is the system's own here, so only the settings are asked for this way.
+    let asked = move |word| {
+        if word == single::Word::Settings {
+            asking.post(|app| app.host().open_settings());
+        }
+    };
     if single::listen(&socket, asked).is_err() {
         tracing::warn!("a second start cannot open the settings");
     }

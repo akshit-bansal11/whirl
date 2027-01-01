@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use states::{pictured, shaded, wheel};
-use whirl_core::config::{Action, Body, Slot};
+use whirl_core::config::{Action, Body, IconWeight, Slot};
 use whirl_core::defaults::defaults;
 use whirl_core::view::{Context, Mode, config_session};
 use whirl_core::wheel_state::{Key, State};
@@ -145,14 +145,14 @@ fn pictures_of_items_are_drawn_and_a_missing_one_has_a_stand_in() {
     .into_iter()
     .enumerate()
     {
-        config.sets[0].slots[i] = Some(Slot {
+        config.sets[0].slots[i] = Slot {
             id: format!("p{i}"),
             label: format!("Picture {i}"),
             icon: icon.to_owned(),
             body: Body::Action(Action::Open {
                 target: "x".to_owned(),
             }),
-        });
+        };
     }
     let mut renderer = Renderer::new();
     renderer.pictures_dir = Some(dir);
@@ -352,7 +352,7 @@ fn a_frame_is_fast_enough_and_its_memory_is_given_back() {
             ("page turn", wheel(&[]), wheel(&[Key::PageDown])),
             ("ring", wheel(&[]), wheel(&[Key::Char('1')])),
             ("highlight", wheel(&[]), wheel(&[Key::Right])),
-            ("thin ring", shaded(2, false), shaded(2, true)),
+            ("third level", shaded(2, false), shaded(2, true)),
         ] {
             // The best of three: other work on the machine only ever adds time.
             let (median, worst) = (0..3)
@@ -395,11 +395,39 @@ fn a_frame_is_fast_enough_and_its_memory_is_given_back() {
 #[test]
 fn every_icon_of_the_set_is_drawn() {
     let mut renderer = Renderer::without_fonts();
-    for (name, _) in whirl_app::icons::ICONS {
+    for (name, _) in whirl_core::library_names::LIBRARY {
+        let name = &format!("lib:{name}");
         let glyph = renderer
             .glyph(name, 48, Colours::slate().text, false)
             .expect("glyph");
         let data = glyph.pixmap().expect("pixels").data();
         assert!(data.iter().any(|&byte| byte != 0), "{name} has no ink");
+    }
+}
+
+/// Each icon weight with 3 and 10 items, and each draws something else.
+#[test]
+fn each_icon_weight_draws_its_own_icons() {
+    for count in [3usize, 10] {
+        let mut config = defaults();
+        let slots = config.sets[0].slots.clone();
+        config.sets[0].slots = slots.into_iter().cycle().take(count).collect();
+        let model = config_session(&config, Context::Everyday, 1, Mode::Hotkey).model;
+        let mut seen: Vec<Vec<u8>> = Vec::new();
+        for (name, weight) in [
+            ("thin", IconWeight::Thin),
+            ("normal", IconWeight::Normal),
+            ("bold", IconWeight::Bold),
+        ] {
+            let mut renderer = Renderer::new();
+            renderer.weight = Some(weight);
+            let preview = renderer
+                .preview(model.clone(), 0, None, 520, &Colours::slate())
+                .expect("preview");
+            save(&format!("weight-{name}-{count}"), &preview);
+            let data = preview.pixmap().expect("pixels").data().to_vec();
+            assert!(!seen.contains(&data), "{name} {count}");
+            seen.push(data);
+        }
     }
 }

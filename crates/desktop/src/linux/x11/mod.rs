@@ -1,167 +1,207 @@
-//! Whirl on X11. One thread owns the wheel: it takes X events, work of other threads and the
-//! timers, one after another.
+//! Whirl on X11: its events go to the thread of the wheel, and [`Display`] answers for it.
 
 mod drag;
 pub(super) mod keys;
 pub(super) mod launch;
-mod launched;
-mod secret;
-mod shell;
-mod ui;
 mod window;
 mod x;
 
+use std::cell::RefCell;
 use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::OnceLock;
-use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::thread;
-use std::time::Instant;
 
-use whirl_app::session::{self, AppState, converting, quick};
-use whirl_app::{converter, settings, video};
-use whirl_core::store::{self, Loaded};
+use whirl_app::run::Launch;
+use whirl_app::session::{self, AppState, DragStep, quick};
+use whirl_core::layout::Bounds;
 use x11rb::connection::Connection as _;
 use x11rb::protocol::Event;
-use x11rb::protocol::xproto::{NotifyDetail, NotifyMode};
+use x11rb::protocol::xproto::{AtomEnum, NotifyDetail, NotifyMode};
 
-use super::{files, sys, tray};
-use crate::single;
+use super::display::Display;
+use super::run::{Msg, send};
+use super::{files, ui};
 
-/// What wakes the thread of the wheel.
-enum Msg {
-    Event(Event),
-    /// Work was posted.
-    Wake,
-    Tray(tray::Command),
-    Quit,
+struct X11;
+
+/// Connects. None when there is no X display.
+pub fn connect() -> Option<&'static dyn Display> {
+    x::init().ok()?;
+    tracing::info!("backend=x11");
+    Some(&X11)
 }
 
-static SENDER: OnceLock<Sender<Msg>> = OnceLock::new();
-
-fn send(msg: Msg) {
-    if let Some(sender) = SENDER.get() {
-        // Only fails when the loop has ended, and the program with it.
-        let _ = sender.send(msg);
+/// The selected text, when it is the program in front that holds it. Another program's is left
+/// over from earlier.
+fn selection(front: u32) -> Option<String> {
+    let x = x::get();
+    let owner = x.owner(AtomEnum::PRIMARY.into());
+    // The high bits of a window's number name the program it belongs to.
+    let others = !x.conn.setup().resource_id_mask;
+    if owner == 0 || front == 0 || owner & others != front & others {
+        return None;
     }
+    let bytes = x.selection(AtomEnum::PRIMARY.into(), x.atoms.UTF8_STRING)?;
+    let text = String::from_utf8(bytes).ok()?;
+    (!text.trim().is_empty()).then_some(text)
 }
 
-/// Takes over a config.json that was changed by hand, its shortcut too. A file that cannot be
-/// used changes nothing.
-fn reload(app: &AppState, dir: &std::path::Path) {
-    let loaded = store::load(dir);
-    if let Some(problem) = loaded.problem {
-        tracing::warn!("config problem");
-        session::notify(app, problem);
-        return;
-    }
-    if *app.config() == loaded.config {
-        return;
-    }
-    let wanted = loaded.config.hotkey.clone();
-    let problem = settings::take_over(&wanted, keys::registered, keys::claim, keys::release);
-    *app.config() = loaded.config;
-    let held = keys::registered();
-    app.host().set_tooltip(&format!(
-        "Whirl ({})",
-        held.as_deref().unwrap_or("no shortcut")
-    ));
-    tracing::info!("config reloaded");
-    let taken = (held.as_deref() != Some(wanted.as_str())).then(|| {
-        tracing::warn!("shortcut not registered");
-        format!("The shortcut {wanted} could not be registered. Pick another.")
-    });
-    if let Some(text) = problem.or(taken) {
-        session::notify(app, text);
-    }
-}
-
-pub fn run(loaded: Loaded, config: PathBuf, socket: PathBuf, settings: bool) {
-    if x::init().is_err() {
-        tracing::error!("no X display");
-        std::process::exit(1);
-    }
-    let (sender, queue) = mpsc::channel();
-    let _ = SENDER.set(sender);
-    let hotkey = loaded.config.hotkey.clone();
-    let tray = tray::Tray::default();
-    let app = shell::new(loaded, tray.clone());
-    if window::create().is_err() {
-        tracing::error!("no wheel window");
-        std::process::exit(1);
-    }
-    ui::init(&app);
-    let asking = app.clone();
-    let asked = move || asking.post(|app| app.host().open_settings());
-    if single::listen(&socket, asked).is_err() {
-        tracing::warn!("a second start cannot open the settings");
-    }
-    if settings {
-        app.post(|app| app.host().open_settings());
-    }
-    tray.set_tooltip(&format!("Whirl ({hotkey})"));
-    tray.start(|command| send(Msg::Tray(command)));
-    thread::spawn(|| {
-        while let Ok(event) = x::get().conn.wait_for_event() {
-            send(Msg::Event(event));
+impl Display for X11 {
+    fn start(&self) -> bool {
+        if window::create().is_err() {
+            return false;
         }
-        // The display is gone.
-        send(Msg::Quit);
-    });
-    if let Err(why) = keys::claim(&hotkey) {
-        tracing::warn!("shortcut not registered");
-        let text = format!("{why}. Open Whirl from its tray item.");
-        app.post(move |app| session::notify(app, text));
+        thread::spawn(|| {
+            while let Ok(event) = x::get().conn.wait_for_event() {
+                send(Msg::X(event));
+            }
+            // The display is gone.
+            send(Msg::Quit);
+        });
+        true
     }
-    let watching = app.clone();
-    sys::watch(&config.clone(), "config.json", move || {
-        let dir = config.clone();
-        watching.post(move |app| reload(app, &dir));
-    });
-    converter::sweep_leftovers(files::Linux);
-    video::sweep_asks();
-    tracing::info!("ready");
 
-    // The keys that are down, so that a repeat is told apart from a press.
-    let mut down = HashSet::new();
-    loop {
-        let msg = match ui::deadline() {
-            Some(at) => queue.recv_timeout(at.saturating_duration_since(Instant::now())),
-            None => queue.recv().map_err(|_| RecvTimeoutError::Disconnected),
-        };
-        match msg {
-            Ok(Msg::Event(event)) => handle(&app, event, &mut down),
-            Ok(Msg::Wake) => app.run_queued(),
-            Ok(Msg::Tray(command)) => chosen(&app, command),
-            Ok(Msg::Quit) | Err(RecvTimeoutError::Disconnected) => break,
-            Err(RecvTimeoutError::Timeout) => {}
-        }
-        ui::fire();
+    fn pointer(&self) -> (i16, i16) {
+        x::get().pointer().0
+    }
+
+    fn place(&self) -> Option<Bounds> {
+        window::place()
+    }
+
+    fn show(&self, bounds: Bounds) -> bool {
+        window::show(bounds)
+    }
+
+    fn hide(&self) {
+        window::hide();
+    }
+
+    fn shape(&self, size: u32, ring_open: bool) {
+        window::shape(size, ring_open);
+    }
+
+    fn present(&self, pixels: &[u8], size: u32, top: u32, height: u32) {
+        window::present(pixels, size, top, height);
+    }
+
+    fn sync(&self) {
+        // A round trip, so that a time holds the server's work.
+        let _ = x::get().input_focus();
+    }
+
+    fn flush(&self) {
         let _ = x::get().conn.flush();
     }
-    tracing::info!("quit");
-}
 
-fn chosen(app: &AppState, command: tray::Command) {
-    match command {
-        tray::Command::Open => session::open(app),
-        tray::Command::Undo => converting::undo(app),
-        tray::Command::Cancel => converting::cancel(app),
-        tray::Command::Quit => {
-            if !app.quitting() {
-                app.set_quitting(true);
-                app.post(converting::quit);
-            }
+    fn has_keyboard(&self) -> bool {
+        let x = x::get();
+        x.input_focus() == x.wheel()
+    }
+
+    fn sym(&self, code: u8, state: u16) -> u32 {
+        x::get().keymap().sym(code, state)
+    }
+
+    fn grabs(&self) -> bool {
+        true
+    }
+
+    fn registered(&self) -> Option<String> {
+        keys::registered()
+    }
+
+    fn claim(&self, hotkey: &str) -> Result<bool, &'static str> {
+        keys::claim(hotkey)
+    }
+
+    fn release(&self, hotkey: &str) -> Result<(), &'static str> {
+        keys::release(hotkey)
+    }
+
+    fn take_escape(&self, mods: u32, on: bool) {
+        keys::take_escape(mods, on);
+    }
+
+    fn watch_escape(&self, on: bool) {
+        keys::watch_escape(on);
+    }
+
+    fn is_down(&self, key: u16) -> bool {
+        keys::is_down(key)
+    }
+
+    fn wheel(&self) -> Option<isize> {
+        Some(x::get().wheel() as isize).filter(|&w| w != 0)
+    }
+
+    fn foreground(&self) -> isize {
+        launch::front() as isize
+    }
+
+    fn activate(&self, window: isize) {
+        launch::activate(window as u32);
+    }
+
+    fn launcher(&self) -> &'static dyn Launch {
+        &launch::Apps
+    }
+
+    fn windows(&self) -> Result<Vec<(isize, String, String)>, String> {
+        Ok(launch::programs()
+            .into_iter()
+            .map(|p| (p.window as isize, p.name, p.title))
+            .collect())
+    }
+
+    fn front(&self, front: isize) -> (Option<String>, Option<String>) {
+        let front = front as u32;
+        let ours = front == x::get().wheel();
+        let selection = selection(front).filter(|_| !ours);
+        let exe = launch::name_of(front).map(|name| name.to_lowercase());
+        (selection, exe)
+    }
+
+    fn clipboard_files(&self) -> Result<Vec<PathBuf>, String> {
+        let x = x::get();
+        let bytes = x
+            .selection(x.atoms.CLIPBOARD, x.atoms.URI_LIST)
+            .unwrap_or_default();
+        let list = String::from_utf8_lossy(&bytes);
+        Ok(files::addresses(&list)
+            .into_iter()
+            .filter_map(files::file_path)
+            .collect())
+    }
+
+    fn takes_drops(&self) -> bool {
+        true
+    }
+
+    fn drag(&self, app: &AppState, step: DragStep) {
+        match step {
+            DragStep::Watch(session) => drag::watch(app, session),
+            DragStep::Expect(session) => drag::expect(app, session),
+            DragStep::End => drag::end(),
         }
+    }
+
+    fn dragging(&self) -> bool {
+        drag::active()
     }
 }
 
-fn handle(app: &AppState, event: Event, down: &mut HashSet<u8>) {
+thread_local! {
+    /// The keys that are down, so that a repeat is told apart from a press.
+    static DOWN: RefCell<HashSet<u8>> = RefCell::default();
+}
+
+pub fn handle(app: &AppState, event: Event) {
     let x = x::get();
     let wheel = x.wheel();
     match event {
         Event::KeyPress(e) => {
-            let repeat = !down.insert(e.detail);
+            let repeat = !DOWN.with_borrow_mut(|down| down.insert(e.detail));
             let state = u16::from(e.state);
             if keys::is_shortcut(e.detail, state) {
                 if !repeat {
@@ -175,7 +215,7 @@ fn handle(app: &AppState, event: Event, down: &mut HashSet<u8>) {
             }
         }
         Event::KeyRelease(e) => {
-            down.remove(&e.detail);
+            DOWN.with_borrow_mut(|down| down.remove(&e.detail));
             if e.event == wheel {
                 ui::key_up(e.detail, u16::from(e.state));
             }

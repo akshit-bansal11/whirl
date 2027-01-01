@@ -1,7 +1,7 @@
 //! The General and Converter pages: what they show and what a change on them does.
 
 use serde_json::Value as Json;
-use whirl_core::config::PickMode;
+use whirl_core::config::{FONT_SIZE, ICON_SIZE, IconWeight, PickMode, SIZE_STEP, WHEEL_SIZE};
 use whirl_core::convert::{Setting, SettingInput};
 use whirl_core::validate::EDITING;
 
@@ -71,7 +71,86 @@ pub fn general(model: &Model) -> Vec<Item> {
     } else {
         out.push(button(Cmd::Reset, "Reset wheels..."));
     }
+    look(&mut out, model);
     out
+}
+
+const WEIGHTS: [(IconWeight, &str); 3] = [
+    (IconWeight::Thin, "Thin"),
+    (IconWeight::Normal, "Normal"),
+    (IconWeight::Bold, "Bold"),
+];
+const OWN_FONT: &str = "Whirl's own font";
+
+fn size_choice(out: &mut Vec<Item>, field: Field, name: &'static str, limits: (u16, u16), at: u16) {
+    out.push(Item::Label(name.into()));
+    out.push(Item::Choice {
+        field,
+        names: (limits.0..=limits.1)
+            .step_by(usize::from(SIZE_STEP))
+            .map(|size| format!("{size} %"))
+            .collect(),
+        selected: Some(usize::from(at.saturating_sub(limits.0) / SIZE_STEP)),
+    });
+}
+
+fn look(out: &mut Vec<Item>, model: &Model) {
+    let Some(page) = &model.look else {
+        return;
+    };
+    let look = model.config().look();
+    out.push(Item::Heading("Look".to_owned()));
+    out.push(Item::Preview);
+    let mut names = vec![OWN_FONT.to_owned()];
+    names.extend(page.fonts.iter().cloned());
+    // A font that is gone is shown as Whirl's own, which is what draws.
+    let at = page.fonts.iter().position(|f| *f == look.font);
+    out.push(Item::Label("Font".into()));
+    out.push(Item::Choice {
+        field: Field::Font,
+        names,
+        selected: Some(at.map_or(0, |at| at + 1)),
+    });
+    size_choice(out, Field::FontSize, "Font size", FONT_SIZE, look.font_size);
+    size_choice(
+        out,
+        Field::WheelSize,
+        "Wheel size",
+        WHEEL_SIZE,
+        look.wheel_size,
+    );
+    size_choice(out, Field::IconSize, "Icon size", ICON_SIZE, look.icon_size);
+    out.push(Item::Label("Icon weight".into()));
+    out.push(Item::Choice {
+        field: Field::IconWeight,
+        names: WEIGHTS.iter().map(|(_, n)| (*n).to_owned()).collect(),
+        selected: WEIGHTS.iter().position(|(w, _)| *w == look.icon_weight),
+    });
+    out.push(button(Cmd::ResetLook, "Reset look"));
+}
+
+/// A change in the "Look" group.
+fn change_look(model: &mut Model, field: Field, at: usize) {
+    let font = at
+        .checked_sub(1)
+        .and_then(|at| model.look.as_ref()?.fonts.get(at).cloned());
+    let size = |(low, high): (u16, u16)| {
+        let steps = u16::try_from(at).unwrap_or(u16::MAX);
+        low.saturating_add(steps.saturating_mul(SIZE_STEP))
+            .min(high)
+    };
+    model.editor.apply(None, |c| match field {
+        Field::Font => c.font = font.unwrap_or_default(),
+        Field::FontSize => c.font_size = size(FONT_SIZE),
+        Field::WheelSize => c.wheel_size = size(WHEEL_SIZE),
+        Field::IconSize => c.icon_size = size(ICON_SIZE),
+        Field::IconWeight => {
+            if let Some((weight, _)) = WEIGHTS.get(at) {
+                c.icon_weight = *weight;
+            }
+        }
+        _ => {}
+    });
 }
 
 fn has(options: &[Setting], key: &str) -> bool {
@@ -301,6 +380,10 @@ pub fn set_folder(model: &mut Model, folder: String) {
 
 pub fn change(model: &mut Model, field: Field, value: Value) {
     match (field, value) {
+        (
+            Field::Font | Field::FontSize | Field::WheelSize | Field::IconSize | Field::IconWeight,
+            Value::Index(at),
+        ) => change_look(model, field, at),
         (Field::HowToPick, Value::Index(i)) => {
             let pick = if i == 1 {
                 PickMode::Manual
@@ -351,5 +434,47 @@ pub fn change(model: &mut Model, field: Field, value: Value) {
             }
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings_ui::form::LookPage;
+
+    #[test]
+    fn the_look_group_changes_the_config_and_a_gone_font_shows_as_whirls_own() {
+        let mut config = whirl_core::defaults::defaults();
+        config.font = "Gone".to_owned();
+        let mut model = Model::new(config);
+        assert!(general(&model).iter().all(|item| *item != Item::Preview));
+        model.look = Some(LookPage {
+            fonts: vec!["Arial".to_owned()],
+        });
+        let font = general(&model).into_iter().find_map(|item| match item {
+            Item::Choice {
+                field: Field::Font,
+                selected,
+                ..
+            } => selected,
+            _ => None,
+        });
+        assert_eq!(font, Some(0));
+        for (field, at) in [
+            (Field::Font, 1),
+            (Field::FontSize, 99),
+            (Field::WheelSize, 0),
+            (Field::IconSize, 6),
+            (Field::IconWeight, 2),
+        ] {
+            change(&mut model, field, Value::Index(at));
+        }
+        let look = model.config().look();
+        assert_eq!(look.font, "Arial");
+        assert_eq!(
+            (look.font_size, look.wheel_size, look.icon_size),
+            (140, 80, 105)
+        );
+        assert_eq!(look.icon_weight, IconWeight::Bold);
     }
 }

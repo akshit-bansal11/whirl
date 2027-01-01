@@ -1,4 +1,4 @@
-<!-- source: sha256:fd21bab79a59 -->
+<!-- source: sha256:c6927e65d5cf -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Um menu redondo para Windows que abre no ponteiro do mouse: abra aplicativos, execute comandos, aja sobre texto selecionado e converta arquivos.</p>
@@ -17,7 +17,7 @@
 <p align="center">Traduzido com ajuda de IA. O <a href="../../README.md">README em inglês</a> é o mais recente.</p>
 <!-- languages:end -->
 
-<p align="center"><img src="../../assets/wheel-full.png" width="520" alt="A roda do Whirl: oito espaços redondos para aplicativos, pastas, comandos e mais."></p>
+<p align="center"><img src="../../assets/wheel-full.png" width="520" alt="A roda do Whirl: de 1 a 10 itens que preenchem o círculo, para aplicativos, pastas, comandos e mais."></p>
 
 ## Por que Whirl
 
@@ -26,7 +26,7 @@ As coisas que você usa com frequência ficam a uma tecla e um movimento de dist
 ## Recursos
 
 - Abra aplicativos, arquivos, pastas e sites, execute comandos e acione atalhos de teclado.
-- Submenus: um espaço da roda pode conter até outros oito.
+- Submenus: um item pode conter até outros 10, e cada um deles até 5 em um terceiro nível.
 - Uma roda diferente para texto selecionado e uma para cada aplicativo que você escolher.
 - Um conversor integrado: arraste arquivos para cima de um formato.
 - Seus próprios ícones. Os aplicativos mostram o próprio ícone e os sites mostram o deles.
@@ -150,7 +150,7 @@ Uma estrela, um relato de erro ou recomendar a alguém ajuda tanto quanto.
 
 ## Créditos
 
-- Ícones de [Lucide](https://lucide.dev) (ISC). Partes deles vêm de [Feather](https://github.com/feathericons/feather) (MIT).
+- Ícones da biblioteca de ícones do projeto. Alguns foram redesenhados a partir do [Lucide](https://lucide.dev) (ISC), com partes vindas do [Feather](https://github.com/feathericons/feather) (MIT).
 - O conversor usa [FFmpeg](https://ffmpeg.org), sem modificações, sob a GNU Lesser General Public License, versão 2.1 ou posterior. O código-fonte é [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz), e cada versão traz o código-fonte em `Whirl-<version>-media-sources.zip`.
 - O FFmpeg vem com LAME, libopus, libvorbis, libogg, libvpx, libwebp, dav1d, zlib e o runtime mingw-w64, cada um sob sua própria licença.
 - Os complementos não fazem parte do instalador; você os baixa nas Configurações. Eles são yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), os modelos Real-ESRGAN (BSD-3-Clause) e 4xHFA2k de Philip Hofmann (CC BY 4.0, convertido para ncnn).

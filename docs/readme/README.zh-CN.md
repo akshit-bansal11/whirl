@@ -1,4 +1,4 @@
-<!-- source: sha256:fd21bab79a59 -->
+<!-- source: sha256:c6927e65d5cf -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">适用于 Windows 的圆形菜单，在鼠标指针处打开：启动应用、运行命令、处理选中文字和转换文件。</p>
@@ -17,7 +17,7 @@
 <p align="center">在 AI 帮助下翻译。<a href="../../README.md">英文 README</a> 为最新版本。</p>
 <!-- languages:end -->
 
-<p align="center"><img src="../../assets/wheel-full.png" width="520" alt="Whirl 转盘：八个圆形位置，可放置应用、文件夹、命令等。"></p>
+<p align="center"><img src="../../assets/wheel-full.png" width="520" alt="Whirl 转盘：1 到 10 个项目填满整个圆，可放置应用、文件夹、命令等。"></p>
 
 ## 为什么选择 Whirl
 
@@ -26,7 +26,7 @@
 ## 功能
 
 - 打开应用、文件、文件夹和网站，运行命令，以及模拟快捷键。
-- 子菜单：转盘上的一个位置最多还能再放八个。
+- 子菜单：一个项目最多还能再放 10 个，其中每个又可在第三层放最多 5 个。
 - 选中文字时显示专属转盘，也可以为指定的每个应用单独设置转盘。
 - 内置转换器：把文件拖到对应格式上即可转换。
 - 支持自定义图标。应用显示自己的图标，网站也显示网站的图标。
@@ -150,7 +150,7 @@ Whirl 是免费的。如果它对你有帮助，并且你想用金钱表达支�
 
 ## 致谢
 
-- 图标来自 [Lucide](https://lucide.dev)（ISC），部分源自 [Feather](https://github.com/feathericons/feather)（MIT）。
+- 图标来自本项目的图标库。其中部分重绘自 [Lucide](https://lucide.dev)（ISC），其中又有部分源自 [Feather](https://github.com/feathericons/feather)（MIT）。
 - 转换器使用未经修改的 [FFmpeg](https://ffmpeg.org)，遵循 GNU Lesser General Public License 第 2.1 版或更高版本。源码地址为 [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz)，每个发布版本都会在 `Whirl-<version>-media-sources.zip` 中附带源码。
 - FFmpeg 包含 LAME、libopus、libvorbis、libogg、libvpx、libwebp、dav1d、zlib 和 mingw-w64 运行时，各自遵循其原有的许可证。
 - 附加组件不包含在安装程序中，需要在设置中下载。它们是 yt-dlp（GPL-3.0-or-later）、QuickJS-NG（MIT）、Real-ESRGAN-ncnn-vulkan（MIT）、Real-ESRGAN 模型（BSD-3-Clause），以及 Philip Hofmann 的 4xHFA2k（CC BY 4.0，已转换为 ncnn）。

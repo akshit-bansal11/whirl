@@ -13,8 +13,9 @@ use whirl_core::view::WheelModel;
 use whirl_core::wheel_state::Key;
 use whirl_render::{Colours, Order, Renderer, Surface};
 
-use super::super::{files, sys};
-use super::{keys, window, x};
+use super::display::get as display;
+use super::keys;
+use super::{files, sys};
 
 /// How long after start the fonts are loaded, so that the first open is as quick as the rest.
 const WARM: Duration = Duration::from_millis(1000);
@@ -144,14 +145,14 @@ impl Ui {
         let Some(surface) = self.surface.as_mut() else {
             return;
         };
-        // ponytail: always animated; X11 has no setting for that which every desktop keeps.
+        // ponytail: always animated; Linux has no setting for that which every desktop keeps.
         let Some((frame, moves)) = self.view.picture(Instant::now(), true) else {
             return;
         };
         let ringed = self.view.state.ring.is_some();
         if ringed != self.ringed {
             self.ringed = ringed;
-            window::shape(bounds.size, ringed);
+            display().shape(bounds.size, ringed);
         }
         let changed =
             renderer(|renderer| renderer.draw(surface, &self.view.state, frame, &Colours::slate()));
@@ -159,7 +160,7 @@ impl Ui {
         if let Some(rect) = changed
             && surface.copy_to(&mut self.pixels, size as usize * 4, Order::Bgra, rect)
         {
-            window::present(&self.pixels, size, rect.y, rect.height);
+            display().present(&self.pixels, size, rect.y, rect.height);
         }
         if moves {
             due(|d| {
@@ -170,7 +171,7 @@ impl Ui {
             self.painted = Some(session);
             if let Some(t0) = app().and_then(|app| session::opened_at(&app, session)) {
                 // A round trip, so that the time holds the server's work.
-                let _ = x::get().input_focus();
+                display().sync();
                 let ms = t0.elapsed().as_secs_f64() * 1000.0;
                 tracing::info!("painted session={session} ms={ms:.1}");
             }
@@ -232,7 +233,7 @@ fn timer(id: TimerId, at: Option<Instant>) {
 /// Reads Escape while the wheel is on screen and `keyboard` is elsewhere.
 fn watch_escape(keyboard: bool) {
     let shown = with(|ui| ui.bounds.is_some()) == Some(true);
-    keys::watch_escape(!keyboard && shown);
+    display().watch_escape(!keyboard && shown);
 }
 
 /// Nothing is borrowed here: most of this can come back.
@@ -298,22 +299,23 @@ fn carry_out(effect: Effect) {
 
 /// Puts an empty wheel at `bounds` without the keyboard. False when nothing can be drawn.
 pub fn show(bounds: Bounds) -> bool {
-    let Some(surface) = Surface::new(bounds.size) else {
+    let size = display().pixels(bounds.size);
+    let Some(surface) = Surface::new(size) else {
         tracing::warn!("no surface");
         return false;
     };
-    let ((px, py), _) = x::get().pointer();
+    let (px, py) = display().pointer();
     let at = (i32::from(px), i32::from(py));
     let ready = with(|ui| {
         ui.surface = Some(surface);
-        ui.pixels = vec![0; (bounds.size * bounds.size * 4) as usize];
+        ui.pixels = vec![0; (size * size * 4) as usize];
         ui.bounds = Some(bounds);
         ui.ringed = false;
         // A window that opens under the pointer may get a move: that one is not a move.
         ui.view.mouse = Some(at);
     })
     .is_some()
-        && window::show(bounds);
+        && display().show(bounds);
     #[cfg(feature = "e2e")]
     if ready {
         tracing::info!(
@@ -328,9 +330,9 @@ pub fn show(bounds: Bounds) -> bool {
 
 pub fn set_model(model: WheelModel) {
     run(Input::Model(model));
+    display().settle();
     // Called once the keyboard was asked for, so a wheel that has it takes no Escape.
-    let x = x::get();
-    watch_escape(x.input_focus() == x.wheel());
+    watch_escape(display().has_keyboard());
 }
 
 /// Takes the window off the screen and frees what only an open wheel needs.
@@ -341,8 +343,8 @@ pub fn close() {
     });
     // Before the window goes, so that losing the keyboard finds no wheel.
     let _ = with(|ui| *ui = Ui::default());
-    window::hide();
-    keys::watch_escape(false);
+    display().hide();
+    display().watch_escape(false);
     RENDERER.with_borrow_mut(|renderer| {
         if let Some(renderer) = renderer {
             renderer.trim();
@@ -355,7 +357,8 @@ pub fn close() {
 pub fn expose() {
     let _ = with(|ui| {
         if let Some(bounds) = ui.bounds {
-            window::present(&ui.pixels, bounds.size, 0, bounds.size);
+            let size = display().pixels(bounds.size);
+            display().present(&ui.pixels, size, 0, size);
         }
     });
 }
@@ -420,12 +423,11 @@ fn modified(state: u16) -> bool {
 }
 
 pub fn key_down(code: u8, state: u16, repeat: bool) {
-    let x = x::get();
-    let sym = x.keymap().sym(code, state);
+    let sym = display().sym(code, state);
     let quick = app().is_some_and(|app| session::quick::chord(&app).is_some());
     if quick {
         // A key was used last: the mouse counts again once it moves from here.
-        let ((px, py), _) = x.pointer();
+        let (px, py) = display().pointer();
         let _ = with(|ui| ui.view.mouse = Some((px.into(), py.into())));
     }
     // Ctrl+Z takes the last conversion back. A held key does it once.
@@ -452,7 +454,7 @@ pub fn key_down(code: u8, state: u16, repeat: bool) {
 }
 
 pub fn key_up(code: u8, state: u16) {
-    let sym = x::get().keymap().sym(code, state);
+    let sym = display().sym(code, state);
     if let Some(key) = keys::named(sym) {
         run(Input::KeyUp(key));
     }
@@ -471,8 +473,10 @@ pub fn escape() {
 
 /// The Quick shortcut was let go.
 pub fn let_go() {
+    #[cfg(feature = "e2e")]
+    tracing::info!("let go");
     // A move still in the queue counts.
-    let ((px, py), _) = x::get().pointer();
+    let (px, py) = display().pointer();
     if with(|ui| ui.bounds.is_some() && ui.view.moved((px.into(), py.into()))) == Some(true) {
         pointer(local((px, py)));
     }

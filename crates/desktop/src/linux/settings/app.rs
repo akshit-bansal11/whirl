@@ -13,12 +13,12 @@ use whirl_app::converter;
 use whirl_app::places::Places;
 use whirl_app::session::AppState;
 use whirl_app::settings::{App, AppChoice, Icon};
-use whirl_core::addons::AddOn;
+use whirl_core::addons::{AddOn, folder, here};
 use whirl_core::config::Config;
 use whirl_core::convert::Setting;
 use whirl_core::picture_icon::What;
 
-use super::super::x11::{keys, launch};
+use super::super::display::get as display;
 use super::super::{desktop, files};
 use crate::icons;
 
@@ -28,7 +28,24 @@ const MAX_DEPTH: u32 = 4;
 const MAX_FILES: usize = 4000;
 /// The line by which Whirl knows its own autostart file.
 const MARK: &str = "X-Whirl-Autostart=true";
-const NO_ADDONS: &str = "Add-ons are not available on Linux yet";
+
+/// The window class of the program at `path`: what a `.desktop` file says, else its own name.
+/// Another file is named by itself.
+fn window_class(path: &Path) -> Option<String> {
+    let name = if path.extension().is_some_and(|e| e == "desktop") {
+        let text = desktop::text(path);
+        match text
+            .as_deref()
+            .and_then(|t| desktop::value(t, "StartupWMClass"))
+        {
+            Some(class) => return Some(class.to_lowercase()),
+            None => path.file_stem()?,
+        }
+    } else {
+        path.file_name()?
+    };
+    name.to_str().map(str::to_lowercase)
+}
 
 pub struct LinuxSettings(pub AppState);
 
@@ -108,6 +125,11 @@ fn localized<'a>(text: &'a str, key: &str, locale: &str) -> Option<&'a str> {
 
 /// The program a sign-in starts: inside an AppImage the image, not what it has unpacked.
 fn program(exe: PathBuf, image: Option<OsString>, mounted: Option<OsString>) -> PathBuf {
+    // Linux calls the file of a running program that an update replaced "<path> (deleted)".
+    let replaced = exe
+        .to_str()
+        .and_then(|path| path.strip_suffix(" (deleted)"));
+    let exe = replaced.map(PathBuf::from).unwrap_or(exe);
     let inside = mounted
         .map(PathBuf::from)
         .is_some_and(|dir| dir.has_root() && exe.starts_with(dir));
@@ -184,15 +206,15 @@ impl App for LinuxSettings {
     }
 
     fn registered(&self) -> Option<String> {
-        keys::registered()
+        display().registered()
     }
 
     fn claim(&self, hotkey: &str) -> Result<bool, &'static str> {
-        keys::claim(hotkey)
+        display().claim(hotkey)
     }
 
     fn release(&self, hotkey: &str) -> Result<(), &'static str> {
-        keys::release(hotkey)
+        display().release(hotkey)
     }
 
     fn autostart(&self) -> Result<bool, String> {
@@ -225,13 +247,19 @@ impl App for LinuxSettings {
     }
 
     fn programs(&self) -> Vec<String> {
-        let mut names: Vec<String> = launch::programs()
+        let mut names: Vec<String> = display()
+            .windows()
+            .unwrap_or_default()
             .into_iter()
-            .map(|program| program.name.to_lowercase())
+            .map(|(_, name, _)| name.to_lowercase())
             .collect();
         names.sort_unstable();
         names.dedup();
         names
+    }
+
+    fn program_name(&self, path: &str) -> Option<String> {
+        window_class(Path::new(path))
     }
 
     fn own_icons(&self) -> Vec<Icon> {
@@ -257,24 +285,26 @@ impl App for LinuxSettings {
     }
 
     fn addons_page(&self) -> bool {
-        false
+        !here().is_empty()
     }
 
     fn addon_list(&self) -> &'static [AddOn] {
-        &[]
+        here()
     }
 
     fn addon_dir(&self) -> Option<PathBuf> {
-        None
+        folder()
     }
 
     fn download_addon(
         &self,
-        _id: &str,
-        _cancelled: &AtomicBool,
-        _on: &mut dyn FnMut(u64, u64),
+        id: &str,
+        cancelled: &AtomicBool,
+        on: &mut dyn FnMut(u64, u64),
     ) -> Result<(), String> {
-        Err(NO_ADDONS.to_owned())
+        let exe = converter::find().ok_or(converter::MISSING)?;
+        let dir = folder().ok_or("No home folder")?;
+        whirl_app::addons::download(&files::Linux, &exe, &dir, id, cancelled, on)
     }
 }
 
@@ -287,6 +317,18 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("applications/sub")).expect("folder");
         dir
+    }
+
+    #[test]
+    fn an_app_wheel_is_for_the_window_class() {
+        let dir = folder("class");
+        let file = dir.join("org.Example.Editor.desktop");
+        fs::write(&file, "[Desktop Entry]\nStartupWMClass=MyEditor\n").expect("file");
+        assert_eq!(window_class(&file).as_deref(), Some("myeditor"));
+        fs::write(&file, "[Desktop Entry]\nName=Editor\n").expect("file");
+        assert_eq!(window_class(&file).as_deref(), Some("org.example.editor"));
+        let binary = Path::new("/usr/bin/Foo");
+        assert_eq!(window_class(binary).as_deref(), Some("foo"));
     }
 
     #[test]
@@ -362,5 +404,10 @@ mod tests {
         let other = Some(OsString::from("/tmp/.mount_y"));
         assert_eq!(program(inside(), image(), other), inside());
         assert_eq!(program(inside(), None, None), inside());
+        let replaced = PathBuf::from("/usr/lib/whirl/whirl (deleted)");
+        assert_eq!(
+            program(replaced, None, None),
+            Path::new("/usr/lib/whirl/whirl")
+        );
     }
 }

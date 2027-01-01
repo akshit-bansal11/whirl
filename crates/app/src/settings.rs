@@ -46,6 +46,17 @@ pub trait App: Send + Sync {
 
     /// The programs with a window now, for a new wheel.
     fn programs(&self) -> Vec<String>;
+    /// What an app wheel is compared with, for the program picked as a file: as [`App::programs`]
+    /// names it. Windows names a program by its file, which is what this does.
+    fn program_name(&self, path: &str) -> Option<String> {
+        let name = std::path::Path::new(path).file_name()?;
+        name.to_str().map(str::to_lowercase)
+    }
+    /// The font families of the computer, for the "Look" group. `None` where the wheel cannot
+    /// yet be drawn in another look, which leaves the group out.
+    fn fonts(&self) -> Option<Vec<String>> {
+        None
+    }
     /// The icons the user added.
     fn own_icons(&self) -> Vec<Icon>;
     /// Makes an own icon of SVG or of a picture. Returns at once; `done` gets the icon's name or
@@ -167,6 +178,7 @@ pub fn load(app: &dyn App, seen: &mut Seen) -> Result<ConfigView, String> {
     ) {
         problem = Some(problem.map_or(e.clone(), |first| format!("{first} {e}")));
     }
+    crate::look::set_weight(loaded.config.icon_weight);
     *app.config() = loaded.config.clone();
     Ok(ConfigView {
         config: loaded.config,
@@ -214,6 +226,7 @@ pub fn save(
             return Err(errors);
         }
     }
+    crate::look::set_weight(config.icon_weight);
     *app.config() = config.clone();
     let mut warning = None;
     if claimed && let Some(old) = old {

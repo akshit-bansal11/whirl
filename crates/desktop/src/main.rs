@@ -1,4 +1,4 @@
-//! Whirl for the systems other than Windows: macOS, and Linux with X11.
+//! Whirl for the systems other than Windows: macOS and Linux.
 
 #![cfg_attr(
     not(test),

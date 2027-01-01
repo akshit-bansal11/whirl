@@ -32,14 +32,14 @@ pub fn offers(inputs: &[Kind]) -> Vec<Offer> {
         .filter(|id| inputs.iter().all(|k| targets(k.ext()).contains(id)))
         .filter(|id| !inputs.iter().all(|k| k.ext() == **id))
         .map(|&id| match id {
-            "docx" => Offer::format(id, "DOCX", "FileType"),
-            "odt" => Offer::format(id, "ODT", "FilePen"),
-            "html" => Offer::format(id, "HTML", "FileCode"),
-            "md" => Offer::format(id, "Markdown", "Hash"),
-            "epub" => Offer::format(id, "EPUB", "BookOpen"),
-            "rtf" => Offer::format(id, "RTF", "ScrollText"),
-            "pictures" => Offer::format(id, "Pictures out", "Images"),
-            _ => Offer::format("txt", "TXT", "AlignLeft"),
+            "docx" => Offer::format(id, "DOCX", "lib:file-type"),
+            "odt" => Offer::format(id, "ODT", "lib:file-pen"),
+            "html" => Offer::format(id, "HTML", "lib:file-code"),
+            "md" => Offer::format(id, "Markdown", "lib:hash"),
+            "epub" => Offer::format(id, "EPUB", "lib:book"),
+            "rtf" => Offer::format(id, "RTF", "lib:scroll-text"),
+            "pictures" => Offer::format(id, "Pictures out", "lib:gallery"),
+            _ => Offer::format("txt", "TXT", "lib:align-left"),
         })
         .collect()
 }

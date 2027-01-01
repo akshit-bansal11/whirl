@@ -60,8 +60,8 @@ pub(crate) fn shown(icon: &str, action: Option<&Action>) -> String {
         return icon.to_owned();
     }
     match action.and_then(What::of) {
-        Some(What::Site(_)) => format!("{icon}|Globe"),
-        _ => format!("{icon}|AppWindow"),
+        Some(What::Site(_)) => format!("{icon}|lib:globe"),
+        _ => format!("{icon}|lib:app-window"),
     }
 }
 
@@ -78,12 +78,17 @@ fn sets(config: &Config) -> Vec<&SetDef> {
 fn items(config: &Config) -> Vec<(&str, &Action)> {
     let mut items = Vec::new();
     for set in sets(config) {
-        for slot in set.slots.iter().flatten() {
+        for slot in &set.slots {
             match &slot.body {
                 Body::Action(action) => items.push((slot.icon.as_str(), action)),
                 Body::Ring(children) => {
-                    for child in children {
-                        items.push((child.icon.as_str(), &child.action));
+                    for child in children
+                        .iter()
+                        .flat_map(|c| [c].into_iter().chain(&c.items))
+                    {
+                        if let Some(action) = &child.action {
+                            items.push((child.icon.as_str(), action));
+                        }
                     }
                 }
                 Body::OpenWindows => {}
@@ -96,14 +101,15 @@ fn items(config: &Config) -> Vec<(&str, &Action)> {
 /// The ids of all pictures the config uses, on items and on rings.
 pub fn used(config: &Config) -> Vec<&str> {
     let mut used = Vec::new();
-    for (icon, _) in items(config) {
-        used.extend(id(icon));
-    }
-    // A ring is not an item that runs, and has an icon too.
-    for set in sets(config) {
-        for slot in set.slots.iter().flatten() {
-            if matches!(slot.body, Body::Ring(_)) {
-                used.extend(id(&slot.icon));
+    // Every icon on every level, whether the item runs, opens more, or both.
+    for slot in sets(config).into_iter().flat_map(|set| &set.slots) {
+        used.extend(id(&slot.icon));
+        if let Body::Ring(children) = &slot.body {
+            for child in children
+                .iter()
+                .flat_map(|c| [c].into_iter().chain(&c.items))
+            {
+                used.extend(id(&child.icon));
             }
         }
     }
@@ -125,7 +131,11 @@ pub fn shipped_apps(config: &Config) -> Vec<(What, String)> {
         let program = matches!(action, Action::Switch { .. })
             || target.starts_with("shell:appsfolder\\")
             || [".exe", ".lnk"].iter().any(|end| target.ends_with(end));
-        let untouched = icon == "Circle" || shipped.contains(&(icon, action));
+        let stored = icon_name::current(icon);
+        let untouched = stored == "lib:circle"
+            || shipped
+                .iter()
+                .any(|(their, a)| *a == action && icon_name::current(their) == stored);
         let entry = (What::App(name), icon.to_owned());
         if program && untouched && !found.contains(&entry) {
             found.push(entry);
@@ -139,7 +149,7 @@ pub fn shipped_apps(config: &Config) -> Vec<(What, String)> {
 pub fn websites_without_icon(config: &Config) -> Vec<(What, String)> {
     let mut found = Vec::new();
     for (icon, action) in items(config) {
-        if matches!(icon, "Circle" | "Globe")
+        if matches!(icon_name::current(icon), "lib:circle" | "lib:globe")
             && let Some(what @ What::Site(_)) = What::of(action)
             && !found.contains(&(what.clone(), icon.to_owned()))
         {
@@ -165,12 +175,19 @@ pub fn set_icon(config: &mut Config, what: &What, old: &str, new: &str) -> bool 
         sets.push(&mut app.set);
     }
     for set in sets {
-        for slot in set.slots.iter_mut().flatten() {
+        for slot in &mut set.slots {
             match &mut slot.body {
                 Body::Action(action) => swap(&mut slot.icon, action),
                 Body::Ring(children) => {
                     for child in children {
-                        swap(&mut child.icon, &child.action);
+                        if let Some(action) = &child.action {
+                            swap(&mut child.icon, action);
+                        }
+                        for child in &mut child.items {
+                            if let Some(action) = &child.action {
+                                swap(&mut child.icon, action);
+                            }
+                        }
                     }
                 }
                 Body::OpenWindows => {}
@@ -183,6 +200,7 @@ pub fn set_icon(config: &mut Config, what: &What, old: &str, new: &str) -> bool 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::Child;
     use crate::validate::validate;
 
     const NAME: &str = "auto:0123456789abcdef";
@@ -201,13 +219,29 @@ mod tests {
         ] {
             assert_eq!(id(bad), None, "{bad}");
             let mut config = defaults();
-            config.sets[0].slots[0].as_mut().unwrap().icon = bad.to_owned();
+            config.sets[0].slots[0].icon = bad.to_owned();
             assert!(validate(&config).is_err(), "{bad}");
         }
         let mut config = defaults();
-        config.sets[0].slots[0].as_mut().unwrap().icon = NAME.to_owned();
+        config.sets[0].slots[0].icon = NAME.to_owned();
         assert_eq!(validate(&config), Ok(()));
         assert_eq!(used(&config), ["0123456789abcdef"]);
+    }
+
+    #[test]
+    fn pictures_on_a_third_level_and_on_its_parent_are_used() {
+        let item = |icon: &str, items| Child {
+            id: "c".to_owned(),
+            label: "c".to_owned(),
+            icon: icon.to_owned(),
+            action: None,
+            items,
+        };
+        let third = item("pic:00000000000000bb", Vec::new());
+        let parent = item("pic:00000000000000aa", vec![third]);
+        let mut config = defaults();
+        config.sets[0].slots[0].body = Body::Ring(vec![parent]);
+        assert_eq!(used(&config), ["00000000000000aa", "00000000000000bb"]);
     }
 
     #[test]
@@ -243,19 +277,19 @@ mod tests {
             .map(|app| format!("{{\"app\":\"{app}\"}}\n"))
         );
         // The user picked another icon for Notepad.
-        let Body::Ring(children) = &mut config.sets[0].slots[0].as_mut().unwrap().body else {
+        let Body::Ring(children) = &mut config.sets[0].slots[0].body else {
             panic!("a ring")
         };
         children[0].icon = "Star".into();
         assert_eq!(shipped_apps(&config).len(), 4);
         let notepad = What::App("notepad.exe".into());
-        assert!(!set_icon(&mut config, &notepad, "StickyNote", NAME));
+        assert!(!set_icon(&mut config, &notepad, "lib:sticky-note", NAME));
         let calc = What::App("calc.exe".into());
-        assert!(set_icon(&mut config, &calc, "Calculator", NAME));
+        assert!(set_icon(&mut config, &calc, "lib:calculator", NAME));
         assert_eq!(shipped_apps(&config).len(), 3);
         // The plain circle is no choice: such an app is upgraded too, a folder is not.
         for (at, target) in [(1, "C:\\x\\a.exe"), (2, "shell:Downloads")] {
-            let slot = config.sets[1].slots[at].as_mut().unwrap();
+            let slot = &mut config.sets[1].slots[at];
             slot.icon = "Circle".into();
             slot.body = Body::Action(Action::Open {
                 target: target.into(),
@@ -285,8 +319,8 @@ mod tests {
         let site = Action::Open {
             target: "https://a.example".into(),
         };
-        assert_eq!(shown(NAME, Some(&site)), format!("{NAME}|Globe"));
-        assert_eq!(shown(NAME, None), format!("{NAME}|AppWindow"));
+        assert_eq!(shown(NAME, Some(&site)), format!("{NAME}|lib:globe"));
+        assert_eq!(shown(NAME, None), format!("{NAME}|lib:app-window"));
         assert_eq!(shown("Globe", Some(&site)), "Globe");
     }
 

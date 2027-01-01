@@ -33,7 +33,13 @@ pick() {
   # What the wheel says from here on belongs to this pick.
   mark=$(wc -l < "$log")
   hold
-  seen "painted session=" $((before + 1)) || echo "no wheel"
+  # A failed step's note may still be up: the shortcut then closes it, and a second press opens.
+  if ! seen "painted session=" $((before + 1)); then
+    letgo
+    sleep 0.3
+    hold
+    seen "painted session=" $((before + 1)) || echo "no wheel"
+  fi
   sleep 0.5
   local x y
   read -r x y <<< "$(where "$1")"

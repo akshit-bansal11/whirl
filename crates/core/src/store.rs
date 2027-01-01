@@ -128,11 +128,50 @@ fn replace(
         let backup = dir.join(format!("config.broken-{seconds}.json"));
         fs::copy(&current, backup).map_err(|e| vec![format!("backup failed: {e}")])?;
     }
+    keep_old(dir).map_err(|e| vec![format!("backup failed: {e}")])?;
     match write(dir, &bytes, expected) {
         Ok(()) => Ok(bytes),
         Err(e) if e == CHANGED => Err(vec![e]),
         Err(e) => Err(vec![format!("save failed: {e}")]),
     }
+}
+
+/// The one copy of a file as it was with eight places a wheel, which an older build still reads.
+const BEFORE_TEN: &str = "config.before-1-to-10.json";
+
+/// Whether a file has empty places, or eight places on every wheel.
+fn eight_places(bytes: &[u8]) -> bool {
+    let bytes = bytes.strip_prefix("\u{feff}".as_bytes()).unwrap_or(bytes);
+    let Ok(value) = serde_json::from_slice::<serde_json::Value>(bytes) else {
+        return false;
+    };
+    let many = |key: &str| value[key].as_array().into_iter().flatten();
+    let lists: Vec<&Vec<serde_json::Value>> = many("sets")
+        .chain(many("apps"))
+        .chain([&value["text"]])
+        .filter_map(|wheel| wheel["slots"].as_array())
+        .collect();
+    lists.iter().any(|slots| slots.iter().any(|s| s.is_null()))
+        || lists.iter().all(|slots| slots.len() == 8)
+}
+
+/// Copies an older file aside, once. A copy that is there is never written over.
+fn keep_old(dir: &Path) -> Result<(), String> {
+    let copy = dir.join(BEFORE_TEN);
+    if copy.exists() {
+        return Ok(());
+    }
+    let Some(bytes) = contents(&dir.join(FILE))?.filter(|bytes| eight_places(bytes)) else {
+        return Ok(());
+    };
+    let temp = dir.join("config.before-1-to-10.json.tmp");
+    let written = File::create(&temp).and_then(|mut file| {
+        file.write_all(&bytes)?;
+        file.sync_all()
+    });
+    written
+        .and_then(|()| fs::rename(&temp, copy))
+        .map_err(|e| e.to_string())
 }
 
 /// `Ok(None)` means there is no file.
@@ -194,6 +233,34 @@ mod tests {
     use super::*;
     use crate::config::{Action, Body, Child, Slot};
     use crate::defaults::defaults;
+
+    #[test]
+    fn a_file_with_eight_places_and_gaps_is_read_without_loss() {
+        let old = include_str!("../tests/fixtures/config_8_places.json");
+        let config = parse(old.as_bytes()).unwrap();
+        let written = serde_json::to_value(&config).unwrap();
+        let mut expected: serde_json::Value = serde_json::from_str(old).unwrap();
+        // Only the empty places are gone: every item is there, in its order.
+        fn close_gaps(value: &mut serde_json::Value) {
+            match value {
+                serde_json::Value::Array(all) => {
+                    all.retain(|v| !v.is_null());
+                    all.iter_mut().for_each(close_gaps);
+                }
+                serde_json::Value::Object(map) => map.values_mut().for_each(close_gaps),
+                _ => {}
+            }
+        }
+        close_gaps(&mut expected);
+        assert_eq!(written, expected);
+        assert_eq!(config.sets[0].slots.len(), 7);
+        assert!(!config.text.slots.is_empty() && !config.apps.is_empty());
+        assert!(
+            !String::from_utf8(encode(&config).unwrap())
+                .unwrap()
+                .contains("null")
+        );
+    }
 
     fn backups(dir: &Path) -> Vec<Vec<u8>> {
         fs::read_dir(dir)
@@ -326,6 +393,44 @@ mod tests {
     }
 
     #[test]
+    fn an_older_file_is_copied_once_before_it_is_rewritten() {
+        let old = include_bytes!("../tests/fixtures/config_8_places.json");
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join(FILE), old).unwrap();
+        let mut config = load(dir.path()).config;
+        save(dir.path(), &config).unwrap();
+        let copy = dir.path().join(BEFORE_TEN);
+        assert_eq!(fs::read(&copy).unwrap(), old);
+        config.hotkey = "Ctrl+Space".to_string();
+        save(dir.path(), &config).unwrap();
+        fs::write(dir.path().join(FILE), old).unwrap();
+        save(dir.path(), &config).unwrap();
+        assert_eq!(fs::read(&copy).unwrap(), old);
+    }
+
+    #[test]
+    fn a_new_file_is_not_copied() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut config = defaults();
+        config.sets[0].slots.truncate(3);
+        save(dir.path(), &config).unwrap();
+        save(dir.path(), &config).unwrap();
+        assert!(!dir.path().join(BEFORE_TEN).exists());
+    }
+
+    #[test]
+    fn an_older_file_that_cannot_be_copied_is_not_rewritten() {
+        let old = include_bytes!("../tests/fixtures/config_8_places.json");
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join(FILE), old).unwrap();
+        // A folder where the copy is first written.
+        fs::create_dir(dir.path().join("config.before-1-to-10.json.tmp")).unwrap();
+        let errors = save(dir.path(), &defaults()).unwrap_err();
+        assert!(errors[0].starts_with("backup failed: "), "{errors:?}");
+        assert_eq!(fs::read(dir.path().join(FILE)).unwrap(), old);
+    }
+
+    #[test]
     fn a_file_changed_outside_is_not_overwritten() {
         let dir = tempfile::tempdir().unwrap();
         save(dir.path(), &defaults()).unwrap();
@@ -355,25 +460,26 @@ mod tests {
     #[test]
     fn config_too_large_to_load_is_not_saved() {
         let dir = tempfile::tempdir().unwrap();
-        let ring: Vec<Child> = (0..8)
+        let ring: Vec<Child> = (0..10)
             .map(|i| Child {
                 id: format!("c{i}"),
                 label: "Paste".to_string(),
                 icon: "Copy".to_string(),
-                action: Action::Paste {
+                action: Some(Action::Paste {
                     text: "a".repeat(10_000),
-                },
+                }),
+                items: Vec::new(),
             })
             .collect();
         let mut config = defaults();
         for set in &mut config.sets {
             for (i, slot) in set.slots.iter_mut().enumerate() {
-                *slot = Some(Slot {
+                *slot = Slot {
                     id: format!("s{i}"),
                     label: "Paste".to_string(),
                     icon: "Copy".to_string(),
                     body: Body::Ring(ring.clone()),
-                });
+                };
             }
         }
         assert_eq!(
