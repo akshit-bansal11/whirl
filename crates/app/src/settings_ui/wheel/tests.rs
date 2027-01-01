@@ -301,3 +301,19 @@ fn a_pointer_is_over_the_wheel_the_bin_or_nothing() {
     model.page = Page::General;
     assert_eq!(under(&model, middle, canvas, bin, None), None);
 }
+
+#[test]
+fn every_row_has_its_own_place_on_the_picture() {
+    let mut model = model();
+    model.select(Spot::Slot(0), false);
+    model.select(Spot::Child(0, 0), false);
+    let (rows, _) = model.rows();
+    let spots = spots(&model);
+    assert_eq!(rows.len(), spots.len());
+    let side = SIZE as i32;
+    let at = |(x, y): (f64, f64)| hit(&model, x as i32, y as i32, side);
+    assert_eq!(at(spots[0]), Some(Target::Hub));
+    assert_eq!(at(spots[1]), Some(Target::Spot(Spot::Slot(0))));
+    let last = at(spots[spots.len() - 1]);
+    assert!(matches!(last, Some(Target::Spot(Spot::Child(0, _)))));
+}
