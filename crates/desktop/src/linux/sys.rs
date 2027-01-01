@@ -38,9 +38,8 @@ pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
     if error.raw_os_error() != Some(libc::EINVAL) {
         return Err(error);
     }
-    // A file system without the flag: a new link also refuses a name that is taken.
-    std::fs::hard_link(from, to)?;
-    std::fs::remove_file(from)
+    // A file system without the flag.
+    whirl_app::converter::move_unflagged(from, to)
 }
 
 /// Calls `changed` on a thread of its own each time the file `name` in `dir` was written or put

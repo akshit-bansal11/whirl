@@ -773,15 +773,19 @@ fn settle(
     let mut leftovers = Vec::new();
     for run in runs {
         let mut stuck = false;
-        for _ in &run.ready {
+        let mut moved = Vec::new();
+        for from in &run.ready {
             match placed.next().flatten() {
-                // Without a fingerprint undo leaves the file alone.
-                Some(path) => {
-                    if let Ok(print) = fingerprint(&path) {
-                        created.push(Created { path, print });
-                    }
-                }
+                Some(path) => moved.push((from.as_path(), path)),
                 None => stuck = true,
+            }
+        }
+        // Before the fingerprints, which have to be of what stays.
+        relink(&moved);
+        for (_, path) in moved {
+            // Without a fingerprint undo leaves the file alone.
+            if let Ok(print) = fingerprint(&path) {
+                created.push(Created { path, print });
             }
         }
         // A failed removal is found by the `exists` check.
@@ -804,8 +808,58 @@ fn settle(
     leftovers
 }
 
+/// An OBJ names the file of its materials. Where that one was put under another name than it was
+/// made with, the line says the new one. `moved` is each result as it was made and where it is now.
+fn relink(moved: &[(&Path, PathBuf)]) {
+    let name = |path: &Path| {
+        let name = path.file_name().unwrap_or_default();
+        name.to_string_lossy().into_owned()
+    };
+    for (_, obj) in moved {
+        if obj.extension().is_none_or(|e| e != "obj") {
+            continue;
+        }
+        let Ok(text) = fs::read_to_string(obj) else {
+            continue;
+        };
+        let Some((first, rest)) = text.split_once('\n') else {
+            continue;
+        };
+        let Some(old) = first.strip_prefix("mtllib ") else {
+            continue;
+        };
+        if let Some((_, library)) = moved.iter().find(|(from, _)| name(from) == old)
+            && name(library) != old
+        {
+            // A failure leaves the line as it was.
+            let _ = fs::write(obj, format!("mtllib {}\n{rest}", name(library)));
+        }
+    }
+}
+
+/// Moves `from` to `to` without replacing anything, on a file system that cannot refuse that in
+/// one step. A file gets a second name and loses the first. A folder cannot have two, so one is made
+/// at `to`, which fails when the name is taken, and what it holds is moved into it. After an error
+/// part way nothing is lost: what has not moved is still in `from`.
+#[cfg(unix)]
+pub fn move_unflagged(from: &Path, to: &Path) -> std::io::Result<()> {
+    if !fs::symlink_metadata(from)?.is_dir() {
+        fs::hard_link(from, to)?;
+        return fs::remove_file(from);
+    }
+    fs::create_dir(to)?;
+    let rest = || -> std::io::Result<()> {
+        for entry in fs::read_dir(from)?.collect::<std::io::Result<Vec<_>>>()? {
+            move_unflagged(&entry.path(), &to.join(entry.file_name()))?;
+        }
+        fs::remove_dir(from)
+    };
+    // Never "the name is taken" from here on: the caller would go on with another name.
+    rest().map_err(std::io::Error::other)
+}
+
 /// A leftover folder as the note names it: its own name and the one above, never the path.
-fn named(staging: &Path) -> String {
+pub(crate) fn named(staging: &Path) -> String {
     let name = |path: Option<&Path>| {
         path.and_then(Path::file_name)
             .unwrap_or_default()
@@ -911,6 +965,41 @@ pub fn run_conversion(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_moves_without_the_flag_and_replaces_nothing() {
+        let root = std::env::temp_dir().join(format!("whirl-move-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let (from, to) = (root.join("from"), root.join("to"));
+        fs::create_dir_all(from.join("inner")).expect("folder");
+        fs::write(from.join("inner").join("a"), "a").expect("file");
+        fs::create_dir(&to).expect("folder");
+        let taken = move_unflagged(&from, &to).expect_err("the name is taken");
+        assert_eq!(taken.kind(), std::io::ErrorKind::AlreadyExists);
+        assert!(from.join("inner").join("a").is_file());
+        let free = root.join("free");
+        move_unflagged(&from, &free).expect("moved");
+        assert!(!from.exists());
+        let moved = fs::read_to_string(free.join("inner").join("a"));
+        assert_eq!(moved.expect("there"), "a");
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn an_obj_names_its_materials_by_their_final_name() {
+        let root = std::env::temp_dir().join(format!("whirl-obj-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).expect("folder");
+        let (obj, mtl) = (root.join("a (2).obj"), root.join("a (2).mtl"));
+        fs::write(&obj, "mtllib a.mtl\nv 0 0 0\n").expect("file");
+        let made = root.join("made");
+        let (first, second) = (made.join("a.obj"), made.join("a.mtl"));
+        relink(&[(&first, obj.clone()), (&second, mtl)]);
+        let text = fs::read_to_string(&obj).expect("there");
+        assert_eq!(text, "mtllib a (2).mtl\nv 0 0 0\n");
+        let _ = fs::remove_dir_all(root);
+    }
 
     #[test]
     fn a_line_that_is_not_utf8_does_not_stop_the_reader() {

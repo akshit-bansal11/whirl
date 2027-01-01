@@ -112,7 +112,15 @@ impl Files for Mac {
             if unsafe { libc::renamex_np(source.as_ptr(), to.as_ptr(), libc::RENAME_EXCL) } == 0 {
                 return Ok(target);
             }
-            if io::Error::last_os_error().kind() != io::ErrorKind::AlreadyExists {
+            let mut error = io::Error::last_os_error();
+            // A file system without the flag.
+            if matches!(error.raw_os_error(), Some(libc::ENOTSUP | libc::EINVAL)) {
+                match whirl_app::converter::move_unflagged(from, &target) {
+                    Ok(()) => return Ok(target),
+                    Err(other) => error = other,
+                }
+            }
+            if error.kind() != io::ErrorKind::AlreadyExists {
                 return Err(failed());
             }
         }

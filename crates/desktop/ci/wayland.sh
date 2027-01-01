@@ -99,7 +99,7 @@ jq --arg target "$work/open.sh" '.pick = "quick" | .sets[0].slots |=
   {id: "snip", label: "Snip", icon: "Scan", body: {action: {kind: "open", target: $target}}})' \
   "$config" > "$config.new" && mv "$config.new" "$config"
 jq '(.sets[0].slots[] | select(.label? == "Folders")) |=
-  {id: "type", label: "Type", icon: "Play", body: {action: {kind: "paste", text: "aB äÖ\nü 😀"}}}' \
+  {id: "type", label: "Type", icon: "Play", body: {action: {kind: "paste", text: "aB äÖü 😀"}}}' \
   "$config" > "$config.new" && mv "$config.new" "$config"
 jq '(.sets[0].slots[] | select(.label? == "System")) |=
   {id: "clip", label: "Clip", icon: "Play", body: {action: {kind: "convert", source: "clipboardFiles"}}}' \

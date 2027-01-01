@@ -3,9 +3,11 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread;
 
 use whirl_render::{Colours, Order, Rect, Renderer};
 use zbus::blocking::Connection;
+use zbus::blocking::fdo::DBusProxy;
 use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Structure, Value};
 
 const ITEM: &str = "org.kde.StatusNotifierItem";
@@ -247,16 +249,48 @@ fn picture() -> Vec<(i32, i32, Vec<u8>)> {
     vec![(SIDE as i32, SIDE as i32, bytes)]
 }
 
+fn item_name() -> String {
+    format!("{ITEM}-{}-1", std::process::id())
+}
+
+/// Tells the tray of the item, where there is a tray.
+fn register(bus: &Connection) {
+    let told = bus.call_method(
+        Some(WATCHER),
+        "/StatusNotifierWatcher",
+        Some(WATCHER),
+        "RegisterStatusNotifierItem",
+        &(item_name().as_str(),),
+    );
+    match told {
+        Ok(_) => tracing::info!("tray registered"),
+        Err(_) => tracing::info!("no tray"),
+    }
+}
+
 impl Tray {
     /// Puts the item into the tray. Without one, Whirl goes on and says so in the log.
     pub fn start(&self, chosen: impl Fn(Command) + Send + Sync + 'static) {
-        match self.connect(Arc::new(chosen)) {
-            Ok(bus) => {
-                *lock(&self.bus) = Some(bus);
-                tracing::info!("tray registered");
+        let Ok(bus) = self.connect(Arc::new(chosen)) else {
+            tracing::info!("no tray");
+            return;
+        };
+        *lock(&self.bus) = Some(bus.clone());
+        // Listening before the first try, so that a tray that comes in between is not missed.
+        let owners = DBusProxy::new(&bus)
+            .and_then(|dbus| dbus.receive_name_owner_changed_with_args(&[(0, WATCHER)]));
+        register(&bus);
+        let Ok(owners) = owners else {
+            return;
+        };
+        // A tray may start after Whirl, or start again.
+        thread::spawn(move || {
+            for change in owners {
+                if change.args().is_ok_and(|args| args.new_owner().is_some()) {
+                    register(&bus);
+                }
             }
-            Err(_) => tracing::info!("no tray"),
-        }
+        });
     }
 
     fn connect(&self, chosen: Chosen) -> zbus::Result<Connection> {
@@ -272,15 +306,7 @@ impl Tray {
         };
         bus.object_server().at(ITEM_PATH, item)?;
         bus.object_server().at(MENU_PATH, menu)?;
-        let name = format!("{ITEM}-{}-1", std::process::id());
-        bus.request_name(name.as_str())?;
-        bus.call_method(
-            Some(WATCHER),
-            "/StatusNotifierWatcher",
-            Some(WATCHER),
-            "RegisterStatusNotifierItem",
-            &(name.as_str(),),
-        )?;
+        bus.request_name(item_name().as_str())?;
         Ok(bus)
     }
 

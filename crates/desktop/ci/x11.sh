@@ -78,6 +78,10 @@ stop() {
 start
 check "starts without a tray" seen "ready"
 check "and says so" seen "no tray"
+python3 "$ci/watcher.py" "$work/late" > "$out/late.log" 2>&1 &
+late=$!
+check "registers with a tray that comes later" seen "tray registered"
+kill "$late"
 stop
 # Kept as a new install has it: its targets are tried later.
 cp "$config" "$out/first.json"
@@ -99,7 +103,7 @@ python3 "$ci/watcher.py" "$work/tray" > "$out/watcher.log" 2>&1 &
 sleep 2
 start
 check "starts again" seen "ready" 2
-check "registers in the tray" seen "tray registered"
+check "registers in the tray" seen "tray registered" 2
 sleep 3
 item=$(cat "$work/tray" 2> /dev/null)
 gdbus call --session --dest "$item" --object-path /MenuBar --method com.canonical.dbusmenu.GetLayout 0 "int32 -1" "@as []" > "$out/menu.txt"
