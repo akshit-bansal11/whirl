@@ -111,7 +111,7 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
     }
     all.push(Offer::tool("split", "Split pages", "lib:scissors"));
     all.push(
-        Offer::tool("compress", "Compress", "lib:collapse").options(&[
+        Offer::tool("compress", "Compress", "lib:compress").options(&[
             ("high", "High", "lib:signal-high"),
             ("medium", "Medium", "lib:signal-medium"),
             ("low", "Low", "lib:signal-low"),
@@ -119,7 +119,7 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
     );
     all.push(crate::turns::rotate());
     all.push(
-        Offer::tool("pages", "Keep pages", "lib:bookmark").options(&[
+        Offer::tool("pages", "Keep pages", "lib:keep-pages").options(&[
             ("range", "Range from settings", "lib:filter"),
             ("odd", "Odd", "lib:tally-1"),
             ("even", "Even", "lib:tally-2"),
@@ -128,11 +128,13 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
         ]),
     );
     all.push(Offer::tool("clean", "Remove info", "lib:eraser"));
-    all.push(Offer::tool("grey", "Greyscale", "lib:opacity").options(&[(
-        "look",
-        "Looks and prints grey; colour data stays",
-        "lib:opacity",
-    )]));
+    all.push(
+        Offer::tool("grey", "Greyscale", "lib:greyscale").options(&[(
+            "look",
+            "Looks and prints grey; colour data stays",
+            "lib:greyscale",
+        )]),
+    );
     all.push(
         Offer::tool("sheet", "Pages a sheet", "lib:grid")
             .options(&[("two", "2", "lib:columns"), ("four", "4", "lib:grid-2x2")]),

@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Writes the icon tables from a checkout of the project's icon library: the still picture of the
-# style line-rounded-normal of every icon that is not a logo (apps and sites bring their own).
+# Writes the icon tables from a checkout of the project's icon library: the still picture of every
+# icon that is not a logo (apps and sites bring their own), in three line weights: thin, line and
+# bold, rounded, tone normal.
 # Usage, from the repo root: scripts/library-icons.sh <library folder>
 set -euo pipefail
 export LC_ALL=C
 
 # The library's commit the tables are written from.
-pin=5f97488
+pin=5f9ac30
 library=${1:?usage: scripts/library-icons.sh <library folder>}
 at=$(git -C "$library" rev-parse --short=7 HEAD)
 [[ $at == "$pin" ]] || { echo "the library is at $at, not $pin" >&2; exit 1; }
@@ -16,7 +17,9 @@ names=crates/core/src/library_names.rs
 mapfile -t icons < <(awk -F'|' '!/^#/ && NF > 1 && $2 !~ / logos$/ { print $1 }' "$library/icon-list.txt" | sort)
 files=()
 for name in "${icons[@]}"; do
-  files+=("$library/icons/$name/$name-line-rounded-normal.svg")
+  for style in thin-rounded line-rounded bold-rounded; do
+    files+=("$library/icons/$name/$name-$style-normal.svg")
+  done
 done
 
 awk -v paths="$paths" -v names="$names" -v pin="$pin" '
@@ -26,15 +29,23 @@ function die(why) { print FILENAME ": " why > "/dev/stderr"; failed = 1; exit 1 
 FILENAME ~ /\.js$/ { sub(/\r$/, ""); source = source $0 " "; next }
 {
   sub(/\r$/, "")
-  if (FNR == 1) { name = FILENAME; sub(/.*\//, "", name); sub(/-line-rounded-normal\.svg$/, "", name); order[++count] = name }
-  svg[name] = svg[name] $0
+  if (FNR == 1) {
+    name = FILENAME; sub(/.*\//, "", name)
+    if (!match(name, /-(thin|line|bold)-rounded-normal\.svg$/)) die("another style")
+    kind = substr(name, RSTART + 1, 4)
+    name = substr(name, 1, RSTART - 1)
+    weight = kind == "thin" ? 0 : kind == "line" ? 1 : 2
+    if (weight == 1) order[++count] = name
+  }
+  svg[name, weight] = svg[name, weight] $0
 }
 
 # Only what this style is known to hold is read: <g> groups and <path> leaves.
-function read_svg(name,    text, tag, rest, d, depth, hidden, inside, strokes, fills) {
-  text = svg[name]
-  FILENAME = name
-  if (text !~ /^<svg [^>]*viewBox="0 0 24 24"/ || text !~ /^<svg [^>]*stroke-width="1\.5"/) die("another grid or width")
+function read_svg(name, weight,    width, text, tag, rest, d, depth, hidden, inside, strokes, fills) {
+  text = svg[name, weight]
+  width = weight == 0 ? "1" : weight == 1 ? "1\\.5" : "2\\.5"
+  FILENAME = name " " weight
+  if (text !~ /^<svg [^>]*viewBox="0 0 24 24"/ || text !~ ("^<svg [^>]*stroke-width=\"" width "\"")) die("another grid or width")
   sub(/^<svg [^>]*>/, "", text)
   if (!sub(/<\/svg>[ \t]*$/, "", text)) die("no end")
   sub(/<style>.*<\/style>/, "", text)
@@ -71,7 +82,7 @@ function read_svg(name,    text, tag, rest, d, depth, hidden, inside, strokes, f
   }
   if (depth) die("groups do not close")
   if (strokes == "" && fills == "") die("nothing to draw")
-  return "    // " name "\n    (\"" strokes "\", &[" fills "]),\n"
+  return "(\"" strokes "\", &[" fills "])"
 }
 
 # The search words are the `keys` of the drawing: the first list of six words after its name.
@@ -89,16 +100,21 @@ END {
   print "// Written by scripts/library-icons.sh. Do not edit." > paths
   print "// From the project\047s icon library, commit " pin ". Some of these drawings are redrawn from" > paths
   print "// Lucide: see THIRD-PARTY-NOTICES.txt." > paths
-  print "\n/// In the order of `whirl_core::library_names::LIBRARY`: the strokes, 1.5 wide with round" > paths
+  print "\n/// In the order of `whirl_core::library_names::LIBRARY`, thin, normal and bold: the lines, with round" > paths
   print "/// ends, and the shapes filled by the even-odd rule. On a 24 x 24 grid." > paths
   print "#[rustfmt::skip]" > paths
-  print "pub static DRAWINGS: [(&str, &[&str]); whirl_core::library_names::LIBRARY.len()] = [" > paths
+  print "pub static DRAWINGS: [[(&str, &[&str]); 3]; whirl_core::library_names::LIBRARY.len()] = [" > paths
   print "// Written by scripts/library-icons.sh. Do not edit." > names
   print "\n/// The library icons, stored as `lib:<name>`: the name and more words to search for." > names
   print "#[rustfmt::skip]" > names
   print "pub const LIBRARY: [(&str, &str); " count "] = [" > names
   for (i = 1; i <= count; i++) {
-    printf "%s", read_svg(order[i]) > paths
+    print "    // " order[i] "\n    [" > paths
+    for (w = 0; w < 3; w++) {
+      if (!((order[i], w) in svg)) die(order[i] ": a weight is missing")
+      print "        " read_svg(order[i], w) "," > paths
+    }
+    print "    ]," > paths
     print "    (\"" order[i] "\", \"" words(order[i]) "\")," > names
   }
   print "];" > paths

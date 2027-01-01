@@ -15,7 +15,7 @@ use whirl_app::look::{
     PICTURE_SIDE, Place, Rgba, STILL, about_centre, chain, lit, place_sized, plain, ring_sectors,
     sectors, slot_angle, slot_sectors,
 };
-use whirl_core::config::{Look, MAX_CHILDREN, SLOTS};
+use whirl_core::config::{IconWeight, Look, MAX_CHILDREN, SLOTS};
 use whirl_core::geometry::{
     Arc, C, HUB, R, SIZE, hub_low_text, hub_name_sized, pt, sector, text_width,
 };
@@ -233,6 +233,8 @@ pub struct Painter {
     formats: HashMap<(bool, u32, bool), IDWriteTextFormat>,
     /// The look that is drawn, and its font family when it is one that is installed.
     pub look: Look,
+    /// The weight of the icons as the look says it, else the one the config says.
+    pub(super) weight: Option<IconWeight>,
     chosen: Option<HSTRING>,
     /// Where each sector's icon and label go: the search for it runs once per look.
     places: HashMap<(String, [u64; 3]), Rc<Place>>,
@@ -584,9 +586,10 @@ impl Canvas<'_> {
             [k, 0.0, 0.0, k, x - side / 2.0, y - side / 2.0],
             local,
         ));
+        let pixels = side * self.scale;
         // A missing name, or a damaged own icon, is drawn as the circle.
-        if !self.stored(name, colour, opacity)? {
-            self.stored("lib:circle", colour, opacity)?;
+        if !self.stored(name, pixels, colour, opacity)? {
+            self.stored("lib:circle", pixels, colour, opacity)?;
         }
         self.transform(local);
         Ok(())
@@ -947,6 +950,7 @@ impl Painter {
                 ui_font: family(&write, w!("Segoe UI Variable Text"), w!("Segoe UI")),
                 formats: HashMap::new(),
                 look: Look::default(),
+                weight: None,
                 chosen: None,
                 places: HashMap::new(),
                 labels: HashMap::new(),
@@ -960,12 +964,12 @@ impl Painter {
         }
     }
 
-    /// Draws in `look` from now on. A font that is not installed draws as Whirl's own. The icon
-    /// weight is kept in `self.look` for what draws the icons.
+    /// Draws in `look` from now on. A font that is not installed draws as Whirl's own.
     pub fn set_look(&mut self, look: &Look) {
         if *look == self.look {
             return;
         }
+        self.weight = Some(look.icon_weight);
         let name = HSTRING::from(look.font.as_str());
         let found = !look.font.is_empty()
             && !family(&self.write, PCWSTR(name.as_ptr()), PCWSTR::null()).is_null();
@@ -1964,6 +1968,10 @@ mod tests {
             icon_size,
             ..Look::default()
         };
+        let weighed = |icon_weight| Look {
+            icon_weight,
+            ..Look::default()
+        };
         let second = [Event::Hover(Hit::Slot(0)), Event::Dwell(0)];
         let third = [&second[..], &[Event::DwellChild(1)]].concat();
         let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/pictures");
@@ -1977,6 +1985,8 @@ mod tests {
             ("largest", look("", 140, 150), 780),
             ("arial", look("Arial", 100, 100), 520),
             ("wide", look("Verdana", 140, 100), 520),
+            ("thin", weighed(IconWeight::Thin), 520),
+            ("bold", weighed(IconWeight::Bold), 520),
         ] {
             painter.set_look(&look);
             for (kind, state) in [

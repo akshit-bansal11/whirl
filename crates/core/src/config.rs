@@ -310,6 +310,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_weight_is_read_and_an_unknown_one_is_normal() {
+        let mut json = serde_json::to_value(crate::defaults::defaults()).unwrap();
+        assert!(json.get("iconWeight").is_none());
+        for (word, weight) in [
+            ("thin", IconWeight::Thin),
+            ("bold", IconWeight::Bold),
+            ("huge", IconWeight::Normal),
+        ] {
+            json["iconWeight"] = word.into();
+            let read: Config = serde_json::from_value(json.clone()).unwrap();
+            assert_eq!(read.icon_weight, weight, "{word}");
+        }
+    }
+
+    #[test]
     fn a_missing_or_unknown_way_to_pick_is_quick() {
         let mut json = serde_json::to_value(crate::defaults::defaults()).unwrap();
         let read =

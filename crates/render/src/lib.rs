@@ -23,7 +23,7 @@ use whirl_app::look::{
     about_centre, chain,
 };
 use whirl_app::motion::{Lit, Pose};
-use whirl_core::config::{MAX_CHILDREN, SLOTS};
+use whirl_core::config::{IconWeight, MAX_CHILDREN, SLOTS};
 use whirl_core::geometry::{C, CHAR, HUB, R, SIZE, hub_low_text, hub_name, pt, sector, text_width};
 use whirl_core::picture_icon;
 use whirl_core::view::WheelModel;
@@ -54,6 +54,8 @@ pub struct Renderer {
     pub pictures_dir: Option<PathBuf>,
     /// Where the person's own icons are.
     pub own_dir: Option<PathBuf>,
+    /// The weight of the library icons, else the one the config says.
+    pub weight: Option<IconWeight>,
 }
 
 /// Adds the arc of radius `r` around the middle from angle `from` to angle `to` (0 is up,
@@ -257,6 +259,7 @@ impl Scene<'_> {
             phase,
             self.renderer.own_dir.as_deref(),
             self.system,
+            self.renderer.weight.unwrap_or_else(look::weight),
         ) else {
             return;
         };
@@ -572,6 +575,7 @@ impl Renderer {
             icons: Icons::default(),
             pictures_dir: None,
             own_dir: None,
+            weight: None,
         }
     }
 
@@ -694,10 +698,16 @@ mod icon_sheet {
     use super::*;
     use tiny_skia::{Color, Pixmap, PixmapPaint, Transform};
 
-    /// Every shipped icon with its name, at 24 and 12 pixels on the wheel's dark ground, for a
+    /// Every shipped icon with its name, in each weight, at 24 and 12 pixels on the dark ground, for a
     /// person to look at.
     #[test]
     fn a_sheet_of_every_icon() {
+        sheet(IconWeight::Normal, "icon-sheet.png");
+        sheet(IconWeight::Thin, "icon-sheet-thin.png");
+        sheet(IconWeight::Bold, "icon-sheet-bold.png");
+    }
+
+    fn sheet(weight: IconWeight, file: &str) {
         const COLUMNS: usize = 14;
         const CELL: (f32, f32) = (150.0, 62.0);
         let names = whirl_core::library_names::LIBRARY;
@@ -705,6 +715,7 @@ mod icon_sheet {
         let side = (COLUMNS as f32 * CELL.0).max(rows as f32 * CELL.1) as u32;
         let colours = Colours::slate();
         let mut renderer = Renderer::new();
+        renderer.weight = Some(weight);
         let mut surface = Surface::new(side).expect("surface");
         let mut scene = Scene {
             renderer: &mut renderer,
@@ -734,6 +745,6 @@ mod icon_sheet {
         let out =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/pictures-portable");
         std::fs::create_dir_all(&out).expect("folder");
-        under.save_png(out.join("icon-sheet.png")).expect("png");
+        under.save_png(out.join(file)).expect("png");
     }
 }

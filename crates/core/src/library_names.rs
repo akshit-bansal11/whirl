@@ -2,7 +2,7 @@
 
 /// The library icons, stored as `lib:<name>`: the name and more words to search for.
 #[rustfmt::skip]
-pub const LIBRARY: [(&str, &str); 322] = [
+pub const LIBRARY: [(&str, &str); 329] = [
     ("activity", "heartbeat pulse monitor health live vitals status performance"),
     ("add-app", "new app install shortcut tile grid launcher plus widget"),
     ("air-mouse", "remote gyroscope motion wireless pointer presenter tilt controller"),
@@ -72,6 +72,7 @@ pub const LIBRARY: [(&str, &str); 322] = [
     ("columns", "split view two panes layout side by side sidebar divide"),
     ("combine", "merge union join unite boolean group shapes"),
     ("compass", "navigate direction north explore bearing orientation travel heading"),
+    ("compress", "reduce size minify make smaller squeeze compact optimise shrink file zip"),
     ("contact", "address book person profile vcard directory phonebook people details"),
     ("container", "shipping cargo freight logistics port export docker doors"),
     ("copy", "duplicate clone replicate clipboard two sheets paste mirror again"),
@@ -82,6 +83,7 @@ pub const LIBRARY: [(&str, &str); 322] = [
     ("crop", "trim cut frame reframe photo edit clip aspect"),
     ("cuboid", "box block 3d cube volume solid shape brick geometry"),
     ("dashboard", "overview panels widgets home screen admin overlays summary layout"),
+    ("database", "sql storage data server records table cylinder query"),
     ("delivery", "truck shipping courier transport van freight dispatch shipment"),
     ("device", "gadget hardware accessory peripheral unit hub receiver other"),
     ("device-screen-share", "screen share cast mirror send to phone stream transfer project sync"),
@@ -144,6 +146,7 @@ pub const LIBRARY: [(&str, &str); 322] = [
     ("git-branch", "version control fork commit repository merge source code developer"),
     ("globe", "world web internet language region network earth website"),
     ("gold-bars", "bullion ingots treasure wealth reserve investment money finance"),
+    ("greyscale", "grayscale black and white desaturate remove colour monochrome shades gradient steps filter"),
     ("grid", "table cells layout matrix tiles columns gallery mosaic"),
     ("grid-2x2", "four panes window quadrants layout tiles split view"),
     ("grid-list", "view toggle layout switch grid view list view tiles rows display"),
@@ -165,6 +168,7 @@ pub const LIBRARY: [(&str, &str); 322] = [
     ("info", "information about help details hint notice circle i"),
     ("iteration-ccw", "loop repeat cycle again undo iterate sprint anticlockwise"),
     ("iteration-cw", "loop repeat cycle again redo iterate sprint clockwise"),
+    ("keep-pages", "keep pages choose pages selected extract approved document pdf checked"),
     ("keyboard", "keys typing type input shortcuts text entry hotkeys hardware"),
     ("laptop", "computer notebook pc macbook portable device desktop work"),
     ("laser", "laser pointer point red dot spotlight presentation beam aim show"),
@@ -196,6 +200,7 @@ pub const LIBRARY: [(&str, &str); 322] = [
     ("minus", "subtract remove less decrease collapse zoom out reduce"),
     ("modal", "dialog popup overlay lightbox alert window prompt"),
     ("monitor", "screen system display computer performance pulse activity status"),
+    ("mono", "one channel monaural single speaker sound audio downmix output not stereo"),
     ("moon", "night dark mode sleep do not disturb crescent evening lunar"),
     ("more", "menu overflow options ellipsis dots actions kebab extra"),
     ("mouse", "pointer click scroll wheel peripheral button computer cursor"),
@@ -240,10 +245,12 @@ pub const LIBRARY: [(&str, &str); 322] = [
     ("refresh", "reload sync update retry rotate again redo"),
     ("repeat", "loop again replay cycle recurring shuffle off playback continuous"),
     ("resize", "scale enlarge stretch size transform drag handle dimensions"),
+    ("restart", "reboot restart computer power cycle start again relaunch shutdown system reset"),
     ("rewind", "back reverse replay media playback scrub previous wind back"),
     ("robot", "bot ai assistant machine android automation agent chatbot"),
     ("rocket", "launch boost startup ship deploy speed space liftoff"),
     ("rotate-ccw", "undo counterclockwise turn left reset revert anticlockwise restore"),
+    ("rotate-cw", "redo clockwise turn right rotate right 90 degrees quarter turn spin"),
     ("rotate-screen", "orientation auto rotate landscape portrait turn phone screen rotation tilt flip"),
     ("route", "path directions journey road trip navigate waypoints itinerary"),
     ("rows", "list lines stack layout table rows horizontal items view"),

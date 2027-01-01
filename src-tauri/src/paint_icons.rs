@@ -4,6 +4,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use whirl_app::look;
+use whirl_core::config::IconWeight;
 use whirl_core::icon_name::{self, IconName};
 use whirl_core::library_names::LIBRARY;
 use windows::Win32::Graphics::Direct2D::Common::{
@@ -21,7 +23,7 @@ use crate::svg::{self, Segment};
 pub struct Drawn {
     /// It keeps its own colours.
     own: bool,
-    /// Lines 1.5 wide, of a library icon.
+    /// The lines of a library icon.
     stroke: Option<ID2D1PathGeometry>,
     fills: Vec<(ID2D1PathGeometry, u32, f32)>,
 }
@@ -33,17 +35,25 @@ pub type Cache = RefCell<HashMap<String, Option<Rc<Drawn>>>>;
 impl Canvas<'_> {
     /// Draws `name` on the 24 x 24 grid if it is a library icon or a readable own one.
     /// False draws nothing: the name is unknown or the file damaged.
-    pub(super) fn stored(&self, name: &str, colour: D2D1_COLOR_F, opacity: f32) -> Result<bool> {
+    pub(super) fn stored(
+        &self,
+        name: &str,
+        pixels: f32,
+        colour: D2D1_COLOR_F,
+        opacity: f32,
+    ) -> Result<bool> {
+        let weight = self.painter.weight.unwrap_or_else(look::weight);
+        let key = format!("{}{name}", weight as u8);
         let kind = icon_name::parse(name);
         if !matches!(kind, Some(IconName::Library(_) | IconName::Own(_))) {
             return Ok(false);
         }
-        let cached = self.own.borrow().get(name).cloned();
+        let cached = self.own.borrow().get(&key).cloned();
         let drawn = match cached {
             Some(drawn) => drawn,
             None => {
-                let drawn = self.build(name)?.map(Rc::new);
-                self.own.borrow_mut().insert(name.to_owned(), drawn.clone());
+                let drawn = self.build(name, weight)?.map(Rc::new);
+                self.own.borrow_mut().insert(key, drawn.clone());
                 drawn
             }
         };
@@ -66,19 +76,23 @@ impl Canvas<'_> {
             let brush = self.colour(colour, opacity);
             // SAFETY: drawing on our own target.
             unsafe {
-                self.target
-                    .DrawGeometry(path, brush, 1.5, &self.painter.round);
+                self.target.DrawGeometry(
+                    path,
+                    brush,
+                    look::line_width(weight, pixels),
+                    &self.painter.round,
+                );
             }
         }
         Ok(true)
     }
 
-    fn build(&self, name: &str) -> Result<Option<Drawn>> {
+    fn build(&self, name: &str, weight: IconWeight) -> Result<Option<Drawn>> {
         if let Some(IconName::Library(plain)) = icon_name::parse(name) {
             let Some(at) = LIBRARY.iter().position(|(known, _)| *known == plain) else {
                 return Ok(None);
             };
-            let (strokes, fills) = DRAWINGS[at];
+            let (strokes, fills) = DRAWINGS[at][weight as usize];
             let stroke = if strokes.is_empty() {
                 None
             } else {

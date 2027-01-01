@@ -244,7 +244,7 @@ fn offers_with(inputs: &[Kind], count: usize, encoders: Encoders) -> Vec<Offer> 
             ]),
             format("subtitles", "Subtitles", "lib:captions"),
         ]);
-        offers.push(tool("compress", "Compress", "lib:collapse").options(LEVELS));
+        offers.push(tool("compress", "Compress", "lib:compress").options(LEVELS));
         offers.push(needs_choice(
             tool("share", "For sharing", "lib:share").options(&[
                 ("email", "E-mail", "lib:mail"),
@@ -294,11 +294,11 @@ fn offers_with(inputs: &[Kind], count: usize, encoders: Encoders) -> Vec<Offer> 
         ]);
         // Mixed video and audio: only the sound of each.
         if all(inputs, AUDIO) {
-            offers.push(tool("compress", "Compress", "lib:collapse").options(LEVELS));
+            offers.push(tool("compress", "Compress", "lib:compress").options(LEVELS));
             if count > 1 {
                 offers.push(joining(tool("join", "Join", "lib:combine")));
             }
-            offers.push(tool("mono", "Mono", "lib:speaker"));
+            offers.push(tool("mono", "Mono", "lib:mono"));
             offers.push(tool("loudness", "Even loudness", "lib:volume-up"));
             offers.push(needs_choice(
                 tool("speed", "Speed", "lib:speedometer").options(SPEEDS),

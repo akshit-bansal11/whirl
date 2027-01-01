@@ -233,7 +233,7 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
         ("long1280", "1280 px", "lib:monitor"),
     ]));
     all.push(
-        Offer::tool("compress", "Compress", "lib:collapse").options(&[
+        Offer::tool("compress", "Compress", "lib:compress").options(&[
             ("high", "High", "lib:signal-high"),
             ("medium", "Medium", "lib:signal-medium"),
             ("low", "Low", "lib:signal-low"),
@@ -255,7 +255,7 @@ pub fn offers(inputs: &[Kind], count: usize) -> Vec<Offer> {
     all.push(upscale::offer());
     all.push(Offer::tool("clean", "Remove info", "lib:eraser"));
     all.push(Offer::tool("trim", "Trim edges", "lib:crop"));
-    all.push(Offer::tool("grey", "Greyscale", "lib:opacity"));
+    all.push(Offer::tool("grey", "Greyscale", "lib:greyscale"));
     // What holds one picture says which one it takes from an animation.
     if inputs.iter().any(|k| k.is_any(&["gif", "jxl"])) {
         for offer in &mut all {
