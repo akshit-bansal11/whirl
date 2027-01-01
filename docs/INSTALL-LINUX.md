@@ -57,11 +57,13 @@ Whirl starts without these. `apt` and `dnf` install them with it unless you have
 
 | What | Today |
 | --- | --- |
-| On Wayland | Not yet: typing and pasting into other programs, the list of open windows, the clipboard, dropping files on the wheel. Choose an X11 (Xorg) session where you need these. |
+| On Wayland | Not yet: typing and pasting into other programs, selected text, the list of open windows, the clipboard, dropping files on the wheel. Choose an X11 (Xorg) session where you need these. |
 | Settings window | None. The settings are the file `~/.config/whirl/config.json`; quit Whirl before you edit it. |
 | Start at sign-in | No switch in Whirl. See below. |
-| Add-ons (downloading from links, upscaling) | Not available. |
-| H.264 and HEVC video | Not written. |
+| Add-ons (downloading from links, upscaling) | Whirl has no way to download them yet. Upscaling has no engine for arm64. |
+| H.264 video | Needs the OpenH264 add-on of Cisco (glibc 2.34 or newer), which Whirl has no way to download yet. |
+| HEVC video | Not written. |
+| Font, sizes and icon weight | Not applied. |
 | RAW photos | Not read. |
 | Tray icon on GNOME | GNOME shows none without an extension. Whirl runs without it. |
 

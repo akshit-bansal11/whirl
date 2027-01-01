@@ -1,6 +1,15 @@
 # Whirl user guide
 
-Whirl is a round menu for 64-bit Windows 10 (version 1607 or later) and 11. How to install it is in the [README](../README.md#install).
+Whirl is a round menu for 64-bit Windows 10 (version 1607 or later) and 11, macOS 11 or later, and Linux. How to install it: [Windows](../README.md#windows), [macOS](INSTALL-MACOS.md), [Linux](INSTALL-LINUX.md).
+
+This guide describes Windows. What differs elsewhere is under [macOS and Linux](#macos-and-linux).
+
+## First use
+
+1. Install Whirl and start it. It waits in the tray, next to the clock.
+2. Hold **Alt+Q**. The wheel opens at your mouse pointer.
+3. Point at **Apps**. A ring of apps opens.
+4. Point at one and let go.
 
 ## Open and close the wheel
 
@@ -27,14 +36,21 @@ The wheel opens at your mouse pointer. You can change the shortcut in Settings.
 | Key | What it does |
 | --- | --- |
 | Arrow left and right | Move around the wheel |
-| Arrow up and down | Open and close a submenu |
+| Arrow up and down | Open and close a submenu or the third level |
 | Enter | Pick |
-| 1 to 9, 0 | Pick an item by number (0 is the tenth) |
+| Ctrl+Z | Take back the last conversion, while the wheel has the keyboard |
+| 1 to 9, 0 | Pick an item by number (0 is the tenth). In a ring they pick from the ring |
 | Page Up, Page Down | Change the wheel set |
 | Letters | Search. Backspace edits the search |
 | Escape | Close the wheel |
 
 The mouse does the same things. **Restart**, **Shut down** and clearing the clipboard history only run while you hold them down.
+
+## Submenus and the third level
+
+A wheel holds 1 to 10 items, and they always fill the whole circle. An item can be a submenu with up to 10 items. Each of those can be a submenu too, with up to 5 items: the third level.
+
+Point at an item with a submenu, or press **Arrow up**, and its ring opens. In the ring, the same opens the third level: its items are lower than the item they came from. Move back towards the middle, or press **Arrow down**, to go back.
 
 ## What the first wheel has
 
@@ -46,10 +62,12 @@ Select text in another program and open the wheel with **Alt+Q**. You get anothe
 
 - **Search** opens Google in your browser with the text.
 - **Copy** puts the text on the clipboard.
-- **Case** changes it to UPPER, lower, Title or kebab-case. Whirl puts the result on the clipboard and pastes it over your selection.
+- **Case** changes it to UPPER, lower, Title or kebab-case. Whirl puts the result on the clipboard and pastes it over your selection. It never types or pastes text into a password field, and does nothing of the kind when it cannot tell what kind of field it is.
 - **Count** counts the words and characters.
 
 Some programs do not tell Windows what is selected. Then you get the normal wheel. Password fields are never read.
+
+**Text** items are not typed into password fields either. Shortcuts with Ctrl, Alt or Win still work there.
 
 ## Wheels for single apps
 
@@ -63,13 +81,13 @@ Right-click the tray icon and choose **Settings**. Changes save by themselves.
 
 Pick a wheel on the left. **Everyday** wheels are the normal ones, **Selected text** is the text wheel, and **Only in one app** lists the app wheels. **+ New wheel** makes an everyday wheel or a wheel for one app.
 
-1. Drag a tile from under the wheel onto a place. The tiles are **App**, **File or folder**, **Website**, **Command**, **Shortcut**, **Text** and **Submenu**. **More** shows **Windows**, **Convert**, **Snip**, **Open windows**, **Several steps**, **Text action** and **Switch to app**.
-2. Click a place to change its name, icon and what it does, in the panel on the right.
-3. To move an item, drag it to another place. The two swap. Dropped on a submenu with room, the item goes inside.
+1. Drag a tile from under the wheel onto the wheel, or press **Add item**. The tiles are **App**, **File or folder**, **Website**, **Command**, **Shortcut**, **Text** and **Submenu**. **More** shows **Windows**, **Convert**, **Snip**, **Open windows**, **Several steps**, **Text action** and **Switch to app**.
+2. Click an item to change its name, icon and what it does, in the panel on the right.
+3. To move an item, drag it between two others; the rest make room. Dropped on a submenu with room, it goes inside. For a third level, put a **Submenu** into a submenu.
 4. To remove an item, drag it onto the **Bin**. It reads **Remove** while you drag. The **Delete** button does the same.
 5. To take a change back, press **Undo** or **Ctrl+Z**. It goes back one change at a time.
 
-You can also drop files, folders, programs, shortcuts and web links from Windows onto the wheel. A wheel holds 1 to 10 items, which fill the circle. A submenu opens its ring when you click it, and holds up to 10 items; each of those can hold up to 5 on a third level. Click the middle of the wheel to rename or delete the wheel.
+You can also drop files, folders, programs, shortcuts and web links from Windows onto the wheel. A submenu opens its ring when you click it. Click the middle of the wheel to rename or delete the wheel.
 
 With the keyboard, on the wheel:
 
@@ -80,14 +98,14 @@ With the keyboard, on the wheel:
 | Arrow down | Close the submenu |
 | Delete | Remove the item |
 | Ctrl+D | Duplicate the item |
-| Ctrl+Left, Ctrl+Right | Move the item |
-| Ctrl+Up | Take the item out of its submenu, to an empty place |
-| Ctrl+Down | Put the item into a submenu beside it, or into the open one |
+| Ctrl+arrow keys | Move the item one place, round the end |
+| Ctrl+Page Up | Take the item out of its submenu |
+| Ctrl+Page Down | Put the item into a submenu beside it |
 
 ### Icons
 
 - An item that opens an app, a file or a folder gets the icon Windows has for it. An item that opens a website gets the site's icon.
-- To change an icon, click it at the top of the panel. You can pick a built-in icon and search for it by name.
+- To change an icon, click it at the top of the panel. You can pick a built-in icon and search for it by name. The built-in icons are from the project's own icon library.
 - You can use your own: **Choose file...** takes an SVG file (up to 1 MB) or a PNG, JPG, ICO or WEBP picture (up to 8 MB). **Paste SVG** takes SVG code from the clipboard. You can also drop such a file on the icon.
 - **Automatic** goes back to the app's, file's or site's own icon.
 
@@ -97,6 +115,20 @@ With the keyboard, on the wheel:
 - **Start with Windows**.
 - **Get website icons from the site**: switch this off and Whirl does not go online for icons. Otherwise it goes online only when you download an add-on or drop a link.
 - **Reset wheels...** puts the first wheels back. You can undo it.
+
+### Look
+
+Under **Look**, at the end of the **General** page, a small wheel shows the result as you choose.
+
+| Setting | Choices |
+| --- | --- |
+| Font | Whirl's own, or a font installed on your PC |
+| Font size | 80 % to 140 % |
+| Wheel size | 80 % to 150 % |
+| Icon size | 75 % to 150 % |
+| Icon weight | Thin, normal or bold lines |
+
+A name that does not fit its place becomes smaller, wraps or is cut. Names are white; icons and edges carry the colour. With a Windows contrast theme, Whirl uses the theme's colours. **Reset look** puts the first values back.
 
 ### Add-ons
 
@@ -207,8 +239,39 @@ Photos keep their information, such as where they were taken, unless you tick **
 - Icons of your own, and those of apps and websites: `%APPDATA%\Whirl\icons`.
 - Log: `%APPDATA%\Whirl\logs\whirl.log`.
 
+## macOS and Linux
+
+The macOS and Linux versions were checked only by automatic tests, not by people on real machines.
+
+Neither has a settings window yet. The wheels, the shortcut and how to pick are in a file, and Whirl must be quit before you edit it:
+
+- macOS: `~/Library/Application Support/Whirl/config.json`
+- Linux: `~/.config/whirl/config.json`
+
+The first wheel there leaves out what the system cannot do.
+
+### macOS
+
+- The shortcut is **Option+Q**. Whirl sits in the menu bar.
+- Typing, pasting, selected text and window titles need the **Accessibility** permission. Whirl asks the first time an action needs it.
+- To drop files: start dragging, press the shortcut, move the pointer a little and let go on a format.
+- **Command+Z** while the wheel has the keyboard, or the menu bar menu, takes back the last conversion.
+- Not available: upscaling, downloading from links, writing AV1 video.
+
+### Linux
+
+- Opening, running, converting and system actions depend on your desktop. See [what does not work yet](INSTALL-LINUX.md#what-does-not-work-on-linux-yet).
+- On X11 you can drop files on the wheel, convert copied files, type and paste.
+- On Wayland, typing, pasting, selected text, the list of open windows, the clipboard and dropping files do not work yet.
+- A password field is known only for programs that report it to the desktop's accessibility service.
+
 ## If something does not work
 
-- **The shortcut does nothing:** another program may use it. Right-click the tray icon, choose **Settings** and set another shortcut on the **General** page.
-- **No text wheel:** that program does not tell Windows what is selected.
+- **The shortcut does nothing:** another program may use it. On Windows, right-click the tray icon, choose **Settings** and set another shortcut on the **General** page. On Linux with Wayland, see [the shortcut on Wayland](INSTALL-LINUX.md#the-shortcut-on-wayland).
+- **No text wheel:** that program does not tell the system what is selected.
+- **Text was not typed:** the field is a password field, or Whirl could not tell.
+- **The wheel does not take dragged files:** it says **Waiting** or **Drop the link here**. Move onto the wheel and drop by hand.
+- **A conversion failed:** the wheel says why. Your original files are not changed.
+- **Upscale is grey:** it cannot be used on this system or for this picture. The middle of the wheel says why.
+- **macOS does not open Whirl:** see [the first start](INSTALL-MACOS.md#the-first-start).
 - **Still stuck:** [open an issue](https://github.com/akshit-bansal11/whirl/issues/new/choose).

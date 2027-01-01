@@ -6,6 +6,8 @@ Only the latest release receives security fixes.
 
 ## What Whirl touches
 
+This section and the next one describe Windows. On macOS and Linux the settings are in `~/Library/Application Support/Whirl` and `~/.config/whirl`, and text is not typed into a field known to be a password field; on Linux only programs that report it to the accessibility service are known.
+
 - It installs for your user only, in `%LOCALAPPDATA%\Whirl`, with a Start menu shortcut. It does not ask for an administrator.
 - It keeps its settings, log and icons in `%APPDATA%\Whirl`. Icons of apps and websites, and your own pictures, are in `%APPDATA%\Whirl\icons`. Ones no item uses are moved to the Recycle Bin.
 - **Start with Windows** adds one entry under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.

@@ -80,7 +80,7 @@ if ($mpl.Count) {
 }
 $out += $rustText
 $out += $extra
-$out += New-Section 'Icons' "The icons are from the project's icon library (commit 5f9ac30). Some are redrawn from Lucide, part of which comes from Feather: their licences follow. The others were drawn for the project's icon library.`n`n$(Get-Vendored 'lucide.txt')"
+$out += New-Section 'Icons' "The icons are from the project's own icon library (commit 5f9ac30) and are under the MIT licence, as Whirl is (see LICENSE). Some of them are redrawn from Lucide (ISC), part of which comes from Feather (MIT): those licences follow.`n`n$(Get-Vendored 'lucide.txt')"
 
 # Flick: the themes compiled into launcher-core are ports, listed in the same checkout.
 $launcher = @($packages | Where-Object name -eq 'launcher-core')[0]

@@ -17,6 +17,13 @@ Whirl is not notarized: it has not been sent to Apple to be checked, so macOS do
 
 macOS saves this choice. Whirl then sits in the menu bar; it has no icon in the Dock.
 
+## What does not work on macOS yet
+
+- There is no settings window. The settings are the file `~/Library/Application Support/Whirl/config.json`; quit Whirl before you edit it.
+- The font, sizes and icon weight in that file are not applied.
+- Upscaling and downloading from links are not available.
+- AV1 video is not written.
+
 ## Updates
 
 Quit Whirl from its menu bar item, then drag the new version onto **Applications** and replace the old one. Every release is signed with the same self-signed certificate, so that macOS can treat an update as the same app and keep what you allowed it. This has not been tried on a real Mac: if macOS asks again, allow it again.

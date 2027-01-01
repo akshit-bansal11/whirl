@@ -1,14 +1,14 @@
-<!-- source: sha256:c6927e65d5cf -->
+<!-- source: sha256:c44ed83ad5a6 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
-<p align="center">Een rond menu voor Windows dat bij je muisaanwijzer opent: open apps, voer opdrachten uit, werk met geselecteerde tekst en converteer bestanden.</p>
+<p align="center">Een rond menu voor Windows, macOS en Linux dat opent bij je muisaanwijzer: open apps, voer opdrachten uit, doe iets met geselecteerde tekst en converteer bestanden.</p>
 
 <p align="center">
 <a href="https://github.com/akshit-bansal11/whirl/actions/workflows/ci.yml"><img src="https://github.com/akshit-bansal11/whirl/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 <a href="https://github.com/akshit-bansal11/whirl/releases/latest"><img src="https://img.shields.io/github/v/release/akshit-bansal11/whirl" alt="Nieuwste release"></a>
 <a href="https://github.com/akshit-bansal11/whirl/releases"><img src="https://img.shields.io/github/downloads/akshit-bansal11/whirl/total" alt="Totaal aantal downloads"></a>
 <a href="../../LICENSE"><img src="https://img.shields.io/github/license/akshit-bansal11/whirl" alt="Licentie"></a>
-<img src="https://img.shields.io/badge/platform-Windows%2010%20and%2011-informational" alt="Platform: Windows 10 en 11">
+<img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-informational" alt="Platforms: Windows, macOS, Linux">
 <a href="https://akshit-bansal11.github.io/whirl/"><img src="https://img.shields.io/badge/website-akshit--bansal11.github.io%2Fwhirl-black" alt="Website"></a>
 </p>
 
@@ -21,33 +21,40 @@
 
 ## Waarom Whirl
 
-De dingen die je vaak gebruikt zijn één toetsaanslag en één beweging weg, waar je muisaanwijzer ook staat. Houd **Alt+Q** ingedrukt, wijs en laat los. Bestanden die je sleept kun je op hetzelfde wiel omzetten naar een ander formaat, gewoon op je eigen pc.
+Wat je vaak gebruikt is één toetsdruk en één beweging ver, waar je aanwijzer ook staat. Houd **Alt+Q** ingedrukt (**Option+Q** op een Mac), wijs aan en laat los. Bestanden die je versleept, zet je op hetzelfde wiel om naar een ander formaat, op je eigen computer.
 
 ## Functies
 
-- Open apps, bestanden, mappen en websites, voer opdrachten uit en stuur sneltoetsen.
-- Submenu's: een item kan tot 10 extra items bevatten, en elk daarvan tot 5 op een derde niveau.
-- Een apart wiel voor geselecteerde tekst, en één voor elke app die je kiest.
-- Een ingebouwde converter: sleep bestanden naar een formaat.
-- Je eigen pictogrammen. Apps tonen hun eigen pictogram en websites tonen dat van hen.
-- Een instellingenvenster waarin het wiel zelf de editor is.
+- Open apps, bestanden, mappen en websites, voer opdrachten uit en druk sneltoetsen in.
+- Een wiel heeft 1 tot 10 items, die de cirkel vullen. Een item kan er tot 10 openen, en elk daarvan tot 5 op een derde niveau.
+- De cijfers 1 tot 9 en 0 kiezen de tien plaatsen.
+- Ingebouwde converter: sleep bestanden op een formaat.
+- Een ander wiel voor geselecteerde tekst, en een voor elke app die je kiest.
+- Op Windows: pictogrammen in drie lijndiktes, je eigen pictogrammen en die van je apps en websites.
+- Op Windows: een instellingenvenster waarin het wiel zelf de editor is, en de groep **Look** (uiterlijk) voor lettertype, groottes en lijndikte.
 
 <details>
 <summary><b>Meer over de functies</b></summary>
 
-- Gebruik het met de muis of het toetsenbord. Typ om te zoeken.
-- Tot 8 wielen voor dagelijks gebruik, waartussen je wisselt met Page Up en Page Down, en tot 32 wielen voor losse apps. Een wiel voor VS Code is inbegrepen.
-- Acties die moeilijk terug te draaien zijn, zoals Restart (opnieuw opstarten), worden alleen uitgevoerd zolang je ze ingedrukt houdt.
-- Volgt de contrastthema's van Windows.
-- Heeft naast de eerste set nog 143 extra pictogrammen om uit te kiezen.
-- Je eigen pictogrammen kunnen uit een SVG-bestand, geplakte SVG-code of een afbeelding komen.
-- Geschreven in Rust. Het tekent met Windows zelf, dus er zit geen webengine in.
+- Te bedienen met muis of toetsenbord. Typ om te zoeken.
+- Tot 8 alledaagse wielen, waartussen je wisselt met Page Up en Page Down, en tot 32 wielen voor afzonderlijke apps. Op Windows zit er een wiel voor VS Code bij.
+- Acties die moeilijk terug te draaien zijn, zoals Restart (opnieuw opstarten), lopen alleen zolang je ze ingedrukt houdt.
+- Eigen pictogrammen kunnen uit een SVG-bestand, geplakte SVG-code of een afbeelding komen.
+- Geschreven in Rust. Whirl tekent zijn wiel zelf, er zit dus geen webengine in.
 
 </details>
 
-Gemeten op de Windows-machines van GitHub bij commit `02d6440`: installatiebestand 8.3 MB (8,330,304 bytes), geïnstalleerd 29.8 MB (29,846,424 bytes), 5.2 MB privé-geheugen in rust, en het wiel opent in 22.8 ms (mediaan) en 24.2 ms (95 % van de gevallen). Op jouw pc kan dit afwijken.
+<p align="center"><img src="../../assets/editor.png" width="720" alt="Het instellingenvenster op Windows: het wiel zelf is de editor."></p>
+
+<p align="center"><img src="../../assets/look.png" width="390" alt="De groep Look op Windows: voorbeeld van het wiel met lettertype, lettergrootte, wielgrootte, pictogramgrootte en lijndikte."> <img src="../../assets/converter.png" width="390" alt="Het converterwiel voor een JPG-afbeelding, met de mogelijke formaten."></p>
+
+Gemeten op de Windows-machines van GitHub bij commit `4739d12`: installatieprogramma 8.5 MB (8,468,848 bytes), geïnstalleerd 30.3 MB (30,301,409 bytes), 5.1 MB privégeheugen in rust, en het wiel opent in 17.6 ms (mediaan van 11 keer openen; de eerste keer na het starten duurde 85.5 ms). Op jouw pc zal het anders zijn. Voor macOS en Linux zijn er zulke cijfers niet.
 
 ## Installeren
+
+De versies voor macOS en Linux zijn alleen met automatische tests gecontroleerd, niet door mensen op echte computers. Ze hebben nog geen instellingenvenster: wat op het wiel staat, wijzig je in een bestand.
+
+### Windows
 
 Whirl vereist 64-bits Windows 10, versie 1607 of nieuwer, of Windows 11.
 
@@ -68,11 +75,27 @@ Met de [GitHub CLI](https://cli.github.com) kun je ook controleren of het bestan
 gh attestation verify .\Whirl-<version>-x64-setup.exe --repo akshit-bansal11/whirl
 ```
 
+### macOS
+
+Whirl heeft macOS 11 of nieuwer nodig, op Apple silicon of Intel. Download `Whirl-<version>-macos-universal.dmg` van de [releasepagina](https://github.com/akshit-bansal11/whirl/releases/latest) en sleep **Whirl** naar **Programma's**.
+
+Apple heeft Whirl niet genotariseerd, dus macOS opent het niet meteen. Vertrouw je het bestand:
+
+1. Probeer Whirl te openen en sluit de waarschuwing. Verplaats Whirl niet naar de prullenmand.
+2. Open **Systeeminstellingen** en dan **Privacy en beveiliging**.
+3. Scrol omlaag, klik op **Open toch** en dan op **Open**.
+
+Meer in [Whirl installeren op macOS](../INSTALL-MACOS.md).
+
+### Linux
+
+Er zijn `.deb`-, `.rpm`- en `.tar.gz`-bestanden voor x64 en arm64. Whirl draait op X11, en op Wayland met KDE Plasma, GNOME of sway, waar sommige acties nog niet werken. Zie [Whirl installeren op Linux](../INSTALL-LINUX.md).
+
 ## Snel starten
 
 1. Houd **Alt+Q** ingedrukt. Het wiel opent bij je muisaanwijzer.
-2. Wijs naar een plek of gebruik de pijltjestoetsen.
-3. Laat los om die te kiezen. Klikken of **Enter** kan ook. Plekken met een submenu openen een tweede ring.
+2. Wijs een item aan, gebruik de pijltoetsen of druk op zijn nummer (1 tot 9, en 0 voor het tiende).
+3. Laat los om het te kiezen. Een klik of **Enter** werkt ook. Een item met een submenu opent een tweede ring.
 4. Laat in het midden los, of druk op **Escape**, om het wiel te sluiten.
 5. Selecteer wat tekst en houd opnieuw **Alt+Q** ingedrukt. Je krijgt een wiel voor die tekst.
 
@@ -82,25 +105,25 @@ Alle toetsen staan in de [gebruikershandleiding](../USER-GUIDE.md#keys).
 
 ## Slepen om te converteren
 
-1. Begin één of meer bestanden te slepen in Verkenner. Houd de muisknop ingedrukt.
+1. Begin een of meer bestanden te slepen in je bestandsbeheerder (op Linux is hiervoor X11 nodig). Houd de muisknop ingedrukt.
 2. Druk op **Alt+Q**. Het wiel laat zien wat deze bestanden kunnen worden.
-3. Het wiel neemt de bestanden meteen over: laat de muisknop los en kies een formaat.
+3. Laat de muisknop los en kies een formaat. Beweeg op een Mac eerst de aanwijzer een beetje, zodat het wiel de bestanden ziet.
 
 De nieuwe bestanden worden naast de originelen opgeslagen. De originelen worden niet gewijzigd en er wordt niets overschreven. Het werkt met afbeeldingen, PDF, video, audio, ondertitels, documenten, spreadsheets, data, archieven, e-books, lettertypen, 3D-modellen, kaarten, contacten en tekeningen. De [volledige lijst met formaten](../USER-GUIDE.md#what-it-converts) en de beperkingen staan in de gebruikershandleiding.
 
 ## Afbeeldingen vergroten
 
-Maak een afbeelding 2, 4, 8 of 16 keer zo breed en hoog met een AI-model dat op je pc draait. Download een model in Instellingen, op de pagina **Add-ons**, en kies daarna **Upscale** (Vergroten) op de pagina **Tools** (Hulpmiddelen) van het converteerwiel. Hiervoor is een grafische kaart met Vulkan nodig, en het resultaat heeft maximaal 268 megapixel.
+Op Windows. Maak een afbeelding 2, 4, 8 of 16 keer zo breed en hoog met een AI-model dat op je pc draait. Download een model in de instellingen, pagina **Add-ons** (uitbreidingen), en kies **Upscale** (opschalen) op de pagina **Edit** (bewerken) van het converterwiel. Hiervoor is een grafische kaart met Vulkan nodig, en het resultaat is hoogstens 268 megapixel.
 
 ## Downloaden vanaf een link
 
-Sleep een link en druk op **Alt+Q**: het wiel neemt hem over. Sla de video op als MP4, WEBM of MKV, in de kwaliteiten die de link heeft, of alleen het geluid als MP3, M4A of Opus, of de ondertitels. Dit gebruikt yt-dlp, dat je downloadt in Instellingen, op de pagina **Add-ons**. Download alleen waar je recht op hebt; veel sites verbieden dit in hun voorwaarden.
+Op Windows. Sleep een link en druk op **Alt+Q**: het wiel neemt hem aan. Bewaar de video als MP4, WEBM of MKV, in de kwaliteiten die de link heeft, of alleen het geluid als MP3, M4A of Opus, of de ondertitels. Dit gebruikt yt-dlp, dat je downloadt in de instellingen, pagina **Add-ons**. Download alleen waar je het recht toe hebt; veel sites verbieden het in hun voorwaarden.
 
 ## Instellingen
 
-Klik met de rechtermuisknop op het pictogram in het systeemvak en kies **Settings** (Instellingen). Je sleept een tegel, zoals App, Website of Submenu, naar een plek op het wiel, sleept plekken om ze te verplaatsen en laat er één los op **Bin** (Prullenbak) om die te verwijderen. Bestanden, programma's en weblinks kunnen ook naar een plek worden gesleept. Je kunt ook de sneltoets aanpassen, **Start with Windows** (Starten met Windows) aanzetten en instellen hoe geconverteerde bestanden worden opgeslagen. Wijzigingen worden automatisch opgeslagen en met **Undo** (Ongedaan maken) draai je wijzigingen aan je wielen één voor één terug.
+Klik op Windows met de rechtermuisknop op het pictogram in het systeemvak en kies **Settings** (instellingen). Je sleept een tegel, zoals App, Website of Submenu, op het wiel of drukt op **Add item** (item toevoegen), sleept items om ze te verplaatsen en laat er een los op **Bin** (prullenbak) om het te verwijderen. Bestanden, programma's en weblinks kun je ook op het wiel slepen. Onder **Look** op de pagina **General** stel je lettertype, lettergrootte, wielgrootte, pictogramgrootte en lijndikte in. Je kunt ook de sneltoets wijzigen, **Start with Windows** (starten met Windows) aanzetten en bepalen hoe geconverteerde bestanden worden opgeslagen. Wijzigingen worden vanzelf opgeslagen, en **Undo** (ongedaan maken) draait wijzigingen aan je wielen een voor een terug.
 
-De eerste keer dat Whirl start, krijgen apps op het wiel die het standaardpictogram of een simpele cirkel hebben hun eigen pictogram. Een pictogram dat je zelf hebt gekozen wordt nooit vervangen.
+Op Windows krijgen bij de eerste start apps op het wiel met het standaardpictogram of een kale cirkel hun eigen pictogram. Een pictogram dat je zelf koos, wordt nooit vervangen.
 
 ## Documentatie
 
@@ -112,8 +135,8 @@ De eerste keer dat Whirl start, krijgen apps op het wiel die het standaardpictog
 ## Beveiliging en privacy
 
 - Geen account en geen tracking. Whirl werkt zichzelf niet bij; de downloadtools hebben een knop **Update** (Bijwerken).
-- Je bestanden worden op je pc geconverteerd en vergroot. Ze worden niet geüpload.
-- Whirl gaat maar voor één ding uit zichzelf het internet op: het pictogram van een website die je op het wiel zet, opgevraagd bij die website. Je kunt dit uitzetten.
+- Je bestanden worden op je eigen computer geconverteerd. Ze worden niet geüpload.
+- Whirl gaat uit zichzelf voor één ding online: het pictogram van een website die je op het wiel hebt gezet, opgevraagd bij die website. Op Windows kun je dat in de instellingen uitzetten.
 - Een add-on wordt alleen opgehaald als je op **Download** (Downloaden) of **Update** drukt. Een link wordt pas opgezocht nadat het wiel die heeft overgenomen.
 - **Search** (Zoeken) bij geselecteerde tekst opent je browser op Google met die tekst.
 - `config.json` bevat opdrachten die worden uitgevoerd zodra je ze kiest. Gebruik er geen van iemand die je niet vertrouwt.
@@ -121,6 +144,8 @@ De eerste keer dat Whirl start, krijgen apps op het wiel die het standaardpictog
 Details en hoe je een probleem meldt staan in [SECURITY.md](../../SECURITY.md).
 
 ## Verwijderen
+
+Voor macOS en Linux: zie de installatiepagina's hierboven. Op Windows:
 
 1. Klik met de rechtermuisknop op het pictogram in het systeemvak en kies **Quit** (Afsluiten).
 2. Open Windows **Instellingen**, daarna **Apps**, daarna **Geïnstalleerde apps**.
@@ -150,9 +175,9 @@ Een ster, een bugmelding of het aan iemand vertellen helpt net zo goed.
 
 ## Bronvermelding
 
-- Pictogrammen uit de pictogrammenbibliotheek van het project. Sommige zijn opnieuw getekend naar [Lucide](https://lucide.dev) (ISC), waarvan delen uit [Feather](https://github.com/feathericons/feather) (MIT) komen.
+- De pictogrammen komen uit de eigen pictogrambibliotheek van het project en vallen onder de MIT-licentie. Sommige zijn nagetekend van [Lucide](https://lucide.dev) (ISC), met delen uit [Feather](https://github.com/feathericons/feather) (MIT).
 - De converter gebruikt [FFmpeg](https://ffmpeg.org), ongewijzigd, onder de GNU Lesser General Public License, versie 2.1 of later. De broncode is [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz) en elke release bevat de broncode in `Whirl-<version>-media-sources.zip`.
-- FFmpeg wordt geleverd met LAME, libopus, libvorbis, libogg, libvpx, libwebp, dav1d, zlib en de mingw-w64-runtime, elk onder de eigen licentie.
+- FFmpeg komt met andere bibliotheken, elk onder een eigen licentie.
 - De add-ons maken geen deel uit van het installatiebestand; je downloadt ze in Instellingen. Het zijn yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), de modellen van Real-ESRGAN (BSD-3-Clause) en 4xHFA2k van Philip Hofmann (CC BY 4.0, omgezet naar ncnn).
 - Alle andere licenties staan in `THIRD-PARTY-NOTICES.txt`, dat met Whirl wordt meegeïnstalleerd. Het menu-item **Licences** (Licenties) in het systeemvak opent dit bestand.
-- Whirl is geïnspireerd op Kando en Arc. Het is niet verbonden met of goedgekeurd door een van beide, of door Microsoft. Windows is een handelsmerk van Microsoft.
+- Whirl is geïnspireerd door Kando en Arc. Het is niet verbonden aan of goedgekeurd door hen, Microsoft of Apple. Windows is een handelsmerk van Microsoft, macOS van Apple, Linux van Linus Torvalds.
