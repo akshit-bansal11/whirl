@@ -54,9 +54,32 @@ jobs:
             bash media-build/build.sh "$1" /tmp/media media-out
           ' build "$TARGET"
 
+      # Cisco's library, for the checks only: never built in, never uploaded. One fetch a run,
+      # then from the cache, also in the jobs that follow.
+      - id: cisco
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: cisco
+          key: openh264-2.6.0-${{ matrix.arch }}
+
+      - name: Fetch Cisco's library
+        if: steps.cisco.outputs.cache-hit != 'true'
+        run: |
+          file=linux64
+          [ "${{ matrix.arch }}" = x64 ] || file=linux-arm64
+          mkdir -p cisco
+          curl -sSfL --retry 5 --retry-delay 3 -o cisco/openh264.bz2 \
+            "https://ciscobinary.openh264.org/libopenh264-2.6.0-$file.8.so.bz2"
+
+      - if: steps.cisco.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: cisco
+          key: openh264-2.6.0-${{ matrix.arch }}
+
       - name: Check, on glibc 2.28
         run: |
-          docker run --rm -v "$PWD:/src:ro" -w /src "$IMAGE" bash -euc '
+          docker run --rm -v "$PWD:/src:ro" -w /src -e OPENH264_BZ2=/src/cisco/openh264.bz2 "$IMAGE" bash -euc '
             dnf install -y -q binutils bzip2
             cat media-out/sizes.txt media-out/needed.txt
             bash media-build/check.sh media-out/whirl-media
@@ -64,7 +87,7 @@ jobs:
 
       # The same program on a glibc new enough for Cisco's library: there H.264 has to work.
       - name: Check, on the runner's own glibc
-        run: bash media-build/check.sh media-out/whirl-media
+        run: OPENH264_BZ2="$PWD/cisco/openh264.bz2" bash media-build/check.sh media-out/whirl-media
 
       - if: ${{ github.ref == 'refs/heads/next' && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

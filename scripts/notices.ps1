@@ -131,6 +131,8 @@ foreach ($text in Get-ChildItem scripts/licences/media/*.txt | Where-Object { -n
   $out += New-Section "Licence: $($text.BaseName)" (Read-Text $text.FullName)
 }
 if ($Linux) { $out += New-Section 'noopenh264 (libopenh264.so.8)' (Get-Vendored 'noopenh264.txt') }
+# Cisco's licence asks for its whole text where licences are shown.
+if ($Linux) { $out += New-Section 'OpenH264 Video Codec provided by Cisco Systems, Inc. (optional download)' (Read-Text 'media-build/openh264-licence.txt') }
 # Not in the installer: what the person can download on the Add-ons page, which only Windows has.
 if (-not ($Mac -or $Linux)) { $out += New-Section 'Optional downloads: upscaling' @'
 These are not part of Whirl. Whirl downloads them only when asked, from their own projects.

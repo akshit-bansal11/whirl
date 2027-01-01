@@ -210,6 +210,9 @@ pub fn run(
         .into_iter()
         .find(|(_, o)| o.id == to)
         .ok_or_else(|| refused("These files cannot be converted like that"))?;
+    if let Some(why) = &offer.off {
+        return Err(Error::new(why.clone()));
+    }
     let join = match option {
         Some(id) => {
             choice(&offer.options, id)
@@ -609,8 +612,9 @@ mod tests {
     #[test]
     fn the_most_useful_come_first() {
         assert_eq!(page(&["jpg"], 1, "Convert")[..3], ["PNG", "WEBP", "PDF"]);
-        // Linux has no H.264 encoder, so no MP4 and nothing to share.
-        let linux = cfg!(target_os = "linux");
+        // Linux with a glibc too old for Cisco's library has no H.264: no MP4, nothing to share.
+        // A newer one shows them, switched off until the library is downloaded.
+        let linux = cfg!(target_os = "linux") && !whirl_core::addons::h264_possible();
         for ext in ["mp4", "mov"] {
             let convert = page(&[ext], 1, "Convert");
             if linux {

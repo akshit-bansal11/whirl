@@ -12,10 +12,11 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use wayland_client::protocol::{wl_buffer, wl_shm, wl_subsurface, wl_surface};
 use wayland_protocols::wp::fractional_scale::v1::client::wp_fractional_scale_v1;
 use wayland_protocols::wp::viewporter::client::wp_viewport;
+use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel};
 use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_layer_surface_v1};
 use whirl_core::layout::{Bounds, region_radius};
 
-use super::Globals;
+use super::{Globals, OnTop};
 
 /// A picture in memory that the compositor reads.
 pub struct Buffer {
@@ -70,10 +71,19 @@ impl Buffer {
     }
 }
 
+/// What the parent surface is: a layer over everything, or, on GNOME, which has no layers, a
+/// maximised see-through window.
+pub enum Role {
+    Layer(zwlr_layer_surface_v1::ZwlrLayerSurfaceV1),
+    Window(xdg_surface::XdgSurface, xdg_toplevel::XdgToplevel),
+}
+
 /// The surfaces of the wheel on screen.
 pub struct Overlay {
     pub parent: wl_surface::WlSurface,
-    pub layer: zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
+    pub role: Role,
+    /// The size the window was last told, until the surface is configured with it.
+    pub told: Option<(u32, u32)>,
     child: wl_surface::WlSurface,
     sub: wl_subsurface::WlSubsurface,
     parent_view: Option<wp_viewport::WpViewport>,
@@ -100,19 +110,32 @@ impl Overlay {
     pub fn new(globals: &Globals) -> Self {
         let queue = &globals.queue;
         let parent = globals.compositor.create_surface(queue, ());
-        let layer = globals.layer_shell.get_layer_surface(
-            &parent,
-            None,
-            zwlr_layer_shell_v1::Layer::Overlay,
-            "whirl".to_owned(),
-            queue,
-            (),
-        );
-        use zwlr_layer_surface_v1::{Anchor, KeyboardInteractivity};
-        layer.set_anchor(Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right);
-        // sway says where a resting pointer is only to a surface that asks for the keyboard. A
-        // wheel that is not to have it gives it up once it has its content.
-        layer.set_keyboard_interactivity(KeyboardInteractivity::Exclusive);
+        let role = match &globals.on_top {
+            OnTop::Layer(shell) => {
+                let layer = shell.get_layer_surface(
+                    &parent,
+                    None,
+                    zwlr_layer_shell_v1::Layer::Overlay,
+                    "whirl".to_owned(),
+                    queue,
+                    (),
+                );
+                use zwlr_layer_surface_v1::{Anchor, KeyboardInteractivity};
+                layer.set_anchor(Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right);
+                // sway says where a resting pointer is only to a surface that asks for the
+                // keyboard. A wheel that is not to have it gives it up once it has its content.
+                layer.set_keyboard_interactivity(KeyboardInteractivity::Exclusive);
+                Role::Layer(layer)
+            }
+            OnTop::Window(base) => {
+                let surface = base.get_xdg_surface(&parent, queue, ());
+                let window = surface.get_toplevel(queue, ());
+                window.set_title("Whirl".to_owned());
+                window.set_app_id("io.github.akshit-bansal11.whirl".to_owned());
+                window.set_maximized();
+                Role::Window(surface, window)
+            }
+        };
         let child = globals.compositor.create_surface(queue, ());
         let sub = globals
             .subcompositor
@@ -135,7 +158,8 @@ impl Overlay {
         parent.commit();
         Self {
             parent,
-            layer,
+            role,
+            told: None,
             child,
             sub,
             parent_view,
@@ -158,7 +182,10 @@ impl Overlay {
 
     /// The compositor gave the size: the clear picture goes on, and with it the surface is there.
     pub fn configure(&mut self, globals: &Globals, serial: u32, width: u32, height: u32) {
-        self.layer.ack_configure(serial);
+        match &self.role {
+            Role::Layer(layer) => layer.ack_configure(serial),
+            Role::Window(surface, _) => surface.ack_configure(serial),
+        }
         self.size = Some((width, height));
         match (&self.parent_view, &globals.clear) {
             (Some(view), Some(clear)) => {
@@ -207,18 +234,28 @@ impl Overlay {
         self.parent.commit();
     }
 
+    /// A window of its own gets the keyboard when the compositor gives it; a layer asks.
     pub fn take_keyboard(&mut self, globals: &Globals) {
         self.keyboard = true;
-        self.layer
-            .set_keyboard_interactivity(zwlr_layer_surface_v1::KeyboardInteractivity::Exclusive);
+        self.interactive(true);
         self.input(globals);
         self.parent.commit();
     }
 
+    fn interactive(&self, keyboard: bool) {
+        use zwlr_layer_surface_v1::KeyboardInteractivity;
+        if let Role::Layer(layer) = &self.role {
+            layer.set_keyboard_interactivity(if keyboard {
+                KeyboardInteractivity::Exclusive
+            } else {
+                KeyboardInteractivity::None
+            });
+        }
+    }
+
     pub fn settle(&mut self) {
         if !self.keyboard {
-            self.layer
-                .set_keyboard_interactivity(zwlr_layer_surface_v1::KeyboardInteractivity::None);
+            self.interactive(false);
             self.parent.commit();
         }
     }
@@ -268,7 +305,13 @@ impl Drop for Overlay {
         }
         self.sub.destroy();
         self.child.destroy();
-        self.layer.destroy();
+        match &self.role {
+            Role::Layer(layer) => layer.destroy(),
+            Role::Window(surface, window) => {
+                window.destroy();
+                surface.destroy();
+            }
+        }
         self.parent.destroy();
     }
 }

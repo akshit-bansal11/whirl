@@ -12,7 +12,7 @@ use std::process::ExitCode;
 use serde_json::json;
 use whirl_convert::Error;
 use whirl_convert::addon::{self, Trust};
-use whirl_core::addons::{ADDONS, Line};
+use whirl_core::addons::{Line, here};
 
 const USAGE: &str = "Unknown command";
 
@@ -77,7 +77,7 @@ fn command(args: &[OsString]) -> Result<(), Error> {
             // Sent by whirl.exe when its job holds this program.
             whirl_convert::settings_from(std::io::stdin().lock())?;
             let say = |said: &Line| line(serde_json::to_string(said).unwrap_or_default());
-            addon::get(ADDONS, id, &dir, Trust::Real, &mut |done, total| {
+            addon::get(here(), id, &dir, Trust::Real, &mut |done, total| {
                 say(&Line::Progress { done, total });
             })?;
             say(&Line::Done);
@@ -87,7 +87,7 @@ fn command(args: &[OsString]) -> Result<(), Error> {
             let id = text("--id").ok_or_else(usage)?;
             let dir = PathBuf::from(flag("--dir").ok_or_else(usage)?);
             // On stdout either way: "ok", or why not.
-            out(match addon::check(ADDONS, id, &dir) {
+            out(match addon::check(here(), id, &dir) {
                 Ok(()) => "ok".to_owned(),
                 Err(error) => error.0,
             })

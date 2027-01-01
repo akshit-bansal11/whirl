@@ -11,7 +11,7 @@ use whirl_app::{converter, settings, video};
 use whirl_core::store::{self, Loaded};
 
 use super::display::{self, Display, get as display};
-use super::{files, shell, sys, tray, ui, wayland, x11};
+use super::{files, shell, shortcuts, sys, tray, ui, wayland, x11};
 use crate::single::{self, Word};
 
 /// What wakes the thread of the wheel.
@@ -128,6 +128,14 @@ pub fn run(loaded: Loaded, config: PathBuf, socket: PathBuf, settings: bool, ope
         let dir = config.clone();
         watching.post(move |app| reload(app, &dir));
     });
+    if !grabs {
+        let asking = app.clone();
+        shortcuts::start(
+            hotkey,
+            |word| send(Msg::Word(word)),
+            move || asking.post(say_no_shortcut),
+        );
+    }
     converter::sweep_leftovers(files::Linux);
     video::sweep_asks();
     // The run that drives the app waits for these words.
@@ -157,6 +165,15 @@ pub fn run(loaded: Loaded, config: PathBuf, socket: PathBuf, settings: bool, ope
         display().flush();
     }
     tracing::info!("quit");
+}
+
+/// In a wheel, the first time only: a desktop set up by hand is not told at every start.
+fn say_no_shortcut(app: &AppState) {
+    let told = files::places().map(|places| places.data.join("shortcut-told"));
+    let first = told.is_none_or(|path| std::fs::File::create_new(path).is_ok());
+    if first {
+        session::notify(app, shortcuts::NO_SHORTCUT.to_owned());
+    }
 }
 
 fn chosen(app: &AppState, command: tray::Command) {

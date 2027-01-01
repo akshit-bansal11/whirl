@@ -195,7 +195,11 @@ mod video {
         let bench = Bench::new(&[("a.avi", &sample)]);
         for to in ["mp4", "mov", "share"] {
             let error = bench.run(to, None).expect_err(to);
-            assert!(error.0.contains("Linux"), "{}", error.0);
+            assert!(
+                error.0.contains("Linux") || error.0.contains("Add-ons"),
+                "{}",
+                error.0
+            );
         }
     }
 

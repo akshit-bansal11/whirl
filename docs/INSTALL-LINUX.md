@@ -2,7 +2,7 @@
 
 Whirl for Linux was checked by automatic tests only, on no real computer.
 
-It needs an Intel or AMD (x64) or an ARM (arm64) processor, glibc 2.28 or newer, and an X11 session. Pick the file for your processor (`uname -m` says `x86_64` for x64 and `aarch64` for arm64) from the [releases page](https://github.com/akshit-bansal11/whirl/releases/latest).
+It needs an Intel or AMD (x64) or an ARM (arm64) processor, glibc 2.28 or newer, and an X11 session, or Wayland on KDE Plasma, GNOME or sway. Pick the file for your processor (`uname -m` says `x86_64` for x64 and `aarch64` for arm64) from the [releases page](https://github.com/akshit-bansal11/whirl/releases/latest).
 
 Run the commands in the folder that holds the file.
 
@@ -28,6 +28,19 @@ Run the commands in the folder that holds the file.
 
 Keep the unpacked folder: it also removes Whirl.
 
+## The shortcut on Wayland
+
+KDE Plasma and GNOME 48 or newer ask once whether Whirl may have its shortcut: say yes. The desktop may give another key than **Alt+Q**; its keyboard settings show which.
+
+On sway, on an older GNOME, or if you said no, add the shortcut yourself: in the keyboard settings of your desktop, make a shortcut that runs `whirl --open`. To choose by holding the shortcut and letting go, sway can also run `whirl --release` on release:
+
+```
+bindsym --no-repeat Mod4+q exec whirl --open
+bindsym --release Mod4+q exec whirl --release
+```
+
+On GNOME the wheel lies on a window of its own, so it starts below the top bar.
+
 ## Programs that add to it
 
 Whirl starts without these. `apt` and `dnf` install them with it unless you have told them not to; with the `.tar.gz`, install them yourself.
@@ -44,7 +57,7 @@ Whirl starts without these. `apt` and `dnf` install them with it unless you have
 
 | What | Today |
 | --- | --- |
-| Wayland sessions | Not supported. Choose an X11 (Xorg) session when you sign in. |
+| On Wayland | Not yet: typing and pasting into other programs, the list of open windows, the clipboard, dropping files on the wheel. Choose an X11 (Xorg) session where you need these. |
 | Settings window | None. The settings are the file `~/.config/whirl/config.json`; quit Whirl before you edit it. |
 | Start at sign-in | No switch in Whirl. See below. |
 | Add-ons (downloading from links, upscaling) | Not available. |
