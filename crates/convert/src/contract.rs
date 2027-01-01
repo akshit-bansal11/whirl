@@ -436,7 +436,7 @@ impl Ctx<'_> {
 }
 
 /// The one answer for a job this system has no way to do. Its entry is left out of the menu.
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub(crate) fn not_here() -> Error {
     Error::new("This is not possible on this system")
 }

@@ -148,7 +148,8 @@ check "wrote a file beside it" bash -c "[ \$(ls '$drop' | wc -l) -ge 2 ]"
 "$poke" sleep:4000 move:400:300
 hold
 sleep 1
-"$poke" tap:6:$((opt + 1048576)) sleep:2000
+# Command goes down first and stays a while, as a hand does it: the wheel must stay.
+"$poke" kd:55:$((opt + 1048576)) sleep:500 tap:6:$((opt + 1048576)) ku:55:$opt sleep:2000
 check "Command+Z undoes" bash -c "[ \$(ls '$drop' | wc -l) -eq 1 ]"
 "$poke" tap:53:$opt sleep:300
 letgo

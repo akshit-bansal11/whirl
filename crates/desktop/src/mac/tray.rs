@@ -61,13 +61,6 @@ fn set_hidden(pick: fn(Items) -> Id, hidden: bool) {
     }
 }
 
-/// Says in a wheel why something is not there, after what is going on now.
-fn say(text: &'static str) {
-    if let Some(app) = ui::app() {
-        app.post(move |app| session::notify(app, text.to_owned()));
-    }
-}
-
 impl Host for Menu {
     fn set_tooltip(&self, text: &str) {
         if let Some(items) = ITEMS.with_borrow(|items| *items) {
@@ -96,7 +89,11 @@ impl Host for Menu {
     }
 
     fn open_addons(&self) {
-        say("Add-ons are not available on macOS yet");
+        on_main(|| {
+            if let Some(app) = ui::app() {
+                settings::open_addons(&app);
+            }
+        });
     }
 
     fn quit(&self) {

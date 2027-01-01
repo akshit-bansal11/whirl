@@ -192,10 +192,16 @@ fn header_size(file: &[u8]) -> Option<(u32, u32)> {
     None
 }
 
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "macos")))]
 fn has_vulkan() -> bool {
     // SAFETY: a fixed name. The library stays loaded, which is of no account.
     !unsafe { libc::dlopen(c"libvulkan.so.1".as_ptr(), libc::RTLD_LAZY) }.is_null()
+}
+
+/// The engine brings its own way to Metal. Whether there is a graphics card, it says itself.
+#[cfg(target_os = "macos")]
+fn has_vulkan() -> bool {
+    true
 }
 
 /// An APNG or an animated WEBP, which Windows may read as one still picture.
@@ -362,6 +368,11 @@ fn upscale(
     write_png(&input, &img).map_err(|e| or_full(ctx.out, raw, e))?;
     drop(img);
 
+    // The engine is given `models/..`, which Windows reads by the text alone. Elsewhere the
+    // folder has to be there: the engine of macOS crashes without it. A failure is the engine's
+    // to report.
+    #[cfg(unix)]
+    let _ = std::fs::create_dir(dir.join("models"));
     let sizes = passes(w, h, amount);
     let (mut pass, mut made) = (0, input.clone());
     for (i, step) in steps(amount).iter().enumerate() {

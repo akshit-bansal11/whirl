@@ -48,7 +48,7 @@ has site '^(site/|assets/brand/|\.github/workflows/(ci|site|site-deploy)\.yml)'
 has smoke '^(src-tauri/|crates/(app|convert|core|render|shell-test)/|installer/|e2e/|\.cargo/|Cargo\.|rust-toolchain|\.github/workflows/(ci|smoke)\.yml)'
 # The installer: ci.yml builds it for these.
 has build '^(installer/|about\.toml|about\.hbs|scripts/notices\.ps1|scripts/licences/|\.github/workflows/(build|release)\.yml)'
-# The macOS and Linux packages: only for their packaging files.
+# The macOS and Linux packages: for their packaging files, macOS also for the drive it runs.
 package='about\.|media-build/|scripts/(notices\.ps1|licences/)|\.github/workflows/(media-unix|release)\.yml'
-has macpack "^($package|scripts/mac/|\.github/workflows/build-macos\.yml)"
+has macpack "^($package|scripts/mac/|crates/desktop/ci/(drive|settings)\.sh|\.github/workflows/build-macos\.yml)"
 has linpack "^($package|scripts/linux/|\.github/workflows/build-linux\.yml)"

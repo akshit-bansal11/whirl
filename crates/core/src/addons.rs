@@ -337,10 +337,81 @@ pub const LINUX: &[AddOn] = linux!(H264);
 /// The same where Cisco's library cannot be used.
 const LINUX_OLD: &[AddOn] = linux!();
 
+/// yt-dlp is one file for both processors of a Mac, QuickJS-NG one for each.
+#[cfg(not(target_arch = "aarch64"))]
+const MAC_QJS: (u64, &str, &str) = (
+    1_236_048,
+    "https://github.com/quickjs-ng/quickjs/releases/download/v0.19.0/qjs-darwin-x86_64",
+    "e1238931b00aa6957cd47d87708d01004c316be42e35bc973e54b519f75ea0a1",
+);
+#[cfg(target_arch = "aarch64")]
+const MAC_QJS: (u64, &str, &str) = (
+    1_414_128,
+    "https://github.com/quickjs-ng/quickjs/releases/download/v0.19.0/qjs-darwin-arm64",
+    "7d5cb645b74e3c3f69b5b3b1c0467851d8d6e597c6edff12f60492a5af09e662",
+);
+
+/// What macOS offers. H.264 needs no add-on there.
+pub const MAC: &[AddOn] = &[
+    AddOn {
+        id: "realesrgan",
+        group: Group::Shared,
+        name: "Upscaling engine",
+        help: "Runs the upscaling models.",
+        credit: "Real-ESRGAN-ncnn-vulkan, MIT, (c) 2021 Xintao Wang, (c) 2019 nihui.",
+        needs: None,
+        files: &[Download {
+            source: Source::Pinned {
+                url: "https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan/releases/download/v0.2.0/realesrgan-ncnn-vulkan-v0.2.0-macos.zip",
+                size: 8_532_236,
+                sha256: sha256("f1cc31f13398126ddec25a186b9e50c7ab3e4f2bc011d0222331b43ce2037d3b"),
+            },
+            keep: Keep::Unzip(&[Member {
+                path: "realesrgan-ncnn-vulkan-v0.2.0-macos/realesrgan-ncnn-vulkan",
+                name: "realesrgan-ncnn-vulkan",
+                size: 26_787_080,
+                sha256: sha256("c1c35d92079085de96b9d547fd7e4464bc8a2e9ccf28d7b8c712d72ade91b7cc"),
+            }]),
+        }],
+    },
+    PHOTO,
+    FAST,
+    HIFI,
+    AddOn {
+        id: VIDEO,
+        group: Group::Video,
+        name: "Download tools",
+        help: "yt-dlp, always its newest release, and QuickJS-NG. Needed to download from a link.",
+        credit: "yt-dlp, GPL-3.0-or-later. QuickJS-NG, MIT, Fabrice Bellard, Charlie Gordon, Ben Noordhuis and Saúl Ibarra Corretgé.",
+        needs: None,
+        files: &[
+            Download {
+                source: Source::Latest {
+                    releases: "https://github.com/yt-dlp/yt-dlp/releases",
+                    asset: "yt-dlp_macos",
+                    most: 80 << 20,
+                    about: 37_900_000,
+                },
+                keep: Keep::File("yt-dlp"),
+            },
+            Download {
+                source: Source::Pinned {
+                    url: MAC_QJS.1,
+                    size: MAC_QJS.0,
+                    sha256: sha256(MAC_QJS.2),
+                },
+                keep: Keep::File("qjs"),
+            },
+        ],
+    },
+];
+
 /// The add-ons this system offers.
 pub fn here() -> &'static [AddOn] {
     if cfg!(windows) {
         ADDONS
+    } else if cfg!(target_os = "macos") {
+        MAC
     } else if !cfg!(target_os = "linux") {
         &[]
     } else if h264_possible() {
@@ -912,10 +983,11 @@ mod tests {
     }
 
     #[test]
-    fn the_list_of_linux_is_safe_to_download_from() {
-        for addon in LINUX {
+    fn the_lists_of_linux_and_macos_are_safe_to_download_from() {
+        let all = [LINUX, MAC].into_iter();
+        for (list, addon) in all.flat_map(|l| l.iter().map(move |a| (l, a))) {
             if let Some(needed) = addon.needs {
-                assert!(find(LINUX, needed).is_some(), "{needed} is not listed");
+                assert!(find(list, needed).is_some(), "{needed} is not listed");
             }
             for download in addon.files {
                 let url = match download.source {
