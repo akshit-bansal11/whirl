@@ -27,7 +27,13 @@ mod mac {
         fn CGEventCreateMouseEvent(source: Ref, kind: u32, at: NSPoint, button: u32) -> Ref;
         fn CGEventSetFlags(event: Ref, flags: u64);
         fn CGEventPost(tap: u32, event: Ref);
-        fn CGEventCreateScrollWheelEvent(source: Ref, unit: u32, wheels: u32, first: i32, ...) -> Ref;
+        fn CGEventCreateScrollWheelEvent(
+            source: Ref,
+            unit: u32,
+            wheels: u32,
+            first: i32,
+            ...
+        ) -> Ref;
         fn CGEventKeyboardSetUnicodeString(event: Ref, length: usize, units: *const u16);
     }
     #[link(name = "ApplicationServices", kind = "framework")]
