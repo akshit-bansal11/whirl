@@ -76,7 +76,7 @@ pub fn pointer() -> (i32, i32) {
 
 /// The wheel for a pointer at `at` (from the bottom left): in points, inside the free part of the
 /// screen that has the pointer, and the pixels of one point there.
-fn bounds_on(screens: &[Screen], at: (f64, f64)) -> Option<(Bounds, f64)> {
+fn bounds_on(screens: &[Screen], at: (f64, f64), factor: f64) -> Option<(Bounds, f64)> {
     let has = |s: &&Screen| {
         let [x, y, w, h] = s.frame;
         // The very top row of a screen counts: the pointer can rest at its upper edge.
@@ -92,12 +92,12 @@ fn bounds_on(screens: &[Screen], at: (f64, f64)) -> Option<(Bounds, f64)> {
         h: h.round() as u32,
     };
     let cursor = (at.0.round() as i32, (height - at.1).round() as i32);
-    Some((wheel_bounds(cursor, free, 1.0), screen.scale))
+    Some((wheel_bounds(cursor, free, factor), screen.scale))
 }
 
 pub fn place() -> Option<(Bounds, f64)> {
     let at = mouse();
-    bounds_on(&screens(), (at.x, at.y))
+    bounds_on(&screens(), (at.x, at.y), super::ui::wheel_factor())
 }
 
 fn panel() -> Id {
@@ -519,10 +519,16 @@ mod tests {
             scale: 1.0,
         };
         let screens = [first, second];
-        let bounds = |x, y| bounds_on(&screens, (x, y)).map(|(b, k)| (b.x, b.y, b.size, k));
+        let sized = |x, y, factor| {
+            bounds_on(&screens, (x, y), factor).map(|(b, k)| (b.x, b.y, b.size, k))
+        };
+        let bounds = |x, y| sized(x, y, 1.0);
         assert_eq!(bounds(720.0, 450.0), Some((460, 190, 520, 2.0)));
         // The corner at the top left: under the menu bar, not beyond the edge.
         assert_eq!(bounds(0.0, 900.0), Some((0, 25, 520, 2.0)));
         assert_eq!(bounds(-999.0, -199.0), Some((-1000, 580, 520, 1.0)));
+        // A larger wheel, and never one beyond the screen.
+        assert_eq!(sized(720.0, 450.0, 1.5), Some((330, 60, 780, 2.0)));
+        assert_eq!(sized(-999.0, -199.0, 2.0), Some((-1000, 300, 800, 1.0)));
     }
 }

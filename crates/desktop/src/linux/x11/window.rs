@@ -12,6 +12,7 @@ use x11rb::protocol::shape::{self, ConnectionExt as _};
 use x11rb::protocol::xproto::*;
 use x11rb::wrapper::ConnectionExt as _;
 
+use super::super::ui;
 use super::x::{self, R};
 
 struct Paint {
@@ -181,7 +182,7 @@ pub fn place() -> Option<Bounds> {
         .copied()
         .unwrap_or(whole);
     let area = x.numbers(x.root, x.atoms._NET_WORKAREA);
-    Some(wheel_bounds(cursor, free(monitor, &area), scale()))
+    Some(wheel_bounds(cursor, free(monitor, &area), scale() * ui::wheel_factor()))
 }
 
 /// Cuts the window to the wheel: what takes the mouse, and without a compositor what is seen.

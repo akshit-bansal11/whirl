@@ -69,6 +69,8 @@ struct Run {
 
 pub(crate) struct Fonts {
     db: Database,
+    /// The family the user chose for the wheel, when it is installed.
+    chosen: Option<String>,
     primary: HashMap<(Role, bool), Option<ID>>,
     covers: HashMap<(ID, char), bool>,
     fallback: HashMap<char, Option<ID>>,
@@ -165,10 +167,48 @@ impl Fonts {
     fn of(db: Database) -> Self {
         Self {
             db,
+            chosen: None,
             primary: HashMap::new(),
             covers: HashMap::new(),
             fallback: HashMap::new(),
             lines: HashMap::new(),
+        }
+    }
+
+    /// The installed families by name. Those a system hides start with a dot.
+    pub fn families(&self) -> Vec<String> {
+        let mut names: Vec<String> = self
+            .db
+            .faces()
+            .filter_map(|face| face.families.first().map(|(name, _)| name.clone()))
+            .filter(|name| !name.starts_with('.'))
+            .collect();
+        names.sort_by_key(|name| (name.to_lowercase(), name.clone()));
+        names.dedup();
+        names
+    }
+
+    /// The wheel's words in the family `name` from now on. Empty, or not installed: as ever.
+    pub fn choose(&mut self, name: &str) {
+        let found = !name.is_empty() && self.named(name, Weight::NORMAL).is_some();
+        self.chosen = found.then(|| name.to_owned());
+        self.primary.clear();
+        self.lines.clear();
+    }
+
+    pub fn chosen(&self) -> bool {
+        self.chosen.is_some()
+    }
+
+    /// How wide the wheel draws `text`. Without a chosen family a wider text is made smaller, to
+    /// the wheel font's width.
+    pub fn width(&mut self, text: &str, size: f64, medium: bool) -> f64 {
+        let line = self.line(&whirl_app::look::plain(text), Role::Wheel, size as f32, medium);
+        let width = f64::from(line.width);
+        if self.chosen() {
+            width
+        } else {
+            width.min(whirl_core::geometry::text_width(text, size))
         }
     }
 
@@ -212,8 +252,10 @@ impl Fonts {
                 ..Query::default()
             })
         });
-        let found = generic
-            .flatten()
+        let chosen = self.chosen.as_deref().filter(|_| role == Role::Wheel);
+        let found = chosen
+            .and_then(|name| self.named(name, weight))
+            .or_else(|| generic.flatten())
             .or_else(|| families(role).iter().find_map(|f| self.named(f, weight)))
             .or_else(|| FALLBACKS.iter().find_map(|f| self.named(f, weight)))
             .or_else(|| self.db.faces().next().map(|face| face.id));

@@ -15,7 +15,9 @@ mod itemize;
 mod surface;
 mod text;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use tiny_skia::{Path, PathBuilder, Transform};
 use whirl_app::look::{
@@ -23,8 +25,10 @@ use whirl_app::look::{
     about_centre, chain,
 };
 use whirl_app::motion::{Lit, Pose};
-use whirl_core::config::{IconWeight, MAX_CHILDREN, SLOTS};
-use whirl_core::geometry::{C, CHAR, HUB, R, SIZE, hub_low_text, hub_name, pt, sector, text_width};
+use whirl_core::config::{IconWeight, Look, MAX_CHILDREN, SLOTS};
+use whirl_core::geometry::{
+    C, CHAR, HUB, R, SIZE, hub_low_text, hub_name_sized, pt, sector, text_width,
+};
 use whirl_core::picture_icon;
 use whirl_core::view::WheelModel;
 use whirl_core::wheel_state::{
@@ -56,6 +60,15 @@ pub struct Renderer {
     pub own_dir: Option<PathBuf>,
     /// The weight of the library icons, else the one the config says.
     pub weight: Option<IconWeight>,
+    /// The look that is drawn: see [`Renderer::set_look`].
+    look: Look,
+    /// Where each sector's icon and label go: the search for it runs once per look.
+    places: HashMap<(String, [u64; 3]), Arc<look::Place>>,
+}
+
+/// The names of the installed font families, in order: those the wheel can be drawn in.
+pub fn font_families() -> Vec<String> {
+    Fonts::system().families()
 }
 
 /// Adds the arc of radius `r` around the middle from angle `from` to angle `to` (0 is up,
@@ -205,7 +218,8 @@ impl Scene<'_> {
         let line = self.renderer.fonts.line(&plain, Role::Wheel, font, medium);
         // The places were chosen for a font of one width. A wider text is made smaller.
         let room = label_width(&plain) as f32 * CHAR as f32 * font;
-        let k = if line.width > room + 1.0 {
+        // A font the user chose is drawn as wide as it is: the places were made for it.
+        let k = if line.width > room + 1.0 && !self.renderer.fonts.chosen() {
             room / line.width
         } else {
             1.0
@@ -361,12 +375,20 @@ impl Scene<'_> {
         } else {
             opacity
         };
-        let fonts = &mut self.renderer.fonts;
-        let place = look::place_with(drawn, item, &mut |text, font| {
-            let line = fonts.line(&look::plain(text), Role::Wheel, font as f32, false);
-            // `text` makes a wider one smaller, to the wheel font's width.
-            f64::from(line.width).min(text_width(text, font))
-        });
+        let turned = [drawn.a.0, drawn.a.1, drawn.r.1].map(f64::to_bits);
+        let key = (item.label.clone(), turned);
+        let place = match self.renderer.places.get(&key) {
+            Some(place) => place.clone(),
+            None => {
+                let sizes = self.renderer.look.sizes();
+                let fonts = &mut self.renderer.fonts;
+                let place = Arc::new(look::place_sized(drawn, item, sizes, &mut |text, font| {
+                    fonts.width(text, font, false)
+                }));
+                self.renderer.places.insert(key, place.clone());
+                place
+            }
+        };
         let with = ink(style.ink, opacity, upright);
         self.icon(&item.icon, (place.x, place.icon_y), place.icon, faded, with);
         let words = ink(style.name, opacity, upright);
@@ -513,12 +535,10 @@ impl Scene<'_> {
         }
         let [top, _, low] = hub_text(state);
         let middle = hub_middle(state);
+        let text_size = self.renderer.look.sizes().text;
         let fonts = &mut self.renderer.fonts;
-        let mut width = |text: &str, font: f64, medium: bool| {
-            let line = fonts.line(&look::plain(text), Role::Wheel, font as f32, medium);
-            f64::from(line.width).min(text_width(text, font))
-        };
-        let name = hub_name(&middle, &mut |text, font| width(text, font, true));
+        let mut width = |text: &str, font: f64, medium: bool| fonts.width(text, font, medium);
+        let name = hub_name_sized(&middle, text_size, &mut |text, font| width(text, font, true));
         let low = hub_low_text(&low, name.low_y, &mut |text, font| width(text, font, false));
         let c = C as f32;
         self.text(
@@ -576,7 +596,35 @@ impl Renderer {
             pictures_dir: None,
             own_dir: None,
             weight: None,
+            look: Look::default(),
+            places: HashMap::new(),
         }
+    }
+
+    /// Draws in `look` from now on. A font that is not installed draws as Whirl's own. The wheel
+    /// size is the app's to apply, to its window.
+    pub fn set_look(&mut self, look: &Look) {
+        if *look == self.look {
+            return;
+        }
+        self.look = look.clone();
+        self.weight = Some(look.icon_weight);
+        self.fonts.choose(&look.font);
+        self.places.clear();
+    }
+
+    /// The picture of the "Look" group: the first set of `model` in `look`, as large in a square
+    /// of `side` pixels as the wheel size makes it (100 % fills it).
+    pub fn look_preview(
+        &mut self,
+        model: WheelModel,
+        look: &Look,
+        side: u32,
+        colours: &Colours,
+    ) -> Option<Surface> {
+        self.set_look(look);
+        let size = side * u32::from(look.wheel_size) / 100;
+        self.preview(model, 0, None, size, colours)
     }
 
     /// Draws the wheel of `state` over the whole of `surface`, and returns the rectangle whose
@@ -678,6 +726,7 @@ impl Renderer {
     /// by [`Surface::trim`].
     pub fn trim(&mut self) {
         self.fonts.trim();
+        self.places = HashMap::new();
         self.icons.trim();
     }
 

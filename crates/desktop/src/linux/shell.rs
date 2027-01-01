@@ -9,6 +9,7 @@ use whirl_app::addons::Held;
 use whirl_app::run::Launch;
 use whirl_app::session::{self, AppState, DragStep, Host, Shell, choose};
 use whirl_app::video::{Downloader, Tools, Unready};
+use whirl_core::config::Look;
 use whirl_core::layout::Bounds;
 use whirl_core::store::Loaded;
 use whirl_core::view::{Mode, Session, WheelModel, config_session};
@@ -158,6 +159,10 @@ fn down(key: u16) -> bool {
 impl Shell for Linux {
     fn wake(&self) {
         send(Msg::Wake);
+    }
+
+    fn set_look(&self, look: &Look) {
+        ui::set_look(look);
     }
 
     fn show(&self) -> bool {
