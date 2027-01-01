@@ -245,7 +245,7 @@ close || failed=1
 stop
 
 echo "== the wheel editor, driven"
-jq '.sets[0].slots = (["A", "B", "C"] | map({id: ("drive" + .), label: ., icon: "lib:folder",
+jq '.sets[0].slots = (["A", "B", "C"] | map({id: ("drive-" + ascii_downcase), label: ., icon: "lib:folder",
   body: {action: {kind: "open", target: "/tmp"}}}))' "$config" > "$config.new" && mv "$config.new" "$config"
 drag() { # <from> <to>
   local x y u v

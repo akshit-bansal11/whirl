@@ -17,8 +17,8 @@ use whirl_app::settings_ui::layout::{self, Column, Frame, Kind, Rect};
 use whirl_app::settings_ui::session::{Effect, Keyboard, Pick, Session, Timer, View, Work};
 use whirl_app::settings_ui::wheel::keys as wheel_keys;
 use whirl_core::editor;
-use whirl_render::{Colours, Renderer};
 use whirl_render::tiny_skia::Pixmap;
+use whirl_render::{Colours, Renderer};
 use x11rb::connection::{Connection as _, RequestConnection as _};
 use x11rb::properties::{WmHints, WmSizeHints};
 use x11rb::protocol::Event;
@@ -1566,7 +1566,11 @@ impl Win {
             caret: self.caret,
             icon: icon.as_deref(),
             wheel: wheel.as_ref(),
-            ghost: self.editing.ghost.as_ref().map(|(text, at)| (text.as_str(), *at)),
+            ghost: self
+                .editing
+                .ghost
+                .as_ref()
+                .map(|(text, at)| (text.as_str(), *at)),
         };
         let mut painter = Painter {
             pix,
