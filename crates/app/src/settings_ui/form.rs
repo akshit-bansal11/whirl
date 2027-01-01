@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use whirl_core::config::{Action, Body, Child, Config, ConvertSource, Slot, SystemCommand, TextOp};
 use whirl_core::convert::Setting;
-use whirl_core::editor::{self, ActionAt, Editor, Refused, Spot};
+use whirl_core::editor::{self, ActionAt, Dest, Editor, Refused, Spot};
 use whirl_core::validate::is_editing_shortcut;
 
 use super::wheel::keys;
@@ -13,12 +13,13 @@ use super::{builtin_icons, search, words};
 use crate::settings::Icon;
 mod model;
 
-pub use model::{ItemKey, Model, NewWheel};
+pub use model::{ItemKey, LookPage, Model, NewWheel};
 
 use super::pages;
 use crate::settings::AppChoice;
 
 pub const HINT_LINE: &str = "Drag to move. Click a submenu to open its ring.";
+pub const EMPTY_LINE: &str = "This wheel is empty. Press Add item, or drag one here.";
 pub const BAD_ADDRESS: &str = "Use a web address that starts with http:// or https://.";
 pub const GETTING: &str = "Getting the icon...";
 
@@ -29,6 +30,11 @@ pub enum Field {
     HowToPick,
     Autostart,
     WebIcons,
+    Font,
+    FontSize,
+    WheelSize,
+    IconSize,
+    IconWeight,
     WheelName,
     Name,
     /// The one line of text an action has, of the item or of a step.
@@ -96,6 +102,14 @@ pub enum Cmd {
     Addon(usize),
     AddonUpdate(usize),
     Add(Tile),
+    /// A new item at the end of the chosen level.
+    AddItem,
+    /// Makes the selected item a submenu.
+    Submenu,
+    /// Makes the selected submenu a single item, asking first if that loses anything.
+    Single,
+    SingleYes,
+    SingleNo,
     Bin,
     More,
     Duplicate,
@@ -119,6 +133,7 @@ pub enum Cmd {
     ResetNo,
     Retry,
     AllOptions,
+    ResetLook,
 }
 
 /// How a button looks and where it goes.
@@ -194,6 +209,8 @@ pub enum Item {
         permille: u16,
         shown: bool,
     },
+    /// A picture of the wheel in the look that is set.
+    Preview,
 }
 
 impl Item {
@@ -213,6 +230,7 @@ impl Item {
             Self::Status { .. } => (10, None, None),
             Self::Progress { .. } => (11, None, None),
             Self::Title { .. } => (12, None, None),
+            Self::Preview => (13, None, None),
         }
     }
 }
@@ -304,18 +322,20 @@ impl Tile {
     /// The icon a new item of this kind has until another is picked or arrives.
     pub fn icon(self) -> &'static str {
         match self {
-            Self::App | Self::OpenWindows | Self::Switch => "AppWindow",
-            Self::Folder => "Folder",
-            Self::Website => "Globe",
-            Self::Command => "Terminal",
-            Self::Shortcut => "Code",
-            Self::Text => "Clipboard",
-            Self::Windows => "Lock",
-            Self::Convert => "RefreshCw",
-            Self::Snip => "Scan",
-            Self::Submenu => "LayoutGrid",
-            Self::Steps => "Sparkles",
-            Self::TextAction => "Search",
+            Self::App => "lib:app-window",
+            Self::OpenWindows => "lib:displays",
+            Self::Switch => "lib:layers",
+            Self::Folder => "lib:folder",
+            Self::Website => "lib:globe",
+            Self::Command => "lib:terminal",
+            Self::Shortcut => "lib:keyboard",
+            Self::Text => "lib:clipboard",
+            Self::Windows => "lib:lock",
+            Self::Convert => "lib:swap",
+            Self::Snip => "lib:crop",
+            Self::Submenu => "lib:dial",
+            Self::Steps => "lib:list-ordered",
+            Self::TextAction => "lib:search",
         }
     }
 
@@ -387,10 +407,11 @@ impl Tile {
                 "Submenu".clone_into(&mut slot.label);
                 let first = Self::App.slot();
                 slot.body = Body::Ring(vec![Child {
+                    items: Vec::new(),
                     id: first.id,
                     label: first.label,
                     icon: first.icon,
-                    action: open(&app.1),
+                    action: Some(open(&app.1)),
                 }]);
             }
             _ => {}
@@ -462,10 +483,10 @@ pub fn nav(model: &Model) -> Vec<Item> {
         } else {
             &set.name
         };
-        row(&mut out, name.to_owned(), &set.id, "LayoutGrid");
+        row(&mut out, name.to_owned(), &set.id, "lib:dial");
     }
     out.push(Item::Label("With selected text".into()));
-    row(&mut out, "Selected text".to_owned(), &c.text.id, "FileText");
+    row(&mut out, "Selected text".to_owned(), &c.text.id, "lib:text");
     if !c.apps.is_empty() {
         out.push(Item::Label("Only in one app".into()));
         for app in &c.apps {
@@ -474,7 +495,7 @@ pub fn nav(model: &Model) -> Vec<Item> {
             } else {
                 &app.set.name
             };
-            row(&mut out, name.clone(), &app.set.id, "AppWindow");
+            row(&mut out, name.clone(), &app.set.id, "lib:app-window");
         }
     }
     let new = model.page == Page::Wheels && model.new_wheel.is_some();
@@ -484,21 +505,21 @@ pub fn nav(model: &Model) -> Vec<Item> {
     out.push(styled(
         Cmd::General,
         "General",
-        Style::Nav("Settings"),
+        Style::Nav("lib:settings"),
         general,
     ));
     let converter = model.page == Page::Converter;
     out.push(styled(
         Cmd::Converter,
         "Converter",
-        Style::Nav("RefreshCw"),
+        Style::Nav("lib:swap"),
         converter,
     ));
     if model.addons.shown {
         out.push(styled(
             Cmd::Addons,
             "Add-ons",
-            Style::Nav("Download"),
+            Style::Nav("lib:plug"),
             model.page == Page::Addons,
         ));
     }
@@ -530,6 +551,7 @@ pub fn tray(more: bool) -> Vec<Item> {
         .chain([styled(Cmd::More, "More", Style::Tile(true), more)])
         .chain(others.map(|&(t, _)| tile(t, more)))
         .chain([styled(Cmd::Bin, "Bin", Style::Tile(true), false)])
+        .chain([styled(Cmd::AddItem, "Add item", Style::Tile(true), false)])
         .collect()
 }
 
@@ -754,22 +776,18 @@ fn panel_items(model: &Model) -> Vec<Item> {
     }
     let Some(face) = model.face() else {
         let mut out = vec![
-            Item::Heading("Empty slot".to_owned()),
+            Item::Heading("Empty wheel".to_owned()),
             Item::Hint(
-                "Drag something from the row below the wheel here, or click it there.".to_owned(),
+                "Press Add item, or drag something from the row below the wheel here.".to_owned(),
             ),
         ];
         push_error(&mut out, model.message.clone());
         return out;
     };
-    let slot_body = match model.sel {
-        Spot::Slot(i) => editor::slot(model.config(), &model.wheel, i).map(|s| &s.body),
-        Spot::Child(..) => None,
-    };
     let tile = face.action.map(Tile::of);
-    let heading = match (tile, slot_body) {
+    let heading = match (tile, face.count) {
         (Some(tile), _) => tile.name(),
-        (None, Some(Body::Ring(_))) => "Submenu",
+        (None, Some(_)) => "Submenu",
         _ => "Open windows",
     };
     let path = model.item_path();
@@ -795,23 +813,40 @@ fn panel_items(model: &Model) -> Vec<Item> {
         lines: 1,
     });
     push_error(&mut out, model.error_at(&format!("{path}.label")));
-    match (face.action, slot_body) {
+    match (face.action, face.count) {
         (Some(Action::Combo { steps }), _) => {
             steps_items(&mut out, model, steps);
             push_error(&mut out, model.action_error(None));
         }
         (Some(action), _) => action_items(&mut out, model, action, None),
-        (None, Some(Body::Ring(children))) => {
-            let n = children.len();
-            out.push(Item::Hint(format!(
-                "{n} {}. They are on the outer ring: click one to change it, or drop new ones \
-                 there.",
-                if n == 1 { "item" } else { "items" }
-            )));
+        (None, Some(n)) => {
+            let items = if n == 1 { "item" } else { "items" };
+            out.push(Item::Hint(match model.sel {
+                Spot::Slot(_) => format!(
+                    "{n} {items}. They are on the outer ring: click one to change it, or drop \
+                     new ones there."
+                ),
+                _ => format!("{n} {items}, on the third level: click one to change it."),
+            }));
         }
-        _ => out.push(Item::Hint(
+        (None, None) => out.push(Item::Hint(
             "Lists open application windows when activated.".to_owned(),
         )),
+    }
+    // The third level holds no submenu.
+    if face.action.is_some() && !matches!(model.sel, Spot::Sub(..)) {
+        out.push(button(Cmd::Submenu, "Make it a submenu"));
+    }
+    if face.count.is_some() {
+        if model.confirm_flat {
+            out.push(Item::Hint(
+                "Only its first action stays. The rest of this submenu is removed.".to_owned(),
+            ));
+            out.push(button(Cmd::SingleYes, "Remove the rest"));
+            out.push(button(Cmd::SingleNo, "Keep the submenu"));
+        } else {
+            out.push(button(Cmd::Single, "Make it a single item"));
+        }
     }
     out.push(button(Cmd::Duplicate, "Duplicate"));
     out.push(button(Cmd::Delete, "Delete"));

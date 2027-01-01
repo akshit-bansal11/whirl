@@ -12,12 +12,15 @@ use std::rc::Rc;
 pub use whirl_app::look::places;
 use whirl_app::look::{
     self, Drawn, Matrix, NOTE_BASELINE, NOTE_FONT, NOTE_LINE, NOTE_SIDE, PICTURE_GROW,
-    PICTURE_SIDE, Rgba, STILL, about, about_centre, chain, lit, place_with, plain, ring_sectors,
+    PICTURE_SIDE, Place, Rgba, STILL, about_centre, chain, lit, place_sized, plain, ring_sectors,
     sectors, slot_angle, slot_sectors,
 };
-use whirl_core::geometry::{C, HUB, R, SIZE, hub_low_text, hub_name, pt, sector, text_width};
+use whirl_core::config::{IconWeight, Look, MAX_CHILDREN, SLOTS};
+use whirl_core::geometry::{
+    Arc, C, HUB, R, SIZE, hub_low_text, hub_name_sized, pt, sector, text_width,
+};
 #[cfg(test)]
-use whirl_core::geometry::{OUTER, THIN};
+use whirl_core::geometry::{OPTION_OUTER, OUTER};
 use whirl_core::picture_icon;
 #[cfg(test)]
 use whirl_core::view::Mode;
@@ -33,11 +36,10 @@ use windows::Win32::Graphics::Direct2D::{
     D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, D2D1_CAP_STYLE_ROUND, D2D1_DRAW_TEXT_OPTIONS_NONE,
     D2D1_ELLIPSE, D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_FEATURE_LEVEL_DEFAULT,
     D2D1_LAYER_PARAMETERS, D2D1_LINE_JOIN_ROUND, D2D1_RENDER_TARGET_PROPERTIES,
-    D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1_RENDER_TARGET_USAGE_NONE, D2D1_ROUNDED_RECT,
-    D2D1_STROKE_STYLE_PROPERTIES, D2D1_SWEEP_DIRECTION_CLOCKWISE,
-    D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateFactory,
-    ID2D1Bitmap, ID2D1DCRenderTarget, ID2D1Factory, ID2D1PathGeometry, ID2D1SolidColorBrush,
-    ID2D1StrokeStyle,
+    D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1_RENDER_TARGET_USAGE_NONE, D2D1_STROKE_STYLE_PROPERTIES,
+    D2D1_SWEEP_DIRECTION_CLOCKWISE, D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE,
+    D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateFactory, ID2D1Bitmap, ID2D1DCRenderTarget,
+    ID2D1Factory, ID2D1PathGeometry, ID2D1SolidColorBrush, ID2D1StrokeStyle,
 };
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
@@ -64,9 +66,8 @@ use windows::core::{BOOL, HSTRING, Interface, PCWSTR, Result, w};
 
 pub use whirl_app::frame::Frame;
 
-use crate::icons::{ICONS, Shape};
 use crate::motion::{Lit, Pose};
-use crate::svg::{self, Segment};
+use crate::svg::Segment;
 
 /// Direct2D's point and matrix types come from a crate that `windows` does not re-export, so
 /// they are filled in through a struct that holds one.
@@ -230,9 +231,15 @@ pub struct Painter {
     wheel_font: PCWSTR,
     ui_font: PCWSTR,
     formats: HashMap<(bool, u32, bool), IDWriteTextFormat>,
-    /// Icon outlines by their path data, and measured labels: a frame of a movement would
-    /// otherwise make them all again. Kept while the wheel is open.
-    paths: HashMap<&'static str, ID2D1PathGeometry>,
+    /// The look that is drawn, and its font family when it is one that is installed.
+    pub look: Look,
+    /// The weight of the icons as the look says it, else the one the config says.
+    pub(super) weight: Option<IconWeight>,
+    chosen: Option<HSTRING>,
+    /// Where each sector's icon and label go: the search for it runs once per look.
+    places: HashMap<(String, [u64; 3]), Rc<Place>>,
+    /// Measured labels: a frame of a movement would otherwise measure them all again. Kept
+    /// while the wheel is open.
     labels: HashMap<(String, u32, bool), (IDWriteTextLayout, f32, f32)>,
     /// Where the pictures of items are.
     pub pictures_dir: Option<PathBuf>,
@@ -259,6 +266,39 @@ fn family(write: &IDWriteFactory, wanted: PCWSTR, fallback: PCWSTR) -> PCWSTR {
         }
     }
     fallback
+}
+
+/// The names of the installed font families, in order.
+pub fn fonts() -> Vec<String> {
+    let mut names = Vec::new();
+    // SAFETY: plain COM calls with valid out pointers; each name's buffer has room for its NUL.
+    let mut read = || -> Result<()> {
+        unsafe {
+            let write: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
+            let mut all: Option<IDWriteFontCollection> = None;
+            write.GetSystemFontCollection(&mut all, false)?;
+            let Some(all) = all else {
+                return Ok(());
+            };
+            for i in 0..all.GetFontFamilyCount() {
+                let strings = all.GetFontFamily(i)?.GetFamilyNames()?;
+                let (mut at, mut exists) = (0, BOOL::default());
+                strings.FindLocaleName(w!("en-us"), &mut at, &mut exists)?;
+                let at = if exists.as_bool() { at } else { 0 };
+                let mut name = vec![0; strings.GetStringLength(at)? as usize + 1];
+                strings.GetString(at, &mut name)?;
+                name.pop();
+                names.push(String::from_utf16_lossy(&name));
+            }
+            Ok(())
+        }
+    };
+    if let Err(e) = read() {
+        tracing::warn!("no list of fonts: {e}");
+    }
+    names.sort_by_key(|name| name.to_lowercase());
+    names.dedup();
+    names
 }
 
 /// A PNG of the one size as pixels of `side`, ready for Direct2D. `png` is read while the result
@@ -326,7 +366,7 @@ struct Canvas<'a> {
     /// A contrast theme: every icon takes the colour it is given.
     system: bool,
     /// How far each item is from its place: the slots, then the places of the open ring.
-    shift: [(f32, f32); 16],
+    shift: [(f32, f32); SHIFTS],
     /// Which of a sector is drawn: `ALL`, `BODY` or `CONTENT`.
     part: u8,
 }
@@ -334,6 +374,8 @@ struct Canvas<'a> {
 const ALL: u8 = 0;
 const BODY: u8 = 1;
 const CONTENT: u8 = 2;
+/// A place for every slot and every item of the open ring, as `shift` counts them.
+const SHIFTS: usize = SLOTS + MAX_CHILDREN;
 
 impl Canvas<'_> {
     /// The picture `id` in a square of `side` pixels.
@@ -533,66 +575,21 @@ impl Canvas<'_> {
         local: Matrix,
     ) -> Result<()> {
         // A picture comes with the icon that stands in for it: "auto:0123456789abcdef|Globe".
-        let (name, stand_in) = name.split_once('|').unwrap_or((name, "AppWindow"));
+        let (name, stand_in) = name.split_once('|').unwrap_or((name, "lib:app-window"));
         let name = match picture_icon::id(name) {
             Some(id) if self.picture(id, (x, y), side, opacity, local) => return Ok(()),
             Some(_) => stand_in,
             None => name,
-        };
-        let find = |wanted: &str| ICONS.iter().find(|(name, _)| *name == wanted);
-        let Some((_, shapes)) = find(name).or_else(|| find("Circle")) else {
-            return Ok(());
         };
         let k = side / 24.0;
         self.transform(chain(
             [k, 0.0, 0.0, k, x - side / 2.0, y - side / 2.0],
             local,
         ));
-        if self.stored(name, colour, opacity)? {
-            self.transform(local);
-            return Ok(());
-        }
-        let round = self.painter.round.clone();
-        for shape in *shapes {
-            let brush = self.colour(colour, opacity);
-            match *shape {
-                Shape::Circle(cx, cy, r) => {
-                    // SAFETY: drawing on our own target.
-                    unsafe {
-                        self.target
-                            .DrawEllipse(&circle(cx, cy, r), brush, 2.0, &round)
-                    };
-                }
-                Shape::Rect(left, top, width, height, corner) => {
-                    let rect = D2D1_ROUNDED_RECT {
-                        rect: D2D_RECT_F {
-                            left,
-                            top,
-                            right: left + width,
-                            bottom: top + height,
-                        },
-                        radiusX: corner,
-                        radiusY: corner,
-                    };
-                    // SAFETY: drawing on our own target.
-                    unsafe { self.target.DrawRoundedRectangle(&rect, brush, 2.0, &round) };
-                }
-                Shape::Path(d) => {
-                    let path = match self.painter.paths.get(d) {
-                        Some(path) => path.clone(),
-                        None => {
-                            let path = self.path(|sink| trace(sink, &svg::parse(d)))?;
-                            self.painter.paths.insert(d, path.clone());
-                            path
-                        }
-                    };
-                    // SAFETY: drawing on our own target.
-                    unsafe {
-                        self.target
-                            .DrawGeometry(&path, self.colour(colour, opacity), 2.0, &round)
-                    };
-                }
-            }
+        let pixels = side * self.scale;
+        // A missing name, or a damaged own icon, is drawn as the circle.
+        if !self.stored(name, pixels, colour, opacity)? {
+            self.stored("lib:circle", pixels, colour, opacity)?;
         }
         self.transform(local);
         Ok(())
@@ -608,14 +605,13 @@ impl Canvas<'_> {
     ) -> Result<()> {
         self.transform(local);
         let shape = sector(drawn.r.0, drawn.r.1, drawn.a.0, drawn.a.1, drawn.gap);
-        let large = shape.outer.large;
         let body = self.path(|sink| {
             // SAFETY: a figure is begun before segments are added to it, and ended.
             unsafe {
                 sink.BeginFigure(point_of!(shape.outer.start), D2D1_FIGURE_BEGIN_FILLED);
-                sink.AddArc(&arc(shape.outer.end, shape.outer.r as f32, true, large));
+                add_arc(sink, &shape.outer, true);
                 sink.AddLine(point_of!(shape.inner.start));
-                sink.AddArc(&arc(shape.inner.end, shape.inner.r as f32, false, large));
+                add_arc(sink, &shape.inner, false);
                 sink.EndFigure(D2D1_FIGURE_END_CLOSED);
             }
         })?;
@@ -636,12 +632,13 @@ impl Canvas<'_> {
         };
         let style = look::style(drawn, item, &look_colours, lit);
         let (fill, edge, ink) = (d2d(style.fill), d2d(style.edge), d2d(style.ink));
+        let name = d2d(style.name);
         let off = item.off.is_some();
         let rim = self.path(|sink| {
             // SAFETY: as above.
             unsafe {
                 sink.BeginFigure(point_of!(shape.rim.start), D2D1_FIGURE_BEGIN_FILLED);
-                sink.AddArc(&arc(shape.rim.end, shape.rim.r as f32, true, large));
+                add_arc(sink, &shape.rim, true);
                 sink.EndFigure(D2D1_FIGURE_END_OPEN);
             }
         })?;
@@ -674,13 +671,22 @@ impl Canvas<'_> {
         }
         // A picture keeps its own colours, so it is faded instead.
         let faded = if off { opacity * 0.5 } else { opacity };
-        let place = place_with(drawn, item, &mut |text, font| {
-            // A text that cannot be laid out is taken to be as wide as the wheel font makes it.
-            self.label(text, font as f32, false)
-                .map_or_else(|_| text_width(text, font), |(_, width, _)| width.into())
-        });
-        // The line of the thin ring turns along the arc.
-        let upright = chain(about((place.x, place.icon_y), 1.0, place.turn), upright);
+        let turned = [drawn.a.0, drawn.a.1, drawn.r.1].map(f64::to_bits);
+        let key = (item.label.clone(), turned);
+        let place = match self.painter.places.get(&key) {
+            Some(place) => place.clone(),
+            None => {
+                let sizes = self.painter.look.sizes();
+                let place = Rc::new(place_sized(drawn, item, sizes, &mut |text, font| {
+                    // A text that cannot be laid out is taken to be as wide as the wheel font
+                    // makes it.
+                    self.label(text, font as f32, false)
+                        .map_or_else(|_| text_width(text, font), |(_, width, _)| width.into())
+                }));
+                self.painter.places.insert(key, place.clone());
+                place
+            }
+        };
         self.transform(upright);
         self.icon(
             &item.icon,
@@ -699,7 +705,7 @@ impl Canvas<'_> {
             (place.text_x, place.text_y),
             place.font,
             false,
-            ink,
+            name,
             opacity,
         )?;
         self.text(
@@ -707,7 +713,7 @@ impl Canvas<'_> {
             (place.text_x, place.text_y + place.line),
             place.font,
             false,
-            ink,
+            name,
             opacity,
         )
     }
@@ -806,7 +812,7 @@ fn fan(
         let (local, upright) = look::fan_turn(drawn, from, out);
         // A ring on its way back has nothing that slides.
         let (dx, dy) = pose
-            .and_then(|_| canvas.shift.get(8 + i).copied())
+            .and_then(|_| canvas.shift.get(SLOTS + i).copied())
             .unwrap_or_default();
         let upright = chain([1.0, 0.0, 0.0, 1.0, dx, dy], upright);
         // The child whose options are showing stays lit, as the slot of a ring does.
@@ -827,6 +833,17 @@ fn circle(x: f32, y: f32, r: f32) -> D2D1_ELLIPSE {
         point: point!(x, y),
         radiusX: r,
         radiusY: r,
+    }
+}
+
+/// An arc of a sector. One over half a turn goes in two halves: Direct2D finds the middle from the
+/// two ends, which all but meet when one item fills the ring, and can put it in the wrong place.
+fn add_arc(sink: &windows::Win32::Graphics::Direct2D::ID2D1GeometrySink, a: &Arc, clockwise: bool) {
+    let r = a.r as f32;
+    let half = a.large.then(|| pt(a.r, (a.from + a.to) / 2.0));
+    for end in half.into_iter().chain([a.end]) {
+        // SAFETY: the caller has begun a figure on this sink.
+        unsafe { sink.AddArc(&arc(end, r, clockwise, false)) };
     }
 }
 
@@ -932,7 +949,10 @@ impl Painter {
                 wheel_font: family(&write, w!("Cascadia Mono"), w!("Consolas")),
                 ui_font: family(&write, w!("Segoe UI Variable Text"), w!("Segoe UI")),
                 formats: HashMap::new(),
-                paths: HashMap::new(),
+                look: Look::default(),
+                weight: None,
+                chosen: None,
+                places: HashMap::new(),
                 labels: HashMap::new(),
                 pictures_dir: crate::auto_icons::dir(),
                 wic: Default::default(),
@@ -942,6 +962,22 @@ impl Painter {
                 round,
             })
         }
+    }
+
+    /// Draws in `look` from now on. A font that is not installed draws as Whirl's own.
+    pub fn set_look(&mut self, look: &Look) {
+        if *look == self.look {
+            return;
+        }
+        self.weight = Some(look.icon_weight);
+        let name = HSTRING::from(look.font.as_str());
+        let found = !look.font.is_empty()
+            && !family(&self.write, PCWSTR(name.as_ptr()), PCWSTR::null()).is_null();
+        self.chosen = found.then_some(name);
+        self.look = look.clone();
+        self.formats.clear();
+        self.labels.clear();
+        self.places.clear();
     }
 
     /// A new picture of one set of `model`, `size` pixels square. Also for a preview elsewhere:
@@ -983,7 +1019,7 @@ impl Painter {
             brush,
             own: &surface.own,
             system: crate::own_icons::high_contrast(),
-            shift: [(0.0, 0.0); 16],
+            shift: [(0.0, 0.0); SHIFTS],
             part: ALL,
         };
         // SAFETY: every draw call is between BeginDraw and EndDraw.
@@ -1067,12 +1103,12 @@ impl Painter {
 
     /// Frees what only an open wheel needs.
     pub fn trim(&mut self) {
-        self.paths = HashMap::new();
         self.labels = HashMap::new();
+        self.places = HashMap::new();
     }
 
     fn format(&mut self, ui: bool, font: f32, medium: bool) -> Result<IDWriteTextFormat> {
-        let key = (ui, font as u32, medium);
+        let key = (ui, font.to_bits(), medium);
         if let Some(format) = self.formats.get(&key) {
             return Ok(format.clone());
         }
@@ -1081,10 +1117,14 @@ impl Painter {
         } else {
             DWRITE_FONT_WEIGHT_REGULAR
         };
-        // SAFETY: the names are constant, null-terminated strings.
+        let wheel_font = self
+            .chosen
+            .as_ref()
+            .map_or(self.wheel_font, |name| PCWSTR(name.as_ptr()));
+        // SAFETY: the names are null-terminated strings that outlive the call.
         let format = unsafe {
             self.write.CreateTextFormat(
-                if ui { self.ui_font } else { self.wheel_font },
+                if ui { self.ui_font } else { wheel_font },
                 None::<&IDWriteFontCollection>,
                 weight,
                 DWRITE_FONT_STYLE_NORMAL,
@@ -1133,7 +1173,7 @@ impl Painter {
         frame: Frame,
         colours: &Colours,
     ) -> Result<()> {
-        self.draw_shifted(surface, state, frame, colours, [(0.0, 0.0); 16])
+        self.draw_shifted(surface, state, frame, colours, [(0.0, 0.0); SHIFTS])
     }
 
     /// `draw` with items away from their places, for the settings, where they slide.
@@ -1143,7 +1183,7 @@ impl Painter {
         state: &State,
         frame: Frame,
         colours: &Colours,
-        shift: [(f32, f32); 16],
+        shift: [(f32, f32); SHIFTS],
     ) -> Result<()> {
         let target = surface.target.clone();
         // SAFETY: the brush belongs to this target and is dropped with the canvas.
@@ -1228,13 +1268,16 @@ fn paint(canvas: &mut Canvas<'_>, state: &State, frame: Frame, colours: &Colours
     }
     let [top, _, low] = hub_text(state);
     let middle = hub_middle(state);
+    let text_size = canvas.painter.look.sizes().text;
     let mut width = |text: &str, font: f64, medium: bool| {
         // A text that cannot be laid out is taken to be as wide as the wheel font makes it.
         canvas
             .label(text, font as f32, medium)
             .map_or_else(|_| text_width(text, font), |(_, width, _)| width.into())
     };
-    let name = hub_name(&middle, &mut |text, font| width(text, font, true));
+    let name = hub_name_sized(&middle, text_size, &mut |text, font| {
+        width(text, font, true)
+    });
     let low = hub_low_text(&low, name.low_y, &mut |text, font| width(text, font, false));
     let c = C as f32;
     canvas.text(&top, (c, c - 16.0), 13.0, false, colours.sub, 1.0)?;
@@ -1399,7 +1442,10 @@ mod tests {
         for item in model.sets.iter().flat_map(|s| s.slots.iter().flatten()) {
             for item in std::iter::once(item).chain(item.children.iter().flatten()) {
                 assert!(
-                    ICONS.iter().any(|(name, _)| *name == item.icon),
+                    matches!(
+                        whirl_core::icon_name::parse(&item.icon),
+                        Some(whirl_core::icon_name::IconName::Library(_))
+                    ),
                     "{}",
                     item.icon
                 );
@@ -1569,16 +1615,16 @@ mod tests {
         ]
         .concat();
         let off = three_levels(&off);
-        let (before, after) = (places(&second).1, places(&third).1);
+        let after = places(&third).1;
         assert_eq!(
             after.iter().map(|p| p.label.as_str()).collect::<Vec<_>>(),
             ["4x", "Photo", "Anime", "Sharp"]
         );
-        // The child stays at its angle, and the ring is the thin one.
+        // The child stays at its angle, and its options are lower.
         let (was, is) = (sectors(&second).1, sectors(&third).1);
         assert!((is[0].a.0 - was[1].a.0).abs() < 1e-9);
-        assert_eq!((was[1].r.1, is[0].r.1), (OUTER, THIN));
-        assert!(before.iter().all(|p| p.turn == 0.0));
+        assert_eq!((was[1].r.1, is[0].r.1), (OUTER, OUTER));
+        assert_eq!(is[1].r.1, OPTION_OUTER);
 
         let mut loading = three_levels(&[]);
         if let Some(model) = loading.model.as_mut() {
@@ -1677,7 +1723,7 @@ mod tests {
     /// The second level of two slots and the third from the top, right, bottom and left, dark
     /// and light, for a person to look at.
     #[test]
-    fn the_shades_and_the_thin_ring_are_drawn() {
+    fn the_shades_and_the_third_level_are_drawn() {
         let entry = |slot: usize| {
             let amounts = ["1x", "2x", "3x", "4x", "6x", "8x"].map(|amount| {
                 let models = ["Photo", "Drawings", "Fast", "Fidelity"].map(
@@ -1711,10 +1757,10 @@ mod tests {
             for (name, slot, third) in [
                 ("shades-slot-top", 0, false),
                 ("shades-slot-right", 2, false),
-                ("thin-top", 0, true),
-                ("thin-right", 2, true),
-                ("thin-bottom", 4, true),
-                ("thin-left", 6, true),
+                ("third-top", 0, true),
+                ("third-right", 2, true),
+                ("third-bottom", 4, true),
+                ("third-left", 6, true),
             ] {
                 let model =
                     whirl_core::view::convert_session(&menu, "photo.jpg".into(), 1, Mode::Hotkey);
@@ -1856,6 +1902,158 @@ mod tests {
         assert!(median < 6.0, "{median:.2} ms");
     }
 
+    /// Ten items on each level, in the given look.
+    fn full_wheel(events: &[Event]) -> State {
+        let names = [
+            "Screenshot",
+            "Terminal",
+            "Sound as it is",
+            "Go",
+            "Calculator",
+            "Downloads folder",
+            "Pneumonoultramicroscopic",
+            "Music",
+            "Clipboard",
+            "Lock",
+        ];
+        let entry = |id: String, name: &str, options: Vec<serde_json::Value>| {
+            serde_json::json!({
+                "id": id, "label": name, "icon": "lib:search",
+                "choose": !options.is_empty(), "options": options
+            })
+        };
+        let entries: Vec<_> = names
+            .iter()
+            .enumerate()
+            .map(|(i, name)| {
+                let kids = names
+                    .iter()
+                    .enumerate()
+                    .map(|(j, name)| {
+                        let third = names[..5]
+                            .iter()
+                            .enumerate()
+                            .map(|(k, name)| entry(format!("{i}-{j}-{k}"), name, Vec::new()))
+                            .collect();
+                        entry(format!("{i}-{j}"), name, third)
+                    })
+                    .collect();
+                entry(format!("{i}"), name, kids)
+            })
+            .collect();
+        let menu = serde_json::json!({"pages": [{"title": "Tools", "items": entries}]});
+        let menu: whirl_core::convert::Menu = serde_json::from_value(menu).expect("menu");
+        let model = whirl_core::view::convert_session(&menu, "photo.jpg".into(), 1, Mode::Hotkey);
+        let mut state = step(State::default(), Event::Model(model.model)).0;
+        for event in events {
+            state = step(state, event.clone()).0;
+        }
+        state
+    }
+
+    fn three_items() -> State {
+        let mut cfg = defaults();
+        cfg.sets[0].slots.truncate(3);
+        let model = config_session(&cfg, Context::Everyday, 1, Mode::Hotkey).model;
+        step(State::default(), Event::Model(model)).0
+    }
+
+    /// The smallest, the usual and the largest look, and two other fonts, one of them wide: each
+    /// with 3 and 10 items and with the third level open, for a person to look at.
+    #[test]
+    fn the_looks_are_drawn() {
+        let look = |font: &str, font_size, icon_size| Look {
+            font: font.to_owned(),
+            font_size,
+            icon_size,
+            ..Look::default()
+        };
+        let weighed = |icon_weight| Look {
+            icon_weight,
+            ..Look::default()
+        };
+        let second = [Event::Hover(Hit::Slot(0)), Event::Dwell(0)];
+        let third = [&second[..], &[Event::DwellChild(1)]].concat();
+        let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/pictures");
+        std::fs::create_dir_all(&out).expect("folder");
+        let mut painter = Painter::new().expect("painter");
+        let installed = fonts();
+        assert!(installed.iter().any(|f| f == "Arial"), "{installed:?}");
+        for (name, look, size) in [
+            ("smallest", look("", 80, 75), 416u32),
+            ("default", Look::default(), 520),
+            ("largest", look("", 140, 150), 780),
+            ("arial", look("Arial", 100, 100), 520),
+            ("wide", look("Verdana", 140, 100), 520),
+            ("thin", weighed(IconWeight::Thin), 520),
+            ("bold", weighed(IconWeight::Bold), 520),
+        ] {
+            painter.set_look(&look);
+            for (kind, state) in [
+                ("3", three_items()),
+                ("10", full_wheel(&[])),
+                ("third", full_wheel(&third)),
+            ] {
+                let surface = render(&mut painter, &state, size);
+                let path = out.join(format!("look-{name}-{kind}.png"));
+                write_png(&path, size, size, surface.pixels());
+            }
+        }
+    }
+
+    #[test]
+    fn a_font_that_is_gone_draws_as_whirls_own() {
+        let mut painter = Painter::new().expect("painter");
+        let state = wheel(&[]);
+        let own = render(&mut painter, &state, 520);
+        painter.set_look(&Look {
+            font: "No Such Family 1234".to_owned(),
+            ..Look::default()
+        });
+        let gone = render(&mut painter, &state, 520);
+        assert_eq!(own.pixels(), gone.pixels());
+    }
+
+    /// The largest look against the usual one on the same number of pixels: what the look costs,
+    /// apart from what a larger wheel costs.
+    #[test]
+    fn the_largest_look_costs_little_more_than_the_usual_one() {
+        let state = full_wheel(&[Event::Hover(Hit::Slot(0)), Event::Dwell(0)]);
+        let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/pictures");
+        std::fs::create_dir_all(&out).expect("folder");
+        // Kept beside the pictures: what a passing test prints is not shown.
+        let mut said = String::new();
+        let mut frame = |name: &str, look: Look, size: u32| {
+            let mut painter = Painter::new().expect("painter");
+            painter.set_look(&look);
+            let surface = painter.surface(size).expect("surface");
+            let mut draw = || {
+                let start = std::time::Instant::now();
+                painter
+                    .draw(&surface, &state, Frame::default(), &Colours::slate())
+                    .expect("draw");
+                start.elapsed().as_secs_f64() * 1000.0
+            };
+            let first = draw();
+            let mut took: Vec<f64> = (0..21).map(|_| draw()).collect();
+            took.sort_by(f64::total_cmp);
+            let median = took[took.len() / 2];
+            said += &format!("{name} at {size}: first {first:.2} ms, frame {median:.2} ms\n");
+            median
+        };
+        let largest = Look {
+            font: "Verdana".to_owned(),
+            font_size: 140,
+            icon_size: 150,
+            ..Look::default()
+        };
+        frame("usual", Look::default(), 520);
+        let usual = frame("usual", Look::default(), 780);
+        let large = frame("largest", largest, 780);
+        std::fs::write(out.join("look-speed.txt"), said).expect("written");
+        assert!(large < (1.5 * usual).max(6.0), "{large} against {usual}");
+    }
+
     /// Real app icons on a wheel at 100 and 150 %, and what eight pictures add to opening it.
     #[test]
     fn real_app_icons_are_drawn_on_the_wheel() {
@@ -1883,15 +2081,13 @@ mod tests {
             } else {
                 crate::auto_icons::tests::app_icon(&exe, dir.path(), target)
             };
-            let slot = |icon: String| {
-                Some(Slot {
-                    id: label.to_ascii_lowercase(),
-                    label: label.to_owned(),
-                    icon,
-                    body: Body::Action(Action::Open {
-                        target: target.to_owned(),
-                    }),
-                })
+            let slot = |icon: String| Slot {
+                id: label.to_ascii_lowercase(),
+                label: label.to_owned(),
+                icon,
+                body: Body::Action(Action::Open {
+                    target: target.to_owned(),
+                }),
             };
             built_in.sets[0].slots[i] = slot("AppWindow".to_owned());
             pictures.sets[0].slots[i] = slot(icon);

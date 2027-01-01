@@ -13,11 +13,12 @@ fn labels(items: &[Item]) -> Vec<&str> {
         .collect()
 }
 
-/// The everyday wheel with the second slot selected and emptied.
+/// The everyday wheel cut to its first item, with the empty place after it selected.
 fn model() -> Model {
-    let mut model = Model::new(defaults());
+    let mut config = defaults();
+    config.sets[0].slots.truncate(1);
+    let mut model = Model::new(config);
     model.select(Spot::Slot(1), false);
-    model.delete(Spot::Slot(1));
     model
 }
 
@@ -57,7 +58,7 @@ fn every_kind_is_added_valid_and_shows_only_its_field() {
     ];
     for (tile, fields) in expected {
         let mut model = model();
-        model.add(tile, Spot::Slot(1));
+        model.add(tile, Dest::Before(Spot::Slot(1)));
         assert!(
             whirl_core::validate::validate(model.config()).is_ok(),
             "{tile:?}"
@@ -69,7 +70,7 @@ fn every_kind_is_added_valid_and_shows_only_its_field() {
 #[test]
 fn typing_in_one_field_is_one_step_to_undo() {
     let mut model = model();
-    model.add(Tile::Command, Spot::Slot(1));
+    model.add(Tile::Command, Dest::Before(Spot::Slot(1)));
     let before = model.config().clone();
     change(&mut model, Field::Name, Value::Text("ab".to_owned()));
     change(&mut model, Field::Name, Value::Text("abc".to_owned()));
@@ -102,7 +103,7 @@ fn refuses_editing_shortcuts() {
 #[test]
 fn records_the_keys_an_item_presses() {
     let mut model = model();
-    model.add(Tile::Shortcut, Spot::Slot(1));
+    model.add(Tile::Shortcut, Dest::Before(Spot::Slot(1)));
     record(&mut model, Field::Keys, [true, false, true, true], "KeyP");
     let keys = match model.face().and_then(|f| f.action) {
         Some(Action::Keys { keys }) => keys.clone(),
@@ -122,7 +123,7 @@ fn records_the_keys_an_item_presses() {
 #[test]
 fn puts_an_error_under_its_field() {
     let mut model = model();
-    model.add(Tile::Command, Spot::Slot(1));
+    model.add(Tile::Command, Dest::Before(Spot::Slot(1)));
     model.errors = vec!["sets[0].slots[1].label: must be 1 to 10 characters".to_owned()];
     let items = items(&model);
     let at = items
@@ -144,7 +145,7 @@ fn puts_an_error_under_its_field() {
 #[test]
 fn an_app_asks_for_its_icon_and_keeps_one_that_was_picked() {
     let mut model = model();
-    model.add(Tile::App, Spot::Slot(1));
+    model.add(Tile::App, Dest::Before(Spot::Slot(1)));
     let app = What::App(crate::settings_ui::words::app().1);
     let plain = Tile::App.icon().to_owned();
     assert_eq!(model.wanted, [(app.clone(), plain.clone())]);
@@ -173,7 +174,7 @@ fn an_app_asks_for_its_icon_and_keeps_one_that_was_picked() {
 #[test]
 fn a_typed_address_is_stored_only_once_it_is_one() {
     let mut model = model();
-    model.add(Tile::Website, Spot::Slot(1));
+    model.add(Tile::Website, Dest::Before(Spot::Slot(1)));
     let target = |model: &Model| match model.face().and_then(|f| f.action) {
         Some(Action::Open { target }) => target.clone(),
         _ => String::new(),
@@ -203,7 +204,7 @@ fn a_typed_address_is_stored_only_once_it_is_one() {
 #[test]
 fn nothing_is_asked_while_an_address_is_typed() {
     let mut model = model();
-    model.add(Tile::Website, Spot::Slot(1));
+    model.add(Tile::Website, Dest::Before(Spot::Slot(1)));
     model.wanted.clear();
     for typed in ["https://e", "https://ex", "https://example.org"] {
         model.type_value(None, typed.to_owned());
@@ -220,7 +221,7 @@ fn nothing_is_asked_while_an_address_is_typed() {
 #[test]
 fn a_want_goes_with_its_item_or_the_switch() {
     let mut model = model();
-    model.add(Tile::Website, Spot::Slot(1));
+    model.add(Tile::Website, Dest::Before(Spot::Slot(1)));
     model.type_value(None, "https://example.org".to_owned());
     model.field_left();
     assert_eq!(model.wanted.len(), 1);
@@ -237,7 +238,7 @@ fn a_want_goes_with_its_item_or_the_switch() {
 #[test]
 fn a_half_typed_value_stays_with_its_item() {
     let mut model = model();
-    model.add(Tile::Website, Spot::Slot(1));
+    model.add(Tile::Website, Dest::Before(Spot::Slot(1)));
     model.type_value(None, "https:/".to_owned());
     model.select(Spot::Slot(2), false);
     assert!(model.has_typed());
@@ -252,8 +253,8 @@ fn a_half_typed_value_stays_with_its_item() {
 #[test]
 fn the_same_id_on_another_wheel_is_another_item() {
     let mut config = defaults();
-    let id = config.sets[0].slots[1].as_ref().map(|s| s.id.clone());
-    if let Some(slot) = &mut config.text.slots[0] {
+    let id = config.sets[0].slots.get(1).map(|s| s.id.clone());
+    if let Some(slot) = config.text.slots.first_mut() {
         slot.id = id.unwrap_or_default();
     }
     let text = config.text.id.clone();
@@ -268,24 +269,19 @@ fn the_same_id_on_another_wheel_is_another_item() {
 #[test]
 fn each_icon_grid_has_a_name() {
     let mut model = model();
-    model.add(Tile::App, Spot::Slot(1));
+    model.add(Tile::App, Dest::Before(Spot::Slot(1)));
     model.icons = true;
     assert!(labels(&items(&model)).contains(&"Icons"));
 }
 
-/// A website item inside the submenu of the first slot, with a refused address typed in it.
-fn refused_in_a_submenu() -> Model {
-    let mut model = model();
-    model.add(Tile::Website, Spot::Child(0, 5));
-    model.type_value(None, "https:/".to_owned());
-    model
-}
-
 #[test]
 fn a_refused_address_stays_when_its_submenu_moves() {
-    let mut model = refused_in_a_submenu();
+    let mut model = model();
+    model.add(Tile::Snip, Dest::Before(Spot::Slot(1)));
+    model.add(Tile::Website, Dest::Before(Spot::Child(0, 5)));
+    model.type_value(None, "https:/".to_owned());
     let at = model.sel;
-    model.move_item(Spot::Slot(0), Spot::Slot(1));
+    model.move_item(Spot::Slot(0), Dest::Before(Spot::Slot(2)));
     assert!(model.has_typed());
     model.select(Spot::Slot(1), false);
     model.select(Spot::Child(1, at_child(at)), false);
@@ -295,16 +291,17 @@ fn a_refused_address_stays_when_its_submenu_moves() {
 fn at_child(at: Spot) -> usize {
     match at {
         Spot::Child(_, i) => i,
-        Spot::Slot(_) => 0,
+        Spot::Slot(_) | Spot::Sub(..) => 0,
     }
 }
 
 #[test]
 fn undo_on_another_item_keeps_a_refused_address() {
     let mut model = model();
-    model.add(Tile::Website, Spot::Slot(1));
+    model.add(Tile::Snip, Dest::Before(Spot::Slot(1)));
+    model.add(Tile::Website, Dest::Before(Spot::Slot(2)));
     model.type_value(None, "https:/".to_owned());
-    model.select(Spot::Slot(2), false);
+    model.select(Spot::Slot(1), false);
     change(&mut model, Field::Name, Value::Text("Other".to_owned()));
     model.undo();
     assert!(model.has_typed());
@@ -313,7 +310,7 @@ fn undo_on_another_item_keeps_a_refused_address() {
 #[test]
 fn a_stored_value_replaces_the_refused_one() {
     let mut model = model();
-    model.add(Tile::Website, Spot::Slot(1));
+    model.add(Tile::Website, Dest::Before(Spot::Slot(1)));
     model.type_value(None, "https:/".to_owned());
     model.set_value(None, r"C:\Menu".to_owned(), false);
     assert!(!model.has_typed());
@@ -322,7 +319,7 @@ fn a_stored_value_replaces_the_refused_one() {
 #[test]
 fn a_removed_step_takes_its_refused_text_with_it() {
     let mut model = model();
-    model.add(Tile::Steps, Spot::Slot(1));
+    model.add(Tile::Steps, Dest::Before(Spot::Slot(1)));
     model.add_step();
     model.type_value(Some(0), "http:/".to_owned());
     assert!(model.has_typed());
@@ -334,7 +331,7 @@ fn a_removed_step_takes_its_refused_text_with_it() {
 /// A combo with two steps and a refused address typed in the first.
 fn refused_in_a_step() -> Model {
     let mut model = model();
-    model.add(Tile::Steps, Spot::Slot(1));
+    model.add(Tile::Steps, Dest::Before(Spot::Slot(1)));
     model.add_step();
     model.type_value(Some(0), "http:/".to_owned());
     assert!(model.has_typed());
@@ -364,7 +361,7 @@ fn a_move_that_moves_nothing_keeps_the_refused_text() {
 #[test]
 fn a_late_picture_goes_to_the_item_it_was_made_for() {
     let mut model = model();
-    model.add(Tile::App, Spot::Slot(1));
+    model.add(Tile::App, Dest::Before(Spot::Slot(1)));
     let key = model.key().expect("item");
     model.select(Spot::Slot(2), false);
     let icon = |model: &Model| model.face_at(Spot::Slot(1)).map(|f| f.icon.to_owned());
@@ -384,11 +381,11 @@ const PICTURE: &str = "auto:0123456789abcdef";
 /// A website item that already has its site's icon.
 fn with_site_icon() -> Model {
     let mut model = model();
-    model.add(Tile::Website, Spot::Slot(1));
+    model.add(Tile::Website, Dest::Before(Spot::Slot(1)));
     model.type_value(None, "https://one.example/a".to_owned());
     let what = What::Site("https://one.example/a".to_owned());
     model.editor.amend(|c| {
-        whirl_core::picture_icon::set_icon(c, &what, "Globe", PICTURE);
+        whirl_core::picture_icon::set_icon(c, &what, "lib:globe", PICTURE);
     });
     assert_eq!(icon_of(&model), PICTURE);
     model.select(Spot::Slot(2), false);
@@ -408,7 +405,7 @@ fn another_host_takes_the_sites_icon_away_and_undo_brings_both_back() {
     model.editor.amend(|c| c.site_icons = false);
     for typed in ["https://two.exampl/a", "https://two.example/a"] {
         model.type_value(None, typed.to_owned());
-        assert_eq!(icon_of(&model), "Globe");
+        assert_eq!(icon_of(&model), "lib:globe");
     }
     model.undo();
     assert_eq!(icon_of(&model), PICTURE);
@@ -423,9 +420,13 @@ fn a_site_icon_that_cannot_be_fetched_leaves_the_plain_one() {
     model.type_value(None, "https://two.example".to_owned());
     model.field_left();
     let what = What::Site("https://two.example".to_owned());
-    assert!(model.wanted.contains(&(what.clone(), "Globe".to_owned())));
-    model.arrived(&what, "Globe", Err("No icon.".to_owned()));
-    assert_eq!(icon_of(&model), "Globe");
+    assert!(
+        model
+            .wanted
+            .contains(&(what.clone(), "lib:globe".to_owned()))
+    );
+    model.arrived(&what, "lib:globe", Err("No icon.".to_owned()));
+    assert_eq!(icon_of(&model), "lib:globe");
 }
 
 #[test]
@@ -446,17 +447,17 @@ fn a_picked_icon_stays_with_another_host() {
 #[test]
 fn another_program_takes_the_apps_icon_away() {
     let mut model = model();
-    model.add(Tile::App, Spot::Slot(1));
+    model.add(Tile::App, Dest::Before(Spot::Slot(1)));
     model.set_value(None, r"C:\Menu\one.exe".to_owned(), false);
     model.editor.amend(|c| {
         let what = What::App(r"C:\Menu\one.exe".to_owned());
-        for old in ["AppWindow", "Circle"] {
+        for old in ["lib:app-window", "Circle"] {
             whirl_core::picture_icon::set_icon(c, &what, old, PICTURE);
         }
     });
     assert_eq!(icon_of(&model), PICTURE);
     model.set_value(None, r"C:\Menu\two".to_owned(), true);
-    assert_eq!(icon_of(&model), "AppWindow");
+    assert_eq!(icon_of(&model), "lib:app-window");
 }
 
 #[test]

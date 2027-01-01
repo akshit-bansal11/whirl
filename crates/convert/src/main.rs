@@ -124,10 +124,13 @@ fn hold() {
     // SAFETY: as above. macOS does not enforce `RLIMIT_AS`.
     unsafe {
         libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
-        let most = libc::rlimit {
-            rlim_cur: 4 << 30,
-            rlim_max: 4 << 30,
+        let mut most = libc::rlimit {
+            rlim_cur: 0,
+            rlim_max: 0,
         };
+        libc::getrlimit(libc::RLIMIT_AS, &mut most);
+        // Only the soft limit: a graphics driver reserves far more, and the engine lifts it.
+        most.rlim_cur = most.rlim_max.min(4 << 30);
         libc::setrlimit(libc::RLIMIT_AS, &most);
     }
     #[cfg(target_os = "macos")]

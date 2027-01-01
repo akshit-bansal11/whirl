@@ -104,7 +104,7 @@ kill "$pid"
 wait "$pid" 2> /dev/null
 mv "$log" "$out/first.log"
 jq --arg target "$work/open.sh" '.pick = "quick" | .sets[0].slots |=
-  ((map(.label?) | index("Snip") // index(null)) as $at | .[$at] =
+  ((map(.label?) | index("Snip") // length) as $at | .[$at] =
   {id: "snip", label: "Snip", icon: "Scan", body: {action: {kind: "open", target: $target}}})' \
   "$config" > "$config.new" && mv "$config.new" "$config"
 jq '(.sets[0].slots[] | select(.label? == "Folders")) |=

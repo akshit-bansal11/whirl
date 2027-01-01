@@ -185,7 +185,6 @@ pub fn parse(d: &str) -> Vec<Segment> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::icons::{ICONS, Shape};
 
     #[test]
     fn reads_relative_and_compact_forms() {
@@ -224,32 +223,5 @@ mod tests {
                 Segment::Cubic([8.0, -2.0, 10.0, -2.0, 12.0, 0.0]),
             ]
         );
-    }
-
-    #[test]
-    fn every_icon_path_is_read_to_its_end() {
-        for (name, shapes) in ICONS {
-            for shape in *shapes {
-                let Shape::Path(d) = shape else { continue };
-                let segments = parse(d);
-                assert!(
-                    matches!(segments.first(), Some(Segment::Move(..))),
-                    "{name}"
-                );
-                for segment in &segments {
-                    let end = match segment {
-                        Segment::Move(x, y) | Segment::Line(x, y) => (*x, *y),
-                        Segment::Cubic(c) => (c[4], c[5]),
-                        Segment::Arc { to, .. } => *to,
-                        Segment::Close => continue,
-                    };
-                    // Lucide draws on a 24 x 24 grid: a misread number lands far outside it.
-                    assert!(
-                        (0.0..=24.0).contains(&end.0) && (0.0..=24.0).contains(&end.1),
-                        "{name}: {end:?} in {d}"
-                    );
-                }
-            }
-        }
     }
 }

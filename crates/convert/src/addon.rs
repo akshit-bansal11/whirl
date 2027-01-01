@@ -124,6 +124,13 @@ fn part(dir: &Path, name: &str) -> Result<(PathBuf, File), Error> {
     let path = dir.join(format!("{name}{PART}"));
     let _ = fs::remove_file(&path);
     let file = File::create_new(&path).map_err(not_saved)?;
+    // The programs are the files without an ending.
+    #[cfg(unix)]
+    if Path::new(name).extension().is_none() {
+        use std::os::unix::fs::PermissionsExt;
+        file.set_permissions(fs::Permissions::from_mode(0o700))
+            .map_err(not_saved)?;
+    }
     Ok((path, file))
 }
 
@@ -294,6 +301,9 @@ pub fn get(
     on: &mut dyn FnMut(u64, u64),
 ) -> Result<(), Error> {
     let addon = find(list, id).ok_or_else(|| Error::new(UNKNOWN))?;
+    if addon.files.is_empty() {
+        return Err(Error::new(addon.help));
+    }
     let mut wanted = Vec::new();
     if let Some(needed) = addon.needs
         && check(list, needed, dir).is_err()

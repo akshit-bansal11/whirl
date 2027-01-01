@@ -1,4 +1,4 @@
-<!-- source: sha256:fd21bab79a59 -->
+<!-- source: sha256:c6927e65d5cf -->
 <div dir="rtl">
 
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
@@ -19,7 +19,7 @@
 <p align="center">مُترجَم بمساعدة الذكاء الاصطناعي. <a href="../../README.md">ملف README الإنجليزي</a> هو الأحدث.</p>
 <!-- languages:end -->
 
-<p align="center"><img src="../../assets/wheel-full.png" width="520" alt="عجلة Whirl: ثماني خانات دائرية للتطبيقات والمجلدات والأوامر والمزيد."></p>
+<p align="center"><img src="../../assets/wheel-full.png" width="520" alt="عجلة Whirl: من عنصر واحد إلى 10 عناصر تملأ الدائرة، للتطبيقات والمجلدات والأوامر والمزيد."></p>
 
 ## لماذا Whirl
 
@@ -28,7 +28,7 @@
 ## المزايا
 
 - افتح التطبيقات والملفات والمجلدات ومواقع الويب، وشغّل الأوامر، واضغط الاختصارات.
-- قوائم فرعية: يمكن لخانة واحدة في العجلة أن تحتوي على ما يصل إلى ثماني خانات إضافية.
+- قوائم فرعية: يمكن للعنصر أن يحتوي على ما يصل إلى 10 عناصر، ولكل منها ما يصل إلى 5 في مستوى ثالث.
 - عجلة مختلفة للنص المحدّد، وعجلة مخصّصة لكل تطبيق تختاره.
 - محوّل مدمج: اسحب الملفات وأفلتها على الصيغة المطلوبة.
 - أيقوناتك الخاصة. تعرض التطبيقات أيقوناتها الأصلية وتعرض مواقع الويب أيقوناتها.
@@ -152,7 +152,7 @@ Whirl مجاني. إذا كان مفيدًا لك وأردت دعمه ماديً
 
 ## شكر وتقدير
 
-- الأيقونات من [Lucide](https://lucide.dev) (ISC). وأجزاء منها مأخوذة من [Feather](https://github.com/feathericons/feather) (MIT).
+- الأيقونات من مكتبة أيقونات المشروع. بعضها معاد رسمه عن [Lucide](https://lucide.dev) (ISC)، وأجزاء منها مأخوذة من [Feather](https://github.com/feathericons/feather) (MIT).
 - يستخدم المحوّل [FFmpeg](https://ffmpeg.org)، دون أي تعديل، بموجب ترخيص GNU Lesser General Public License الإصدار 2.1 أو أحدث. شيفرته المصدرية متاحة في [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz)، ويحتوي كل إصدار على الشيفرة المصدرية في `Whirl-<version>-media-sources.zip`.
 - يأتي FFmpeg مع LAME وlibopus وlibvorbis وlibogg وlibvpx وlibwebp وdav1d وzlib وبيئة تشغيل mingw-w64، ولكل منها ترخيصه الخاص.
 - الإضافات ليست جزءًا من ملف التثبيت؛ بل تنزّلها من الإعدادات. وهي yt-dlp (GPL-3.0-or-later)، وQuickJS-NG (MIT)، وReal-ESRGAN-ncnn-vulkan (MIT)، ونماذج Real-ESRGAN (BSD-3-Clause)، و4xHFA2k من إعداد Philip Hofmann (CC BY 4.0، محوَّل إلى ncnn).

@@ -16,7 +16,7 @@ use std::thread::JoinHandle;
 
 use whirl_core::config::Config;
 use whirl_core::convert::Setting;
-use whirl_core::editor::{self, Spot};
+use whirl_core::editor::{self, Dest, Spot};
 use whirl_core::picture_icon::What;
 use whirl_core::store::CHANGED;
 use whirl_core::validate::validate;
@@ -24,7 +24,7 @@ use whirl_core::validate::validate;
 use super::addons_page::Addons;
 use super::drag::{Carried, Drag};
 use super::drop::{self, is_svg, read_icon};
-use super::form::{self, Cmd, Field, Item, ItemKey, Model, Page, Value};
+use super::form::{self, Cmd, Field, Item, ItemKey, LookPage, Model, Page, Value};
 use super::wheel::Target;
 use super::{pages, wheel};
 use crate::addons::{claim_change, forget};
@@ -234,6 +234,7 @@ impl Session {
                     )
                 });
                 model.addons.scan();
+                model.look = self.app.fonts().map(|fonts| LookPage { fonts });
                 match self.app.autostart() {
                     Ok(on) => model.autostart = on,
                     // Said beside the box: it is not simply off.
@@ -605,15 +606,12 @@ impl Session {
                 out.push(Effect::PanelTop);
                 out
             }
-            Cmd::Add(tile) => self.edit(|m| {
-                // A click puts it in the selected place, if that is free.
-                if !m.hub && m.face().is_none() {
-                    m.add(tile, m.sel);
-                } else {
-                    m.message =
-                        Some("Drag it onto the wheel, or choose an empty slot first.".to_owned());
-                }
-            }),
+            Cmd::Add(tile) => self.edit(|m| m.add_at_end(tile)),
+            Cmd::AddItem => self.edit(|m| m.add_at_end(form::Tile::App)),
+            Cmd::Submenu => self.edit(Model::into_submenu),
+            Cmd::Single => self.edit(|m| m.into_item(false)),
+            Cmd::SingleYes => self.edit(|m| m.into_item(true)),
+            Cmd::SingleNo => self.edit(|m| m.confirm_flat = false),
             Cmd::Bin => self.edit(|m| {
                 if m.face().is_some() {
                     m.delete(m.sel);
@@ -660,6 +658,9 @@ impl Session {
                 });
             }),
             Cmd::AllOptions => self.edit(|m| m.all_options = !m.all_options),
+            Cmd::ResetLook => self.edit(|m| {
+                m.editor.apply(None, |c| c.set_look(Default::default()));
+            }),
             Cmd::Addon(i) => {
                 let out = self.edit(|m| m.addons.press(i));
                 // What was removed is checked again if it comes back.
@@ -826,8 +827,8 @@ impl Session {
     }
 
     /// Things dropped on a place of the wheel.
-    pub fn drop_items(&mut self, dropped: &[String], at: Spot) -> Vec<Effect> {
-        self.edit(|model| drop::drop_items(model, dropped, at))
+    pub fn drop_items(&mut self, dropped: &[String], to: Dest) -> Vec<Effect> {
+        self.edit(|model| drop::drop_items(model, dropped, to))
     }
 
     /// A shortcut pressed in a recorder field: Ctrl, Alt, Shift, Windows, and the key.
@@ -879,12 +880,13 @@ impl Session {
         }
     }
 
-    /// A drag rested on the submenu of a slot, which opens.
+    /// A drag rested on a submenu, which opens.
     pub fn rest(&mut self, drag: &Drag) -> Vec<Effect> {
-        if let (true, Some(Target::Spot(Spot::Slot(slot))), Some(model)) =
+        if let (true, Some(Target::Spot(at)), Some(model)) =
             (drag.moving, drag.over, &mut self.model)
+            && model.opens(at)
         {
-            model.ring = Some(slot);
+            model.open(at, true);
         }
         vec![Effect::Refresh]
     }
@@ -897,11 +899,18 @@ impl Session {
                 Carried::New(tile) => self.press(Cmd::Add(tile)),
             };
         }
-        self.edit(|model| match (drag.what, over) {
-            (Carried::New(tile), Some(Target::Spot(to))) => model.add(tile, to),
-            (Carried::Item(from), Some(Target::Spot(to))) => model.move_item(from, to),
-            (Carried::Item(from), Some(Target::Bin)) => model.delete(from),
-            _ => {}
+        self.edit(|model| {
+            let to = match over {
+                Some(Target::Spot(spot)) => Some(Dest::Into(spot)),
+                Some(Target::Gap(spot)) => Some(Dest::Before(spot)),
+                _ => None,
+            };
+            match (drag.what, to) {
+                (Carried::New(tile), Some(to)) => model.add(tile, to),
+                (Carried::Item(from), Some(to)) => model.move_item(from, to),
+                (Carried::Item(from), None) if over == Some(Target::Bin) => model.delete(from),
+                _ => {}
+            }
         })
     }
 
@@ -964,6 +973,22 @@ impl Session {
         let said = lines.join(". ");
         let announce = (said != self.said && !said.is_empty()).then(|| said.clone());
 
+        let mut tray = match model {
+            Some(model) if wheels => form::tray(model.more),
+            _ => Vec::new(),
+        };
+        // "Add" is off while the level it would add to is full.
+        for item in &mut tray {
+            if let Item::Button {
+                cmd: Cmd::AddItem,
+                enabled,
+                ..
+            } = item
+            {
+                *enabled = model.is_some_and(|m| m.level_full().is_none());
+            }
+        }
+
         let view = View {
             title: model.map_or_else(String::new, title),
             status,
@@ -975,15 +1000,19 @@ impl Session {
                 .map(|m| m.editor.can_undo()),
             wheels,
             nav: model.map(form::nav).unwrap_or_default(),
-            tray: match model {
-                Some(model) if wheels => form::tray(model.more),
-                _ => Vec::new(),
-            },
+            tray,
             panel,
             rows,
             row,
             hint: model.map_or_else(String::new, |m| {
-                m.message.as_deref().unwrap_or(form::HINT_LINE).to_owned()
+                let full = m.full_line().map(|full| full.text());
+                let empty = m.level_end() == Spot::Slot(0);
+                m.message
+                    .as_deref()
+                    .or(full)
+                    .or(empty.then_some(form::EMPTY_LINE))
+                    .unwrap_or(form::HINT_LINE)
+                    .to_owned()
             }),
             announce,
         };

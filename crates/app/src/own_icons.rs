@@ -240,10 +240,10 @@ pub fn used(config: &Config, name: &str) -> bool {
         .iter()
         .chain([&config.text])
         .chain(config.apps.iter().map(|app| &app.set))
-        .flat_map(|set| set.slots.iter().flatten())
+        .flat_map(|set| &set.slots)
         .any(|slot| {
             slot.icon == name
-                || matches!(&slot.body, Body::Ring(children) if children.iter().any(|c| c.icon == name))
+                || matches!(&slot.body, Body::Ring(children) if children.iter().flat_map(|c| [c].into_iter().chain(&c.items)).any(|c| c.icon == name))
         })
 }
 
@@ -340,15 +340,19 @@ mod tests {
     fn a_slot_in_any_wheel_counts_as_use() {
         let mut config = whirl_core::defaults::defaults();
         assert!(!used(&config, "own:0123456789abcdef"));
-        let slot = config.text.slots.iter_mut().flatten().next().expect("slot");
+        let slot = config.text.slots.first_mut().expect("slot");
         slot.icon = "own:0123456789abcdef".to_owned();
         assert!(used(&config, "own:0123456789abcdef"));
     }
 
     #[test]
     fn every_library_icon_is_read_and_stays_on_the_grid() {
-        assert_eq!(DRAWINGS.len(), 143);
-        for ((strokes, fills), (name, _)) in DRAWINGS.iter().zip(whirl_core::library_names::LIBRARY)
+        assert_eq!(DRAWINGS.len(), 329);
+        let names = whirl_core::library_names::LIBRARY;
+        for ((strokes, fills), name) in DRAWINGS
+            .iter()
+            .zip(names)
+            .flat_map(|(weights, (name, _))| weights.iter().map(move |drawing| (drawing, name)))
         {
             let mut segments = 0;
             for d in std::iter::once(strokes).chain(*fills) {
@@ -402,13 +406,7 @@ mod tests {
         let name = "own:0123456789abcdef";
         let plain = whirl_core::defaults::defaults();
         let mut editing = plain.clone();
-        let slot = editing
-            .text
-            .slots
-            .iter_mut()
-            .flatten()
-            .next()
-            .expect("slot");
+        let slot = editing.text.slots.first_mut().expect("slot");
         slot.icon = name.to_owned();
         // No file: refused, and none is written.
         assert!(unused(dir.path(), &plain, name).is_err());

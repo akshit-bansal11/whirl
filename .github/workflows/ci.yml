@@ -6,6 +6,7 @@ on:
   push:
     branches: [main, next]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   # release.yml runs all of this as its quality gate.
   workflow_call:
 
@@ -27,7 +28,8 @@ jobs:
   changes:
     name: changes
     # Skipped, and with it all that needs it, on the pull request from next into main.
-    if: ${{ !(github.event_name == 'pull_request' && github.head_ref == 'next' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository) }}
+    # A draft of the branches of the new wheel has the lane of fast.yml instead.
+    if: ${{ !(github.event.pull_request.draft && contains('wheel-ten library-icons icon-motion wheel-editor', github.head_ref)) && !(github.event_name == 'pull_request' && github.head_ref == 'next' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -835,6 +837,41 @@ jobs:
           name: upscale
           path: e2e/out/
 
+  # The real add-ons on Linux, both processors. Upscaling runs on the software Vulkan driver.
+  upscale-linux:
+    name: upscale (real engine, ${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.upscale == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/next' }}
+          shared-key: upscale-linux-${{ matrix.os }}
+          cache-on-failure: true
+
+      - name: Vulkan with a software driver, and what the converter downloads with
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libvulkan1 mesa-vulkan-drivers libgomp1 libcurl4
+
+      - name: Build the converter
+        run: cargo build --locked --release -p whirl-convert
+
+      - name: Download and upscale for real
+        run: bash e2e/upscale-real.sh target/release/whirl-convert
+
   site:
     needs: changes
     if: needs.changes.outputs.site == 'true'
@@ -1053,7 +1090,7 @@ jobs:
     # the one of the push run.
     name: ${{ (github.event_name == 'pull_request' && github.head_ref == 'next' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository) && 'NOT TESTED HERE, the push run of next decides' || 'ci-ok' }}
     if: always()
-    needs: [changes, secrets, core, macos, mac-app, render, ffmpeg, media-unix, linux-app, linux-desktops, convert, convert-unix, convert-oldest, convert-media, audit, shell, link-media, links, shell-lite, site, smoke, installer, installer-macos, installer-linux, checks, upscale]
+    needs: [changes, secrets, core, macos, mac-app, render, ffmpeg, media-unix, linux-app, linux-desktops, convert, convert-unix, convert-oldest, convert-media, audit, shell, link-media, links, shell-lite, site, smoke, installer, installer-macos, installer-linux, checks, upscale, upscale-linux]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

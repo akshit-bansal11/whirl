@@ -97,11 +97,11 @@ impl Collection {
 
 pub(super) fn offers(inputs: &[Kind]) -> Vec<Offer> {
     [
-        ("geojson", "GeoJSON", "Map"),
-        ("kml", "KML", "MapPin"),
-        ("gpx", "GPX", "Route"),
-        ("kmz", "KMZ", "MapPinned"),
-        ("csv", "CSV", "Table"),
+        ("geojson", "GeoJSON", "lib:map"),
+        ("kml", "KML", "lib:location"),
+        ("gpx", "GPX", "lib:route"),
+        ("kmz", "KMZ", "lib:map-location"),
+        ("csv", "CSV", "lib:table"),
     ]
     .into_iter()
     .filter(|(id, _, _)| !inputs.iter().all(|k| k.ext() == *id))
