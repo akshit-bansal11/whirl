@@ -150,7 +150,7 @@ check "Add item adds to the level that is chosen" test "$(jq '.sets[0].slots | l
 shut
 
 echo "== settings: the wheel editor, driven by the mouse"
-jq '.sets[0].slots = (["A", "B", "C"] | map({id: ("drive" + .), label: ., icon: "lib:folder",
+jq '.sets[0].slots = (["A", "B", "C"] | map({id: ("drive-" + ascii_downcase), label: ., icon: "lib:folder",
   body: {action: {kind: "open", target: "https://example.com"}}}))' "$config" >"$work/three.json" &&
   cp "$work/three.json" "$config"
 start_settings
