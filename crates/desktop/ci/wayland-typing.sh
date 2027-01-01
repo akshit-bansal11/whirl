@@ -21,7 +21,6 @@ if [ "$typing" = portal ]; then
 else
   sleep 3
   check "types every character" grep -qxF 'aB äÖü 😀' "$work/typed.text"
-  check "and the line break" grep -qx return "$work/typed.keys"
   echo "move 500 400" >&9
   opened=$(count "painted session=")
   "$bin/whirl" --open
@@ -34,6 +33,33 @@ else
   check "presses the shortcut" grep -qx 'ctrl+shift+t' "$work/typed.keys"
 fi
 "$bin/whirl" --release
+
+echo "== a text of two lines is pasted, and Enter is never pressed"
+sleep 1
+jq '(.sets[0].slots[] | select(.label? == "Type")) |= (.body.action.text = "one\ntwo")' \
+  "$config" > "$config.new" && mv "$config.new" "$config"
+sleep 3
+timeout 10 wl-copy kept-before
+echo "move 500 400" >&9
+sleep 0.3
+opened=$(count "painted session=")
+"$bin/whirl" --open
+check "opens for two lines" seen "painted session=" $((opened + 1))
+sleep 0.7
+onto Type
+sleep 0.5
+"$bin/whirl" --release
+sleep 4
+two_lines() { [[ $(cat "$work/typed.text") == *$'one\ntwo'* ]]; }
+check "both lines arrive" two_lines
+check "by Ctrl+V" grep -qx 'ctrl+v' "$work/typed.keys"
+no_enter() { ! grep -qE '(return|enter|linefeed)$' "$work/typed.keys"; }
+check "and no Enter" no_enter
+# GNOME keeps the pasted text: its clipboard cannot be read this way.
+if [ "${XDG_CURRENT_DESKTOP:-}" != GNOME ]; then
+  clipboard_back() { [ "$(timeout 5 wl-paste -n)" = kept-before ]; }
+  check "the clipboard is put back" clipboard_back
+fi
 kill "$target_pid" 2> /dev/null
 sleep 5
 

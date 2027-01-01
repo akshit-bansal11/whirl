@@ -17,6 +17,8 @@ pub struct Window {
     handle: handle::ZwlrForeignToplevelHandleV1,
     pub program: String,
     pub title: String,
+    /// It has the focus.
+    pub active: bool,
 }
 
 #[derive(Default)]
@@ -68,6 +70,7 @@ impl Dispatch<manager::ZwlrForeignToplevelManagerV1, ()> for State {
                 handle: toplevel,
                 program: String::new(),
                 title: String::new(),
+                active: false,
             });
         }
     }
@@ -92,6 +95,13 @@ impl Dispatch<handle::ZwlrForeignToplevelHandleV1, ()> for State {
             handle::Event::AppId { app_id } => {
                 if let Some(window) = shared.windows.of(toplevel) {
                     window.program = app_id;
+                }
+            }
+            handle::Event::State { state } => {
+                // Numbers of four bytes; 2 is "activated".
+                let active = state.chunks(4).any(|one| one == 2u32.to_ne_bytes());
+                if let Some(window) = shared.windows.of(toplevel) {
+                    window.active = active;
                 }
             }
             handle::Event::Closed => {

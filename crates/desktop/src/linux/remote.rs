@@ -233,7 +233,8 @@ fn ready(clipboard: bool) -> Result<Session, Refused> {
 pub fn type_text(text: &str, clipboard: bool) -> Result<(), Refused> {
     let events: Vec<(u32, bool)> = text
         .chars()
-        .filter(|c| *c != '\r')
+        // Never Enter: a text with line breaks is pasted.
+        .filter(|c| !matches!(c, '\r' | '\n'))
         .flat_map(|c| [(keysym(c), true), (keysym(c), false)])
         .collect();
     press(&ready(clipboard)?, &events)

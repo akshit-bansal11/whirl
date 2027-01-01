@@ -98,6 +98,8 @@ struct Shared {
     clipboard: Option<wl_data_offer::WlDataOffer>,
     /// The files it named when the last wheel went away: an item runs after that.
     copied: Vec<PathBuf>,
+    /// The clipboard, told without the keyboard by the same protocol as `primary`.
+    selection: Option<control::Offer>,
     /// The selected text, where the compositor tells it without the keyboard.
     primary: Option<control::Offer>,
     windows: toplevel::Windows,
@@ -256,6 +258,14 @@ impl Wayland {
             self.changed
                 .wait_timeout_while(shared, CONFIGURE, |s| s.synced != asked),
         );
+    }
+
+    /// The program of the window that has the focus, where the compositor tells.
+    fn front_program(&self) -> Option<String> {
+        self.synced();
+        let shared = self.shared();
+        let front = shared.windows.open.iter().find(|w| w.active);
+        front.map(|w| w.program.clone())
     }
 
     fn overlay(&self) -> Option<(u32, u32)> {

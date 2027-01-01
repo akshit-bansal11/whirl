@@ -133,7 +133,8 @@ impl Wayland {
     pub(super) fn type_text(&self, text: &str) -> bool {
         let presses: Vec<(u32, u32)> = text
             .chars()
-            .filter(|c| *c != '\r')
+            // Never Enter: a text with line breaks is pasted.
+            .filter(|c| !matches!(c, '\r' | '\n'))
             .map(|c| (keysym(c), 0))
             .collect();
         self.type_presses(&presses)
