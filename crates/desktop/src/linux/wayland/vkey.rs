@@ -34,11 +34,34 @@ pub fn keysym(c: char) -> u32 {
     }
 }
 
-/// A keymap in which the key numbered `n + 1` (by evdev) gives `keys[n]`.
-fn keymap(keys: &[u32]) -> String {
+/// Where a to z are on a keyboard, by evdev.
+#[rustfmt::skip]
+const LETTERS: [u32; 26] = [
+    30, 48, 46, 32, 18, 33, 34, 35, 23, 36, 37, 38, 50, 49, 24, 25, 16, 19, 31, 20, 22, 47, 17,
+    45, 21, 44,
+];
+
+/// The number (by evdev) of each of `keys`. In a shortcut a letter is where a keyboard has it,
+/// since a program may go by the place: GTK does not paste on Ctrl and a `v` that is elsewhere.
+fn places(keys: &[u32], shortcut: bool) -> Vec<u32> {
+    let letter = |sym: u32| {
+        let at = usize::try_from(sym.checked_sub(u32::from('a'))?).ok()?;
+        LETTERS.get(at).copied().filter(|_| shortcut)
+    };
+    // The others of a shortcut are kept clear of the letters.
+    let first = if shortcut { 100 } else { 1 };
+    (first..)
+        .zip(keys)
+        .map(|(next, &sym)| letter(sym).unwrap_or(next))
+        .collect()
+}
+
+/// A keymap in which the key numbered `code` (by evdev) gives `sym`, for each `(code, sym)`.
+fn keymap(keys: &[(u32, u32)]) -> String {
     let mut codes = String::new();
     let mut symbols = String::new();
-    for (n, sym) in keys.iter().enumerate() {
+    for &(code, sym) in keys {
+        let n = code - 1;
         // XKB's numbers are evdev's and eight more.
         let _ = writeln!(codes, "<K{n}> = {};", n + 9);
         let _ = writeln!(symbols, "key <K{n}> {{ [ 0x{sym:x} ] }};");
@@ -74,7 +97,9 @@ fn press(wayland: &Wayland, keyboard: &ZwpVirtualKeyboardV1, presses: &[(u32, u3
             keys.push(sym);
         }
     }
-    let map = keymap(&keys);
+    let places = places(&keys, presses.iter().any(|&(_, mods)| mods != 0));
+    let placed: Vec<(u32, u32)> = places.iter().copied().zip(keys.iter().copied()).collect();
+    let map = keymap(&placed);
     let size = u32::try_from(map.len() + 1).ok()?;
     let mut file = memory(u64::from(size)).ok()?;
     file.write_all(map.as_bytes()).ok()?;
@@ -82,7 +107,7 @@ fn press(wayland: &Wayland, keyboard: &ZwpVirtualKeyboardV1, presses: &[(u32, u3
     wayland.synced();
     thread::sleep(SETTLE);
     for (time, &(sym, mods)) in (0u32..).step_by(2).zip(presses) {
-        let code = u32::try_from(keys.iter().position(|&k| k == sym)?).ok()? + 1;
+        let code = places[keys.iter().position(|&k| k == sym)?];
         keyboard.modifiers(mods, 0, 0, 0);
         keyboard.key(time, code, 1);
         keyboard.key(time + 1, code, 0);
@@ -157,7 +182,10 @@ mod tests {
     fn a_keymap_of_the_keys_needed() {
         assert_eq!(keysym('\u{fc}'), 0xfc);
         assert_eq!(keysym('\u{1f600}'), 0x0101_f600);
-        let map = keymap(&[0x61, 0xff0d]);
+        assert_eq!(places(&[0x61, 0xff0d], false), [1, 2]);
+        // Ctrl+V and Return in a shortcut.
+        assert_eq!(places(&[0x76, 0xff0d], true), [47, 101]);
+        let map = keymap(&[(1, 0x61), (2, 0xff0d)]);
         assert!(map.contains("<K1> = 10;"));
         assert!(map.contains("key <K1> { [ 0xff0d ] };"));
         assert_eq!(modifiers(&[0x11, 0x10]), 5);
