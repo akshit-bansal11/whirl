@@ -229,7 +229,8 @@ check "a submenu from the row of new items" deep '.sets[0].slots | length == 5'
 drag "$(item Command)" "$(item Submenu)"
 check "an item is dragged into the submenu" deep '[.sets[0].slots[].body.ring // empty | .[].label] | index("Command") != null'
 shot settings-editor-submenu
-drag "$(sub Command)" "$(between "$(item A)" "$(item B)")"
+# B and C are neighbours here; A and B are not once the submenu sits between them.
+drag "$(sub Command)" "$(between "$(item B)" "$(item C)")"
 check "and out of it again" deep '[.sets[0].slots[].label] | index("Command") != null'
 "$poke" tap:6:$cmd sleep:1500
 check "undo puts it back" deep '[.sets[0].slots[].label] | index("Command") == null'

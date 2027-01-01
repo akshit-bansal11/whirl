@@ -114,6 +114,8 @@ pub(super) fn decorate(win: &Win, column: usize, view: &AnyObject, item: &Item) 
             let face = s.model().and_then(Model::face)?;
             Some(face.icon.to_owned())
         });
+        // Only a picture is on it, so its name has to be said.
+        controls::name(view, "Change icon");
         if let Some(icon) = icon {
             let ink = if dark { 0xf2f4f8 } else { 0x14181f };
             set_image(view, glyph(win, &icon, 28, ink).as_ref());
