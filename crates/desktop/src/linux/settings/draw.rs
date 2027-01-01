@@ -20,7 +20,7 @@ use super::widgets::Widgets;
 pub struct Palette {
     pub background: u32,
     card: u32,
-    text: u32,
+    pub text: u32,
     hint: u32,
     error: u32,
     soft: u32,

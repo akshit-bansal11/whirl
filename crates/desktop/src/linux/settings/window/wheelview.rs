@@ -191,11 +191,7 @@ impl Win {
 
     /// The wheel was painted: while its items slide, another frame is due.
     pub(super) fn next_frame(&mut self) {
-        self.editing.frame_at = self
-            .editing
-            .wheel
-            .moving()
-            .then(|| Instant::now() + FRAME);
+        self.editing.frame_at = self.editing.wheel.moving().then(|| Instant::now() + FRAME);
     }
 
     fn answer(&self, kind: Atom, data: [u32; 5]) {
@@ -208,7 +204,15 @@ impl Win {
 
     /// Whether a drop at the pointer would be taken: on the wheel, or on the icon button.
     fn takes(&self, at: (i32, i32)) -> bool {
-        let icon = self.control(2, |i| matches!(i, Item::Button { cmd: Cmd::Icons, .. }));
+        let icon = self.control(2, |i| {
+            matches!(
+                i,
+                Item::Button {
+                    cmd: Cmd::Icons,
+                    ..
+                }
+            )
+        });
         self.under(at, None).is_some_and(|t| t.dest().is_some())
             || icon.is_some_and(|r| inside(r, at.0, at.1))
     }
@@ -327,7 +331,10 @@ impl Win {
         put("row0", point(0.0, 0.0));
         for i in 0..slots {
             let step = 360.0 / slots as f64;
-            put(&format!("row{}", i + 1), point((HUB + RING) / 2.0, i as f64 * step));
+            put(
+                &format!("row{}", i + 1),
+                point((HUB + RING) / 2.0, i as f64 * step),
+            );
             let between = (i as f64 - 0.5) * step;
             put(&format!("gap{i}"), point((HUB + RING) / 2.0, between));
         }
