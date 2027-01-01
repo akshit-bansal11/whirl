@@ -81,31 +81,3 @@ jobs:
   # Built, installed, started and removed by the same steps as a release.
   build:
     uses: ./.github/workflows/build.yml
-
-  # Temporary: the frame times of two commits on one machine.
-  speed:
-    name: speed compare
-    runs-on: windows-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-      - name: Alternate before and after
-        shell: bash
-        run: |
-          before=ace8c4e5c3889a4b886180bbf2312135b9c55cb6
-          after=0785f30ad31209308f262d128a35461c65ec117d
-          for c in "$before" "$after"; do
-            git fetch -q --depth 1 origin "$c"
-            git worktree add -q "../at-${c:0:7}" "$c"
-          done
-          for turn in 1 2 3 4; do
-            for c in "$before" "$after"; do
-              (cd "../at-${c:0:7}" && cargo test -q --locked -p whirl the_largest_look_costs >/dev/null 2>&1 || echo "test failed")
-              echo "== ${c:0:7} turn $turn"
-              cat "../at-${c:0:7}/target/pictures/look-speed.txt"
-            done
-          done

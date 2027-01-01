@@ -566,6 +566,14 @@ pub fn slot_label_sized(a0: f64, a1: f64, label: &str, sizes: Sizes, width: Meas
     let fitted = shrink(label, sizes, width, |text, more, font, width| {
         slot_place((a0, a1), (text, more), font, icon, sizes, width)
     });
+    // At the usual size a name of two words that would be cut may be whole further in or out.
+    if sizes.usual()
+        && let Some(at) = &fitted
+        && format!("{} {}", at.text, at.more).trim_end() != label
+        && let Some(whole) = slot_moved((a0 + a1) / 2.0, (a0, a1), label, width)
+    {
+        return whole;
+    }
     fitted.unwrap_or_else(|| {
         let font = if sizes.usual() {
             FONTS[0]
@@ -581,6 +589,19 @@ pub fn slot_label_sized(a0: f64, a1: f64, label: &str, sizes: Sizes, width: Meas
             icon,
             sizes,
         )
+    })
+}
+
+/// A name of two words on two lines, moved along the middle of the slot until all of it is inside.
+fn slot_moved(mid: f64, (a0, a1): (f64, f64), label: &str, width: Measure<'_>) -> Option<Fitted> {
+    let sizes = Sizes::default();
+    FONTS.into_iter().find_map(|font| {
+        let (a, b) = halves(label, font, &mut *width)?;
+        (1..=40).find_map(|step| {
+            let out = f64::from((step + 1) / 2) * if step % 2 == 0 { -1.0 } else { 1.0 };
+            let at = slot_at(mid, out, (&a, &b), font, SLOT_ICON, sizes);
+            slot_holds(&at, a0, a1, &mut *width).then_some(at)
+        })
     })
 }
 
@@ -1082,6 +1103,17 @@ mod tests {
             child_holds(at, a0, a1, &mut text_width),
             "{a0} {a1}: {at:?}"
         );
+    }
+
+    #[test]
+    fn a_name_of_two_words_is_whole_in_every_one_of_ten_places() {
+        for i in 0..SLOTS {
+            let (a0, a1) = slot_angles(i, SLOTS);
+            let at = slot_label(a0, a1, "Even loudness", &mut text_width);
+            assert_slot(&at, a0, a1);
+            let shown = format!("{} {}", at.text, at.more);
+            assert_eq!(shown.trim_end(), "Even loudness", "{i}");
+        }
     }
 
     #[test]
