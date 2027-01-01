@@ -396,7 +396,7 @@ mod download_tests {
         let media = fake(
             &dir,
             "whirl-media",
-            "for last; do :; done\necho made > \"$last\"\nchmod a-w \"$(dirname \"$last\")/..\"",
+            "for last; do :; done\necho made > \"$last\"\n/bin/chmod a-w \"${last%/*}/..\"",
         );
         let tools = Tools {
             qjs: ytdlp.clone(),
