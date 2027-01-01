@@ -15,6 +15,8 @@ export XDG_RUNTIME_DIR=$work/run NO_AT_BRIDGE=1 LIBGL_ALWAYS_SOFTWARE=1
 mkdir -p "$XDG_RUNTIME_DIR" "$XDG_DATA_HOME/applications"
 chmod 700 "$XDG_RUNTIME_DIR"
 unset DISPLAY WAYLAND_DISPLAY WHIRL_BACKEND SWAYSOCK
+# Where X servers put their sockets: a container has no such folder, and KWin needs it.
+mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix
 printf '[Desktop Entry]\nType=Application\nName=Whirl\nExec=%s\n' "$bin/whirl" \
   > "$XDG_DATA_HOME/applications/io.github.akshit-bansal11.whirl.desktop"
 log=$XDG_DATA_HOME/whirl/logs/whirl.log
