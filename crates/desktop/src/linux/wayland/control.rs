@@ -78,11 +78,9 @@ impl Offer {
 impl Control {
     /// None where the compositor has neither.
     pub fn bind(list: &GlobalList, seat: &WlSeat, queue: &QueueHandle<State>) -> Option<Self> {
-        if let Ok(manager) = list.bind::<ext_data_control_manager_v1::ExtDataControlManagerV1, _, _>(
-            queue,
-            1..=1,
-            (),
-        ) {
+        if let Ok(manager) = list
+            .bind::<ext_data_control_manager_v1::ExtDataControlManagerV1, _, _>(queue, 1..=1, ())
+        {
             let device = manager.get_data_device(seat, queue, ());
             return Some(Self::Ext(manager, device));
         }
@@ -97,12 +95,14 @@ impl Control {
         match self {
             Self::Ext(manager, device) => {
                 let source = manager.create_data_source(queue, text);
-                TEXT.iter().for_each(|kind| source.offer((*kind).to_owned()));
+                TEXT.iter()
+                    .for_each(|kind| source.offer((*kind).to_owned()));
                 device.set_selection(Some(&source));
             }
             Self::Wlr(manager, device) => {
                 let source = manager.create_data_source(queue, text);
-                TEXT.iter().for_each(|kind| source.offer((*kind).to_owned()));
+                TEXT.iter()
+                    .for_each(|kind| source.offer((*kind).to_owned()));
                 device.set_selection(Some(&source));
             }
         }
