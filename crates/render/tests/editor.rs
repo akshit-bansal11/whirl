@@ -68,6 +68,8 @@ fn the_edited_wheel_is_drawn() {
         save(&mut renderer, &format!("{count}"), &model(count), None);
     }
     let mut open = submenu(10);
+    open.select(Spot::Slot(1), false);
+    open.select(Spot::Slot(1), true);
     open.select(Spot::Child(1, 2), false);
     save(&mut renderer, "submenu-10", &open, None);
 
@@ -80,7 +82,9 @@ fn the_edited_wheel_is_drawn() {
         };
         third.add(Tile::Command, to);
     }
-    third.select(Spot::Sub(1, 1, 0), false);
+    third.select(Spot::Slot(1), false);
+    third.select(Spot::Slot(1), true);
+    third.select(Spot::Child(1, 1), true);
     save(&mut renderer, "third", &third, None);
 
     // A drag between the second item and the third.
