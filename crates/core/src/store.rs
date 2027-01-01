@@ -126,7 +126,7 @@ fn replace(
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
         let backup = dir.join(format!("config.broken-{seconds}.json"));
-        fs::copy(&current, backup).map_err(|e| vec![format!("backup failed: {e}")])?;
+        copy_private(&current, &backup).map_err(|e| vec![format!("backup failed: {e}")])?;
     }
     keep_old(dir).map_err(|e| vec![format!("backup failed: {e}")])?;
     match write(dir, &bytes, expected) {
@@ -165,7 +165,7 @@ fn keep_old(dir: &Path) -> Result<(), String> {
         return Ok(());
     };
     let temp = dir.join("config.before-1-to-10.json.tmp");
-    let written = File::create(&temp).and_then(|mut file| {
+    let written = create_private(&temp).and_then(|mut file| {
         file.write_all(&bytes)?;
         file.sync_all()
     });
@@ -210,12 +210,58 @@ fn encode(config: &Config) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
+/// A new file that only this user can read, from the first moment on: the settings hold texts of
+/// theirs. On Windows the folder sees to that.
+fn create_private(path: &Path) -> io::Result<File> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        // One that is there would keep the rights it has. A failure shows when it is made.
+        let _ = fs::remove_file(path);
+        fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(path)
+    }
+    #[cfg(not(unix))]
+    {
+        File::create(path)
+    }
+}
+
+fn copy_private(from: &Path, to: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        let mut source = File::open(from)?;
+        io::copy(&mut source, &mut create_private(to)?).map(drop)
+    }
+    #[cfg(not(unix))]
+    {
+        fs::copy(from, to).map(drop)
+    }
+}
+
+/// Takes the other users' rights from the settings files an older build left.
+fn tighten(dir: &Path) {
+    #[cfg(unix)]
+    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let ours = entry.file_name().to_string_lossy().starts_with("config.");
+        if ours && entry.file_type().is_ok_and(|kind| kind.is_file()) {
+            let _ = fs::set_permissions(entry.path(), fs::Permissions::from_mode(0o600));
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = dir;
+}
+
 /// With `expected`, the file must still hold that just before it is replaced.
 fn write(dir: &Path, bytes: &[u8], expected: Option<&Option<Vec<u8>>>) -> Result<(), String> {
     let text = |e: io::Error| e.to_string();
     fs::create_dir_all(dir).map_err(text)?;
     let temp = dir.join("config.json.tmp");
-    let mut file = File::create(&temp).map_err(text)?;
+    let mut file = create_private(&temp).map_err(text)?;
     file.write_all(bytes).map_err(text)?;
     file.sync_all().map_err(text)?;
     drop(file);
@@ -224,6 +270,7 @@ fn write(dir: &Path, bytes: &[u8], expected: Option<&Option<Vec<u8>>>) -> Result
         let _ = fs::remove_file(temp);
         return Err(CHANGED.to_string());
     }
+    tighten(dir);
     // Replaces an existing file, on Windows too.
     fs::rename(temp, dir.join(FILE)).map_err(text)
 }
@@ -309,6 +356,33 @@ mod tests {
         assert_eq!(loaded.bytes, None);
         assert!(loaded.problem.is_some());
         assert!(dir.path().join(FILE).is_dir());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn only_the_user_can_read_the_settings_and_their_copies() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join(FILE);
+        let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        let open = |path: &Path| {
+            fs::write(path, b"{ old").unwrap();
+            fs::set_permissions(path, fs::Permissions::from_mode(0o644)).unwrap();
+        };
+        save(dir.path(), &defaults()).unwrap();
+        assert_eq!(mode(&file), 0o600);
+        let earlier = dir.path().join(BEFORE_TEN);
+        open(&earlier);
+        open(&file);
+        save(dir.path(), &defaults()).unwrap();
+        assert_eq!(mode(&file), 0o600);
+        assert_eq!(mode(&earlier), 0o600);
+        let copy = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .find(|path| path.to_string_lossy().contains("config.broken-"))
+            .unwrap();
+        assert_eq!(mode(&copy), 0o600);
     }
 
     #[test]
