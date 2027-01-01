@@ -18,7 +18,7 @@ use whirl_core::config::Config;
 use whirl_core::convert::Setting;
 use whirl_core::picture_icon::What;
 
-use super::super::sys::{Id, ns, text};
+use super::super::sys::{Id, items, ns, text};
 use super::super::{files, hotkey, shell};
 use super::login;
 use crate::icons;
@@ -58,6 +58,24 @@ pub(super) fn display_name(path: &str) -> Option<String> {
 /// What an app wheel is compared with: the app's name in lower case.
 fn wheel_name(path: &str) -> Option<String> {
     display_name(path).map(|name| name.to_lowercase())
+}
+
+/// The font families of the computer, by name, without the system's hidden ones.
+fn families() -> Vec<String> {
+    autoreleasepool(|_| {
+        // SAFETY: reads the list of the shared font manager.
+        let all: Id = unsafe {
+            let manager: Id = msg_send![class!(NSFontManager), sharedFontManager];
+            msg_send![manager, availableFontFamilies]
+        };
+        let mut names: Vec<String> = items(all)
+            .into_iter()
+            .filter_map(text)
+            .filter(|name| !name.starts_with('.'))
+            .collect();
+        names.sort_by_cached_key(|name| name.to_lowercase());
+        names
+    })
 }
 
 /// The apps below `roots`, by name. An app's own folder is not looked into.
@@ -158,6 +176,10 @@ impl App for MacSettings {
         wheel_name(path)
     }
 
+    fn fonts(&self) -> Option<Vec<String>> {
+        Some(families())
+    }
+
     fn own_icons(&self) -> Vec<Icon> {
         icons::own(files::icons())
     }
@@ -205,6 +227,13 @@ impl App for MacSettings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_fonts_of_the_computer_are_listed() {
+        let fonts = families();
+        assert!(fonts.iter().any(|name| name == "Helvetica"), "{fonts:?}");
+        assert!(!fonts.iter().any(|name| name.starts_with('.')));
+    }
 
     #[test]
     fn an_app_wheel_is_for_the_name_of_the_app() {

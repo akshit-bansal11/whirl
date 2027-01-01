@@ -32,7 +32,7 @@ memory() { # <when>: prints both figures, leaves them in rss and print
   print=$(footprint -p "$pid" 2>/dev/null | grep -oE 'Footprint: [0-9.]+ [KMG]B' | head -1)
   echo "memory $1: rss=${rss}MB $print"
 }
-# A first start, straight into the window. Its arguments are read as settings of the app.
+# A first start, straight into the window.
 start_settings() {
   local n
   kill_app
@@ -52,7 +52,7 @@ echo "== settings: every page, light and dark"
 use "$pristine_target"
 for mode in light dark; do
   if [ "$mode" = dark ]; then
-    start_settings -AppleInterfaceStyle Dark
+    start_settings --e2e-dark
   else
     start_settings
   fi
@@ -61,6 +61,8 @@ for mode in light dark; do
   click 'Wheel: ' && named wheel-name
   click '+ New wheel' && named new-wheel
   click General && named general
+  "$poke" move:700:400 scroll:-60
+  named general-look
   click Converter && sleep 2 && named converter
   check "$mode: no Add-ons page" bash -c "! '$poke' ax $pid at Add-ons >/dev/null"
   check "$mode: Command+W closes" shut
@@ -92,7 +94,7 @@ click 'Wheel: Renamed'
 check "Command+Z restores the name" test "$(jq -r '.sets[0].name' "$config")" = "$before"
 
 echo "== settings: a wrong value is refused, and closing asks"
-slot=$(ax dump | grep -m1 -oE 'name="Slot [0-9], Snip[^"]*"' | sed 's/name="//; s/"$//')
+slot=$(ax dump | grep -m1 -oE 'name="Item [0-9]+ of [0-9]+, Snip[^"]*"' | sed 's/name="//; s/"$//')
 click "$slot"
 click Address AXTextField
 cp "$config" "$work/kept.json"
@@ -110,6 +112,60 @@ n=$(closed)
 click 'Close without saving'
 check "Close without saving closes" more 'settings window closed' "$n"
 check "and the file is still the old one" cmp "$config" "$work/kept.json"
+
+echo "== settings: three levels, add, move, delete, into a submenu and back"
+# The names of the first item of the wheel and of all that is in it, in order.
+first_item() { jq -r '[.sets[0].slots[0] | .. | objects | .label? // empty] | join(",")' "$config"; }
+use "$pristine_target"
+start_settings
+click 'Item 1 of'
+click 'Submenu item 1 of'
+click 'Make it a submenu'
+"$poke" sleep:1500
+check "a second-level item becomes a submenu" test "$(first_item)" = Apps,TextEdit,TextEdit,Calc,Terminal,Tasks,Finder
+click 'Third level item 1 of'
+click Website AXButton
+"$poke" sleep:1500
+check "the row below adds on the third level" test "$(first_item)" = Apps,TextEdit,TextEdit,Website,Calc,Terminal,Tasks,Finder
+shot settings-levels
+named levels
+click 'Third level item 2 of'
+"$poke" tap:126:$opt sleep:1500
+check "Option+Up moves it" test "$(first_item)" = Apps,TextEdit,Website,TextEdit,Calc,Terminal,Tasks,Finder
+"$poke" tap:51:0 sleep:1500
+check "Backspace deletes it" test "$(first_item)" = Apps,TextEdit,TextEdit,Calc,Terminal,Tasks,Finder
+# Left goes out to the item of the second level, which can be a single item again.
+"$poke" tap:123:0 sleep:800
+click 'Make it a single item'
+"$poke" sleep:1500
+check "and a single item again" test "$(first_item)" = Apps,TextEdit,Calc,Terminal,Tasks,Finder
+click 'Item 1 of'
+click 'Make it a single item' || true
+check "a full submenu is asked about first" there 'Remove the rest'
+shot settings-flatten
+click 'Keep the submenu'
+click 'Add item'
+"$poke" sleep:1500
+check "Add item adds to the level that is chosen" test "$(jq '.sets[0].slots | length' "$config")" = 9
+shut
+
+echo "== settings: the look"
+use "$pristine_target"
+start_settings
+click General
+"$poke" move:700:400 scroll:-60
+for name in Font 'Font size' 'Wheel size' 'Icon size' 'Icon weight'; do
+  check "the look has $name" there "$name" AXPopUpButton
+done
+shot settings-look
+click 'Icon weight' AXPopUpButton
+# One down from "Normal" is "Bold".
+"$poke" tap:125:0 sleep:300 tap:36:0 sleep:1500
+check "the icon weight is saved" jq -e '.. | strings | select(ascii_downcase == "bold")' "$config"
+click 'Reset look'
+"$poke" sleep:1500
+check "Reset look takes it back" bash -c "! jq -e '.. | strings | select(ascii_downcase == \"bold\")' '$config'"
+shut
 
 echo "== settings: the shortcut is recorded"
 show

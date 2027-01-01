@@ -354,17 +354,19 @@ impl Model {
 
     /// Selects what a row of [`Model::rows`] names, for a window that shows the rows as a list.
     pub fn select_row(&mut self, row: usize) {
-        let slots = 8;
-        match row {
-            0 => {
-                self.new_wheel = None;
-                self.hub = true;
-            }
-            _ if row <= slots => self.select(Spot::Slot(row - 1), true),
-            _ => {
-                if let Some(slot) = self.ring {
-                    self.select(Spot::Child(slot, row - slots - 1), false);
-                }
+        let items = editor::len_of(self.config(), &self.wheel, Spot::Slot(0));
+        if row == 0 {
+            self.new_wheel = None;
+            self.hub = true;
+        } else if row <= items {
+            self.select(Spot::Slot(row - 1), true);
+        } else if let Some(slot) = self.ring {
+            let at = row - items - 1;
+            match self.sub {
+                None => self.select(Spot::Child(slot, at), true),
+                // The item whose third level shows, then that level.
+                Some(child) if at == 0 => self.select(Spot::Child(slot, child), true),
+                Some(child) => self.select(Spot::Sub(slot, child, at - 1), false),
             }
         }
     }

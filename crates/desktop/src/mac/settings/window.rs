@@ -19,12 +19,12 @@ use whirl_app::session::AppState;
 use whirl_app::settings::App as _;
 use whirl_app::settings_ui::form::{self, Cmd, Field, Item, Style, Tile, Value};
 use whirl_app::settings_ui::layout::{self, Font, Kind, Measure as _, Rect};
-use whirl_app::settings_ui::session::{Effect, Pick, Session, Work};
+use whirl_app::settings_ui::session::{Effect, Keyboard, Pick, Session, Work};
 use whirl_app::settings_ui::wheel::keys;
 
 use super::super::sys::{Id, after, guard, ns, on_main, text};
 use super::super::{hotkey, ui};
-use super::app::{MacSettings, display_name};
+use super::app::MacSettings;
 use super::controls::{self, Ink, Look, Obj, Ruler, add, hide, place, set_text};
 
 const NAV: usize = 0;
@@ -40,8 +40,9 @@ const RELOAD: usize = 1;
 const KEEP: usize = 2;
 const DISCARD: usize = 3;
 
-/// Said instead of the shared hint, which speaks of dragging.
-const HINT: &str = "Choose a place, then add to it from the row below.";
+/// Said instead of the shared hints, which speak of dragging.
+const HINT: &str = "Choose an item. The row below adds to its level.";
+const EMPTY: &str = "This wheel is empty. Add an item from the row below.";
 
 /// A control of a column, and what it was made for.
 type Key = ((u8, Option<Field>, Option<Cmd>), u32);
@@ -237,11 +238,6 @@ fn pick(win: &Rc<Win>, folder: bool, then: Pick) {
             let Some(then) = then.borrow_mut().take() else {
                 return;
             };
-            // An app wheel is for the name of a program, not for its bundle.
-            let path = match (&then, path) {
-                (Pick::Program, Some(path)) => display_name(&path),
-                (_, path) => path,
-            };
             on_main(move || {
                 with(|win| {
                     win.sheet.set(false);
@@ -313,6 +309,11 @@ fn panel_items(items: Vec<Item>) -> Vec<Item> {
         })
         .map(|item| match item {
             Item::Label(label) if label == "Steps, drag to reorder" => Item::Label("Steps".into()),
+            Item::Hint(hint) => Item::Hint(
+                hint.replace(", or drag something from the row below the wheel here", "")
+                    .replace(", or drop new ones there", "")
+                    .replace("on the outer ring", "in the list"),
+            ),
             item => item,
         })
         .collect()
@@ -358,10 +359,7 @@ fn make(win: &Win, column: usize, item: &Item) -> Obj {
         Item::Label(_) | Item::Hint(_) => controls::label(Font::Body, Ink::Quiet),
         Item::Error(_) => controls::label(Font::Body, Ink::Error),
         Item::Title { .. } | Item::Status { .. } => controls::label(Font::Body, Ink::Plain),
-        Item::Edit {
-            field: Field::Shortcut | Field::Keys | Field::StepKeys(_),
-            ..
-        } => controls::recorder(),
+        Item::Edit { field, .. } if field.is_recorder() => controls::recorder(),
         Item::Edit { lines, .. } => controls::field(*lines, target),
         Item::Choice { .. } | Item::Steps { .. } => controls::popup(target),
         Item::Check { .. } => controls::button(Look::Check, target),
@@ -373,8 +371,9 @@ fn make(win: &Win, column: usize, item: &Item) -> Obj {
             };
             controls::button(look, target)
         }
-        // The icon grid is not opened here.
-        Item::Grid { .. } => controls::flipped(),
+        // The icon grid is not opened here, and the preview of the look is not drawn yet: its
+        // place is kept.
+        Item::Grid { .. } | Item::Preview => controls::flipped(),
         Item::Progress { .. } => controls::progress(),
     }
 }
@@ -418,7 +417,7 @@ fn update(view: &AnyObject, item: &Item) {
         Item::Progress { permille, .. } => unsafe {
             let _: () = msg_send![view, setDoubleValue: f64::from(*permille)];
         },
-        Item::Grid { .. } => {}
+        Item::Grid { .. } | Item::Preview => {}
     }
 }
 
@@ -480,7 +479,7 @@ fn sync(win: &Win, at: usize, column: &mut Column, items: Vec<Item>) {
 }
 
 /// Places a column's controls inside `at`.
-fn arrange(column: &Column, kind: Kind, at: Rect, ruler: &Ruler) {
+fn arrange(column: &Column, kind: Kind, indented: bool, at: Rect, ruler: &Ruler) {
     let laid = layout::column(kind, &column.items, at.w, at.h, ruler);
     place(&column.scroll, at);
     place(
@@ -522,6 +521,18 @@ fn arrange(column: &Column, kind: Kind, at: Rect, ruler: &Ruler) {
                 rect.h = 26;
             }
             Item::Steps { .. } => rect.h = 26,
+            // A row of a submenu is set in, and one of the third level further.
+            Item::Button { text, .. } if indented => {
+                let by = if text.starts_with("Third level") {
+                    40
+                } else if text.starts_with("Submenu") {
+                    20
+                } else {
+                    0
+                };
+                rect.x += by;
+                rect.w -= by;
+            }
             _ => {}
         }
         place(view, rect);
@@ -554,8 +565,8 @@ fn lay_out(win: &Win) {
         place(&win.buttons[KEEP], at.keep);
         place(&win.buttons[DISCARD], at.discard);
     }
-    arrange(&columns[NAV], Kind::Nav, at.nav, &win.ruler);
-    arrange(&columns[PANEL], Kind::Panel, at.panel, &win.ruler);
+    arrange(&columns[NAV], Kind::Nav, false, at.nav, &win.ruler);
+    arrange(&columns[PANEL], Kind::Panel, false, at.panel, &win.ruler);
     for view in [&columns[ROWS].scroll, &columns[TRAY].scroll, &win.hint] {
         hide(view, !wheels);
     }
@@ -566,8 +577,8 @@ fn lay_out(win: &Win) {
     let tray = layout::column(Kind::Tray, &columns[TRAY].items, at.tray.w, 400, &win.ruler);
     let at = frame(tray.height);
     place(&win.hint, at.hint);
-    arrange(&columns[ROWS], Kind::Nav, at.canvas, &win.ruler);
-    arrange(&columns[TRAY], Kind::Tray, at.tray, &win.ruler);
+    arrange(&columns[ROWS], Kind::Nav, true, at.canvas, &win.ruler);
+    arrange(&columns[TRAY], Kind::Tray, false, at.tray, &win.ruler);
 }
 
 /// Tab goes through the columns as they are read, then the buttons above them.
@@ -631,10 +642,10 @@ fn refresh(win: &Rc<Win>) {
     hide(&win.buttons[DISCARD], !view.asking);
     set_text(
         &win.hint,
-        if view.hint == form::HINT_LINE {
-            HINT
-        } else {
-            &view.hint
+        match view.hint.as_str() {
+            form::HINT_LINE => HINT,
+            form::EMPTY_LINE => EMPTY,
+            hint => hint,
         },
     );
     win.shown.set((view.wheels, view.asking));
@@ -712,7 +723,11 @@ fn pressed(win: &Rc<Win>, sender: &AnyObject) {
     };
     match done {
         Done::Press(cmd) => act(win, |session| session.press(cmd)),
-        Done::Row(row) => act(win, |session| session.edit(|model| model.select_row(row))),
+        // The row keeps the keyboard, so that the arrows go on from it.
+        Done::Row(row) => {
+            act(win, |session| session.edit(|model| model.select_row(row)));
+            perform(win, Effect::FocusWheel);
+        }
         Done::Change(field, at) => {
             act(win, |session| session.change(field, Value::Index(at)));
             if field == Field::Autostart {
@@ -819,18 +834,24 @@ fn wheel_key(win: &Rc<Win>, event: Id) -> bool {
     // SAFETY: a key event.
     let (code, flags): (u16, usize) =
         unsafe { (msg_send![event, keyCode], msg_send![event, modifierFlags]) };
+    // Option moves the item, as Ctrl does on Windows: macOS keeps Ctrl with the arrows.
+    let moving = flags & (1 << 19) != 0;
+    // The keys are those of a wheel. In a list, Up and Down choose, Right goes into a submenu
+    // and Left out of it; with Option, Right puts the item into a submenu beside it and Left
+    // takes it out.
     let key = match code {
-        123 => keys::LEFT,
-        124 => keys::RIGHT,
-        125 => keys::DOWN,
-        126 => keys::UP,
+        126 => keys::LEFT,
+        125 => keys::RIGHT,
+        124 if moving => keys::PAGE_DOWN,
+        124 => keys::ENTER,
+        123 if moving => keys::PAGE_UP,
+        123 => keys::DOWN,
         115 => keys::HOME,
         // Backspace and forward Delete.
         51 | 117 => keys::DELETE,
         _ => return false,
     };
-    // Option moves the item, as Ctrl does on Windows: macOS keeps Ctrl with the arrows.
-    act(win, |session| session.key(key, flags & (1 << 19) != 0));
+    act(win, |session| session.key(key, moving));
     later(|win| {
         perform(win, Effect::FocusWheel);
     });
@@ -875,7 +896,9 @@ extern "C-unwind" fn text_changed(_: *mut AnyObject, _: Sel, notification: Id) {
 extern "C-unwind" fn text_ended(_: *mut AnyObject, _: Sel, _: Id) {
     guard(|| {
         with(|win| {
-            act(win, Session::field_left);
+            // AppKit leaves a field being edited alone when another program takes over, so
+            // one that ends was left.
+            act(win, |session| session.field_left(Keyboard::Ours(None)));
             // The field shows what was kept.
             later(refresh);
         });
@@ -1130,6 +1153,12 @@ fn create(app: &AppState) -> Rc<Win> {
         let _: () = msg_send![&*window, setContentView: &*content];
         let _: () = msg_send![&*window, setDelegate: &*target];
         let _: () = msg_send![&*window, center];
+        #[cfg(feature = "e2e")]
+        if std::env::args_os().any(|arg| arg == "--e2e-dark") {
+            let dark: Id = msg_send![class!(NSAppearance),
+                appearanceNamed: &*ns("NSAppearanceNameDarkAqua")];
+            let _: () = msg_send![&*window, setAppearance: dark];
+        }
         (target, window)
     };
     let title = controls::label(Font::Heading, Ink::Plain);

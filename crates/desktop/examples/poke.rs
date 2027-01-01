@@ -27,6 +27,7 @@ mod mac {
         fn CGEventCreateMouseEvent(source: Ref, kind: u32, at: NSPoint, button: u32) -> Ref;
         fn CGEventSetFlags(event: Ref, flags: u64);
         fn CGEventPost(tap: u32, event: Ref);
+        fn CGEventCreateScrollWheelEvent(source: Ref, unit: u32, wheels: u32, first: i32, ...) -> Ref;
         fn CGEventKeyboardSetUnicodeString(event: Ref, length: usize, units: *const u16);
     }
     #[link(name = "ApplicationServices", kind = "framework")]
@@ -80,6 +81,20 @@ mod mac {
     fn step(step: &str) {
         if let Some(value) = step.strip_prefix("type:") {
             return type_text(value);
+        }
+        if let Some(lines) = step.strip_prefix("scroll:") {
+            // SAFETY: an event made, posted and released; unit 1 is lines, with one wheel.
+            unsafe {
+                let event = CGEventCreateScrollWheelEvent(
+                    std::ptr::null(),
+                    1,
+                    1,
+                    lines.parse().unwrap_or(0),
+                );
+                CGEventPost(0, event);
+                CFRelease(event);
+            }
+            return sleep(Duration::from_millis(500));
         }
         let mut parts = step.split(':');
         let what = parts.next().unwrap_or_default();
