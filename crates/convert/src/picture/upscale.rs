@@ -192,10 +192,16 @@ fn header_size(file: &[u8]) -> Option<(u32, u32)> {
     None
 }
 
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "macos")))]
 fn has_vulkan() -> bool {
     // SAFETY: a fixed name. The library stays loaded, which is of no account.
     !unsafe { libc::dlopen(c"libvulkan.so.1".as_ptr(), libc::RTLD_LAZY) }.is_null()
+}
+
+/// The engine brings its own way to Metal. Whether there is a graphics card, it says itself.
+#[cfg(target_os = "macos")]
+fn has_vulkan() -> bool {
+    true
 }
 
 /// An APNG or an animated WEBP, which Windows may read as one still picture.

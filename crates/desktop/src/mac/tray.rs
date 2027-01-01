@@ -120,7 +120,7 @@ impl Host for Menu {
     }
 
     fn open_addons(&self) {
-        say("Add-ons are not available on macOS yet");
+        say("The settings window with the Add-ons page is not on macOS yet");
     }
 
     fn quit(&self) {
