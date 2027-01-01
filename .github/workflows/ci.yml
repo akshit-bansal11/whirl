@@ -927,6 +927,10 @@ jobs:
       - name: Clippy (whirl-desktop)
         run: cargo clippy --locked -p whirl-desktop --all-targets --features e2e -- -D warnings
 
+      # As it ships: an item only the tests compile is missed by the steps around this one.
+      - name: Check without the test feature
+        run: cargo clippy --locked -p whirl-desktop -p whirl-convert -- -D warnings
+
       - name: Tests (whirl-desktop)
         run: cargo test --locked -p whirl-desktop --features e2e
 
