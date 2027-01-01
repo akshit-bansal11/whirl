@@ -112,11 +112,9 @@ check "a second start leaves" bash -c "! kill -0 $second 2>/dev/null"
 kill "$second" 2>/dev/null
 check "and says so" seen "already running"
 check "and the running copy is asked for its settings" seen "settings asked"
-check "which lists apps" seen "settings apps="
-grep -F "settings apps=" "$log"
-# The wheel that says there is no window yet.
-sleep 1
-"$poke" tap:53:0 sleep:6000
+check "and its window opens" seen "settings window opened"
+"$poke" sleep:1000 tap:13:1048576 sleep:1000
+check "Command+W closes it" seen "settings window closed"
 
 echo "== a file dropped on a slice converts"
 drop=$work/drop
@@ -206,19 +204,6 @@ run_slice() { # <label>: opens the wheel, points at the item, lets go
   letgo
   sleep 2
 }
-
-echo "== start at login, on and off, read back from the system"
-kill_app
-told=$(have 'settings apps=')
-WHIRL_E2E_AUTOSTART=on "$app/Contents/MacOS/whirl" --settings &
-check "is turned on" more 'settings apps=' "$told"
-grep -F -e 'settings apps=' -e 'autostart not changed' "$log" | tail -2
-check "and the system says so" bash -c "grep -F 'settings apps=' '$log' | tail -1 | grep -q 'autostart=true'"
-kill_app
-told=$(have 'settings apps=')
-WHIRL_E2E_AUTOSTART=off "$app/Contents/MacOS/whirl" --settings &
-check "is turned off" more 'settings apps=' "$told"
-check "and the system says so too" bash -c "grep -F 'settings apps=' '$log' | tail -1 | grep -q 'autostart=false'"
 
 echo "== an app wheel, by the name of the program in front"
 kill_app
@@ -355,6 +340,8 @@ shot no-access-again
 check "then says why in the wheel" grep -qv ' shown=0 ' <<<"$seeing"
 killall TextEdit 2>/dev/null
 kill_app
+
+. "$(dirname "$0")/settings.sh"
 
 cp "$log" "$out/whirl.log"
 echo "::group::log"

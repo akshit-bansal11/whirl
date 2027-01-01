@@ -10,9 +10,7 @@ use objc2::{class, msg_send, sel};
 use whirl_app::session::{self, AppState, Host, converting};
 
 use super::sys::{Id, guard, ns, on_main};
-use super::{access, hotkey, launch, picker, ui};
-
-const NO_SETTINGS: &str = "The settings window is not on macOS yet";
+use super::{access, hotkey, launch, picker, settings, ui};
 
 #[derive(Clone, Copy)]
 struct Items {
@@ -70,28 +68,6 @@ fn say(text: &'static str) {
     }
 }
 
-/// For the run that drives the app, until a window shows these: what the settings would be told.
-#[cfg(feature = "e2e")]
-fn report(app: AppState) {
-    use super::settings::app::MacSettings;
-    use whirl_app::settings::App as _;
-
-    std::thread::spawn(move || {
-        let settings = MacSettings(app);
-        if let Ok(on) = std::env::var("WHIRL_E2E_AUTOSTART")
-            && let Err(why) = settings.set_autostart(on == "on")
-        {
-            tracing::warn!("autostart not changed: {why}");
-        }
-        tracing::info!(
-            "settings apps={} programs={} autostart={}",
-            settings.apps().map_or(0, |apps| apps.len()),
-            settings.programs().len(),
-            settings.autostart() == Ok(true),
-        );
-    });
-}
-
 impl Host for Menu {
     fn set_tooltip(&self, text: &str) {
         if let Some(items) = ITEMS.with_borrow(|items| *items) {
@@ -112,11 +88,11 @@ impl Host for Menu {
 
     fn open_settings(&self) {
         tracing::info!("settings asked");
-        #[cfg(feature = "e2e")]
-        if let Some(app) = ui::app() {
-            report(app);
-        }
-        say(NO_SETTINGS);
+        on_main(|| {
+            if let Some(app) = ui::app() {
+                settings::open(&app);
+            }
+        });
     }
 
     fn open_addons(&self) {
@@ -124,12 +100,15 @@ impl Host for Menu {
     }
 
     fn quit(&self) {
+        // The settings window first: it saves, or asks about what cannot be saved.
         on_main(|| {
-            if let Some(shortcut) = hotkey::registered() {
-                let _ = hotkey::release(&shortcut);
-            }
-            tracing::info!("quit");
-            std::process::exit(0);
+            settings::close(|| {
+                if let Some(shortcut) = hotkey::registered() {
+                    let _ = hotkey::release(&shortcut);
+                }
+                tracing::info!("quit");
+                std::process::exit(0);
+            });
         });
     }
 }
@@ -142,6 +121,10 @@ fn act(command: impl FnOnce(&AppState)) {
 
 extern "C-unwind" fn open(_: *mut AnyObject, _: Sel, _: Id) {
     guard(|| act(session::open));
+}
+
+extern "C-unwind" fn settings_entry(_: *mut AnyObject, _: Sel, _: Id) {
+    guard(|| act(|app| app.host().open_settings()));
 }
 
 extern "C-unwind" fn undo(_: *mut AnyObject, _: Sel, _: Id) {
@@ -182,8 +165,9 @@ pub fn create(app: &AppState) {
         return;
     };
     type Action = extern "C-unwind" fn(*mut AnyObject, Sel, Id);
-    let actions: [(Sel, Action); 7] = [
+    let actions: [(Sel, Action); 8] = [
         (sel!(openWhirl:), open),
+        (sel!(openSettings:), settings_entry),
         (sel!(undoLast:), undo),
         (sel!(cancelRun:), cancel),
         (sel!(quitWhirl:), quit),
@@ -228,8 +212,7 @@ pub fn create(app: &AppState) {
         let cancel = add("Cancel conversion", Some(sel!(cancelRun:)));
         let _: () = msg_send![undo, setHidden: true];
         let _: () = msg_send![cancel, setHidden: true];
-        add("Settings", None);
-        add(NO_SETTINGS, None);
+        add("Settings", Some(sel!(openSettings:)));
         add("Accessibility settings", Some(sel!(openAccessibility:)));
         if notices().is_some() {
             add("Licences", Some(sel!(openLicences:)));
