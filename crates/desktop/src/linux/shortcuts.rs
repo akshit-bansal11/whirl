@@ -42,7 +42,12 @@ fn trigger(hotkey: &str) -> Option<String> {
 
 /// Calls a portal method that answers through a Request object. Waits as long as the person
 /// takes.
-fn request<B>(bus: &Connection, token: &str, method: &str, body: &B) -> Option<HashMap<String, OwnedValue>>
+fn request<B>(
+    bus: &Connection,
+    token: &str,
+    method: &str,
+    body: &B,
+) -> Option<HashMap<String, OwnedValue>>
 where
     B: zbus::export::serde::Serialize + zbus::zvariant::DynamicType,
 {
@@ -88,8 +93,8 @@ fn listen(hotkey: &str, said: &(impl Fn(Word) + Send + Clone + 'static)) -> Opti
     let options = HashMap::from([("handle_token", Value::from("whirl_bind"))]);
     let shortcuts = vec![(ID, info)];
     let body = (&session, shortcuts, "", options);
-    request(&bus, "whirl_bind", "BindShortcuts", &body)?;
-    tracing::info!("shortcut bound by the portal");
+    let bound = request(&bus, "whirl_bind", "BindShortcuts", &body)?;
+    tracing::info!(shortcuts = ?bound.get("shortcuts"), "shortcut bound by the portal");
     let release = said.clone();
     thread::spawn(move || {
         for _ in released {
@@ -123,7 +128,10 @@ mod tests {
     #[test]
     fn the_saved_shortcut_in_the_portals_words() {
         assert_eq!(trigger("Alt+KeyQ").as_deref(), Some("ALT+q"));
-        assert_eq!(trigger("Ctrl+Super+Space").as_deref(), Some("LOGO+CTRL+space"));
+        assert_eq!(
+            trigger("Ctrl+Super+Space").as_deref(),
+            Some("LOGO+CTRL+space")
+        );
         assert_eq!(trigger("Shift+F5").as_deref(), Some("SHIFT+F5"));
         assert_eq!(trigger("Alt+Period"), None);
     }

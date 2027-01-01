@@ -67,6 +67,9 @@ pub struct Globals {
 /// What the reader thread and the thread of the wheel both touch.
 #[derive(Default)]
 struct Shared {
+    /// The last question of [`Wayland::synced`] the compositor answered.
+    synced: u32,
+    asked: u32,
     overlay: Option<Overlay>,
     /// Counts the overlays, so that an event of an earlier one is told apart.
     wheel: u32,
@@ -188,6 +191,21 @@ impl Wayland {
 
     /// Puts the clear surface over the output if it is not there, and waits for its size, the
     /// pointer and the scale. Gives the output's size.
+    /// Waits until the compositor has all that was sent. The reader thread hears the answer:
+    /// a roundtrip beside it can sleep until the compositor next says something, which on KWin
+    /// was the next move of the mouse.
+    fn synced(&self) {
+        let mut shared = self.shared();
+        shared.asked = shared.asked.wrapping_add(1);
+        let asked = shared.asked;
+        self.conn.display().sync(&self.globals.queue, asked);
+        let _ = self.conn.flush();
+        drop(
+            self.changed
+                .wait_timeout_while(shared, CONFIGURE, |s| s.synced != asked),
+        );
+    }
+
     fn overlay(&self) -> Option<(u32, u32)> {
         let mut shared = self.shared();
         if shared.overlay.is_none() {
@@ -206,7 +224,7 @@ impl Wayland {
             if !shared.entered {
                 drop(shared);
                 // Once the compositor has the picture, not before.
-                let _ = self.conn.roundtrip();
+                self.synced();
                 sway::nudge();
                 shared = self.shared();
             }
@@ -294,7 +312,7 @@ impl Display for Wayland {
         self.shared().overlay = None;
         self.button.store(false, Ordering::Release);
         // What an action starts next must not find the surface still there.
-        let _ = self.conn.roundtrip();
+        self.synced();
     }
 
     fn settle(&self) {
@@ -323,7 +341,7 @@ impl Display for Wayland {
     }
 
     fn sync(&self) {
-        let _ = self.conn.roundtrip();
+        self.synced();
     }
 
     fn flush(&self) {

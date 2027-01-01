@@ -68,12 +68,8 @@ click() { send down; send up; }
 tap() { send kd "$1"; send ku "$1"; }
 shortcut_down() { send kd 56; send kd 16; }
 shortcut_up() { send ku 16; send ku 56; }
-shot() {
-  if [ "$desktop" = kde ]; then
-    python3 "$ci/screen.py" kwin "$out/$1.png"
-  else
-    python3 "$ci/screen.py" gnome "$out/$1.png"
-  fi
+shot() { # KWin refuses a picture under software drawing.
+  [ "$desktop" = gnome ] && python3 "$ci/screen.py" "$out/$1.png"
 }
 where() {
   grep -F 'state session=' "$log" | tail -1 | sed 's/.*at=\[//; s/\].*//' | tr ';' '\n' |
@@ -91,7 +87,7 @@ onto() {
 
 printf '#!/bin/sh\ntouch %s/opened\n' "$work" > "$work/open.sh"
 chmod +x "$work/open.sh"
-"$bin/whirl" &
+DBUS_SESSION_BUS_ADDRESS=disabled: "$bin/whirl" &
 pid=$!
 seen "ready"
 kill "$pid"
@@ -101,10 +97,12 @@ jq --arg target "$work/open.sh" '.pick = "quick" | .sets[0].slots |=
   {id: "snip", label: "Snip", icon: "Scan", body: {action: {kind: "open", target: $target}}})' \
   "$config" > "$config.new" && mv "$config.new" "$config"
 
-# A program in front, to see that it gets the keyboard back.
-GDK_BACKEND=wayland python3 "$ci/target.py" front "$work/front" > "$out/target.log" 2>&1 &
-front=$!
-sleep 4
+
+"$bin/whirl" &
+pid=$!
+check "starts" seen "ready" 2
+check "on the Wayland backend by itself" seen "backend=wayland"
+echo "== the shortcut, by the portal"
 typed() { # <what the field holds after one more "a">
   tap 30
   for _ in $(seq 20); do
@@ -114,24 +112,25 @@ typed() { # <what the field holds after one more "a">
   echo "field holds: $(cat "$work/front.text" 2> /dev/null)"
   return 1
 }
-check "the program in front takes keys" typed a
-
-"$bin/whirl" &
-pid=$!
-check "starts" seen "ready" 2
-check "on the Wayland backend by itself" seen "backend=wayland"
-echo "== the shortcut, by the portal"
-# The desktop asks the person first: Enter, and on GNOME after as many Tabs as it takes.
-for tabs in 0 1 2 3 4 5 6; do
-  sleep 3
-  grep -qE "shortcut bound|no shortcut" "$log" && break
-  for _ in $(seq "$tabs"); do tap 15; done
-  tap 28
-done
+# GNOME asks the person first, in a window whose Add button is at these places.
+if [ "$desktop" = gnome ]; then
+  for _ in $(seq 5); do
+    sleep 4
+    grep -qE "shortcut bound|no shortcut" "$log" && break
+    shot asked
+    move 841 331
+    click
+  done
+fi
 check "the portal binds it" seen "shortcut bound by the portal"
 shot bound
 tap 1
 sleep 1
+# A program in front, to see that it gets the keyboard back.
+GDK_BACKEND=wayland python3 "$ci/target.py" front "$work/front" > "$out/target.log" 2>&1 &
+front=$!
+sleep 4
+check "the program in front takes keys" typed a
 
 # Where the window starts: 0, or below GNOME's top bar.
 top=0
@@ -145,9 +144,6 @@ echo "$line"
 y=${line##*shown pointer=*,}
 top=$((400 - ${y%% *}))
 echo "window starts at y=$top"
-move 300 300
-"$bin/whirl" --release
-sleep 0.5
 tap 1
 check "Escape closes" seen "close reason=esc"
 sleep 1
