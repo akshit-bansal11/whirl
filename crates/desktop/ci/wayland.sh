@@ -240,7 +240,7 @@ check "starts with one" seen "ready" 4
 "$bin/whirl"
 echo "display $DISPLAY"; pgrep -a Xwayland
 check "the settings open" seen "settings open ms="
-grep -E "settings (display|window|failed|open)" "$log" | tail -4
+grep -E "settings (display|window|failed|open)|no X display" "$log" | tail -6; grep -i xwayland "$out/sway.log" | head; ls -l /tmp/.X11-unix
 sleep 1
 shot wayland-settings
 stop
