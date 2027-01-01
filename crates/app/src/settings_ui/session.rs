@@ -900,11 +900,7 @@ impl Session {
             };
         }
         self.edit(|model| {
-            let to = match over {
-                Some(Target::Spot(spot)) => Some(Dest::Into(spot)),
-                Some(Target::Gap(spot)) => Some(Dest::Before(spot)),
-                _ => None,
-            };
+            let to = over.and_then(Target::dest);
             match (drag.what, to) {
                 (Carried::New(tile), Some(to)) => model.add(tile, to),
                 (Carried::Item(from), Some(to)) => model.move_item(from, to),

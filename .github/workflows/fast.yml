@@ -4,7 +4,7 @@ name: Fast
 # The whole of CI still runs on the combined branch and on next.
 on:
   push:
-    branches: [wheel-ten, library-icons, icon-motion, wheel-editor, look-settings]
+    branches: [wheel-ten, library-icons, icon-motion, wheel-editor, look-settings, look-unix]
   workflow_dispatch:
 
 permissions:
@@ -81,3 +81,28 @@ jobs:
   # Built, installed, started and removed by the same steps as a release.
   build:
     uses: ./.github/workflows/build.yml
+
+  # Temporary: the usual frame before and after, on one machine.
+  speed:
+    name: speed compare
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - name: Fonts
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fontconfig fonts-dejavu-core fonts-noto-core fonts-noto-cjk
+      - name: Alternate before and after
+        run: |
+          before=48a8ef5
+          git fetch -q --depth 50 origin next
+          git worktree add -q ../before "$before"
+          cp crates/render/tests/speed.rs ../before/crates/render/tests/speed.rs
+          for turn in 1 2 3; do
+            for dir in ../before .; do
+              echo "== $dir turn $turn"
+              (cd "$dir" && cargo test --release -q --locked -p whirl-render --test speed -- --nocapture | grep usual)
+            done
+          done
