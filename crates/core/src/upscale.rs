@@ -5,7 +5,11 @@ use std::ffi::OsString;
 use std::path::Path;
 
 /// The engine's program, in the add-ons folder.
-pub const ENGINE: &str = "realesrgan-ncnn-vulkan.exe";
+pub const ENGINE: &str = if cfg!(windows) {
+    "realesrgan-ncnn-vulkan.exe"
+} else {
+    "realesrgan-ncnn-vulkan"
+};
 /// What the menu and the run call the offer.
 pub const OFFER: &str = "upscale";
 
@@ -62,6 +66,8 @@ const MODEL_BROKEN: &str = "The upscaling model is broken or missing. Remove it 
 const NO_MEMORY: &str = "Not enough memory to upscale this picture. Try a smaller amount.";
 pub const NO_PICTURE: &str = "The upscaling engine made no picture.";
 const FAILED: &str = "The upscaling engine stopped with an error.";
+const NO_LIBRARIES: &str = "The upscaling engine needs libvulkan.so.1 and libgomp.so.1. Install them \
+                            with your system's package manager.";
 
 /// The amount and the model of an option such as `4x:fast`.
 pub fn option(option: &str) -> Option<(u32, &'static Model)> {
@@ -175,6 +181,8 @@ pub fn args(
 pub fn why(code: Option<i32>, no_gpu: bool) -> &'static str {
     match code.map(|c| c as u32) {
         _ if no_gpu => NO_VULKAN,
+        // What a loader of Unix ends with when a library is not there.
+        Some(127) if cfg!(unix) => NO_LIBRARIES,
         // STATUS_DLL_NOT_FOUND: there is no vulkan-1.dll.
         Some(0xC000_0135) => NO_VULKAN,
         // STATUS_STACK_BUFFER_OVERRUN, which is how it aborts on a model it cannot load.

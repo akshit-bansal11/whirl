@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::MutexGuard;
 use std::sync::atomic::AtomicBool;
 
-use whirl_core::addons::{ADDONS, AddOn};
+use whirl_core::addons::AddOn;
 use whirl_core::config::Config;
 use whirl_core::convert::Setting;
 use whirl_core::picture_icon::What;
@@ -74,7 +74,7 @@ pub trait App: Send + Sync {
     }
     /// What the page offers.
     fn addon_list(&self) -> &'static [AddOn] {
-        ADDONS
+        whirl_core::addons::here()
     }
     /// Where add-ons are kept.
     fn addon_dir(&self) -> Option<PathBuf>;

@@ -100,3 +100,13 @@ fn display_p3_given_as_numbers_becomes_srgb() {
         assert!(got.abs_diff(want) <= 4, "{:?}", &img.px[at..at + 3]);
     }
 }
+
+/// A grid from `avifenc --irot 1`, which turns each tile as well as the whole.
+#[test]
+fn a_grid_of_turned_tiles_is_refused() {
+    let sample = include_bytes!("../testdata/heif/gridturned.avif");
+    let Err(error) = decode(sample, false, MOST) else {
+        panic!("a wrong picture was made");
+    };
+    assert!(error.0.contains("turned tiles"), "{}", error.0);
+}
