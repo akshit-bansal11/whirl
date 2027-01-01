@@ -148,6 +148,14 @@ pub fn init() -> R<()> {
     Ok(())
 }
 
+/// Connects if nothing has yet: the settings window needs the clipboard and the program list.
+pub fn ready() -> bool {
+    X_SERVER.get().is_some()
+        || init()
+            .inspect_err(|e| tracing::warn!("no X display: {e}"))
+            .is_ok()
+}
+
 pub fn get() -> &'static X {
     X_SERVER.get().expect("connected at start")
 }

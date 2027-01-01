@@ -4,6 +4,7 @@
 #   crates/desktop/ci/wayland.sh <dir with the built programs> <dir for the log and screenshots>
 set -uo pipefail
 bin=$(cd "$1" && pwd)
+ci=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$2"
 out=$(cd "$2" && pwd)
 work=$(mktemp -d)
@@ -22,7 +23,8 @@ output HEADLESS-1 resolution 1280x800 position 0 0
 output HEADLESS-1 bg #205020 solid_color
 default_border none
 focus_follows_mouse no
-xwayland disable
+xwayland enable
+exec sh -c 'echo \$DISPLAY > $work/display'
 bindsym --no-repeat Mod4+q exec $bin/whirl --open
 bindsym --release Mod4+q exec $bin/whirl --release
 CONF
@@ -95,6 +97,15 @@ chmod +x "$work/open.sh"
 jq --arg target "$work/open.sh" '.pick = "quick" | .sets[0].slots |=
   ((map(.label?) | index("Snip") // length) as $at | .[$at] =
   {id: "snip", label: "Snip", icon: "Scan", body: {action: {kind: "open", target: $target}}})' \
+  "$config" > "$config.new" && mv "$config.new" "$config"
+jq '(.sets[0].slots[] | select(.label? == "Folders")) |=
+  {id: "type", label: "Type", icon: "Play", body: {action: {kind: "paste", text: "aB äÖ\nü 😀"}}}' \
+  "$config" > "$config.new" && mv "$config.new" "$config"
+jq '(.sets[0].slots[] | select(.label? == "System")) |=
+  {id: "clip", label: "Clip", icon: "Play", body: {action: {kind: "convert", source: "clipboardFiles"}}}' \
+  "$config" > "$config.new" && mv "$config.new" "$config"
+jq '(.sets[0].slots[] | select(.label? == "Convert")) |=
+  {id: "keys", label: "Keys", icon: "Play", body: {action: {kind: "keys", keys: "Ctrl+Shift+T"}}}' \
   "$config" > "$config.new" && mv "$config.new" "$config"
 # What passes between the app and sway, kept for a failing run.
 WAYLAND_DEBUG=1 "$bin/whirl" 2> "$out/protocol.log" &
@@ -225,6 +236,36 @@ awk '/^VmRSS/ {printf "idle rss MB=%.1f\n", $2/1024}' "/proc/$pid/status"
 awk '/^Private_(Clean|Dirty)/ {kb += $2} END {printf "idle private MB=%.1f\n", kb/1024}' "/proc/$pid/smaps_rollup"
 grep -F -e 'painted session=' -e 'warmed ms=' "$log"
 check "still running" kill -0 "$pid"
+
+swaymsg "[app_id=foot] kill" > /dev/null
+sleep 1
+typing=keyboard
+. "$ci/wayland-files.sh"
+. "$ci/wayland-typing.sh"
+
+echo "== the settings, by XWayland"
+# The one that runs has no X display, and a second start would only reach it.
+stop
+start
+before=$(count "ready")
+check "starts without an X display" seen "ready" $((before + 1))
+"$bin/whirl"
+check "says what is missing" seen "needs XWayland"
+escape
+stop
+export DISPLAY=$(cat "$work/display")
+start
+check "starts with one" seen "ready" $((before + 2))
+"$bin/whirl"
+echo "display $DISPLAY"; pgrep -a Xwayland
+check "the settings open" seen "settings open ms="
+grep -E "settings (display|window|failed|open)|no X display" "$log" | tail -6; grep -i xwayland "$out/sway.log" | head; ls -l /tmp/.X11-unix
+sleep 1
+shot wayland-settings
+stop
+unset DISPLAY
+start
+sleep 2
 
 echo "== scale 1.5"
 swaymsg output HEADLESS-1 scale 1.5

@@ -279,7 +279,7 @@ impl Launch for Apps {
         let window = expected as u32;
         let mods = paste_keys(&class_of(window).unwrap_or_default())?;
         let pid = x.numbers(window, x.atoms._NET_WM_PID).first().copied();
-        if pid.is_some_and(secret::password) {
+        if pid.is_some_and(|pid| secret::password(Some(pid))) {
             return Err(PASSWORD.to_owned());
         }
         let owner = x.owner(x.atoms.CLIPBOARD);

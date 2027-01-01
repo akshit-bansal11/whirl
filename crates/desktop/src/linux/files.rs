@@ -13,6 +13,7 @@ use whirl_app::converter::{Files, Processes, Tree};
 use whirl_app::places::Places;
 use whirl_app::video::Downloader;
 use whirl_core::convert::candidate;
+use whirl_core::links::{Link, dropped_link, host};
 
 use super::{desktop, sys};
 
@@ -219,6 +220,29 @@ pub fn trash(path: &Path) -> bool {
 /// The user's Downloads folder, as `user-dirs.dirs` names it.
 pub fn downloads() -> Result<PathBuf, String> {
     desktop::user_dir("DOWNLOAD", "Downloads").ok_or_else(|| "No Downloads folder".to_owned())
+}
+
+/// What a drag carries.
+#[derive(Clone)]
+pub enum Dragged {
+    Files(Vec<PathBuf>),
+    Link(Link),
+    Nothing,
+}
+
+/// What a `text/uri-list` holds.
+pub fn dragged(list: &str) -> Dragged {
+    let all = addresses(list);
+    let paths: Vec<PathBuf> = all.iter().filter_map(|a| file_path(a)).collect();
+    if !paths.is_empty() {
+        return Dragged::Files(paths);
+    }
+    match dropped_link(&all) {
+        // A host in other letters can hide an address of this computer, so it is not asked for.
+        Some(Link::Web(url)) if !host(&url).is_ascii() => Dragged::Nothing,
+        Some(link) => Dragged::Link(link),
+        None => Dragged::Nothing,
+    }
 }
 
 #[cfg(test)]

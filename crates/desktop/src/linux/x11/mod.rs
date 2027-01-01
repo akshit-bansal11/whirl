@@ -3,8 +3,8 @@
 mod drag;
 pub(super) mod keys;
 pub(super) mod launch;
-mod window;
-mod x;
+pub(super) mod window;
+pub(super) mod x;
 
 use std::cell::RefCell;
 use std::collections::HashSet;

@@ -943,15 +943,19 @@ jobs:
         run: cargo build --locked --release -p whirl-desktop --example vpointer
 
       - name: X screen, window manager and the programs that drive it
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb openbox picom xdotool x11-xserver-utils hsetroot imagemagick libglib2.0-bin python3-gi gir1.2-gtk-3.0 fontconfig fonts-dejavu-core python3-xlib xclip xdg-utils jq at-spi2-core
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb openbox picom xdotool x11-xserver-utils hsetroot imagemagick libglib2.0-bin python3-gi gir1.2-gtk-3.0 fontconfig fonts-dejavu-core python3-xlib xclip xdg-utils jq at-spi2-core x11-xkb-utils
 
       - name: Drive the app
         timeout-minutes: 12
         run: dbus-run-session -- bash crates/desktop/ci/x11.sh target/release linux-app-out
 
+      - name: Drive the settings window
+        timeout-minutes: 10
+        run: dbus-run-session -- bash crates/desktop/ci/settings-linux.sh target/release linux-app-out
+
       - name: A Wayland compositor without a screen
         if: ${{ !cancelled() }}
-        run: sudo apt-get install -y --no-install-recommends sway grim wtype foot
+        run: sudo apt-get install -y --no-install-recommends sway xwayland grim wtype foot wl-clipboard python3-gi gir1.2-gtk-3.0
 
       - name: Drive the app on Wayland
         if: ${{ !cancelled() }}
@@ -994,9 +998,9 @@ jobs:
 
       - name: The desktop and what drives it
         run: |
-          common="gcc dbus-daemon dbus-tools glib2 python3-gobject gtk3 gdk-pixbuf2 mesa-dri-drivers xdg-desktop-portal xdg-desktop-portal-gtk jq dejavu-sans-fonts"
+          common="gcc dbus-daemon dbus-tools glib2 python3-gobject gtk3 gdk-pixbuf2 mesa-dri-drivers xdg-desktop-portal xdg-desktop-portal-gtk jq dejavu-sans-fonts wl-clipboard xorg-x11-server-Xwayland"
           if [ ${{ matrix.desktop }} = kde ]; then
-            dnf install -y -q $common kwin kwin-wayland kglobalacceld kf6-kded plasma-workspace xdg-desktop-portal-kde
+            dnf install -y -q $common kwin kwin-wayland kglobalacceld kf6-kded plasma-workspace xdg-desktop-portal-kde libkscreen
           else
             dnf install -y -q $common gnome-shell gnome-settings-daemon gnome-control-center xdg-desktop-portal-gnome pipewire python3-dbusmock
           fi
@@ -1005,7 +1009,7 @@ jobs:
         run: |
           curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
           . "$HOME/.cargo/env"
-          cargo build --locked --release -p whirl-desktop --features e2e --bin whirl
+          cargo build --locked --release -p whirl-desktop -p whirl-convert --features whirl-desktop/e2e --bins
 
       - name: Build the mouse for KWin
         if: matrix.desktop == 'kde'
