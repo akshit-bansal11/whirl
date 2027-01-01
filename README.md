@@ -50,7 +50,7 @@ Measured on GitHub's Windows machines at commit `4739d12`: installer 8.5 MB (8,4
 
 ## Install
 
-The macOS and Linux versions were checked only by automatic tests, not by people on real machines. macOS has a settings window that lists the items on the wheel; Linux has none yet, so there the wheel is changed in a file.
+The macOS and Linux versions were checked only by automatic tests, not by people on real machines. macOS and Linux have a settings window that lists the items on the wheel, without the picture of the wheel.
 
 ### Windows
 
@@ -111,7 +111,7 @@ The new files are saved next to the originals. The originals are not changed, an
 
 ## Upscale pictures
 
-On Windows. Make a picture 2, 4, 8 or 16 times as wide and high with an AI model that runs on your PC. Download a model in Settings, page **Add-ons**, then choose **Upscale** on the **Edit** page of the converter wheel. It needs a graphics card with Vulkan, and the result has at most 268 megapixels.
+On Windows and x64 Linux. Make a picture 2, 4, 8 or 16 times as wide and high with an AI model that runs on your PC. Download a model in Settings, page **Add-ons**, then choose **Upscale** on the **Edit** page of the converter wheel. It needs a graphics card with Vulkan, and the result has at most 268 megapixels.
 
 ## Download from a link
 

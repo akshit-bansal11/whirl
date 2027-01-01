@@ -41,6 +41,10 @@ bindsym --release Mod4+q exec whirl --release
 
 On GNOME the wheel lies on a window of its own, so it starts below the top bar.
 
+## Settings
+
+Start Whirl again, or pick **Settings** on its tray item. The window is an X11 window: a Wayland desktop shows it through XWayland, which KDE, GNOME and sway normally run. The wheel's picture is not in it yet.
+
 ## Files on Wayland
 
 To convert files, drag them, and while still holding them press the shortcut, then move the mouse a little: the wheel opens and takes the drop. Or copy the files in your file manager (Ctrl+C) and pick a **Convert** item that takes files from the clipboard.
@@ -64,11 +68,11 @@ Whirl starts without these. `apt` and `dnf` install them with it unless you have
 | Typing and pasting on Wayland | KDE and GNOME ask for permission once. sway types without asking. Where nothing may type, the text is copied: paste it with Ctrl+V. Whirl types nothing into a password field that the desktop reports as one; not every program reports it. On GNOME, text with characters beyond plain ASCII is pasted through the clipboard, which then keeps it. |
 | The list of open windows on Wayland | sway only. KDE and GNOME do not give it to other programs. |
 | Selected text on Wayland | sway and KDE only. GNOME does not give it to other programs. |
-| Settings window | None. The settings are the file `~/.config/whirl/config.json`; quit Whirl before you edit it. |
+| Settings window | It lists the items on the wheel, without the wheel's picture. Screen readers cannot read it. |
 | Start at sign-in | No switch in Whirl. See below. |
-| Add-ons (downloading from links, upscaling) | Whirl has no way to download them yet. Upscaling has no engine for arm64. |
-| H.264 video | Needs the OpenH264 add-on of Cisco (glibc 2.34 or newer), which Whirl has no way to download yet. |
-| HEVC video | Not written. |
+| Downloading from links | Not available. The add-ons can be installed in the settings. |
+| Upscaling | Has no engine for arm64. |
+| H.264 and HEVC video | Not written. |
 | Font, sizes and icon weight | Not applied. |
 | RAW photos | Not read. |
 | Tray icon on GNOME | GNOME shows none without an extension. Whirl runs without it. |

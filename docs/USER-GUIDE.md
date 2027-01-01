@@ -151,7 +151,7 @@ Only download what you have the right to. Many sites, YouTube among them, forbid
 
 ## Upscale a picture
 
-Upscaling makes a picture 2, 4, 8 or 16 times as wide and high with an AI model that runs on your PC. It needs a graphics card with Vulkan.
+Upscaling makes a picture 2, 4, 8 or 16 times as wide and high with an AI model that runs on your PC. It works on Windows and on x64 Linux, and needs a graphics card with Vulkan.
 
 1. Open Settings, then **Add-ons**, and download a model. **Photo and drawings** holds two, **Fast** is small and quick, **High Fidelity** keeps close to the original. The engine comes with the first one.
 2. Drag, copy or pick your pictures as for any conversion, open the page **Edit** and choose **Upscale**, an amount, and a model if you have several. The middle shows the size of the result.
@@ -243,7 +243,7 @@ Photos keep their information, such as where they were taken, unless you tick **
 
 The macOS and Linux versions were checked only by automatic tests, not by people on real machines.
 
-macOS has a settings window: choose **Settings** in the menu bar menu. It lists the items on the wheel; the picture of the wheel and dragging are on Windows only. Linux has no settings window yet: the wheels, the shortcut and how to pick are in a file, and Whirl must be quit before you edit it. The files are:
+macOS and Linux have a settings window too: choose **Settings** in the menu bar menu on macOS, or on the tray item on Linux. It lists the items on the wheel; the picture of the wheel and dragging items onto it are on Windows only. On Linux, screen readers cannot read it. The wheels, the shortcut and how to pick are kept in a file, and Whirl must be quit before you edit it by hand:
 
 - macOS: `~/Library/Application Support/Whirl/config.json`
 - Linux: `~/.config/whirl/config.json`
@@ -263,6 +263,7 @@ The first wheel there leaves out what the system cannot do.
 - Opening, running, converting and system actions depend on your desktop. See [what does not work yet](INSTALL-LINUX.md#what-does-not-work-on-linux-yet).
 - On X11 and Wayland you can drop files on the wheel, convert copied files, type and paste. On Wayland, drag the files, keep holding them, press the shortcut and move the mouse a little. KDE and GNOME ask for permission once before Whirl types.
 - On Wayland, the list of open windows works on sway only, and selected text on sway and KDE only.
+- On x64 Linux you can upscale pictures, with models from the **Add-ons** page. Downloading from links is not available.
 - A password field is known only for programs that report it to the desktop's accessibility service.
 
 ## If something does not work

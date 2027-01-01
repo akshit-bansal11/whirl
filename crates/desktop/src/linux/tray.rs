@@ -13,13 +13,13 @@ const ITEM_PATH: &str = "/StatusNotifierItem";
 const MENU: &str = "com.canonical.dbusmenu";
 const MENU_PATH: &str = "/MenuBar";
 const WATCHER: &str = "org.kde.StatusNotifierWatcher";
-pub const NO_SETTINGS: &str = "The settings window is not on Linux yet";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
     Open,
     Undo,
     Cancel,
+    Settings,
     Quit,
 }
 
@@ -50,7 +50,7 @@ type Pixels = Vec<(i32, i32, Vec<u8>)>;
 type ToolTip = (String, Pixels, String, String);
 
 /// The entries: number, words, what it does, shown.
-fn entries(shown: &Shown) -> [(i32, &'static str, Option<Command>, bool); 6] {
+fn entries(shown: &Shown) -> [(i32, &'static str, Option<Command>, bool); 5] {
     [
         (1, "Open Whirl", Some(Command::Open), true),
         (2, "Undo last conversion", Some(Command::Undo), shown.undo),
@@ -60,9 +60,8 @@ fn entries(shown: &Shown) -> [(i32, &'static str, Option<Command>, bool); 6] {
             Some(Command::Cancel),
             shown.converting,
         ),
-        (4, "Settings", None, true),
-        (5, NO_SETTINGS, None, true),
-        (6, "Quit", Some(Command::Quit), true),
+        (4, "Settings", Some(Command::Settings), true),
+        (5, "Quit", Some(Command::Quit), true),
     ]
 }
 

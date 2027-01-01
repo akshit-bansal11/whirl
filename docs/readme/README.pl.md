@@ -1,4 +1,4 @@
-<!-- source: sha256:af16a3e0def4 -->
+<!-- source: sha256:57fecc0295f4 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Okrągłe menu dla Windows, macOS i Linuksa, które otwiera się przy wskaźniku myszy: uruchamiaj aplikacje i polecenia, działaj na zaznaczonym tekście i konwertuj pliki.</p>
@@ -52,7 +52,7 @@ Zmierzone na maszynach Windows w GitHub przy commicie `4739d12`: instalator 8.5 
 
 ## Instalacja
 
-Wersje dla macOS i Linuksa sprawdzono tylko testami automatycznymi, nie przez ludzi na prawdziwych komputerach. macOS ma okno ustawień, które pokazuje pozycje koła na liście; Linux jeszcze go nie ma, więc tam koło zmienia się w pliku.
+Wersje dla macOS i Linuksa sprawdzono tylko testami automatycznymi, nie przez ludzi na prawdziwych komputerach. macOS i Linux mają okno ustawień, które pokazuje pozycje koła na liście, bez rysunku koła.
 
 ### Windows
 
@@ -113,7 +113,7 @@ Nowe pliki zapisują się obok oryginałów. Oryginały nie są zmieniane i nic 
 
 ## Powiększaj obrazy
 
-W Windows. Powiększ obraz 2, 4, 8 lub 16 razy na szerokość i wysokość modelem AI działającym na Twoim komputerze. Pobierz model w ustawieniach, na stronie **Add-ons** (dodatki), a potem wybierz **Upscale** (powiększ) na stronie **Edit** (edycja) koła konwertera. Potrzebna jest karta graficzna z Vulkan, a wynik ma najwyżej 268 megapikseli.
+W Windows i w Linuksie x64. Powiększ obraz 2, 4, 8 lub 16 razy na szerokość i wysokość modelem AI działającym na Twoim komputerze. Pobierz model w ustawieniach, na stronie **Add-ons** (dodatki), a potem wybierz **Upscale** (powiększ) na stronie **Edit** (edycja) koła konwertera. Potrzebna jest karta graficzna z Vulkan, a wynik ma najwyżej 268 megapikseli.
 
 ## Pobieraj z linku
 

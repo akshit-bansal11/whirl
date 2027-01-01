@@ -1,4 +1,4 @@
-<!-- source: sha256:af16a3e0def4 -->
+<!-- source: sha256:57fecc0295f4 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">마우스 포인터 위치에 열리는 Windows, macOS, Linux용 원형 메뉴: 앱을 열고, 명령을 실행하고, 선택한 텍스트를 다루고, 파일을 변환합니다.</p>
@@ -52,7 +52,7 @@ GitHub의 Windows 머신에서 commit `4739d12`로 측정: 설치 파일 8.5 MB(
 
 ## 설치
 
-macOS와 Linux 버전은 자동 테스트로만 확인했으며, 실제 컴퓨터에서 사람이 확인하지 않았습니다. macOS에는 휠의 항목을 목록으로 보여 주는 설정 창이 있습니다. Linux에는 아직 없어서 휠을 파일에서 바꿉니다.
+macOS와 Linux 버전은 자동 테스트로만 확인했으며, 실제 컴퓨터에서 사람이 확인하지 않았습니다. macOS와 Linux에는 휠 그림 없이 휠의 항목을 목록으로 보여 주는 설정 창이 있습니다.
 
 ### Windows
 
@@ -113,7 +113,7 @@ x64와 arm64용 `.deb`, `.rpm`, `.tar.gz` 파일이 있습니다. Whirl은 X11�
 
 ## 이미지 업스케일
 
-Windows 전용. PC에서 실행되는 AI 모델로 그림의 가로와 세로를 2, 4, 8, 16배로 키웁니다. 설정의 **Add-ons**(추가 기능) 페이지에서 모델을 내려받은 다음, 변환기 휠의 **Edit**(편집) 페이지에서 **Upscale**(확대)을 고르세요. Vulkan을 지원하는 그래픽 카드가 필요하며 결과는 최대 268메가픽셀입니다.
+Windows와 x64 Linux 전용. PC에서 실행되는 AI 모델로 그림의 가로와 세로를 2, 4, 8, 16배로 키웁니다. 설정의 **Add-ons**(추가 기능) 페이지에서 모델을 내려받은 다음, 변환기 휠의 **Edit**(편집) 페이지에서 **Upscale**(확대)을 고르세요. Vulkan을 지원하는 그래픽 카드가 필요하며 결과는 최대 268메가픽셀입니다.
 
 ## 링크에서 다운로드
 

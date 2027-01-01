@@ -133,10 +133,23 @@ def portal(log, file):
         '<interface name="org.freedesktop.portal.Screenshot">'
         f'<method name="Screenshot">{options}{handle}</method></interface>'
         '<interface name="org.freedesktop.portal.FileChooser">'
-        f'<method name="OpenFile"><arg type="s" direction="in"/>{options}{handle}</method></interface>'
+        f'<method name="OpenFile"><arg type="s" direction="in"/>{options}{handle}</method>'
+        '<property name="version" type="u" access="read"/></interface>'
+    )
+
+    xml += (
+        '<interface name="org.freedesktop.portal.Settings"><method name="ReadOne">'
+        '<arg type="s" direction="in"/><arg type="s" direction="in"/>'
+        '<arg type="v" direction="out"/></method></interface>'
     )
 
     def called(bus, sender, _path, _interface, method, arguments, invocation):
+        if method == "ReadOne":
+            # 1 is dark and 2 is light, as the file beside the answer says.
+            scheme = pathlib.Path(file + ".scheme")
+            value = int(scheme.read_text()) if scheme.exists() else 0
+            invocation.return_value(GLib.Variant("(v)", (GLib.Variant("u", value),)))
+            return
         given = arguments.unpack()[-1]
         token = given.get("handle_token", "t")
         request = f"/org/freedesktop/portal/desktop/request/{sender[1:].replace('.', '_')}/{token}"
@@ -147,6 +160,7 @@ def portal(log, file):
             answer = GLib.Variant("(ua{sv})", (0, {"uris": uris}))
             bus.emit_signal(sender, request, "org.freedesktop.portal.Request", "Response", answer)
 
+    called.get = lambda *_: GLib.Variant("u", 4)
     serve(Gio.BusType.SESSION, "org.freedesktop.portal.Desktop", [("/org/freedesktop/portal/desktop", xml, called)])
 
 

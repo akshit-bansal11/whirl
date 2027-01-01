@@ -1,4 +1,4 @@
-<!-- source: sha256:af16a3e0def4 -->
+<!-- source: sha256:57fecc0295f4 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Un menu circolare per Windows, macOS e Linux che si apre al puntatore del mouse: apri app, esegui comandi, agisci sul testo selezionato e converti file.</p>
@@ -52,7 +52,7 @@ Misurato sulle macchine Windows di GitHub al commit `4739d12`: installer di 8.5 
 
 ## Installazione
 
-Le versioni per macOS e Linux sono state controllate solo da test automatici, non da persone su computer veri. macOS ha una finestra delle impostazioni che mostra le voci della ruota in un elenco; Linux non ce l'ha ancora, e lì la ruota si cambia in un file.
+Le versioni per macOS e Linux sono state controllate solo da test automatici, non da persone su computer veri. macOS e Linux hanno una finestra delle impostazioni che mostra le voci della ruota in un elenco, senza il disegno della ruota.
 
 ### Windows
 
@@ -113,7 +113,7 @@ I nuovi file vengono salvati accanto agli originali. Gli originali non vengono m
 
 ## Ingrandisci le immagini
 
-Su Windows. Rendi un'immagine 2, 4, 8 o 16 volte più larga e alta con un modello di IA che gira sul tuo PC. Scarica un modello nelle impostazioni, pagina **Add-ons** (componenti aggiuntivi), poi scegli **Upscale** (ingrandisci) nella pagina **Edit** (modifica) della ruota del convertitore. Serve una scheda grafica con Vulkan, e il risultato ha al massimo 268 megapixel.
+Su Windows e su Linux x64. Rendi un'immagine 2, 4, 8 o 16 volte più larga e alta con un modello di IA che gira sul tuo PC. Scarica un modello nelle impostazioni, pagina **Add-ons** (componenti aggiuntivi), poi scegli **Upscale** (ingrandisci) nella pagina **Edit** (modifica) della ruota del convertitore. Serve una scheda grafica con Vulkan, e il risultato ha al massimo 268 megapixel.
 
 ## Scarica da un link
 

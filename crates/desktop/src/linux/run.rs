@@ -179,6 +179,7 @@ fn say_no_shortcut(app: &AppState) {
 fn chosen(app: &AppState, command: tray::Command) {
     match command {
         tray::Command::Open => session::open(app),
+        tray::Command::Settings => app.host().open_settings(),
         tray::Command::Undo => converting::undo(app),
         tray::Command::Cancel => converting::cancel(app),
         tray::Command::Quit => {

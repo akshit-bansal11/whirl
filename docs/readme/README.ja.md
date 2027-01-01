@@ -1,4 +1,4 @@
-<!-- source: sha256:af16a3e0def4 -->
+<!-- source: sha256:57fecc0295f4 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">マウスポインターの位置に開く、Windows・macOS・Linux 向けの円形メニュー。アプリを開き、コマンドを実行し、選択したテキストを操作し、ファイルを変換します。</p>
@@ -52,7 +52,7 @@ GitHub の Windows マシンで commit `4739d12` を計測: インストーラ�
 
 ## インストール
 
-macOS 版と Linux 版は自動テストのみで確認しており、実機で人が確認したものではありません。macOS にはホイールの項目を一覧で示す設定画面があります。Linux にはまだないため、ホイールはファイルで変更します。
+macOS 版と Linux 版は自動テストのみで確認しており、実機で人が確認したものではありません。macOS と Linux には、ホイールの絵はなく項目を一覧で示す設定画面があります。
 
 ### Windows
 
@@ -113,7 +113,7 @@ x64 と arm64 向けに `.deb`、`.rpm`、`.tar.gz` があります。X11 と、
 
 ## 画像をアップスケールする
 
-Windows のみ。PC 上で動く AI モデルで、画像の幅と高さを 2、4、8、16 倍にします。設定の **Add-ons**（アドオン）ページでモデルをダウンロードし、コンバーターホイールの **Edit**（編集）ページで **Upscale**（拡大）を選びます。Vulkan 対応のグラフィックカードが必要で、結果は最大 268 メガピクセルです。
+Windows と x64 の Linux。PC 上で動く AI モデルで、画像の幅と高さを 2、4、8、16 倍にします。設定の **Add-ons**（アドオン）ページでモデルをダウンロードし、コンバーターホイールの **Edit**（編集）ページで **Upscale**（拡大）を選びます。Vulkan 対応のグラフィックカードが必要で、結果は最大 268 メガピクセルです。
 
 ## リンクからダウンロードする
 

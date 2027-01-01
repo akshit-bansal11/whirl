@@ -1,4 +1,4 @@
-<!-- source: sha256:af16a3e0def4 -->
+<!-- source: sha256:57fecc0295f4 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Un menu circulaire pour Windows, macOS et Linux qui s'ouvre sous le pointeur de la souris : ouvrez des applications, lancez des commandes, agissez sur le texte sélectionné et convertissez des fichiers.</p>
@@ -52,7 +52,7 @@ Mesuré sur les machines Windows de GitHub au commit `4739d12` : installeur de 8
 
 ## Installation
 
-Les versions macOS et Linux n'ont été vérifiées que par des tests automatiques, pas par des personnes sur de vraies machines. macOS a une fenêtre de réglages qui présente les éléments de la roue dans une liste ; Linux n'en a pas encore, et la roue s'y modifie dans un fichier.
+Les versions macOS et Linux n'ont été vérifiées que par des tests automatiques, pas par des personnes sur de vraies machines. macOS et Linux ont une fenêtre de réglages qui présente les éléments de la roue dans une liste, sans le dessin de la roue.
 
 ### Windows
 
@@ -113,7 +113,7 @@ Les nouveaux fichiers sont enregistrés à côté des originaux. Les originaux n
 
 ## Agrandir des images
 
-Sous Windows. Rendez une image 2, 4, 8 ou 16 fois plus large et plus haute avec un modèle d'IA qui tourne sur votre PC. Téléchargez un modèle dans les réglages, page **Add-ons** (modules), puis choisissez **Upscale** (agrandir) sur la page **Edit** (modifier) de la roue du convertisseur. Il faut une carte graphique compatible Vulkan, et le résultat fait au plus 268 mégapixels.
+Sous Windows et sous Linux x64. Rendez une image 2, 4, 8 ou 16 fois plus large et plus haute avec un modèle d'IA qui tourne sur votre PC. Téléchargez un modèle dans les réglages, page **Add-ons** (modules), puis choisissez **Upscale** (agrandir) sur la page **Edit** (modifier) de la roue du convertisseur. Il faut une carte graphique compatible Vulkan, et le résultat fait au plus 268 mégapixels.
 
 ## Télécharger depuis un lien
 

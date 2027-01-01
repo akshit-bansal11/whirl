@@ -34,7 +34,9 @@ The macOS and Linux versions were checked only by automatic tests, not by people
 
 - macOS 11 or later, on Apple silicon and Intel, as a `.dmg` that Apple has not notarized.
 - Linux on x64 and arm64, as `.deb`, `.rpm` and `.tar.gz`, on X11, and on Wayland with KDE Plasma, GNOME or sway.
-- macOS has a settings window that lists the items on the wheel; Linux has none yet. [macOS](docs/INSTALL-MACOS.md) and [Linux](docs/INSTALL-LINUX.md) list what does not work.
+- Both have a settings window that lists the items on the wheel, without the picture of the wheel. The Linux one cannot be read by screen readers.
+- AI upscaling of pictures on x64 Linux.
+- [macOS](docs/INSTALL-MACOS.md) and [Linux](docs/INSTALL-LINUX.md) list what does not work.
 
 [Unreleased]: https://github.com/akshit-bansal11/whirl/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/akshit-bansal11/whirl/releases/tag/v0.1.0

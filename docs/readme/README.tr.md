@@ -1,4 +1,4 @@
-<!-- source: sha256:af16a3e0def4 -->
+<!-- source: sha256:57fecc0295f4 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Windows, macOS ve Linux için fare imlecinde açılan yuvarlak bir menü: uygulama açın, komut çalıştırın, seçili metin üzerinde işlem yapın ve dosya dönüştürün.</p>
@@ -52,7 +52,7 @@ GitHub'ın Windows makinelerinde `4739d12` commit'inde ölçüldü: yükleyici 8
 
 ## Kurulum
 
-macOS ve Linux sürümleri yalnızca otomatik testlerle denetlendi, gerçek bilgisayarlarda insanlar tarafından değil. macOS'ta çarkın öğelerini liste olarak gösteren bir ayarlar penceresi vardır; Linux'ta henüz yoktur, orada çark bir dosyada değiştirilir.
+macOS ve Linux sürümleri yalnızca otomatik testlerle denetlendi, gerçek bilgisayarlarda insanlar tarafından değil. macOS ve Linux'ta çarkın öğelerini çark resmi olmadan liste olarak gösteren bir ayarlar penceresi vardır.
 
 ### Windows
 
@@ -113,7 +113,7 @@ Yeni dosyalar orijinallerin yanına kaydedilir. Orijinaller değiştirilmez ve h
 
 ## Görselleri büyütme
 
-Windows'ta. Bir resmi, bilgisayarınızda çalışan bir yapay zekâ modeliyle 2, 4, 8 veya 16 kat geniş ve yüksek yapın. Ayarlarda **Add-ons** (eklentiler) sayfasından bir model indirin, ardından dönüştürücü çarkının **Edit** (düzenle) sayfasında **Upscale** (büyüt) öğesini seçin. Vulkan destekli bir ekran kartı gerekir ve sonuç en fazla 268 megapiksel olur.
+Windows'ta ve x64 Linux'ta. Bir resmi, bilgisayarınızda çalışan bir yapay zekâ modeliyle 2, 4, 8 veya 16 kat geniş ve yüksek yapın. Ayarlarda **Add-ons** (eklentiler) sayfasından bir model indirin, ardından dönüştürücü çarkının **Edit** (düzenle) sayfasında **Upscale** (büyüt) öğesini seçin. Vulkan destekli bir ekran kartı gerekir ve sonuç en fazla 268 megapiksel olur.
 
 ## Bağlantıdan indirme
 

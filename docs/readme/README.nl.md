@@ -1,4 +1,4 @@
-<!-- source: sha256:af16a3e0def4 -->
+<!-- source: sha256:57fecc0295f4 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Een rond menu voor Windows, macOS en Linux dat opent bij je muisaanwijzer: open apps, voer opdrachten uit, doe iets met geselecteerde tekst en converteer bestanden.</p>
@@ -52,7 +52,7 @@ Gemeten op de Windows-machines van GitHub bij commit `4739d12`: installatieprogr
 
 ## Installeren
 
-De versies voor macOS en Linux zijn alleen met automatische tests gecontroleerd, niet door mensen op echte computers. macOS heeft een instellingenvenster dat de items van het wiel in een lijst toont; Linux heeft er nog geen, daar wijzig je het wiel in een bestand.
+De versies voor macOS en Linux zijn alleen met automatische tests gecontroleerd, niet door mensen op echte computers. macOS en Linux hebben een instellingenvenster dat de items van het wiel in een lijst toont, zonder de tekening van het wiel.
 
 ### Windows
 
@@ -113,7 +113,7 @@ De nieuwe bestanden worden naast de originelen opgeslagen. De originelen worden 
 
 ## Afbeeldingen vergroten
 
-Op Windows. Maak een afbeelding 2, 4, 8 of 16 keer zo breed en hoog met een AI-model dat op je pc draait. Download een model in de instellingen, pagina **Add-ons** (uitbreidingen), en kies **Upscale** (opschalen) op de pagina **Edit** (bewerken) van het converterwiel. Hiervoor is een grafische kaart met Vulkan nodig, en het resultaat is hoogstens 268 megapixel.
+Op Windows en op x64-Linux. Maak een afbeelding 2, 4, 8 of 16 keer zo breed en hoog met een AI-model dat op je pc draait. Download een model in de instellingen, pagina **Add-ons** (uitbreidingen), en kies **Upscale** (opschalen) op de pagina **Edit** (bewerken) van het converterwiel. Hiervoor is een grafische kaart met Vulkan nodig, en het resultaat is hoogstens 268 megapixel.
 
 ## Downloaden vanaf een link
 

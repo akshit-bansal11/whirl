@@ -1,4 +1,4 @@
-<!-- source: sha256:af16a3e0def4 -->
+<!-- source: sha256:57fecc0295f4 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Um menu circular para Windows, macOS e Linux que abre no ponteiro do mouse: abra aplicativos, execute comandos, aja sobre o texto selecionado e converta arquivos.</p>
@@ -52,7 +52,7 @@ Medido nas máquinas Windows do GitHub no commit `4739d12`: instalador de 8.5 MB
 
 ## Instalação
 
-As versões para macOS e Linux foram verificadas apenas por testes automáticos, não por pessoas em máquinas reais. O macOS tem uma janela de configurações que mostra os itens da roda em uma lista; o Linux ainda não tem, e lá a roda é alterada em um arquivo.
+As versões para macOS e Linux foram verificadas apenas por testes automáticos, não por pessoas em máquinas reais. O macOS e o Linux têm uma janela de configurações que mostra os itens da roda em uma lista, sem o desenho da roda.
 
 ### Windows
 
@@ -113,7 +113,7 @@ Os novos arquivos são salvos ao lado dos originais. Os originais não são alte
 
 ## Ampliar imagens
 
-No Windows. Deixe uma imagem 2, 4, 8 ou 16 vezes mais larga e alta com um modelo de IA que roda no seu PC. Baixe um modelo nas configurações, página **Add-ons** (complementos), e escolha **Upscale** (ampliar) na página **Edit** (editar) da roda do conversor. É preciso uma placa de vídeo com Vulkan, e o resultado tem no máximo 268 megapixels.
+No Windows e no Linux x64. Deixe uma imagem 2, 4, 8 ou 16 vezes mais larga e alta com um modelo de IA que roda no seu PC. Baixe um modelo nas configurações, página **Add-ons** (complementos), e escolha **Upscale** (ampliar) na página **Edit** (editar) da roda do conversor. É preciso uma placa de vídeo com Vulkan, e o resultado tem no máximo 268 megapixels.
 
 ## Baixar de um link
 

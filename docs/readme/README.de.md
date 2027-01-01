@@ -1,4 +1,4 @@
-<!-- source: sha256:af16a3e0def4 -->
+<!-- source: sha256:57fecc0295f4 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Ein rundes Menü für Windows, macOS und Linux, das sich am Mauszeiger öffnet: Apps öffnen, Befehle ausführen, markierten Text bearbeiten und Dateien umwandeln.</p>
@@ -52,7 +52,7 @@ Gemessen auf GitHubs Windows-Rechnern bei Commit `4739d12`: Installationsprogram
 
 ## Installation
 
-Die Versionen für macOS und Linux wurden nur durch automatische Tests geprüft, nicht von Menschen auf echten Rechnern. macOS hat ein Einstellungsfenster, das die Einträge des Rads als Liste zeigt; Linux hat noch keines, dort wird das Rad in einer Datei geändert.
+Die Versionen für macOS und Linux wurden nur durch automatische Tests geprüft, nicht von Menschen auf echten Rechnern. macOS und Linux haben ein Einstellungsfenster, das die Einträge des Rads als Liste zeigt, ohne das Bild des Rads.
 
 ### Windows
 
@@ -113,7 +113,7 @@ Die neuen Dateien werden neben den Originalen gespeichert. Die Originale bleiben
 
 ## Bilder hochskalieren
 
-Unter Windows. Mach ein Bild mit einem KI-Modell, das auf deinem PC läuft, 2-, 4-, 8- oder 16-mal so breit und hoch. Lade ein Modell in den Einstellungen auf der Seite **Add-ons** (Erweiterungen) herunter und wähle dann **Upscale** (Hochskalieren) auf der Seite **Edit** (Bearbeiten) des Konverter-Rads. Dafür wird eine Grafikkarte mit Vulkan gebraucht, und das Ergebnis hat höchstens 268 Megapixel.
+Unter Windows und Linux auf x64. Mach ein Bild mit einem KI-Modell, das auf deinem PC läuft, 2-, 4-, 8- oder 16-mal so breit und hoch. Lade ein Modell in den Einstellungen auf der Seite **Add-ons** (Erweiterungen) herunter und wähle dann **Upscale** (Hochskalieren) auf der Seite **Edit** (Bearbeiten) des Konverter-Rads. Dafür wird eine Grafikkarte mit Vulkan gebraucht, und das Ergebnis hat höchstens 268 Megapixel.
 
 ## Aus einem Link herunterladen
 

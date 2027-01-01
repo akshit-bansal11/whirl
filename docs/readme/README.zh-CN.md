@@ -1,4 +1,4 @@
-<!-- source: sha256:af16a3e0def4 -->
+<!-- source: sha256:57fecc0295f4 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">适用于 Windows、macOS 和 Linux 的环形菜单，在鼠标指针处打开：打开应用、运行命令、处理选中的文本、转换文件。</p>
@@ -52,7 +52,7 @@
 
 ## 安装
 
-macOS 版和 Linux 版只经过自动测试检查，没有人在真实机器上检查过。macOS 有设置窗口，以列表显示轮盘上的项目；Linux 还没有，需在文件中修改轮盘。
+macOS 版和 Linux 版只经过自动测试检查，没有人在真实机器上检查过。macOS 和 Linux 有设置窗口，以列表显示轮盘上的项目，但不显示轮盘图形。
 
 ### Windows
 
@@ -113,7 +113,7 @@ Whirl 未经 Apple 公证，因此 macOS 不会直接打开它。如果你信任
 
 ## 放大图片
 
-仅限 Windows。用在你电脑上运行的 AI 模型把图片的宽和高放大 2、4、8 或 16 倍。在设置的 **Add-ons**（附加组件）页面下载模型，然后在转换轮盘的 **Edit**（编辑）页选择 **Upscale**（放大）。需要支持 Vulkan 的显卡，结果最多 268 百万像素。
+适用于 Windows 和 x64 Linux。用在你电脑上运行的 AI 模型把图片的宽和高放大 2、4、8 或 16 倍。在设置的 **Add-ons**（附加组件）页面下载模型，然后在转换轮盘的 **Edit**（编辑）页选择 **Upscale**（放大）。需要支持 Vulkan 的显卡，结果最多 268 百万像素。
 
 ## 从链接下载
 

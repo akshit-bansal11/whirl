@@ -1,4 +1,4 @@
-<!-- source: sha256:af16a3e0def4 -->
+<!-- source: sha256:57fecc0295f4 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Un menú circular para Windows, macOS y Linux que se abre donde está el puntero del ratón: abre aplicaciones, ejecuta comandos, actúa sobre el texto seleccionado y convierte archivos.</p>
@@ -52,7 +52,7 @@ Medido en las máquinas Windows de GitHub en el commit `4739d12`: instalador de 
 
 ## Instalación
 
-Las versiones para macOS y Linux solo se han comprobado con pruebas automáticas, no por personas en equipos reales. macOS tiene una ventana de ajustes que muestra los elementos de la rueda en una lista; Linux todavía no tiene, y allí la rueda se cambia en un archivo.
+Las versiones para macOS y Linux solo se han comprobado con pruebas automáticas, no por personas en equipos reales. macOS y Linux tienen una ventana de ajustes que muestra los elementos de la rueda en una lista, sin el dibujo de la rueda.
 
 ### Windows
 
@@ -113,7 +113,7 @@ Los archivos nuevos se guardan junto a los originales. Los originales no se modi
 
 ## Escalar imágenes
 
-En Windows. Haz una imagen 2, 4, 8 o 16 veces más ancha y alta con un modelo de IA que se ejecuta en tu PC. Descarga un modelo en los ajustes, página **Add-ons** (complementos), y elige **Upscale** (ampliar) en la página **Edit** (editar) de la rueda del conversor. Necesita una tarjeta gráfica con Vulkan, y el resultado tiene como máximo 268 megapíxeles.
+En Windows y en Linux x64. Haz una imagen 2, 4, 8 o 16 veces más ancha y alta con un modelo de IA que se ejecuta en tu PC. Descarga un modelo en los ajustes, página **Add-ons** (complementos), y elige **Upscale** (ampliar) en la página **Edit** (editar) de la rueda del conversor. Necesita una tarjeta gráfica con Vulkan, y el resultado tiene como máximo 268 megapíxeles.
 
 ## Descargar desde un enlace
 
