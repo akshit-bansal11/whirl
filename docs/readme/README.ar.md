@@ -1,4 +1,4 @@
-<!-- source: sha256:c44ed83ad5a6 -->
+<!-- source: sha256:0d19919b0818 -->
 <div dir="rtl">
 
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
@@ -54,7 +54,7 @@
 
 ## التثبيت
 
-فُحص إصدارا macOS وLinux باختبارات آلية فقط، لا على أيدي أشخاص على أجهزة حقيقية. وليس فيهما نافذة إعدادات بعد: يُغيَّر محتوى العجلة في ملف.
+فُحص إصدارا macOS وLinux باختبارات آلية فقط، لا على أيدي أشخاص على أجهزة حقيقية. في macOS نافذة إعدادات تعرض عناصر العجلة في قائمة؛ أما Linux فليس فيه نافذة إعدادات بعد، ولذلك يُغيَّر محتوى العجلة هناك في ملف.
 
 ### Windows
 

@@ -1,4 +1,4 @@
-<!-- source: sha256:c44ed83ad5a6 -->
+<!-- source: sha256:0d19919b0818 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">适用于 Windows、macOS 和 Linux 的环形菜单，在鼠标指针处打开：打开应用、运行命令、处理选中的文本、转换文件。</p>
@@ -52,7 +52,7 @@
 
 ## 安装
 
-macOS 版和 Linux 版只经过自动测试检查，没有人在真实机器上检查过。它们还没有设置窗口：轮盘内容需在文件中修改。
+macOS 版和 Linux 版只经过自动测试检查，没有人在真实机器上检查过。macOS 有设置窗口，以列表显示轮盘上的项目；Linux 还没有，需在文件中修改轮盘。
 
 ### Windows
 

@@ -243,7 +243,7 @@ Photos keep their information, such as where they were taken, unless you tick **
 
 The macOS and Linux versions were checked only by automatic tests, not by people on real machines.
 
-Neither has a settings window yet. The wheels, the shortcut and how to pick are in a file, and Whirl must be quit before you edit it:
+macOS has a settings window: choose **Settings** in the menu bar menu. It lists the items on the wheel; the picture of the wheel and dragging are on Windows only. Linux has no settings window yet: the wheels, the shortcut and how to pick are in a file, and Whirl must be quit before you edit it. The files are:
 
 - macOS: `~/Library/Application Support/Whirl/config.json`
 - Linux: `~/.config/whirl/config.json`

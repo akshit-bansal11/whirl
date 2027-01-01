@@ -1,4 +1,4 @@
-<!-- source: sha256:c44ed83ad5a6 -->
+<!-- source: sha256:0d19919b0818 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Windows, macOS और Linux के लिए एक गोल मेनू जो माउस पॉइंटर पर खुलता है: ऐप खोलें, कमांड चलाएँ, चुने हुए टेक्स्ट पर काम करें और फ़ाइलें बदलें।</p>
@@ -52,7 +52,7 @@ GitHub की Windows मशीनों पर commit `4739d12` पर मा�
 
 ## इंस्टॉल
 
-macOS और Linux के संस्करण केवल स्वचालित परीक्षणों से जाँचे गए हैं, असली मशीनों पर लोगों द्वारा नहीं। इनमें अभी सेटिंग विंडो नहीं है: व्हील की सामग्री एक फ़ाइल में बदली जाती है।
+macOS और Linux के संस्करण केवल स्वचालित परीक्षणों से जाँचे गए हैं, असली मशीनों पर लोगों द्वारा नहीं। macOS में सेटिंग विंडो है जो व्हील के आइटम एक सूची में दिखाती है; Linux में अभी नहीं है, इसलिए वहाँ व्हील एक फ़ाइल में बदला जाता है।
 
 ### Windows
 

@@ -1,4 +1,4 @@
-<!-- source: sha256:c44ed83ad5a6 -->
+<!-- source: sha256:0d19919b0818 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">마우스 포인터 위치에 열리는 Windows, macOS, Linux용 원형 메뉴: 앱을 열고, 명령을 실행하고, 선택한 텍스트를 다루고, 파일을 변환합니다.</p>
@@ -52,7 +52,7 @@ GitHub의 Windows 머신에서 commit `4739d12`로 측정: 설치 파일 8.5 MB(
 
 ## 설치
 
-macOS와 Linux 버전은 자동 테스트로만 확인했으며, 실제 컴퓨터에서 사람이 확인하지 않았습니다. 아직 설정 창이 없어서 휠의 내용은 파일에서 바꿉니다.
+macOS와 Linux 버전은 자동 테스트로만 확인했으며, 실제 컴퓨터에서 사람이 확인하지 않았습니다. macOS에는 휠의 항목을 목록으로 보여 주는 설정 창이 있습니다. Linux에는 아직 없어서 휠을 파일에서 바꿉니다.
 
 ### Windows
 

@@ -50,7 +50,7 @@ Measured on GitHub's Windows machines at commit `4739d12`: installer 8.5 MB (8,4
 
 ## Install
 
-The macOS and Linux versions were checked only by automatic tests, not by people on real machines. They have no settings window yet: what is on the wheel is changed in a file.
+The macOS and Linux versions were checked only by automatic tests, not by people on real machines. macOS has a settings window that lists the items on the wheel; Linux has none yet, so there the wheel is changed in a file.
 
 ### Windows
 

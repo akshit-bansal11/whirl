@@ -1,4 +1,4 @@
-<!-- source: sha256:c44ed83ad5a6 -->
+<!-- source: sha256:0d19919b0818 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Een rond menu voor Windows, macOS en Linux dat opent bij je muisaanwijzer: open apps, voer opdrachten uit, doe iets met geselecteerde tekst en converteer bestanden.</p>
@@ -52,7 +52,7 @@ Gemeten op de Windows-machines van GitHub bij commit `4739d12`: installatieprogr
 
 ## Installeren
 
-De versies voor macOS en Linux zijn alleen met automatische tests gecontroleerd, niet door mensen op echte computers. Ze hebben nog geen instellingenvenster: wat op het wiel staat, wijzig je in een bestand.
+De versies voor macOS en Linux zijn alleen met automatische tests gecontroleerd, niet door mensen op echte computers. macOS heeft een instellingenvenster dat de items van het wiel in een lijst toont; Linux heeft er nog geen, daar wijzig je het wiel in een bestand.
 
 ### Windows
 

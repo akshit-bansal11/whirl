@@ -1,4 +1,4 @@
-<!-- source: sha256:c44ed83ad5a6 -->
+<!-- source: sha256:0d19919b0818 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">マウスポインターの位置に開く、Windows・macOS・Linux 向けの円形メニュー。アプリを開き、コマンドを実行し、選択したテキストを操作し、ファイルを変換します。</p>
@@ -52,7 +52,7 @@ GitHub の Windows マシンで commit `4739d12` を計測: インストーラ�
 
 ## インストール
 
-macOS 版と Linux 版は自動テストのみで確認しており、実機で人が確認したものではありません。まだ設定画面がないため、ホイールの中身はファイルで変更します。
+macOS 版と Linux 版は自動テストのみで確認しており、実機で人が確認したものではありません。macOS にはホイールの項目を一覧で示す設定画面があります。Linux にはまだないため、ホイールはファイルで変更します。
 
 ### Windows
 

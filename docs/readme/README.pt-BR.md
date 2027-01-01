@@ -1,4 +1,4 @@
-<!-- source: sha256:c44ed83ad5a6 -->
+<!-- source: sha256:0d19919b0818 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Um menu circular para Windows, macOS e Linux que abre no ponteiro do mouse: abra aplicativos, execute comandos, aja sobre o texto selecionado e converta arquivos.</p>
@@ -52,7 +52,7 @@ Medido nas máquinas Windows do GitHub no commit `4739d12`: instalador de 8.5 MB
 
 ## Instalação
 
-As versões para macOS e Linux foram verificadas apenas por testes automáticos, não por pessoas em máquinas reais. Elas ainda não têm janela de configurações: o que está na roda é alterado em um arquivo.
+As versões para macOS e Linux foram verificadas apenas por testes automáticos, não por pessoas em máquinas reais. O macOS tem uma janela de configurações que mostra os itens da roda em uma lista; o Linux ainda não tem, e lá a roda é alterada em um arquivo.
 
 ### Windows
 

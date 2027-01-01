@@ -170,7 +170,7 @@
     "step3Title": "3. Run anyway if Windows warns",
     "step3Body": "The installer is not code-signed, so Windows may show \"Windows protected your PC\". If you verified the file, choose \"More info\" and then \"Run anyway\". Whirl then sits in the tray: left-click opens the wheel, right-click opens its menu.",
     "otherHeading": "macOS and Linux",
-    "otherBody": "These versions were checked only by automatic tests, not by people on real machines. They have no settings window yet. macOS 11 or later: Whirl is not notarized by Apple, so macOS does not open it at once. If you trust the file, try to open it, close the warning, open System Settings, Privacy & Security, click Open Anyway, then click Open. Linux: .deb, .rpm and .tar.gz for x64 and arm64, on X11, or on Wayland with KDE Plasma, GNOME or sway, where some actions do not work yet.",
+    "otherBody": "These versions were checked only by automatic tests, not by people on real machines. macOS has a settings window that lists the items on the wheel; Linux has none yet. macOS 11 or later: Whirl is not notarized by Apple, so macOS does not open it at once. If you trust the file, try to open it, close the warning, open System Settings, Privacy & Security, click Open Anyway, then click Open. Linux: .deb, .rpm and .tar.gz for x64 and arm64, on X11, or on Wayland with KDE Plasma, GNOME or sway, where some actions do not work yet.",
     "macLink": "Install on macOS",
     "linuxLink": "Install on Linux"
   },
@@ -207,7 +207,7 @@
     "backHome": "Back to Whirl"
   },
   "llms": {
-    "summary": "Whirl is a native radial menu for Windows, macOS and Linux, written in Rust with no web engine. The Windows version has a settings window; the macOS and Linux versions do not yet, and were checked only by automatic tests.",
+    "summary": "Whirl is a native radial menu for Windows, macOS and Linux, written in Rust with no web engine. The Windows and macOS versions have a settings window; the Linux version does not yet. The macOS and Linux versions were checked only by automatic tests.",
     "sectionWheel": "Wheel & Triggers",
     "sectionWheelBody": "Hold Alt+Q to open a wheel of 1 to 10 items, which fill the circle, at the mouse pointer, point at an item and let go. That is Quick mode; in Manual mode you press Alt+Q once, then click. Submenus hold up to 10 items and a third level up to 5; the digits 1 to 9 and 0 pick a place. On Windows: up to 8 wheel sets, up to 32 per-app wheels (VS Code included), a Selected text wheel, and a configurable shortcut.",
     "sectionConvert": "Built-in Local Converter",

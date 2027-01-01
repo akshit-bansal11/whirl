@@ -1,4 +1,4 @@
-<!-- source: sha256:c44ed83ad5a6 -->
+<!-- source: sha256:0d19919b0818 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Un menu circulaire pour Windows, macOS et Linux qui s'ouvre sous le pointeur de la souris : ouvrez des applications, lancez des commandes, agissez sur le texte sélectionné et convertissez des fichiers.</p>
@@ -52,7 +52,7 @@ Mesuré sur les machines Windows de GitHub au commit `4739d12` : installeur de 8
 
 ## Installation
 
-Les versions macOS et Linux n'ont été vérifiées que par des tests automatiques, pas par des personnes sur de vraies machines. Elles n'ont pas encore de fenêtre de réglages : le contenu de la roue se modifie dans un fichier.
+Les versions macOS et Linux n'ont été vérifiées que par des tests automatiques, pas par des personnes sur de vraies machines. macOS a une fenêtre de réglages qui présente les éléments de la roue dans une liste ; Linux n'en a pas encore, et la roue s'y modifie dans un fichier.
 
 ### Windows
 

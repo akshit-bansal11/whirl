@@ -19,8 +19,8 @@ macOS saves this choice. Whirl then sits in the menu bar; it has no icon in the 
 
 ## What does not work on macOS yet
 
-- There is no settings window. The settings are the file `~/Library/Application Support/Whirl/config.json`; quit Whirl before you edit it.
-- The font, sizes and icon weight in that file are not applied.
+- The settings window (**Settings** in the menu bar menu) lists the items on the wheel. It does not draw the wheel, and you cannot drag items onto it. The settings are the file `~/Library/Application Support/Whirl/config.json`; quit Whirl before you edit it by hand.
+- The font, sizes and icon weight, set under **Look** or in that file, are not applied to the wheel yet.
 - Upscaling and downloading from links are not available.
 - AV1 video is not written.
 

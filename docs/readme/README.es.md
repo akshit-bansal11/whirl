@@ -1,4 +1,4 @@
-<!-- source: sha256:c44ed83ad5a6 -->
+<!-- source: sha256:0d19919b0818 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Un menú circular para Windows, macOS y Linux que se abre donde está el puntero del ratón: abre aplicaciones, ejecuta comandos, actúa sobre el texto seleccionado y convierte archivos.</p>
@@ -52,7 +52,7 @@ Medido en las máquinas Windows de GitHub en el commit `4739d12`: instalador de 
 
 ## Instalación
 
-Las versiones para macOS y Linux solo se han comprobado con pruebas automáticas, no por personas en equipos reales. Todavía no tienen ventana de ajustes: el contenido de la rueda se cambia en un archivo.
+Las versiones para macOS y Linux solo se han comprobado con pruebas automáticas, no por personas en equipos reales. macOS tiene una ventana de ajustes que muestra los elementos de la rueda en una lista; Linux todavía no tiene, y allí la rueda se cambia en un archivo.
 
 ### Windows
 

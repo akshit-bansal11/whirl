@@ -1,4 +1,4 @@
-<!-- source: sha256:c44ed83ad5a6 -->
+<!-- source: sha256:0d19919b0818 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Ein rundes Menü für Windows, macOS und Linux, das sich am Mauszeiger öffnet: Apps öffnen, Befehle ausführen, markierten Text bearbeiten und Dateien umwandeln.</p>
@@ -52,7 +52,7 @@ Gemessen auf GitHubs Windows-Rechnern bei Commit `4739d12`: Installationsprogram
 
 ## Installation
 
-Die Versionen für macOS und Linux wurden nur durch automatische Tests geprüft, nicht von Menschen auf echten Rechnern. Sie haben noch kein Einstellungsfenster: Der Inhalt des Rads wird in einer Datei geändert.
+Die Versionen für macOS und Linux wurden nur durch automatische Tests geprüft, nicht von Menschen auf echten Rechnern. macOS hat ein Einstellungsfenster, das die Einträge des Rads als Liste zeigt; Linux hat noch keines, dort wird das Rad in einer Datei geändert.
 
 ### Windows
 

@@ -1,4 +1,4 @@
-<!-- source: sha256:c44ed83ad5a6 -->
+<!-- source: sha256:0d19919b0818 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Un menu circolare per Windows, macOS e Linux che si apre al puntatore del mouse: apri app, esegui comandi, agisci sul testo selezionato e converti file.</p>
@@ -52,7 +52,7 @@ Misurato sulle macchine Windows di GitHub al commit `4739d12`: installer di 8.5 
 
 ## Installazione
 
-Le versioni per macOS e Linux sono state controllate solo da test automatici, non da persone su computer veri. Non hanno ancora una finestra delle impostazioni: il contenuto della ruota si cambia in un file.
+Le versioni per macOS e Linux sono state controllate solo da test automatici, non da persone su computer veri. macOS ha una finestra delle impostazioni che mostra le voci della ruota in un elenco; Linux non ce l'ha ancora, e lì la ruota si cambia in un file.
 
 ### Windows
 

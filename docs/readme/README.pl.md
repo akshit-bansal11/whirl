@@ -1,4 +1,4 @@
-<!-- source: sha256:c44ed83ad5a6 -->
+<!-- source: sha256:0d19919b0818 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Okrągłe menu dla Windows, macOS i Linuksa, które otwiera się przy wskaźniku myszy: uruchamiaj aplikacje i polecenia, działaj na zaznaczonym tekście i konwertuj pliki.</p>
@@ -52,7 +52,7 @@ Zmierzone na maszynach Windows w GitHub przy commicie `4739d12`: instalator 8.5 
 
 ## Instalacja
 
-Wersje dla macOS i Linuksa sprawdzono tylko testami automatycznymi, nie przez ludzi na prawdziwych komputerach. Nie mają jeszcze okna ustawień: zawartość koła zmienia się w pliku.
+Wersje dla macOS i Linuksa sprawdzono tylko testami automatycznymi, nie przez ludzi na prawdziwych komputerach. macOS ma okno ustawień, które pokazuje pozycje koła na liście; Linux jeszcze go nie ma, więc tam koło zmienia się w pliku.
 
 ### Windows
 

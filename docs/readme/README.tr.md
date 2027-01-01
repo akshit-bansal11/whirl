@@ -1,4 +1,4 @@
-<!-- source: sha256:c44ed83ad5a6 -->
+<!-- source: sha256:0d19919b0818 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Windows, macOS ve Linux için fare imlecinde açılan yuvarlak bir menü: uygulama açın, komut çalıştırın, seçili metin üzerinde işlem yapın ve dosya dönüştürün.</p>
@@ -52,7 +52,7 @@ GitHub'ın Windows makinelerinde `4739d12` commit'inde ölçüldü: yükleyici 8
 
 ## Kurulum
 
-macOS ve Linux sürümleri yalnızca otomatik testlerle denetlendi, gerçek bilgisayarlarda insanlar tarafından değil. Henüz ayarlar penceresi yok: çarkın içeriği bir dosyada değiştirilir.
+macOS ve Linux sürümleri yalnızca otomatik testlerle denetlendi, gerçek bilgisayarlarda insanlar tarafından değil. macOS'ta çarkın öğelerini liste olarak gösteren bir ayarlar penceresi vardır; Linux'ta henüz yoktur, orada çark bir dosyada değiştirilir.
 
 ### Windows
 
