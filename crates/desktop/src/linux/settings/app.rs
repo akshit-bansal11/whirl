@@ -30,6 +30,24 @@ const MAX_FILES: usize = 4000;
 const MARK: &str = "X-Whirl-Autostart=true";
 const NO_ADDONS: &str = "Add-ons are not available on Linux yet";
 
+/// The window class of the program at `path`: what a `.desktop` file says, else its own name.
+/// Another file is named by itself.
+fn window_class(path: &Path) -> Option<String> {
+    let name = if path.extension().is_some_and(|e| e == "desktop") {
+        let text = desktop::text(path);
+        match text
+            .as_deref()
+            .and_then(|t| desktop::value(t, "StartupWMClass"))
+        {
+            Some(class) => return Some(class.to_lowercase()),
+            None => path.file_stem()?,
+        }
+    } else {
+        path.file_name()?
+    };
+    name.to_str().map(str::to_lowercase)
+}
+
 pub struct LinuxSettings(pub AppState);
 
 /// The installed programs a person would pick from: of files with one name, the first counts.
@@ -108,6 +126,11 @@ fn localized<'a>(text: &'a str, key: &str, locale: &str) -> Option<&'a str> {
 
 /// The program a sign-in starts: inside an AppImage the image, not what it has unpacked.
 fn program(exe: PathBuf, image: Option<OsString>, mounted: Option<OsString>) -> PathBuf {
+    // Linux calls the file of a running program that an update replaced "<path> (deleted)".
+    let replaced = exe
+        .to_str()
+        .and_then(|path| path.strip_suffix(" (deleted)"));
+    let exe = replaced.map(PathBuf::from).unwrap_or(exe);
     let inside = mounted
         .map(PathBuf::from)
         .is_some_and(|dir| dir.has_root() && exe.starts_with(dir));
@@ -236,6 +259,10 @@ impl App for LinuxSettings {
         names
     }
 
+    fn program_name(&self, path: &str) -> Option<String> {
+        window_class(Path::new(path))
+    }
+
     fn own_icons(&self) -> Vec<Icon> {
         icons::own(files::icons())
     }
@@ -289,6 +316,18 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("applications/sub")).expect("folder");
         dir
+    }
+
+    #[test]
+    fn an_app_wheel_is_for_the_window_class() {
+        let dir = folder("class");
+        let file = dir.join("org.Example.Editor.desktop");
+        fs::write(&file, "[Desktop Entry]\nStartupWMClass=MyEditor\n").expect("file");
+        assert_eq!(window_class(&file).as_deref(), Some("myeditor"));
+        fs::write(&file, "[Desktop Entry]\nName=Editor\n").expect("file");
+        assert_eq!(window_class(&file).as_deref(), Some("org.example.editor"));
+        let binary = Path::new("/usr/bin/Foo");
+        assert_eq!(window_class(binary).as_deref(), Some("foo"));
     }
 
     #[test]
@@ -364,5 +403,10 @@ mod tests {
         let other = Some(OsString::from("/tmp/.mount_y"));
         assert_eq!(program(inside(), image(), other), inside());
         assert_eq!(program(inside(), None, None), inside());
+        let replaced = PathBuf::from("/usr/lib/whirl/whirl (deleted)");
+        assert_eq!(
+            program(replaced, None, None),
+            Path::new("/usr/lib/whirl/whirl")
+        );
     }
 }
