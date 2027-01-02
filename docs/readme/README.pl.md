@@ -1,4 +1,4 @@
-<!-- source: sha256:eed3b10c8cc1 -->
+<!-- source: sha256:c39565116053 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Okrągłe menu dla Windows, macOS i Linuksa, które otwiera się przy wskaźniku myszy: uruchamiaj aplikacje i polecenia, działaj na zaznaczonym tekście i konwertuj pliki.</p>
@@ -176,7 +176,7 @@ Gwiazdka, zgłoszenie błędu albo polecenie programu komuś innemu pomagają ta
 ## Podziękowania
 
 - Ikony pochodzą z własnej biblioteki ikon projektu, na licencji MIT.
-- Tekst na stronie jest złożony krojem [Geist](https://github.com/vercel/geist-font) na licencji SIL Open Font License 1.1 ([treść](../../site/fonts/LICENSE-Geist.txt)).
+- Tekst na stronie jest złożony krojem [Geist i Geist Mono](https://github.com/vercel/geist-font) na licencji SIL Open Font License 1.1 ([treść](../../site/fonts/LICENSE-Geist.txt)).
 - Konwerter używa niezmodyfikowanego [FFmpeg](https://ffmpeg.org) na licencji GNU Lesser General Public License, wersja 2.1 lub nowsza. Jego kod źródłowy to [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz), a każde wydanie zawiera źródła w pliku `Whirl-<version>-media-sources.zip`.
 - FFmpeg zawiera inne biblioteki, każdą na własnej licencji.
 - Dodatki nie są częścią instalatora; pobierasz je w Ustawieniach. Są to yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), modele Real-ESRGAN (BSD-3-Clause) oraz 4xHFA2k, którego autorem jest Philip Hofmann (CC BY 4.0, przekonwertowany do ncnn).

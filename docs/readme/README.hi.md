@@ -1,4 +1,4 @@
-<!-- source: sha256:eed3b10c8cc1 -->
+<!-- source: sha256:c39565116053 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Windows, macOS और Linux के लिए एक गोल मेनू जो माउस पॉइंटर पर खुलता है: ऐप खोलें, कमांड चलाएँ, चुने हुए टेक्स्ट पर काम करें और फ़ाइलें बदलें।</p>
@@ -176,7 +176,7 @@ Whirl मुफ़्त है। अगर यह आपके काम आ�
 ## श्रेय
 
 - आइकन प्रोजेक्ट की अपनी आइकन लाइब्रेरी से हैं और MIT लाइसेंस के तहत हैं।
-- वेबसाइट का टेक्स्ट [Geist](https://github.com/vercel/geist-font) फ़ॉन्ट में है, SIL Open Font License 1.1 के तहत ([पाठ](../../site/fonts/LICENSE-Geist.txt))।
+- वेबसाइट का टेक्स्ट [Geist और Geist Mono](https://github.com/vercel/geist-font) फ़ॉन्ट में है, SIL Open Font License 1.1 के तहत ([पाठ](../../site/fonts/LICENSE-Geist.txt))।
 - कन्वर्टर बिना किसी बदलाव के [FFmpeg](https://ffmpeg.org) का उपयोग करता है, जो GNU Lesser General Public License, संस्करण 2.1 या उसके बाद के अंतर्गत है। इसका सोर्स [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz) है, और हर रिलीज़ में सोर्स `Whirl-<version>-media-sources.zip` में शामिल होता है।
 - FFmpeg के साथ दूसरी लाइब्रेरी भी आती हैं, हर एक अपने लाइसेंस के तहत।
 - ऐड-ऑन इंस्टॉलर का हिस्सा नहीं हैं; आप उन्हें Settings में डाउनलोड करते हैं। ये हैं yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), Real-ESRGAN मॉडल (BSD-3-Clause) और Philip Hofmann का 4xHFA2k (CC BY 4.0, ncnn में बदला गया)।

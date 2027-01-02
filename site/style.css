@@ -126,7 +126,7 @@ html:not(.live) .deck, html:not(.live) .under, html:not(.live) .scroll-hint, htm
 kbd { min-width: 2.25rem; padding: 0.25rem 0.5rem; border: 1px solid var(--edge); border-bottom-width: 3px; border-radius: 8px; background: var(--panel); text-align: center; }
 .status-line { min-height: 3.1em; max-width: 30em; color: var(--sub); }
 .part-list { display: grid; gap: 0.5rem; }
-.part-list li { padding: 0.25rem 0 0.25rem 0.75rem; border-left: 2px solid #0000; color: var(--sub); transition: border-color 200ms, color 200ms; }
+.part-list li { text-wrap: pretty; padding: 0.25rem 0 0.25rem 0.75rem; border-left: 2px solid #0000; color: var(--sub); transition: border-color 200ms, color 200ms; }
 .part-list li.is-current { border-color: var(--h); color: var(--text); }
 .chip-rack { display: flex; flex-wrap: wrap; gap: var(--gap); }
 .file-chip { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; width: 9.5rem; padding: 1rem; border: 1px solid var(--edge); border-radius: 20px; background: var(--panel); color: var(--text); font: inherit; text-align: left; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; box-shadow: 0 3px 0 0 var(--current), 0 16px 36px #00000073; transition: translate 160ms var(--ease), background-color 120ms; }
@@ -226,6 +226,12 @@ html.js .group + .group { margin-top: 0; }
 /* The box is wider than its column: a third of it is the empty rim round the disc. */
 .look-wheel { grid-column: 2; grid-row: 1 / span 4; width: 122%; margin: -11%; aspect-ratio: 1; }
 .look-wheel canvas { width: 100%; height: 100%; }
+/* All nine numbers of items in one row. */
+@media (min-width: 1100px) {
+  .look fieldset:last-of-type { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 0.125rem; }
+  .look fieldset:last-of-type legend { grid-column: 1 / -1; }
+  .look fieldset:last-of-type span { min-width: 0; padding: 0; }
+}
 @media (max-width: 1099px) {
   .look { grid-template-columns: minmax(0, 1fr); }
   .look-wheel { grid-column: 1; grid-row: auto; width: 100%; max-width: 520px; margin: auto; }

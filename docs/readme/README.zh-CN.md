@@ -1,4 +1,4 @@
-<!-- source: sha256:eed3b10c8cc1 -->
+<!-- source: sha256:c39565116053 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">适用于 Windows、macOS 和 Linux 的环形菜单，在鼠标指针处打开：打开应用、运行命令、处理选中的文本、转换文件。</p>
@@ -176,7 +176,7 @@ Whirl 是免费的。如果它对你有帮助，并且你想用金钱表达支�
 ## 致谢
 
 - 图标来自项目自己的图标库，采用 MIT 许可证。
-- 网站文字使用 [Geist](https://github.com/vercel/geist-font) 字体，依据 SIL Open Font License 1.1 授权（[全文](../../site/fonts/LICENSE-Geist.txt)）。
+- 网站文字使用 [Geist 和 Geist Mono](https://github.com/vercel/geist-font) 字体，依据 SIL Open Font License 1.1 授权（[全文](../../site/fonts/LICENSE-Geist.txt)）。
 - 转换器使用未经修改的 [FFmpeg](https://ffmpeg.org)，遵循 GNU Lesser General Public License 第 2.1 版或更高版本。源码地址为 [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz)，每个发布版本都会在 `Whirl-<version>-media-sources.zip` 中附带源码。
 - FFmpeg 附带其他库，各自遵循其许可证。
 - 附加组件不包含在安装程序中，需要在设置中下载。它们是 yt-dlp（GPL-3.0-or-later）、QuickJS-NG（MIT）、Real-ESRGAN-ncnn-vulkan（MIT）、Real-ESRGAN 模型（BSD-3-Clause），以及 Philip Hofmann 的 4xHFA2k（CC BY 4.0，已转换为 ncnn）。
