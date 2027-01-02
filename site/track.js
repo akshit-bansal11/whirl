@@ -83,11 +83,16 @@ export function startTrack({ onStep, onRest }) {
     const s = Math.min(wide ? 0.9 : 0.66, fits);
     const apart = { x, y: (wide ? 0.03 : 0.2) * h + 0.17 * side * s, z: 0, rx: 58, rz: -32, s, oz: 0 };
     wheel = [inField(lies), face, apart, holds, inField(up)];
-    // Where the first step's words end: on a phone the floor starts below.
-    stick.style.setProperty("--words", `${caps[0].offsetTop + caps[0].offsetHeight}px`);
   }
 
   let step = -1, rest = 0, queued = 0;
+  // On a phone the veil ends where the words of the step end, above the wheel.
+  function words() {
+    const cap = caps[step];
+    if (!cap) return;
+    const end = (cap.querySelector(".cap-text") ?? cap).getBoundingClientRect().bottom - stick.getBoundingClientRect().top;
+    stick.style.setProperty("--words", `${end}px`);
+  }
   function frame() {
     queued = 0;
     const box = track.getBoundingClientRect();
@@ -118,13 +123,13 @@ export function startTrack({ onStep, onRest }) {
     if (now !== step) {
       step = now;
       caps.forEach((cap) => cap.classList.toggle("is-on", cap.classList.contains(`cap-${now + 1}`)));
+      words();
       onStep(now);
     }
     hint.style.opacity = clamp(1 - t * 2);
     hint.style.visibility = t < 0.5 ? "" : "hidden";
     // The veil over the words goes as the floor comes up to fill the window.
     veil.style.opacity = wide ? clamp((3.75 - t) * 2) : 1;
-    veil.classList.toggle("is-first", t < 0.5);
     // The dashed place shows only while the wheel is lifted off it.
     place.style.opacity = t < 0.5 || t > 3.5 ? 1 : 0;
     clearTimeout(rest);
@@ -132,7 +137,7 @@ export function startTrack({ onStep, onRest }) {
   }
   const soon = () => (queued ||= requestAnimationFrame(frame));
   addEventListener("scroll", soon, { passive: true });
-  const sizes = new ResizeObserver(() => { measure(); soon(); });
+  const sizes = new ResizeObserver(() => { measure(); words(); soon(); });
   sizes.observe(stick);
   sizes.observe(caps[0]);
   measure();

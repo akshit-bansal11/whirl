@@ -250,7 +250,9 @@ try {
       await shot(`${width}-formats`);
     }
     const over = await js("document.documentElement.scrollWidth - document.documentElement.clientWidth");
-    check(over <= 0, `${width}px has no sideways scroll (${over})`);
+    // What sticks out, by name, when something does.
+    const wider = over > 0 ? await js(`[...document.querySelectorAll("body *")].filter((e) => e.getBoundingClientRect().right > document.documentElement.clientWidth + 0.2 && !e.closest(".stick, .tabs")).slice(0, 6).map((e) => e.tagName + "." + e.getAttribute("class") + " " + e.getBoundingClientRect().right.toFixed(1)).join(", ")`) : "";
+    check(over <= 0, `${width}px has no sideways scroll (${over}) ${wider}`);
   }
 
   // A press where an item is seen picks it: lying in the floor, facing, and holding a file.
