@@ -56,7 +56,6 @@
     "links": "You can also drag a link, press Alt+Q and save its video, sound or subtitles with yt-dlp, which you download in Settings. Only download what you have the right to; many sites forbid it in their terms.",
     "privacyNote": "Files are read locally on your PC, and new files are saved next to the originals, or in a folder you choose, without overwriting anything.",
     "chipsLabel": "Sample files to drag or tap",
-    "wheelAriaLabel": "Converter wheel, live in the page",
     "clearBtn": "Reset wheel",
     "chipPhoto": "photo.jpg",
     "chipPdf": "report.pdf",

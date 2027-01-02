@@ -61,7 +61,7 @@ for (const f of readdirSync(dir + "i18n")) {
 for (const [name, src] of sources.slice(0, 2)) {
   const bare = src.replace(/<!--[\s\S]*?-->/g, "").replace(/<(style|script)\b[\s\S]*?<\/\1>/g, "").replace(/\{\{[\w.]+\}\}/g, "");
   for (const m of bare.matchAll(/>([^<>]*\p{L}[^<>]*)</gu)) fail(`${name}: hard-coded text "${m[1].trim()}"`);
-  for (const m of src.matchAll(/\s(aria-label|alt|title|placeholder)="(?!\{\{)([^"]*)"/g)) fail(`${name}: hard-coded ${m[1]} "${m[2]}"`);
+  for (const m of src.matchAll(/\s(aria-label|alt|title|placeholder)="(?!\{\{)([^"]+)"/g)) fail(`${name}: hard-coded ${m[1]} "${m[2]}"`);
 }
 for (const name of ["app.js", "ui.js", "stage.js"]) for (const m of read(name).matchAll(/(textContent|placeholder|title|ariaLabel)\s*=\s*(["'`])[^"'`]*\p{L}[^"'`]*\2/gu)) fail(`${name}: hard-coded text: ${m[0]}`);
 

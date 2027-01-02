@@ -165,18 +165,18 @@ function numbers() {
   for (const el of document.querySelectorAll(".metric-val")) if (el.getBoundingClientRect().top > innerHeight) reach.observe(el);
 }
 
-// A thin line from each part's words to the point of the model that the stage names, in --px and
-// --py (client coordinates). No point, no line.
+// A thin line from each part's words to the point of the model that the stage names: data-part is
+// there while it does, and --px and --py count from the element's corner.
 function leaders() {
   const lines = document.querySelectorAll("#leaders line");
   document.querySelectorAll("[data-part-line]").forEach((item, i) => {
     const line = lines[i];
     new MutationObserver(() => {
-      const x = parseFloat(item.style.getPropertyValue("--px")), y = parseFloat(item.style.getPropertyValue("--py"));
-      const shown = Number(item.dataset.part) > 0 && Number.isFinite(x + y);
+      const r = item.getBoundingClientRect();
+      const x = r.left + parseFloat(item.style.getPropertyValue("--px")), y = r.top + parseFloat(item.style.getPropertyValue("--py"));
+      const shown = item.dataset.part !== undefined && Number.isFinite(x + y);
       line.style.display = shown ? "inline" : "none";
       if (!shown) return;
-      const r = item.getBoundingClientRect();
       line.setAttribute("x1", x < r.left ? r.left - 8 : r.right + 8);
       line.setAttribute("y1", r.top + r.height / 2);
       line.setAttribute("x2", x);

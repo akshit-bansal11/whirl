@@ -111,8 +111,8 @@ body::before {
   display: none;
 }
 
-#stage,
-#stage-front {
+#stage {
+  z-index: 0;
   position: fixed;
   top: 0;
   left: 0;
@@ -120,14 +120,6 @@ body::before {
   height: 100vh;
   height: 100lvh;
   pointer-events: none;
-}
-
-#stage {
-  z-index: 0;
-}
-
-#stage-front {
-  z-index: 2;
 }
 
 .leaders {
@@ -565,13 +557,13 @@ a {
   user-select: none;
 }
 
-/* The model stands where the flat wheel is; the flat one stays for keyboard and screen reader. */
-.has-stage:not(.is-flat) .wheel {
-  opacity: 0;
-  pointer-events: none;
+/* A slot without the wheel shows its picture. The stage hides the canvas while the model shows. */
+.slot:has(.wheel) .still,
+.has-3d .still {
+  visibility: hidden;
 }
 
-.has-stage:not(.is-flat) .slot:has(.wheel:focus-visible) {
+.has-3d .slot:has(.wheel:focus-visible) {
   outline: 2px solid var(--text);
   border-radius: 50%;
 }
@@ -642,7 +634,7 @@ a {
   transition: color var(--reveal-ms) var(--ease), border-color var(--reveal-ms) var(--ease);
 }
 
-.part-list li:is([data-part="1"], [data-part="2"]) {
+.part-list li[data-part] {
   color: var(--text);
   border-color: var(--h0);
 }
@@ -658,10 +650,6 @@ a {
   display: block;
   width: 100%;
   height: auto;
-}
-
-.has-stage .still {
-  visibility: hidden;
 }
 
 /* The files lie in a row at the near edge. */
@@ -1261,7 +1249,7 @@ a {
   }
 
   /* The model runs up into the headline; the flat wheel never covers a word. */
-  .has-stage:not(.is-flat) .hero .slot {
+  .has-3d .hero .slot {
     transform: translateY(-18svh);
   }
 
@@ -1349,11 +1337,11 @@ a {
   }
 
   /* Seen from above, the button stands in front of the hub. */
-  .has-stage:not(.is-flat) .install-demo .slot {
+  .has-3d .install-demo .slot {
     margin-bottom: 1rem;
   }
 
-  .has-stage:not(.is-flat) .install-demo .cta-actions {
+  .has-3d .install-demo .cta-actions {
     position: absolute;
     inset: 0 0 auto;
     width: min(100%, 80svh);
@@ -1364,7 +1352,7 @@ a {
     pointer-events: none;
   }
 
-  .has-stage:not(.is-flat) .install-demo .cta-actions > * {
+  .has-3d .install-demo .cta-actions > * {
     pointer-events: auto;
   }
 

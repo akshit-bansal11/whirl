@@ -135,8 +135,8 @@ try {
 
   await goTo(2, 0);
   await sleep(1500);
-  const live = await js("[...document.querySelectorAll('#hero-wheel, #files-wheel')].map((c) => c.dataset.live)");
-  check(live.join() === "true,true", `the wheels are live: ${live}`);
+  const live = await js("[...document.querySelectorAll('canvas.wheel')].map((c) => c.dataset.live)");
+  check(live.join() === "true", `there is one wheel and it is live: ${live}`);
   await js(`document.querySelector('[data-preset="three"]').click()`);
   await shot("1440-convert-three");
 
