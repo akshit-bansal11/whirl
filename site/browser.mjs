@@ -321,6 +321,7 @@ try {
   await shot("state-file-held");
   check((await data("held")) === "photo", "the file card is in the hand over the wheel");
   await mouse("mouseReleased", over.x, over.y - over.side * 0.27);
+  await sleep(1500);
   await shot("state-file-dropped");
 
   for (const places of [4, 10]) {

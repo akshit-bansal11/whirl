@@ -81,7 +81,14 @@ function changed(state) {
 // A format picked gives the file's name with the new ending, as a card. Nothing is converted.
 function picked(item) {
   const converting = at === "file" && held;
-  show(said(item, converting ? "ui.pickedFile" : "ui.picked"));
+  const answer = said(item, converting ? "ui.pickedFile" : "ui.picked");
+  show(answer);
+  // A pick closes the wheel. Here it comes back, so that the scene does not end on an empty dish.
+  if (converting) setTimeout(() => {
+    if (at !== "file" || held === null || wheel.state().open) return;
+    wheel.open(0);
+    show(answer);
+  }, 900);
   if (!converting || !/^[A-Z0-9]{2,5}$/.test(item.label)) return;
   resultName.textContent = NAMES[held].replace(/\.\w+$/, "." + item.label.toLowerCase());
   result.classList.remove("is-hidden");
