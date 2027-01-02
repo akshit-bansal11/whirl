@@ -728,6 +728,10 @@ a {
   gap: 0.5rem;
 }
 
+.page-pills:empty {
+  display: none;
+}
+
 .file .status-line {
   text-align: left;
   margin-inline: 0;

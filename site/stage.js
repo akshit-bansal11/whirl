@@ -559,7 +559,8 @@ export function startStage({ canvas, wheel, sections }) {
         // A ring that opens rises one piece after another.
         if (fresh && !still.matches) sp.wait = place * 0.045;
         const pressed = drag?.hit && !drag.turning && drag.hit.layer === layer + 1 && drag.hit.place === place;
-        const z = run(id, state?.open === false ? 0 : pressed ? -6 : selected ? 14 : held ? 6 : 0, 260);
+        // A closed wheel has no places: they sink under the floor, and do not lie there blank.
+        const z = run(id, state?.open === false ? -30 : pressed ? -6 : selected ? 14 : held ? 6 : 0, 260);
         const lift = z + (layer ? 20 : 65) * apart;
         const inner = r0 + 1, outer = r1 - 1;
         parts.push(part(id, () => slab(inner, outer, a0, a1), lift, metal, number(hue), outer, selected ? 0.9 : 0.16, 1));
