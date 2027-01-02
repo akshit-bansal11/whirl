@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { createServer } from "node:http";
 import { join, relative, sep } from "node:path";
 
-const types = { wasm: "application/wasm", ttf: "font/ttf", webp: "image/webp", html: "text/html; charset=utf-8", js: "text/javascript", svg: "image/svg+xml", png: "image/png", txt: "text/plain", xml: "text/xml" };
+const types = { wasm: "application/wasm", ttf: "font/ttf", woff2: "font/woff2", webp: "image/webp", html: "text/html; charset=utf-8", js: "text/javascript", svg: "image/svg+xml", png: "image/png", txt: "text/plain", xml: "text/xml" };
 
 // dir is the folder that holds out/. Gives the server, to close, and the site's address.
 export async function serve(dir) {

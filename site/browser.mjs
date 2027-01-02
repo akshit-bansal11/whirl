@@ -57,13 +57,13 @@ const shot = async (name, full = false) => {
 };
 
 // Puts the page at a place in scene i: 0 its top, 0.5 half way to the next.
-const SCENES = ["top", "wheel", "convert", "formats", "customize", "light", "install"];
+const SCENES = ["top", "wheel", "convert", "formats", "customize", "light", "install", "questions"];
 const goTo = (i, part) => js(`(() => {
   const ids = "${SCENES}".split(","), top = (n) => (n ? document.getElementById(ids[n]).getBoundingClientRect().top + scrollY : 0);
   const end = ${i} + 1 < ids.length ? top(${i} + 1) : document.documentElement.scrollHeight - innerHeight;
   scrollTo({ top: top(${i}) + (end - top(${i})) * ${part}, behavior: "instant" });
 })()`);
-const frames = () => js("Number(document.getElementById('scene').dataset.frames ?? 0)");
+const pixels = () => send("Page.captureScreenshot").then((r) => r.data);
 
 try {
   await send("Runtime.enable");
@@ -75,8 +75,8 @@ try {
       const name = `${width}${reduced ? "-reduced" : ""}`;
       await view(width, height, reduced);
       await open();
-      const has3d = await js("document.documentElement.classList.contains('has-3d')");
-      check(has3d === !reduced, `${name}: 3D is ${reduced ? "off" : "on"}`);
+      const staged = await js("document.documentElement.classList.contains('has-stage')");
+      if (!reduced) check(staged, `${name}: the stage runs`);
       for (const [i, scene] of SCENES.entries()) {
         for (const [where, part] of [["a-top", 0], ["b-quarter", 0.25], ["c-half", 0.5], ["d-late", 0.75]]) {
           await goTo(i, part);
@@ -86,9 +86,9 @@ try {
       // A page at rest draws nothing.
       await goTo(1, 0.5);
       await sleep(600);
-      const still = await frames();
+      const still = await pixels();
       await sleep(800);
-      check((await frames()) === still, `${name}: nothing is drawn while the page rests`);
+      check((await pixels()) === still, `${name}: nothing moves while the page rests`);
       await shot(`${name}-full`, true);
     }
   }
@@ -96,7 +96,6 @@ try {
   await view(1440, 900);
   await open();
   // Scrolling away and back brings the same picture of the 3D wheel.
-  const pixels = () => send("Page.captureScreenshot").then((r) => r.data);
   await goTo(1, 0.4);
   await sleep(500);
   const before = await pixels();
@@ -105,20 +104,28 @@ try {
   await sleep(500);
   check((await pixels()) === before, "scrolling back gives the same picture");
 
-  for (const [width, height] of [[320, 700], [768, 1000], [1440, 900]]) {
+  for (const [width, height] of [[320, 700], [360, 740], [390, 844], [768, 1000], [844, 390], [1024, 768], [1280, 800], [1440, 900], [1920, 1080], [2560, 1440]]) {
     await view(width, height);
     await open();
     const over = await js("document.documentElement.scrollWidth - document.documentElement.clientWidth");
     check(over <= 0, `${width}px has no sideways scroll (${over})`);
-    const small = await js(`[...document.querySelectorAll('body *')].filter((e) => !e.closest('.skip-link, .fly-card') && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && e.checkVisibility()).filter((e) => parseFloat(getComputedStyle(e).fontSize) < 12.95).map((e) => e.textContent.trim().slice(0, 20))`);
+    const small = await js(`[...document.querySelectorAll('body *')].filter((e) => !e.closest('.skip-link') && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && e.checkVisibility()).filter((e) => parseFloat(getComputedStyle(e).fontSize) < 12.95).map((e) => e.textContent.trim().slice(0, 20))`);
     check(small.length === 0, `${width}px has no text under 13 px ${small.join(" | ")}`);
+    // Controls: 24 px at least, buttons and fields 44. Links inside running text are exempt.
+    const tiny = await js(`[...document.querySelectorAll('button, .btn, summary, input:not([type="radio"]), .segmented label, .nav-link, .footer-link')].filter((e) => !e.closest('.skip-link') && e.checkVisibility({ visibilityProperty: true })).filter((e) => { const r = e.getBoundingClientRect(), min = e.matches('.nav-link, .footer-link') ? 24 : 44; return r.width && (r.width < 24 || r.height < min - 0.5); }).map((e) => e.tagName + ' ' + e.textContent.trim().slice(0, 20))`);
+    check(tiny.length === 0, `${width}px: targets are large enough ${tiny.join(" | ")}`);
+    if (width >= 1280) {
+      // Every scene uses the window, not a column in the middle of it.
+      const narrow = await js(`[...document.querySelectorAll('[data-scene] > .grid')].map((g) => [g.parentElement.dataset.scene, g.getBoundingClientRect().width / document.documentElement.clientWidth]).filter(([, w]) => w < 0.9)`);
+      check(narrow.length === 0, `${width}px: content spans 90 % of the window ${JSON.stringify(narrow)}`);
+    }
     const lcp = await js(`new Promise((done) => new PerformanceObserver((list) => done(list.getEntries().at(-1).element?.id ?? "")).observe({ type: "largest-contentful-paint", buffered: true }))`);
     check(lcp === "hero-title", `${width}px: the largest paint is the headline (${lcp})`);
   }
 
   await view(1440, 900);
   await open();
-  const filter = async (value) => js(`(() => { const i = document.getElementById('format-filter'); i.value = '${value}'; i.dispatchEvent(new Event('input')); return [document.querySelectorAll('.format-row:not(.is-hidden)').length, document.getElementById('format-empty').textContent]; })()`);
+  const filter = async (value) => js(`(() => { const i = document.getElementById('format-filter'); i.value = '${value}'; i.dispatchEvent(new Event('input')); return [document.querySelectorAll('li:not(.is-hidden) > .format-row').length, document.getElementById('format-empty').textContent]; })()`);
   const [hit, none] = await filter("dxf");
   check(hit === 1 && none === "", `filter shows the match: ${hit}`);
   const [zero, message] = await filter("qqqq");
