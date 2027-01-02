@@ -156,11 +156,14 @@ html.live .deck { transform-style: preserve-3d; }
 .layer-ring .edge { inset: 16.4%; }
 .layer-hub .edge { inset: 37.3%; }
 /* One veil over the words' side. */
-html.live .veil { position: absolute; inset: 0; z-index: 2; pointer-events: none; background: linear-gradient(90deg, var(--ground) 0 30%, color-mix(in srgb, var(--ground) 72%, transparent) 40%, #0000 52%); }
+html.live .veil { position: absolute; inset: 0; z-index: 2; pointer-events: none; background: linear-gradient(180deg, var(--ground) 0 var(--head), #0000 calc(var(--head) + 48px)), linear-gradient(90deg, var(--ground) 0 34%, color-mix(in srgb, var(--ground) 80%, transparent) 44%, #0000 52%); }
 html.live .cap { position: absolute; z-index: 5; left: var(--gutter); top: 50%; width: min(40vw, 40rem); translate: 0 -50%; pointer-events: none; visibility: hidden; opacity: 0; border-left: 2px solid var(--h); padding-left: 1.25rem; transition: opacity 100ms linear, visibility 0s 100ms; }
 html.live .cap.is-on { visibility: visible; opacity: 1; transition: opacity 100ms linear 100ms, visibility 0s 100ms; }
 html.live .cap > *, html.live .cap-text > *, html.live .patch { pointer-events: auto; }
 html.live .cap-1 { top: calc(var(--head) + clamp(1rem, 7vh, 6rem)); width: min(52vw, 66rem); translate: none; border: 0; padding: 0; }
+html.live .cap-1 .lead { max-width: 26em; }
+/* On its own ground: the floor runs under it on a phone. */
+html.live .cap-1 .release-meta { margin-left: -0.5rem; padding: 0.25rem 0.5rem; border-radius: 8px; background: var(--ground); }
 .cap-2 { --h: #a98af5; }
 .cap-3 { --h: #35c3cf; }
 .cap-4 { --h: #7ac83c; }
