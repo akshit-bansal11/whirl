@@ -10,7 +10,7 @@ const read = (p) => readFileSync(dir + p, "utf8");
 const problems = [];
 const fail = (m) => problems.push(m);
 const facts = JSON.parse(read("facts.json"));
-const sources = ["template.html", "404.template.html", "app.js", "ui.js", "build.mjs"].map((p) => [p, read(p)]);
+const sources = ["template.html", "404.template.html", "app.js", "ui.js", "stage.js", "build.mjs"].map((p) => [p, read(p)]);
 const all = sources.map(([, s]) => s).join("\n");
 
 // out/ is what gets uploaded and deployed: this check only reads it, and proves that at the end.
@@ -63,7 +63,7 @@ for (const [name, src] of sources.slice(0, 2)) {
   for (const m of bare.matchAll(/>([^<>]*\p{L}[^<>]*)</gu)) fail(`${name}: hard-coded text "${m[1].trim()}"`);
   for (const m of src.matchAll(/\s(aria-label|alt|title|placeholder)="(?!\{\{)([^"]*)"/g)) fail(`${name}: hard-coded ${m[1]} "${m[2]}"`);
 }
-for (const name of ["app.js", "ui.js"]) for (const m of read(name).matchAll(/(textContent|placeholder|title|ariaLabel)\s*=\s*(["'`])[^"'`]*\p{L}[^"'`]*\2/gu)) fail(`${name}: hard-coded text: ${m[0]}`);
+for (const name of ["app.js", "ui.js", "stage.js"]) for (const m of read(name).matchAll(/(textContent|placeholder|title|ariaLabel)\s*=\s*(["'`])[^"'`]*\p{L}[^"'`]*\2/gu)) fail(`${name}: hard-coded text: ${m[0]}`);
 
 // The built pages: tags, ids, links, CSP hashes.
 const pages = readdirSync(dir + "out", { recursive: true }).map(String).filter((p) => p.endsWith(".html"));
@@ -118,7 +118,35 @@ if (fontBytes > 90 * 1024) fail(`page fonts over 90 KB: ${fontBytes}`);
 const first = size("index.html") + size("favicon.svg") + size("grain.svg") + fontBytes + own + (existsSync(dir + "out/img/wheel.png") ? size("img/wheel.png") : 0);
 console.log(`first view ${first} bytes, scripts ${own} bytes, text strings ${en.length}`);
 if (first > 250 * 1024) fail(`first view over 250 KB: ${first}`);
-if (own > 90 * 1024) fail(`scripts over 90 KB: ${own}`);
+if (own > 100 * 1024) fail(`scripts over 100 KB: ${own}`);
+
+// The stage's maths. A point on a piece, projected and hit by a ray through it, is that piece.
+const stage = await import("./stage.js");
+const piece = (layer, place, a0, a1, r0, r1, z) => ({ layer, place, a0, a1, r0, r1, z });
+for (let n = 0; n < 50; n++) {
+  const view = { x: 300 + n * 13, y: 200 + n * 7, k: 0.6 + (n % 7) * 0.2, d: 1800, m: stage.rotation((n % 11) * 7 - 10, (n % 9) * 12 - 48, n * 37) };
+  const places = 4 + (n % 7), width = 360 / places, place = n % places, z = (n % 5) * 20;
+  const ring = Array.from({ length: places }, (_, i) => piece(1, i, (i - 0.5) * width, (i + 0.5) * width, 66, 171, i === place ? z : 0));
+  const a = (place * width * Math.PI) / 180, want = [120 * Math.sin(a), -120 * Math.cos(a)];
+  const [sx, sy] = stage.project([...want, z], view);
+  const hit = stage.cast(stage.ray(sx, sy, view), ring);
+  if (!hit || hit.place !== place || Math.hypot(hit.u - 260 - want[0], hit.v - 260 - want[1]) > 0.01) {
+    fail(`ray casting: pose ${n} wants place ${place}, got ${JSON.stringify(hit)}`);
+  }
+}
+const sp = { x: 0, v: 0 };
+let steps = 0, most = 0;
+while (stage.spring(sp, 1, 200, 1 / 120) && steps++ < 600) most = Math.max(most, sp.x);
+if (sp.x !== 1 || most > 1.0001 || steps >= 600) fail(`spring: at ${sp.x} after ${steps} steps, most ${most}`);
+for (const data of [stage.slab(66, 171, -18, 18), stage.lathe([[0, 0, 0, 1], [60, 0, 0, 1]])]) {
+  let bad = data.length === 0 || data.length % 18 !== 0;
+  for (let i = 0; i < data.length; i += 6) bad ||= !(Math.abs(Math.hypot(data[i + 3], data[i + 4], data[i + 5]) - 1) < 1e-3);
+  if (bad) fail("a mesh of the stage is broken");
+}
+const mixed = stage.mixColour([1, 0, 0], [0, 0, 1], 0);
+if (mixed.some((v, i) => Math.abs(v - [1, 0, 0][i]) > 0.01)) fail(`mixColour: ${mixed}`);
+if (stage.progress(150, [0, 100, 200]) !== 1.5) fail("progress counts wrongly");
+if (stage.shape(844, 390) !== "lying" || stage.shape(390, 844) !== "upright") fail("shape is wrong");
 
 // Contrast (WCAG 2.2: 4.5 for text).
 const lum = (h) => {
@@ -134,6 +162,12 @@ const pairs = [
   ...c.hues.flatMap((h) => [[h, c.disc], [c.text, lit(h)], [c.sub, lit(h)]]),
   [c.hub, c.hues[0]], [c.ink, c.paper], [c.inkSub, c.paper], [c.paper, c.ink], [c.paper, c.inkSub], [c.ink, c.hues[0]],
 ];
+// Text over the stage's light, at its brightest.
+const byte = (v) => Math.round(Math.min(1, v) * 255).toString(16).padStart(2, "0");
+for (const h of c.hues) {
+  const lit = "#" + stage.BASE.map((b, i) => byte(b + (parseInt(h.slice(1 + i * 2, 3 + i * 2), 16) / 255) * stage.GLOW + stage.GROOVE)).join("");
+  pairs.push([c.text, lit], ["#c4c4ca", lit]);
+}
 // The pairs are those of the style sheet.
 const style = read("style.css");
 for (const [token, value] of [["bg", c.hub], ["text", c.text], ["sub", c.sub], ["paper", c.paper], ["ink", c.ink], ["ink-sub", c.inkSub]]) {

@@ -45,7 +45,7 @@ mkdirSync(out + "img", { recursive: true });
 
 const css = read("style.css").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s+/gm, "");
 // The scripts have no multi-line strings, so trimming lines is safe.
-for (const name of ["app.js", "ui.js", "stage.js", "wheel.js"].filter((f) => existsSync(dir + f))) {
+for (const name of ["app.js", "ui.js", "stage.js", "wheel.js"]) {
   writeFileSync(out + name, read(name).split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("//")).join("\n") + "\n");
 }
 // The real wheel: scripts/site/wasm.sh builds it before this runs.
