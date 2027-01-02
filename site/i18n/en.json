@@ -171,7 +171,9 @@
     "item3Title": "Careful logs and text reads",
     "item3Body": "The log is meant to hold no content: no selected text, file paths, commands or addresses. Password fields are not read.",
     "item4Title": "Online only when needed",
-    "item4Body": "By itself, Whirl goes online only to fetch a website's icon, from that website, and you can switch that off. An add-on is fetched only when you press Download or Update, and a link is looked up only after the wheel has taken it. Search on selected text and web addresses open in your browser."
+    "item4Body": "By itself, Whirl goes online only to fetch a website's icon, from that website, and you can switch that off. An add-on is fetched only when you press Download or Update, and a link is looked up only after the wheel has taken it. Search on selected text and web addresses open in your browser.",
+    "site": "This page sets no cookies and has no analytics. Files you drag onto the demo are not read or sent: only their names and sizes are looked at, in your browser. The company that hosts the page (GitHub or Vercel) sees visitors' network addresses in its logs, as every host does.",
+    "siteContact": "Questions: see the security policy for how to reach the project."
   },
   "install": {
     "heading": "Install",
