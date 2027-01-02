@@ -216,16 +216,16 @@ function renderer(canvas) {
       gl.drawArrays(gl.TRIANGLES, ...m.shadow);
       gl.depthMask(true);
       gl.uniform1f(u.shadow, 0);
-      m.layers.forEach((range, i) => {
+      // The third level is not drawn: the wheel of this page has no items there, and empty slabs
+      // would cover those of the ring.
+      m.layers.slice(0, 3).forEach((range, i) => {
         // The two outer rings are not part of the resting wheel: each shows as it lifts off
         // the one below, so the tilted wheel is the flat one.
-        // The third level lies within the second: it shows only once it is clear of it.
-        const gone = i < 2 ? 0 : p.lift[i] - p.lift[i - 1];
-        const shown = i < 2 ? 1 : clamp(i === 3 ? (gone - THICK) / 4 : gone / 30);
+        const shown = i < 2 ? 1 : clamp((p.lift[i] - p.lift[i - 1]) / 30);
         if (!shown) return;
         gl.uniform1f(u.fade, p.a * shown);
         gl.uniform1f(u.lift, p.lift[i]);
-        gl.uniform1f(u.textured, i === 3 ? 0 : 1);
+        gl.uniform1f(u.textured, 1);
         const ringed = i === 2 && ring.dataset.ready === "true";
         upload(ringed ? 1 : 0, ringed ? ring : source);
         gl.uniform1f(u.ring, ringed ? 1 : 0);
@@ -271,8 +271,10 @@ export function startScene(o) {
     const target = rect("files");
     o.cards.forEach((card, i) => {
       const c = cardPose(i, t);
-      card.style.opacity = c.a;
-      card.style.transform = c.a ? `translate(${target.x + c.x}px, ${target.y + c.y}px) translate(-50%, -50%) perspective(900px) translateZ(${c.z}px) rotateX(${c.rx}deg) rotate(${c.rz}deg)` : "";
+      // A phone has no room for them beside the words.
+      const a = narrow ? 0 : c.a;
+      card.style.opacity = a;
+      card.style.transform = a ? `translate(${target.x + c.x}px, ${target.y + c.y}px) translate(-50%, -50%) perspective(900px) translateZ(${c.z}px) rotateX(${c.rx}deg) rotate(${c.rz}deg)` : "";
     });
   }
   // A failure half way must not leave a wheel hidden.

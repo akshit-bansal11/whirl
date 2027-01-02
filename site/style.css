@@ -1182,3 +1182,7 @@ p {
 .install-step:active {
   transform: scale(0.99);
 }
+
+#private .privacy-list + .subtext {
+  margin-top: 16px;
+}
