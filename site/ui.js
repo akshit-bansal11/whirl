@@ -99,7 +99,8 @@ function formats(text) {
     for (const row of rows) {
       const hit = !q || row.textContent.toLowerCase().includes(q);
       row.parentElement.classList.toggle("is-hidden", !hit);
-      row.open = Boolean(q) && hit;
+      // Without a search the first row is the open one.
+      row.open = q ? hit : row === rows[0];
       if (hit) n++;
       if (!q || !hit) continue;
       const walk = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
@@ -118,6 +119,14 @@ function formats(text) {
     empty.textContent = !n && q ? text("ui.filterEmpty", { query: raw }) : "";
     empty.classList.toggle("is-hidden", !(!n && q));
   };
+  // A closed row still shows what it takes, in one line.
+  for (const row of rows) {
+    const peek = document.createElement("span");
+    peek.className = "format-peek";
+    peek.setAttribute("aria-hidden", "true");
+    peek.textContent = row.querySelector("dd").textContent;
+    row.querySelector("summary").append(peek);
+  }
   filter.addEventListener("input", apply);
   apply();
 

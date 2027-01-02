@@ -12,7 +12,7 @@ mkdirSync(shots, { recursive: true });
 const { server, site } = await serve(dir);
 
 const profile = mkdtempSync(tmpdir() + "/whirl-");
-const chrome = spawn(process.env.CHROME ?? "google-chrome", ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--hide-scrollbars", "--enable-unsafe-swiftshader", "about:blank"], { stdio: "ignore" });
+const chrome = spawn(process.env.CHROME ?? "google-chrome", ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--hide-scrollbars", "--window-size=2600,1600", "--enable-unsafe-swiftshader", "about:blank"], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let port;
 for (let i = 0; i < 300 && !port; i++) {
@@ -63,7 +63,11 @@ const open = async (path = "") => {
   await sleep(500);
   await settle();
 };
-const capture = async (params = {}) => Buffer.from((await send("Page.captureScreenshot", params)).data, "base64");
+const frames = () => js("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))");
+const capture = async (params = {}) => {
+  await frames();
+  return Buffer.from((await send("Page.captureScreenshot", params)).data, "base64");
+};
 const shot = async (name, full = false) => {
   await settle();
   const size = full ? (await send("Page.getLayoutMetrics")).cssContentSize : null;
@@ -214,6 +218,41 @@ try {
     }
     const lcp = await js(`new Promise((done) => new PerformanceObserver((list) => done(list.getEntries().at(-1).element?.id ?? "")).observe({ type: "largest-contentful-paint", buffered: true }))`);
     check(lcp === "hero-title", `${width}px: the largest paint is the headline (${lcp})`);
+  }
+
+  // The stage covers the window wherever the page is scrolled: its box, what it has drawn, and
+  // what the screen shows. Its darkest colour is not black, so a black row is a row not drawn.
+  for (const [width, height] of [[1440, 900], [390, 844]]) {
+    await view(width, height);
+    await open();
+    const bad = [];
+    const end = await js("document.documentElement.scrollHeight - innerHeight");
+    for (let y = height / 3; y < end; y += height / 3) {
+      const seen = await js(`new Promise((done) => {
+        const stage = document.getElementById("stage");
+        addEventListener("scroll", () => requestAnimationFrame(() => {
+          const copy = document.createElement("canvas"), r = stage.getBoundingClientRect();
+          copy.width = 1;
+          copy.height = stage.height;
+          const c = copy.getContext("2d");
+          c.drawImage(stage, 2, 0, 1, stage.height, 0, 0, 1, stage.height);
+          const pixels = c.getImageData(0, 0, 1, stage.height).data;
+          let black = 0;
+          for (let i = 0; i < pixels.length; i += 4) black += !(pixels[i] || pixels[i + 1] || pixels[i + 2]);
+          done({ black, box: [r.left, r.top, r.width - document.documentElement.clientWidth, r.height - innerHeight].join() });
+        }), { once: true });
+        scrollTo({ top: ${y}, behavior: "instant" });
+      })`);
+      await sleep(150);
+      const picture = decode(await capture());
+      let rows = 0;
+      for (let row = 0; row < picture.height; row++) {
+        const at = (row * picture.width + 2) * picture.n;
+        rows += !(picture.out[at] || picture.out[at + 1] || picture.out[at + 2]);
+      }
+      if (seen.black || rows || seen.box !== "0,0,0,0") bad.push(`at ${Math.round(y)}: canvas ${seen.black}, screen ${rows}, box ${seen.box}`);
+    }
+    check(bad.length === 0, `${width}px: the stage covers the window while scrolling ${bad.slice(0, 8).join(" | ")}`);
   }
 
   // The hand on the model.

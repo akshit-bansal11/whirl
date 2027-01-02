@@ -146,6 +146,8 @@ for (const data of [stage.slab(66, 171, -18, 18), stage.lathe([[0, 0, 0, 1], [60
 const mixed = stage.mixColour([1, 0, 0], [0, 0, 1], 0);
 if (mixed.some((v, i) => Math.abs(v - [1, 0, 0][i]) > 0.01)) fail(`mixColour: ${mixed}`);
 if (stage.progress(150, [0, 100, 200]) !== 1.5) fail("progress counts wrongly");
+const [r, g] = stage.deepen([0xf2 / 255, 0xb6 / 255, 0x32 / 255]), [gr, gg] = stage.deepen([0x7a / 255, 0xc8 / 255, 0x3c / 255]);
+if (!(r > g * 1.4 && gg > gr)) fail("the dark end of a light has the wrong hue");
 if (stage.shape(844, 390) !== "lying" || stage.shape(390, 844) !== "upright") fail("shape is wrong");
 
 // Contrast (WCAG 2.2: 4.5 for text).

@@ -84,11 +84,20 @@ function lab([r, g, b]) {
   const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
   return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
 }
-export function mixColour(a, b, w) {
-  const from = lab(a), to = lab(b), [L, A, B] = from.map((v, i) => mix(v, to[i], w));
+const unlab = ([L, A, B]) => {
   const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3, m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3, s = (L - 0.0894841775 * A - 1.291485548 * B) ** 3;
   return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s]
     .map((c) => clamp(encoded(Math.max(0, c))));
+};
+export function mixColour(a, b, w) {
+  const from = lab(a), to = lab(b);
+  return unlab(from.map((v, i) => mix(v, to[i], w)));
+}
+// What a light turns into where it runs out. A darkened yellow reads as olive, so yellows go to
+// an orange brown there; every colour keeps a little more of its strength.
+export function deepen(colour) {
+  const [L, A, B] = lab(colour), hue = Math.atan2(B, A) / RAD, h = (hue > 65 && hue < 115 ? 58 : hue) * RAD, chroma = Math.hypot(A, B) * 1.15;
+  return unlab([L * (hue > 65 && hue < 115 ? 0.88 : 1), chroma * Math.cos(h), chroma * Math.sin(h)]);
 }
 
 // Six numbers a vertex: position, normal.
@@ -185,7 +194,7 @@ const PRESETS = {
 const GROUND = `#version 300 es
 precision highp float;
 uniform vec2 view; uniform float scale; uniform vec4 wheel; uniform vec3 light; uniform vec3 paper;
-uniform vec4 look; uniform vec2 band; uniform vec2 from;
+uniform vec4 look; uniform vec2 band; uniform vec2 from; uniform vec3 deep;
 out vec4 o;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main() {
@@ -201,8 +210,8 @@ void main() {
   float pool = exp(-dot(q - from * size * 0.35, q - from * size * 0.35) / (size * size * 0.9));
   float catchLight = pow(abs(cos(angle - atan(from.y, from.x))), 10.0);
   float nick = 0.75 + 0.25 * sin((angle - look.z) * 24.0 + floor(ring) * 2.4);
-  vec3 c = vec3(${BASE.map((v) => v.toFixed(5)).join(", ")}) + light * pool * look.x * ${GLOW};
-  c += (light * 0.5 + 0.5) * cut * nick * look.y * (0.15 + 0.85 * pool * catchLight) * ${GROOVE};
+  vec3 c = vec3(${BASE.map((v) => v.toFixed(5)).join(", ")}) + mix(deep, light, pool * pool) * pool * look.x * ${GLOW};
+  c += (deep * 0.5 + 0.5) * cut * nick * look.y * (0.15 + 0.85 * pool * catchLight) * ${GROOVE};
   // The soft shadow under the wheel.
   vec2 s = (q - vec2(-from.x * 0.08, 0.14) * size) / vec2(1.0, 0.86);
   c *= 1.0 - 0.6 * wheel.w * (1.0 - smoothstep(0.3, 0.68, length(s) / size));
@@ -287,7 +296,7 @@ function renderer(canvas) {
     return { p, u: Object.fromEntries(names.map((k) => [k, gl.getUniformLocation(p, k)])) };
   };
   const ground = program(`#version 300 es
-void main() { gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, 0.0, 1.0); }`, GROUND, ["view", "scale", "wheel", "light", "paper", "look", "band", "from"]);
+void main() { gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, 0.0, 1.0); }`, GROUND, ["view", "scale", "wheel", "light", "paper", "look", "band", "from", "deep"]);
   const body = program(BODY_VERT, BODY_FRAG, ["turn", "rect", "view", "lift", "wide", "tex", "albedo", "hue", "light", "key", "part", "uvScale", "fade"]);
   const empty = gl.createVertexArray();
   const meshes = new Map();
@@ -346,6 +355,7 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2
       gl.uniform1f(ground.u.scale, f.scale);
       gl.uniform4fv(ground.u.wheel, f.wheel);
       gl.uniform3fv(ground.u.light, f.light);
+      gl.uniform3fv(ground.u.deep, f.deep);
       gl.uniform3fv(ground.u.paper, f.paper);
       gl.uniform4fv(ground.u.look, f.look);
       gl.uniform2fv(ground.u.band, f.band);
@@ -362,7 +372,7 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2
       gl.uniformMatrix3fv(body.u.turn, true, view.m);
       gl.uniform4f(body.u.rect, view.x, view.y, view.k, view.d);
       gl.uniform2f(body.u.view, f.w, f.h);
-      gl.uniform3fv(body.u.light, f.light);
+      gl.uniform3fv(body.u.light, f.deep);
       gl.uniform3f(body.u.key, f.from[0], f.from[1], 0.8);
       gl.uniform2fv(body.u.uvScale, uvScale);
       gl.uniform1f(body.u.fade, fade);
@@ -524,7 +534,7 @@ export function startStage({ canvas, wheel, sections }) {
 
     const band = list.find((e) => e.dataset.scene === "formats")?.getBoundingClientRect();
     const f = {
-      w, h, light: colour.now, paper, from: [lx, ly],
+      w, h, light: colour.now, deep: deepen(colour.now), paper, from: [lx, ly],
       scale: Math.min(devicePixelRatio || 1, 2) * quality,
       wheel: [s.x, s.y, s.size * scale, flat ? 0 : s.a],
       look: [s.glow, s.groove, (s.turn + yaw) * RAD, 0],
