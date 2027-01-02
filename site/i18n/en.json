@@ -183,7 +183,7 @@
     "installerLabel": "Installer",
     "installedLabel": "Installed on disk",
     "memoryLabel": "Idle private memory",
-    "openTimeLabel": "To open, median. {first} the first time after start."
+    "openTimeLabel": "To open, median. {first} the first time after start.",
     "measuredPrefix": "The Windows version, measured on GitHub's Windows machines at commit",
     "measuredSuffix": "."
   },
