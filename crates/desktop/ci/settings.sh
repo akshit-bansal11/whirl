@@ -182,7 +182,7 @@ click 'Make it a single item'
 check "and a single item again" test "$(first_item)" = Apps,TextEdit,Calc,Terminal,Tasks,Finder
 click 'Item 1 of'
 click 'Make it a single item' || true
-check "a full submenu is asked about first" there 'Remove the rest'
+check "a full submenu is asked about first" there 'Delete the rest'
 shot settings-flatten
 click 'Keep the submenu'
 click 'Add item'
@@ -262,7 +262,7 @@ kinds() { jq -r '[.sets[0].slots[0].body.action.steps[].kind] | join(",")' "$con
 start_settings
 click 'Item 1 of'
 click Address AXTextField
-# Back from the first step's address: its kind, Remove, Add, the list of steps.
+# Back from the first step's address: its kind, Delete, Add, the list of steps.
 for _ in 1 2 3 4; do "$poke" tap:48:131072 sleep:200; done
 "$poke" tap:125:$opt sleep:1500
 check "Option+Down moves the first step down" test "$(kinds)" = keys,open,paste
