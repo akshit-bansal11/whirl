@@ -409,7 +409,7 @@ impl Wheel {
                 self.renderer.set_look(&self.look);
                 self.dirty = true;
                 if let Some(places) = command["places"].as_u64() {
-                    self.places = usize::try_from(places.clamp(4, 10)).ok();
+                    self.places = usize::try_from(places.clamp(2, 10)).ok();
                     self.reset(now);
                 }
             }
@@ -519,6 +519,16 @@ impl Wheel {
         true
     }
 
+    /// The wheel for selected text (`None`), or for a listed app: for the pictures of the website's
+    /// floor.
+    pub fn show_for(&mut self, app: Option<&str>, now: Instant) {
+        self.close();
+        self.next += 1;
+        let context = app.map_or(Context::Text, Context::App);
+        let session = config_session(&defaults(), context, self.next, Mode::Hotkey);
+        self.open_session(session, now);
+    }
+
     /// What the page may want to know. A pick is told once.
     pub fn state(&mut self) -> String {
         let state = &self.view.state;
@@ -531,25 +541,12 @@ impl Wheel {
             (Some(_), Some(_)) => 2,
         };
         let page = state.set;
-        // The pieces on screen, each `[layer, a0, a1, r0, r1, colour, selected]`: angles in
-        // degrees from up, clockwise. The page's model is built from them.
-        let sectors: Vec<Value> = if self.view.model_session().is_some() {
-            let (slots, kids) = look::sectors(state);
-            let slots = slots.iter().map(|d| (0, d));
-            slots
-                .chain(kids.iter().map(|d| (1, d)))
-                .map(|(layer, d)| json!([layer, d.a.0, d.a.1, d.r.0, d.r.1, d.hue, d.selected]))
-                .collect()
-        } else {
-            Vec::new()
-        };
         json!({
             "open": self.is_open(),
             "page": page,
             "pages": pages,
             "selected": selected,
             "level": level,
-            "sectors": sectors,
             "announcement": self.said,
             "pick": self.pick.take().map(|(id, label)| json!({"id": id, "label": label})),
         })

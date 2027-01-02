@@ -1,4 +1,4 @@
-<!-- source: sha256:eed3b10c8cc1 -->
+<!-- source: sha256:c39565116053 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Ein rundes Menü für Windows, macOS und Linux, das sich am Mauszeiger öffnet: Apps öffnen, Befehle ausführen, markierten Text bearbeiten und Dateien umwandeln.</p>
@@ -176,7 +176,7 @@ Ein Stern, ein Fehlerbericht oder eine Weiterempfehlung hilft genauso sehr.
 ## Danksagungen
 
 - Die Symbole stammen aus der eigenen Symbolbibliothek des Projekts und stehen unter der MIT-Lizenz.
-- Der Text der Website ist in [Archivo](https://github.com/Omnibus-Type/Archivo) gesetzt, unter der SIL Open Font License 1.1 ([Text](../../site/fonts/LICENSE-Archivo.txt)).
+- Der Text der Website ist in [Geist und Geist Mono](https://github.com/vercel/geist-font) gesetzt, unter der SIL Open Font License 1.1 ([Text](../../site/fonts/LICENSE-Geist.txt)).
 - Der Konverter nutzt [FFmpeg](https://ffmpeg.org) unverändert unter der GNU Lesser General Public License, Version 2.1 oder neuer. Der Quellcode liegt unter [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz), und jedes Release enthält die Quellen in `Whirl-<version>-media-sources.zip`.
 - FFmpeg bringt weitere Bibliotheken mit, jede unter ihrer eigenen Lizenz.
 - Die Erweiterungen sind nicht Teil des Installationsprogramms; du lädst sie in den Einstellungen herunter. Es sind yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), die Real-ESRGAN-Modelle (BSD-3-Clause) und 4xHFA2k von Philip Hofmann (CC BY 4.0, in ncnn umgewandelt).

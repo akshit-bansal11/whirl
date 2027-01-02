@@ -1,4 +1,4 @@
-<!-- source: sha256:eed3b10c8cc1 -->
+<!-- source: sha256:c39565116053 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Een rond menu voor Windows, macOS en Linux dat opent bij je muisaanwijzer: open apps, voer opdrachten uit, doe iets met geselecteerde tekst en converteer bestanden.</p>
@@ -176,7 +176,7 @@ Een ster, een bugmelding of het aan iemand vertellen helpt net zo goed.
 ## Bronvermelding
 
 - De pictogrammen komen uit de eigen pictogrambibliotheek van het project en vallen onder de MIT-licentie.
-- De tekst van de website is gezet in [Archivo](https://github.com/Omnibus-Type/Archivo), onder de SIL Open Font License 1.1 ([tekst](../../site/fonts/LICENSE-Archivo.txt)).
+- De tekst van de website is gezet in [Geist en Geist Mono](https://github.com/vercel/geist-font), onder de SIL Open Font License 1.1 ([tekst](../../site/fonts/LICENSE-Geist.txt)).
 - De converter gebruikt [FFmpeg](https://ffmpeg.org), ongewijzigd, onder de GNU Lesser General Public License, versie 2.1 of later. De broncode is [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz) en elke release bevat de broncode in `Whirl-<version>-media-sources.zip`.
 - FFmpeg komt met andere bibliotheken, elk onder een eigen licentie.
 - De add-ons maken geen deel uit van het installatiebestand; je downloadt ze in Instellingen. Het zijn yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), de modellen van Real-ESRGAN (BSD-3-Clause) en 4xHFA2k van Philip Hofmann (CC BY 4.0, omgezet naar ncnn).

@@ -1,5 +1,6 @@
 {
   "base": "https://akshit-bansal11.github.io/whirl/",
+  "canonical": "https://whirl-ten.vercel.app/",
   "repo": "https://github.com/akshit-bansal11/whirl",
   "releasesUrl": "https://github.com/akshit-bansal11/whirl/releases",
   "licenseUrl": "https://github.com/akshit-bansal11/whirl/blob/main/LICENSE",
@@ -9,13 +10,10 @@
   "linuxUrl": "https://github.com/akshit-bansal11/whirl/blob/main/docs/INSTALL-LINUX.md",
   "assetsNote": "site/img/settings.png and settings-narrow.png are crops of pictures of the real settings window taken in CI. site/img/social.png is copied to site/out/img/social.png if it exists.",
   "colors": {
-    "disc": "#1d1d1f",
-    "hub": "#060607",
+    "ground": "#060607",
+    "panel": "#1d1d1f",
     "text": "#f4f4f5",
-    "sub": "#c4c4ca",
-    "paper": "#e9ebef",
-    "ink": "#141519",
-    "inkSub": "#43454d",
+    "sub": "#a5a5ab",
     "hues": [
       "#f2b632",
       "#35c3cf",
@@ -34,6 +32,6 @@
     "installer": { "value": "8.5 MB", "commit": "4739d12" },
     "installed": { "value": "30.3 MB", "commit": "4739d12" },
     "memory": { "value": "5.1 MB", "commit": "4739d12" },
-    "openTime": { "value": "17.6 / 85.5 ms", "commit": "4739d12" }
+    "openTime": { "value": "17.6 ms", "first": "85.5 ms", "commit": "4739d12" }
   }
 }

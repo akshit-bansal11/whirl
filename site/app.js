@@ -1,5 +1,5 @@
-// Page start: the words, the three wheels and the file cards. The small interactions are ui.js,
-// the 3D is stage.js, and the page is whole without either.
+// Page start: the words, the wheels and the file plates. The steps of the first screen are
+// track.js, the small interactions ui.js, and the page is whole without them.
 const $ = (id) => document.getElementById(id);
 const words = JSON.parse($("whirl-i18n").textContent);
 const text = (key, vars = {}) => {
@@ -8,42 +8,12 @@ const text = (key, vars = {}) => {
   return s;
 };
 const root = document.documentElement;
-const still = matchMedia("(prefers-reduced-motion: reduce)");
+root.classList.add("js");
+const live = !matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-// There is one wheel. The model draws it wherever the page is; the flat canvas moves to the slot
-// of the scene in view, with the words of that scene beside it.
-const canvas = $("hero-wheel");
-const heroSays = $("hero-output"), filesSays = $("files-output"), finalSays = $("final-output"), toggle = $("hero-toggle");
-const SLOTS = { hero: heroSays, file: filesSays, install: finalSays };
-let at = "hero";
-const says = () => SLOTS[at] ?? heroSays;
-toggle.classList.add("is-waiting");
-
-// The model, once it runs. The stage puts has-3d on the root while it shows the model.
-let stage = null;
-const solid = () => stage && root.classList.contains("has-3d");
-
-// Until the wheel is there, its canvas shows the picture of it resting.
-let live = false;
-const poster = new Image();
-function picture() {
-  if (live || !poster.naturalWidth) return;
-  canvas.width = canvas.height = poster.naturalWidth;
-  canvas.getContext("2d")?.drawImage(poster, 0, 0);
-  stage?.touch(canvas);
-}
-poster.addEventListener("load", picture);
-poster.src = document.querySelector(".poster").dataset.src;
-
-function show(words) {
-  says().textContent = words;
-  says().classList.add("is-said");
-}
-
-const said = (item, fallback) => words.actions?.[item.id] ?? text(fallback, { label: item.label });
-
-const pages = $("files-pages"), chips = [...document.querySelectorAll(".file-chip")];
+const sheet = $("sheet"), canvas = $("wheel"), heroSays = $("hero-output"), filesSays = $("files-output");
 const result = $("result-card"), resultName = $("result-name");
+const chips = [...document.querySelectorAll(".file-chip")];
 const NAMES = { photo: "photo.jpg", pdf: "report.pdf", video: "video.mp4", three: "photo-1.jpg" };
 const PRESETS = {
   photo: [{ name: "photo.jpg", size: 2400000 }],
@@ -51,51 +21,33 @@ const PRESETS = {
   video: [{ name: "video.mp4", size: 48000000 }],
   three: [1, 2, 3].map((n) => ({ name: `photo-${n}.jpg`, size: 2400000 })),
 };
+// The place of Run on the everyday wheel, and one of its items: its ring is the outer one of the
+// three sheets.
+// Clips: its ring lies low and to the left, where the sheets above cover none of it.
+const CLIPS = [142, 260];
 let wheel = null, failed = false, held = null;
 
 const press = (preset) => {
   for (const c of chips) c.setAttribute("aria-pressed", c.dataset.preset === preset);
 };
-function changed(state) {
-  // What the wheel announces is for screen readers; only the page's own answers are shown.
-  if (state.announcement) {
-    says().textContent = state.announcement;
-    says().classList.remove("is-said");
-  }
-  toggle.setAttribute("aria-expanded", state.open);
-  toggle.textContent = text(state.open ? "ui.closeWheelBtn" : "ui.openWheelBtn");
-  const count = at === "file" && held && state.pages > 1 ? state.pages : 0;
-  if (pages.childElementCount !== count) {
-    pages.replaceChildren(...Array.from({ length: count }, (_, i) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "btn";
-      b.textContent = text("ui.page", { n: i + 1 });
-      b.addEventListener("click", () => wheel?.page(i));
-      return b;
-    }));
-  }
-  [...pages.children].forEach((b, i) => b.setAttribute("aria-pressed", i === state.page));
-  stage?.touch(canvas);
+function announce(state) {
+  // What the wheel announces is for screen readers too.
+  if (state.announcement) heroSays.textContent = state.announcement;
 }
-// A format picked gives the file's name with the new ending, as a card. Nothing is converted.
+// A pick closes the wheel. Here it comes back, so that no step ends on an empty place.
+const again = (w) => setTimeout(() => { if (!w.state().open) w.open(0); }, 900);
+// A format picked gives the file's name with the new ending. Nothing is converted.
 function picked(item) {
-  const converting = at === "file" && held;
-  const answer = said(item, converting ? "ui.pickedFile" : "ui.picked");
-  show(answer);
-  // A pick closes the wheel. Here it comes back, so that the scene does not end on an empty dish.
-  if (converting) setTimeout(() => {
-    if (at !== "file" || held === null || wheel.state().open) return;
-    wheel.open(0);
-    show(answer);
-  }, 900);
-  if (!converting || !/^[A-Z0-9]{2,5}$/.test(item.label)) return;
+  const answer = words.actions?.[item.id] ?? text(held ? "ui.pickedFile" : "ui.picked", { label: item.label });
+  (held ? filesSays : heroSays).textContent = answer;
+  again(wheel);
+  if (!held || !/^[A-Z0-9]{2,5}$/.test(item.label)) return;
   resultName.textContent = NAMES[held].replace(/\.\w+$/, "." + item.label.toLowerCase());
   result.classList.remove("is-hidden");
 }
 // A press before the wheel is there is answered too.
 function ready() {
-  if (!wheel) show(text(failed ? "ui.noWheel" : "ui.loading"));
+  if (!wheel) filesSays.textContent = text(failed ? "ui.noWheel" : "ui.loading");
   return Boolean(wheel);
 }
 function hold(preset) {
@@ -111,145 +63,127 @@ function hand(preset) {
 // The wheel of the shortcut again, as it was made.
 function home() {
   hold(null);
+  filesSays.textContent = text("drag.initialResult");
   wheel?.home();
-  pages.replaceChildren();
+}
+
+// The second wheel is the one of the three sheets, with Clips open; the other two are copies of it.
+function split(createWheel) {
+  const deck = $("deck"), outer = $("deck-outer");
+  const copies = [...deck.querySelectorAll("canvas")].filter((c) => c !== outer);
+  const copy = () => {
+    for (const c of copies) {
+      if (c.width !== outer.width) c.width = c.height = outer.width;
+      const context = c.getContext("2d");
+      context.clearRect(0, 0, c.width, c.height);
+      context.drawImage(outer, 0, 0);
+    }
+  };
+  // Each sheet shows its own ring, and takes the pointer only there.
+  const cut = () => {
+    const side = outer.clientWidth, k = side / 520, c = side / 2;
+    const circle = (r) => `M${c - r * k},${c}a${r * k},${r * k} 0 1,0 ${2 * r * k},0a${r * k},${r * k} 0 1,0 ${-2 * r * k},0Z`;
+    const path = (...radii) => `path(evenodd, "${radii.map(circle).join("")}")`;
+    [path(260, 175), path(175, 66), path(66)].forEach((p, i) => (deck.children[i].querySelector("canvas").style.clipPath = p));
+  };
+  new ResizeObserver(cut).observe(outer);
+  return createWheel(outer, { surface: deck, onChange: copy, onPick: (item) => { heroSays.textContent = words.actions?.[item.id] ?? ""; } })
+    .then((w) => {
+      w.point(...CLIPS);
+      deck.addEventListener("pointerleave", () => w.point(...CLIPS));
+      deck.addEventListener("click", () => setTimeout(() => { if (!w.state().open) { w.open(0); w.point(...CLIPS); } }, 900));
+      return w;
+    });
 }
 
 // A wheel that cannot be loaded leaves the picture, and says so. Never rejects.
 const made = import("./wheel.js")
-  .then(({ createWheel }) => {
-    live = true;
-    return createWheel(canvas, { kind: "everyday", onChange: changed, onPick: picked });
-  })
-  .then((w) => {
-    wheel = w;
+  .then(async ({ createWheel }) => {
+    wheel = await createWheel(canvas, { surface: sheet, onChange: announce, onPick: picked });
     canvas.setAttribute("role", "application");
-    canvas.tabIndex = 0;
     canvas.dataset.live = "true";
-    // The wheel has fetched its face; file names and hashes may use it now.
-    root.classList.add("has-mono");
-    toggle.classList.remove("is-waiting");
-    if (!w.state().open) w.open(0);
-    if (at === "file") hand("photo");
-    return w;
+    sheet.querySelector("img.still").remove();
+    if (live) await split(createWheel);
+    const look = await createWheel($("look-wheel"), { onPick: () => again(look) });
+    return look;
   })
   .catch((error) => {
-    live = false;
     failed = true;
-    picture();
-    show(text("ui.noWheel"));
+    filesSays.textContent = heroSays.textContent = text("ui.noWheel");
     console.warn(error);
     return null;
   });
 
 // A script that fails to load or to start leaves an ordinary page.
 import("./ui.js")
-  .then(({ interactions }) => interactions({ text, setLook: (look) => stage?.setLook(look) }))
+  .then(({ interactions }) => interactions({
+    text,
+    setLook: ({ size, ...look }) => made.then((w) => {
+      if (size) $("look-wheel").style.transform = `scale(${size / 100})`;
+      else w?.setLook(look);
+    }),
+  }))
   .catch((error) => console.warn(error));
 
-import("./stage.js")
-  .then(({ startStage }) => {
-    const canvas3d = $("stage");
-    stage = startStage({ canvas: canvas3d, wheel: made, sections: [...document.querySelectorAll("[data-scene]")], text });
-    if (!stage) return;
-    root.classList.add("has-stage");
-    if (canvas.width) stage.touch(canvas);
-    stage.onDrop(() => (dropped = true));
-    // A stage that gives up hides its canvas: the page is then the flat one.
-    new MutationObserver(() => {
-      if (canvas3d.style.display !== "none") return;
-      stage = null;
-      root.classList.remove("has-stage");
-    }).observe(canvas3d, { attributes: true, attributeFilter: ["style"] });
-  })
-  .catch((error) => console.warn(error));
-
-for (const radio of document.querySelectorAll('input[name="view"]')) {
-  radio.addEventListener("change", () => {
-    const flat = radio.value === "flat";
-    root.classList.toggle("is-flat", flat);
-    stage?.setFlat(flat);
-  });
+if (live) {
+  import("./track.js")
+    .then(({ startTrack }) => {
+      root.classList.add("live");
+      startTrack({
+        onStep: () => {},
+        // Files are taken and given back only once the page rests, so that nothing is drawn while it scrolls.
+        onRest: (step) => {
+          if (step === 3 && !held) hand("photo");
+          else if (step !== 3 && held) home();
+        },
+      });
+    })
+    .catch((error) => console.warn(error));
 }
 
-// The scene in the middle of the window takes the wheel.
-const middle = new IntersectionObserver((list) => {
-  for (const e of list) {
-    if (!e.isIntersecting) continue;
-    const was = at;
-    at = e.target.dataset.scene;
-    if (was === at) continue;
-    if (was === "file") home();
-    const slot = e.target.querySelector("[data-slot]");
-    if (slot) {
-      const focused = document.activeElement === canvas;
-      slot.append(canvas);
-      if (focused) canvas.focus({ preventScroll: true });
-    }
-    if (at === "file" && wheel) hand("photo");
-    if (at === "install" && wheel && !wheel.state().open) wheel.open(0);
-  }
-}, { rootMargin: "-50% 0px -49% 0px" });
-for (const s of document.querySelectorAll("[data-scene]")) middle.observe(s);
-
-const flip = () => {
-  if (!wheel) return;
-  if (wheel.state().open) wheel.close();
-  else wheel.open(0);
-};
-toggle.addEventListener("click", () => {
-  flip();
-  if (wheel?.state().open) canvas.focus({ preventScroll: true });
-});
-addEventListener("keydown", (e) => {
-  if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === "KeyQ") {
-    e.preventDefault();
-    flip();
-  } else if (e.key === "Escape" && !e.defaultPrevented && wheel?.state().open) wheel.close();
-});
-$("files-reset").addEventListener("click", home);
-
-// A card is chosen by a press, or dragged onto the wheel. The model draws the card in the hand
-// and drops it itself; without the model, a flat one follows the pointer and tilts with its speed.
-const ghost = $("drag-ghost");
-let drag = null, dragged = false, dropped = false;
+// A plate is chosen by a press, or dragged onto the wheel.
+let drag = null, dragged = false;
 for (const c of chips) {
   c.addEventListener("click", () => { if (!dragged) hand(c.dataset.preset); });
   c.addEventListener("pointerdown", (e) => {
     dragged = false;
-    if (e.button === 0) drag = { card: c, x: e.clientX, y: e.clientY, last: e.clientX };
+    if (e.button !== 0) return;
+    drag = { card: c, x: e.clientX, y: e.clientY };
+    // A finger is held by what it went down on: let it go, so that the wheel gets the move.
+    if (c.hasPointerCapture(e.pointerId)) c.releasePointerCapture(e.pointerId);
   });
 }
 addEventListener("pointermove", (e) => {
   if (!drag) return;
-  const preset = drag.card.dataset.preset;
   if (!dragged) {
-    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) <= 4 || !ready()) return;
+    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) <= 6 || !ready()) return;
     dragged = true;
-    if (solid()) hold(preset);
-    else hand(preset);
-    ghost.textContent = drag.card.querySelector(".chip-name").textContent;
-    ghost.classList.toggle("is-hidden", Boolean(solid()));
+    hand(drag.card.dataset.preset);
+    drag.card.classList.add("is-held");
   }
-  if (solid()) return stage.hold(preset, e.clientX, e.clientY);
-  const tilt = still.matches ? 0 : Math.max(-14, Math.min(14, (e.clientX - drag.last) * 0.8));
-  drag.last = e.clientX;
-  ghost.style.transform = `translate(${e.clientX}px, ${e.clientY}px) translate(-50%, -50%) rotate(${tilt}deg)`;
+  drag.card.style.translate = `${e.clientX - drag.x}px ${e.clientY - drag.y}px`;
+  if (sheet.contains(e.target)) {
+    const { x, y } = wheel.units(e);
+    wheel.point(x, y);
+  }
 });
-// A drag given up is let go far from the wheel.
-function release(x, y) {
+function release(e) {
   if (drag && dragged) {
-    if (solid()) {
-      dropped = false;
-      stage.hold(null, x, y);
-      if (!dropped) home();
-    } else if (wheel) {
-      const r = canvas.getBoundingClientRect();
-      if (x >= r.left && y >= r.top && x <= r.right && y <= r.bottom) wheel.dropAt(x - r.left, y - r.top);
-    }
+    drag.card.classList.remove("is-held");
+    drag.card.style.translate = "";
+    if (e.type === "pointerup" && sheet.contains(e.target)) {
+      const { x, y } = wheel.units(e);
+      wheel.drop(x, y);
+    } else home();
   }
   drag = null;
-  ghost.classList.add("is-hidden");
 }
-addEventListener("pointerup", (e) => release(e.clientX, e.clientY));
-addEventListener("pointercancel", () => release(-1e4, -1e4));
+addEventListener("pointerup", release);
+addEventListener("pointercancel", release);
+
+addEventListener("keydown", (e) => {
+  if (!(e.altKey && !e.ctrlKey && !e.metaKey && e.code === "KeyQ") || !wheel) return;
+  e.preventDefault();
+  wheel.open(0);
+  canvas.focus({ preventScroll: true });
+});
