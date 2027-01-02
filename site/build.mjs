@@ -17,36 +17,6 @@ const json = (o) => JSON.stringify(o).replace(/</g, "\\u003c");
 const get = (o, key) => key.split(".").reduce((v, k) => v?.[k], o);
 const sha = (s) => `'sha256-${createHash("sha256").update(s).digest("base64")}'`;
 
-// color-mix(in oklab, hue 42%, disc), as the app fills a selected sector.
-function mix(hue, disc) {
-  const lin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-  const enc = (c) => {
-    c = Math.min(1, Math.max(0, c));
-    return c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055;
-  };
-  const lab = (hex) => {
-    const [r, g, b] = [1, 3, 5].map((i) => lin(parseInt(hex.slice(i, i + 2), 16) / 255));
-    const l = Math.cbrt(0.41222146 * r + 0.53633255 * g + 0.051445995 * b);
-    const m = Math.cbrt(0.2119035 * r + 0.6806995 * g + 0.10739696 * b);
-    const s = Math.cbrt(0.08830246 * r + 0.28171885 * g + 0.6299787 * b);
-    return [
-      0.21045426 * l + 0.7936178 * m - 0.004072047 * s,
-      1.9779985 * l - 2.4285922 * m + 0.4505937 * s,
-      0.025904037 * l + 0.78277177 * m - 0.80867577 * s,
-    ];
-  };
-  const h = lab(hue), d = lab(disc);
-  const [L, a, b] = [0, 1, 2].map((i) => h[i] * 0.42 + d[i] * 0.58);
-  const l = (L + 0.39633778 * a + 0.21580376 * b) ** 3;
-  const m = (L - 0.105561346 * a - 0.06385417 * b) ** 3;
-  const s = (L - 0.08948418 * a - 1.2914855 * b) ** 3;
-  return "#" + [
-    4.0767417 * l - 3.3077116 * m + 0.23096994 * s,
-    -1.268438 * l + 2.6097574 * m - 0.34131938 * s,
-    -0.0041960863 * l - 0.7034186 * m + 1.7076147 * s,
-  ].map((c) => Math.round(enc(c) * 255).toString(16).padStart(2, "0")).join("");
-}
-
 // The newest published release, or null. Never a made-up version.
 function release() {
   const path = process.env.RELEASE_JSON;
@@ -65,25 +35,21 @@ function release() {
   };
 }
 
-const data = {
-  geometry: facts.geometry,
-  colors: facts.colors,
-  selectedHues: facts.colors.hues.map((h) => mix(h, facts.colors.disc)),
-  timing: facts.timing,
-  defaultSets: facts.defaultSets,
-  convertPresets: facts.convertPresets,
-  icons: facts.icons,
-};
-
 // Another folder may be given, so that check.mjs can try a build without touching out/.
 const out = process.argv[2] ? resolve(process.argv[2]) + "/" : dir + "out/";
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out + "img", { recursive: true });
 
 const css = read("style.css").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s+/gm, "");
-// app.js has no multi-line strings, so trimming lines is safe.
-const script = read("app.js").split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("//")).join("\n") + "\n";
-writeFileSync(out + "app.js", script);
+// The scripts have no multi-line strings, so trimming lines is safe.
+for (const name of ["app.js", "scene.js", "wheel.js"]) {
+  writeFileSync(out + name, read(name).split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("//")).join("\n") + "\n");
+}
+// The real wheel: scripts/site/wasm.sh builds it before this runs.
+if (!existsSync(dir + ".wasm/wheel.wasm")) throw new Error("no site/.wasm/wheel.wasm: run scripts/site/wasm.sh first");
+cpSync(dir + ".wasm/wheel.wasm", out + "wheel.wasm");
+cpSync(dir + ".wasm/wheel.png", out + "img/wheel.png");
+cpSync(dir + "fonts", out + "fonts", { recursive: true });
 const favicon = readFileSync(dir + "../assets/brand/whirl/icon.svg", "utf8");
 writeFileSync(out + "favicon.svg", favicon);
 for (const img of ["settings.png", "settings-narrow.png", "social.png", "apple-touch-icon.png"]) if (existsSync(dir + "img/" + img)) cpSync(dir + "img/" + img, out + "img/" + img);
@@ -125,7 +91,7 @@ for (const lang of langs) {
     ...(rel ? { softwareVersion: rel.version, downloadUrl: rel.url } : {}),
   });
   const csp = () =>
-    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src ${sha(css)}; img-src 'self'; base-uri 'none'; form-action 'none'">`;
+    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src ${sha(css)}; img-src 'self'; connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">`;
   const vars = {
     "build.lang": lang,
     "build.csp": csp(),
@@ -140,7 +106,6 @@ for (const lang of langs) {
     "build.langSwitcher": langs.length < 2 ? "" : `<span class="lang-nav" role="group" aria-label="${esc(L("meta.langSwitchLabel"))}">` +
       langs.map((l) => `<a class="nav-link" lang="${l}" href="${prefix}${l === "en" ? "" : l + "/"}">${l.toUpperCase()}</a>`).join("") + "</span>",
     "build.i18nJson": json(text.app),
-    "build.dataJson": json(data),
     // Before the first release there is nothing to download: one button, to the repository.
     "release.actions": (rel ? `<a class="btn btn-primary" href="${esc(rel.url)}">${esc(L("release.downloadBtn"))}</a>` : "") +
       `<a class="btn${rel ? "" : " btn-primary"}" href="${esc(facts.repo)}">${esc(L("hero.viewGithub"))}</a>`,

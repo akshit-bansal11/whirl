@@ -18,11 +18,23 @@ jobs:
   site:
     name: site
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The version, targets and components of rust-toolchain.toml.
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' || github.head_ref == 'dev' }}
+      # The other jobs that run on Linux do not build this crate.
+      - name: Clippy (whirl-web)
+        run: cargo clippy --locked -p whirl-web --all-targets -- -D warnings
+      - name: Tests (whirl-web)
+        run: cargo test --locked --release -p whirl-web
+      - name: Build the wheel
+        run: bash scripts/site/wasm.sh
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
@@ -38,6 +50,7 @@ jobs:
         run: node site/build.mjs
       - run: node site/check.mjs
       - run: node site/browser.mjs
+      - run: node site/wheel-test.mjs
       # The brand marks at 360 px, each on the background it is made for, to be looked at.
       - name: Picture of the brand marks
         run: |
