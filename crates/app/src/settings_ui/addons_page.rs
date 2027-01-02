@@ -297,6 +297,9 @@ mod tests {
         // 5 is a system error everywhere, each with its own words.
         let theirs = not_removed(&std::io::Error::from_raw_os_error(5));
         assert!(!theirs.contains("os error"), "{theirs}");
-        assert!(theirs.ends_with(". Close what uses it and try again."), "{theirs}");
+        assert!(
+            theirs.ends_with(". Close what uses it and try again."),
+            "{theirs}"
+        );
     }
 }
