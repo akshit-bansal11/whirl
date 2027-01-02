@@ -127,7 +127,7 @@ if (down.join() !== up.join()) fail("scrolling back gives another pose");
 // Where the flat canvas takes over, the wheel must be flat.
 for (const t of [0, 0.12, 2, 5.97, 6]) if (solidity(pose(t)) !== 0 || flying(t)) fail(`not the flat canvas at ${t}`);
 if (sceneAt(150, [0, 100, 200]) !== 1.5 || sceneAt(900, [0, 100, 200]) !== 2) fail("sceneAt counts wrongly");
-const built = mesh();
+const built = mesh(Array(10).fill("#f2b632"), "#1d1d1f", "#6f6f75");
 if (built.data.some((v) => !Number.isFinite(v)) || built.shadow[0] + built.shadow[1] !== built.data.length / 9) fail("mesh is broken");
 
 // Contrast (WCAG 2.2: 4.5 for text).

@@ -1,7 +1,6 @@
 // The 3D wheel, the poses the scroll gives it, and the small interactions.
 // The maths at the top is pure and runs in Node, where check.mjs tries it.
 const BOX = 520, HUB = 64.25, SPLIT = 175, OUT = 257, LOW = 237.2, THICK = 26, BEVEL = 3;
-const HUES = ["#f2b632", "#35c3cf", "#a98af5", "#7ac83c", "#2fbf9a", "#f0883c", "#f4655d", "#8b8df6", "#f277c6", "#4fa8f0"];
 const TAN = Math.tan((14 * Math.PI) / 180); // half of a 28 degree camera
 const clamp = (v) => Math.min(1, Math.max(0, v));
 const mix = (a, b, w) => a + (b - a) * w;
@@ -64,20 +63,20 @@ export function project([x, y, z], p, rect, h) {
 }
 
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
-const DISC = rgb("#1d1d1f");
 
 // Nine numbers a vertex: position, normal, colour. Four layers (hub, 10, 10, 5) and the shadow.
-export function mesh() {
+export function mesh(hues, disc, hubColour) {
+  const top = rgb(disc);
   const out = [];
   const v = (r, a, z, nr, nz, col, na = a) => out.push(r * Math.cos(a), r * Math.sin(a), z, nr * Math.cos(na), nr * Math.sin(na), nz, ...col);
   const quad = (p, q, r, s) => { v(...p); v(...q); v(...r); v(...p); v(...r); v(...s); };
   // A ring strip from (r0, z0) to (r1, z1) between two angles, with one normal (radial part, z part).
   const strip = (r0, z0, r1, z1, a0, a1, nr, nz, col) => quad([r0, a0, z0, nr, nz, col], [r1, a0, z1, nr, nz, col], [r1, a1, z1, nr, nz, col], [r0, a1, z0, nr, nz, col]);
-  const slab = (r0, r1, a0, a1, hue, top) => {
+  const slab = (r0, r1, a0, a1, hue, lid) => {
     const side = hue.map((c) => c * 0.5), in0 = r0 ? r0 + BEVEL : 0, k = Math.SQRT1_2;
     for (let j = 0; j < 6; j++) {
       const s = a0 + ((a1 - a0) * j) / 6, e = a0 + ((a1 - a0) * (j + 1)) / 6;
-      strip(in0, 0, r1 - BEVEL, 0, s, e, 0, 1, top);
+      strip(in0, 0, r1 - BEVEL, 0, s, e, 0, 1, lid);
       strip(r1 - BEVEL, 0, r1, -BEVEL, s, e, k, k, hue);
       strip(r1, -BEVEL, r1, -THICK, s, e, 1, 0, side);
       if (r0) {
@@ -96,7 +95,7 @@ export function mesh() {
     for (let i = 0; i < n; i++) {
       // The first place is at the top, as in the app.
       const mid = ((-90 + i * width - (layer === 3 ? 72 : 0)) * Math.PI) / 180, half = ((width - gap) * Math.PI) / 360;
-      slab(r0, r1, mid - half, mid + half, layer ? rgb(HUES[i]) : [0.35, 0.35, 0.37], DISC);
+      slab(r0, r1, mid - half, mid + half, rgb(layer ? hues[i] : hubColour), top);
     }
     return [first, out.length / 9 - first];
   });
@@ -160,7 +159,9 @@ function renderer(canvas) {
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
   gl.useProgram(program);
-  const m = mesh();
+  // The colours are the style sheet's own.
+  const css = getComputedStyle(document.documentElement), token = (name) => css.getPropertyValue(name).trim();
+  const m = mesh(Array.from({ length: 10 }, (_, i) => token(`--h${i}`)), token("--disc"), token("--control"));
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, m.data, gl.STATIC_DRAW);
   ["pos", "normal", "colour"].forEach((name, i) => {
@@ -225,7 +226,7 @@ export function startScene(o) {
   let queued = false, frames = 0;
   const flat = [[o.slots.hero, (t) => t > 0.12], [o.slots.files, (t) => t < 2], [o.slots.final, (t) => t < 5.97]];
 
-  function frame() {
+  function draw() {
     queued = false;
     if (!gl) return;
     const w = o.canvas.clientWidth, h = o.canvas.clientHeight, narrow = w < 900;
@@ -255,6 +256,15 @@ export function startScene(o) {
       card.style.transform = c.a ? `translate(${target.x + c.x}px, ${target.y + c.y}px) translate(-50%, -50%) perspective(900px) translateZ(${c.z}px) rotateX(${c.rx}deg) rotate(${c.rz}deg)` : "";
     });
   }
+  // A failure half way must not leave a wheel hidden.
+  const frame = () => {
+    try {
+      draw();
+    } catch (error) {
+      off();
+      console.warn(error);
+    }
+  };
   const schedule = () => { if (!queued) { queued = true; requestAnimationFrame(frame); } };
   const off = () => {
     gl = null;
@@ -274,7 +284,7 @@ export function startScene(o) {
 }
 
 // The small interactions: none of them is needed to use the page.
-export function interactions({ text, filter, rows, count, empty }) {
+export function interactions({ text }) {
   const still = matchMedia("(prefers-reduced-motion: reduce)");
 
   // The menu marks the section being read.
@@ -287,30 +297,6 @@ export function interactions({ text, filter, rows, count, empty }) {
   }, { rootMargin: "-45% 0px -54% 0px" });
   for (const s of document.querySelectorAll("main section[id]")) seen.observe(s);
 
-  // Rows that stay move to their new places.
-  const apply = () => {
-    const raw = filter.value.trim(), q = raw.toLowerCase();
-    const was = new Map(rows.map((r) => [r, r.classList.contains("is-hidden") ? null : r.getBoundingClientRect().top]));
-    let n = 0;
-    for (const r of rows) {
-      const hit = !q || r.textContent.toLowerCase().includes(q);
-      r.classList.toggle("is-hidden", !hit);
-      if (hit) n++;
-    }
-    count.textContent = text("ui.filterCount", { shown: n, total: rows.length });
-    empty.textContent = !n && q ? text("ui.filterEmpty", { query: raw }) : "";
-    empty.classList.toggle("is-hidden", !(!n && q));
-    if (still.matches) return;
-    for (const r of rows) {
-      const from = was.get(r);
-      if (from === null || r.classList.contains("is-hidden")) continue;
-      const by = from - r.getBoundingClientRect().top;
-      if (by) r.animate([{ transform: `translateY(${by}px)` }, {}], { duration: 260, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
-    }
-  };
-  filter.addEventListener("input", apply);
-  apply();
-
   // The checksum gets a copy button; it says "Copied" only once the clipboard has it.
   for (const code of document.querySelectorAll(".release-sha code")) {
     const b = document.createElement("button");
@@ -318,10 +304,13 @@ export function interactions({ text, filter, rows, count, empty }) {
     b.className = "btn btn-copy";
     b.textContent = text("ui.copyChecksum");
     b.addEventListener("click", async () => {
-      try { await navigator.clipboard.writeText(code.textContent); } catch { return; }
-      b.textContent = text("ui.copied");
-      b.dataset.state = "done";
-      setTimeout(() => { b.textContent = text("ui.copyChecksum"); delete b.dataset.state; }, 2000);
+      // The button keeps its width while its words change.
+      b.style.minWidth = `${b.offsetWidth}px`;
+      let done = true;
+      try { await navigator.clipboard.writeText(code.textContent); } catch { done = false; }
+      b.textContent = text(done ? "ui.copied" : "ui.copyFailed");
+      if (done) b.dataset.state = "done";
+      setTimeout(() => { b.textContent = text("ui.copyChecksum"); delete b.dataset.state; }, done ? 2000 : 6000);
     });
     code.after(b);
   }
@@ -330,12 +319,12 @@ export function interactions({ text, filter, rows, count, empty }) {
   for (const a of document.querySelectorAll('a.btn-primary[href*="/releases/download/"]')) {
     const label = a.textContent;
     a.addEventListener("click", () => {
+      a.style.minWidth = `${a.offsetWidth}px`;
       a.textContent = text("ui.downloading");
       a.dataset.state = "done";
       setTimeout(() => { a.textContent = label; delete a.dataset.state; }, 2500);
     });
   }
-
   // File cards lean towards the pointer.
   for (const card of document.querySelectorAll(".file-chip")) {
     card.addEventListener("pointermove", (e) => {
@@ -351,7 +340,7 @@ export function interactions({ text, filter, rows, count, empty }) {
   let queued = false;
   const rise = () => {
     queued = false;
-    const far = still.matches ? 0 : 1 - smooth(clamp((innerHeight - frame.parentElement.getBoundingClientRect().top) / (innerHeight * 0.75)));
+    const far = !document.documentElement.classList.contains("has-3d") || still.matches ? 0 : 1 - smooth(clamp((innerHeight - frame.parentElement.getBoundingClientRect().top) / (innerHeight * 0.75)));
     frame.style.transform = far ? `perspective(1400px) translateZ(${-260 * far}px) rotateX(${58 * far}deg)` : "";
   };
   addEventListener("scroll", () => { if (!queued) { queued = true; requestAnimationFrame(rise); } }, { passive: true });
