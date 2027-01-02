@@ -458,10 +458,11 @@ export function startStage({ canvas, wheel, sections }) {
       const [x, y, s] = PLACES[shape(w, h)][look.at];
       return { x: w * x, y: h * y, size: Math.min(w, h) * s };
     };
-    const from = rect(i, a), to = rect(j, b), out = {};
+    // A scene without the model has no place of its own: the wheel fades where it is.
+    const here = rect(i, a), there = rect(j, b), from = a.a ? here : there, to = b.a ? there : here, out = {};
     for (const k of ["tilt", "turn", "apart", "glow", "groove", "a", "ly"]) out[k] = mix(a[k], b[k], blend);
     out.x = mix(from.x, to.x, blend);
-    out.y = clamp(mix(from.y, to.y, blend), 0, h);
+    out.y = mix(from.y, to.y, blend);
     out.size = mix(from.size, to.size, blend);
     out.name = blend < 0.5 ? name(i) : name(j);
     if (still.matches) Object.assign(out, { tilt: SCENES[out.name].tilt && 18, turn: 0 });
@@ -504,10 +505,11 @@ export function startStage({ canvas, wheel, sections }) {
     const apart = run("apart", s.apart, 90), scale = run("size", size, 120, 1);
     const lx = run("lx", still.matches || !pointer ? -0.4 : clamp((pointer.x - s.x) / w * 2, -1, 1), 60, -0.4);
     const ly = run("ly", still.matches || !pointer ? s.ly : clamp((pointer.y - s.y) / h * 2, -1, 1), 60, -0.5);
-    // The rim closes in on the outermost ring that is open, and the wheel fills its place.
+    // The rim closes in on the outermost ring that is open. The scale never follows it: what is
+    // under the pointer stays there while a ring opens.
     const outer = sectors.length ? Math.max(...sectors.map((p) => p[4])) : 171;
     const wide = run("rim", (outer + 10) / 259, 120, (outer + 10) / 259);
-    view = { x: s.x, y: s.y, k: (s.size / (2 * (RIM * wide + 6))) * scale, d: h / 2 / TAN, m: rotation(s.tilt + pitch, yaw, s.turn) };
+    view = { x: s.x, y: s.y, k: (s.size / 440) * scale, d: h / 2 / TAN, m: rotation(s.tilt + pitch, yaw, s.turn) };
     alpha = s.a;
 
     // The colour of the place pointed at; the install scene is always amber.

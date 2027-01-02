@@ -1255,8 +1255,7 @@ a {
 
   .hero .slot {
     width: min(122%, 78svh);
-    margin: 0 0 0 auto;
-    justify-self: end;
+    margin: 0 0 0 calc(100% - min(122%, 78svh));
   }
 
   .demo-foot,

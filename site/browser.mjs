@@ -216,7 +216,7 @@ try {
   await shot("state-rest");
   let wheel = await box(".hero [data-anchor]");
   // A place of the inner ring: its number counts clockwise from the top.
-  const at = (place, radius = 0.3) => [wheel.x + Math.sin((place * Math.PI) / 4) * wheel.side * radius, wheel.y - Math.cos((place * Math.PI) / 4) * wheel.side * radius * 0.9];
+  const at = (place, radius = 0.27) => [wheel.x + Math.sin((place * Math.PI) / 4) * wheel.side * radius, wheel.y - Math.cos((place * Math.PI) / 4) * wheel.side * radius * 0.9];
   const hovered = [];
   for (const place of [0, 2, 4, 6]) {
     await mouse("mouseMoved", ...at(place));
@@ -270,10 +270,10 @@ try {
   const over = await box(".file [data-anchor]");
   await mouse("mouseMoved", chip.x, chip.y);
   await mouse("mousePressed", chip.x, chip.y, 1);
-  for (let i = 1; i <= 10; i++) await mouse("mouseMoved", chip.x + ((over.x - chip.x) * i) / 10, chip.y + ((over.y - over.side * 0.3 - chip.y) * i) / 10, 1);
+  for (let i = 1; i <= 10; i++) await mouse("mouseMoved", chip.x + ((over.x - chip.x) * i) / 10, chip.y + ((over.y - over.side * 0.27 - chip.y) * i) / 10, 1);
   await shot("state-file-held");
   check((await data("held")) === "photo", "the file card is in the hand over the wheel");
-  await mouse("mouseReleased", over.x, over.y - over.side * 0.3);
+  await mouse("mouseReleased", over.x, over.y - over.side * 0.27);
   await shot("state-file-dropped");
 
   for (const places of [4, 10]) {
