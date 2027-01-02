@@ -43,3 +43,15 @@ opt-level = 3
 [profile.web]
 inherits = "release"
 panic = "abort"
+
+# A picture of the wheel is drawn while the visitor waits: speed before size for what draws it.
+[profile.web.package.whirl-web]
+opt-level = 3
+[profile.web.package.whirl-app]
+opt-level = 3
+[profile.web.package.whirl-core]
+opt-level = 3
+[profile.web.package.harfrust]
+opt-level = 3
+[profile.web.package.skrifa]
+opt-level = 3

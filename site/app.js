@@ -87,7 +87,8 @@ function picked(item) {
   if (converting) setTimeout(() => {
     if (at !== "file" || held === null || wheel.state().open) return;
     wheel.open(0);
-    show(answer);
+    // After the frame in which the wheel says that it has opened.
+    requestAnimationFrame(() => show(answer));
   }, 900);
   if (!converting || !/^[A-Z0-9]{2,5}$/.test(item.label)) return;
   resultName.textContent = NAMES[held].replace(/\.\w+$/, "." + item.label.toLowerCase());

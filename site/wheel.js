@@ -79,45 +79,63 @@ export async function createWheel(canvas, options = {}) {
   const events = new AbortController();
   const decoder = new TextDecoder(), encoder = new TextEncoder();
   let size = 0, timer = 0, current, gone = false, touch = null;
+  let queued = 0, picked = null;
 
   const read = () => {
     const at = wasm.whirl_state(handle);
     return JSON.parse(decoder.decode(new Uint8Array(wasm.memory.buffer, at, wasm.whirl_state_len(handle))));
   };
 
+  // Reads the state, which is cheap. A pick is told once, so it is kept until it is passed on.
+  function take() {
+    const { pick, ...state } = read();
+    current = state;
+    if (pick) picked = pick;
+  }
+
+  // One picture at most in each frame of the screen, and none inside an event's handler.
+  function soon() {
+    if (!gone) queued ||= requestAnimationFrame(refresh);
+  }
+
   // Carries out what is due, paints, and tells the page.
   function refresh() {
+    queued = 0;
     if (gone) return;
     clearTimeout(timer);
     const next = wasm.whirl_tick(handle);
+    // Nothing is drawn when the picture would be what it was.
     const at = wasm.whirl_draw(handle, size);
     if (at) {
+      // Only now, with the new picture at hand: setting a width clears the canvas.
+      if (canvas.width !== size) canvas.width = canvas.height = size;
       const pixels = new Uint8ClampedArray(wasm.memory.buffer, at, size * size * 4);
       context.putImageData(new ImageData(pixels, size, size), 0, 0);
     }
-    const { pick, ...state } = read();
-    current = state;
-    // After a picture, look again one frame later: it may have asked for a next one. A tick here
-    // could already carry that out, after a slow draw, and nothing would show it.
-    const wait = at ? 16 : next;
-    if (wait >= 0) timer = setTimeout(refresh, Math.max(wait, 1));
-    if (at) options.onChange?.(state);
+    take();
+    // After a picture, look again in the next frame: it may have asked for another.
+    if (at) soon();
+    else if (next >= 0) timer = setTimeout(soon, Math.max(next, 1));
+    if (at) options.onChange?.(current);
     // After onChange, so that what the page says of a pick is the last word.
+    const pick = picked;
+    picked = null;
     if (pick) options.onPick?.(pick);
   }
 
   function send(command) {
     if (gone) return false;
     const taken = lend(wasm, encoder.encode(JSON.stringify(command)), (at, length) => wasm.whirl_send(handle, at, length)) === 1;
-    refresh();
+    take();
+    soon();
     return taken;
   }
 
   function fit() {
     const side = Math.round((canvas.clientWidth || SIZE) * Math.min(devicePixelRatio || 1, 2) * (canvas.dataset.zoom || 1));
     if (side === size || side < 1) return;
-    size = canvas.width = canvas.height = Math.min(side, 4096);
-    refresh();
+    size = Math.min(side, 4096);
+    soon();
   }
 
   // A place on the screen in the wheel's units.
@@ -213,6 +231,10 @@ export async function createWheel(canvas, options = {}) {
   const resized = new ResizeObserver(fit);
   resized.observe(canvas);
   fit();
+  // The first picture is there when the wheel is handed over.
+  take();
+  cancelAnimationFrame(queued);
+  refresh();
 
   return {
     canvas,
@@ -252,6 +274,7 @@ export async function createWheel(canvas, options = {}) {
       if (gone) return;
       gone = true;
       clearTimeout(timer);
+      cancelAnimationFrame(queued);
       events.abort();
       resized.disconnect();
       wasm.whirl_destroy(handle);
