@@ -388,8 +388,7 @@ fn the_upscale_rings_are_drawn() {
     }]}]});
     let menu: whirl_core::convert::Menu = serde_json::from_value(menu).expect("menu");
     let drawn = |events: &[Event]| {
-        let model =
-            whirl_core::view::convert_session(&menu, "photo.jpg".into(), 1, Mode::Hotkey);
+        let model = whirl_core::view::convert_session(&menu, "photo.jpg".into(), 1, Mode::Hotkey);
         let mut state = step(State::default(), Event::Model(model.model)).0;
         for event in events {
             state = step(state, event.clone()).0;
