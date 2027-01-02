@@ -71,7 +71,7 @@
           <h2>{{use.heading}}</h2>
           <p class="lead">{{use.lead}}</p>
           <p class="keys"><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd><kbd>{{use.enter}}</kbd><kbd>{{use.esc}}</kbd></p>
-          <p class="status-line" id="hero-output" role="status">{{hero.actionDefault}}</p>
+          <p class="visually-hidden" id="hero-output" role="status">{{hero.actionDefault}}</p>
         </div>
 
         <div class="world">
@@ -90,7 +90,6 @@
 
         <div class="cap cap-3">
           <h2>{{parts.heading}}</h2>
-          <p class="lead">{{parts.lead}}</p>
           <ol class="part-list">
             <li class="hue-0" data-part="0">{{parts.hub}}</li>
             <li class="hue-1" data-part="1">{{parts.ring1}}</li>
@@ -140,72 +139,72 @@
           </div>
           <ul class="groups" id="groups">
             <li class="group hue-0">
-              <h3>{{groupicon.pictures}}<span>{{converts.groups.pictures.name}}</span></h3>
+              <h3 data-tab="{{converts.groups.pictures.tab}}">{{groupicon.pictures}}<span>{{converts.groups.pictures.name}}</span></h3>
               <h4>{{converts.colInputs}}</h4>
-              <ul class="plates">{{plates.pictures.inputs}}</ul>
+              <ul class="chips">{{plates.pictures.inputs}}</ul>
               <h4>{{converts.colOutputs}}</h4>
               <ul class="plates">{{plates.pictures.outputs}}</ul>
             </li>
             <li class="group hue-1">
-              <h3>{{groupicon.pdf}}<span>{{converts.groups.pdf.name}}</span></h3>
+              <h3 data-tab="{{converts.groups.pdf.tab}}">{{groupicon.pdf}}<span>{{converts.groups.pdf.name}}</span></h3>
               <h4>{{converts.colInputs}}</h4>
-              <ul class="plates">{{plates.pdf.inputs}}</ul>
+              <ul class="chips">{{plates.pdf.inputs}}</ul>
               <h4>{{converts.colOutputs}}</h4>
               <ul class="plates">{{plates.pdf.outputs}}</ul>
             </li>
             <li class="group hue-2">
-              <h3>{{groupicon.video}}<span>{{converts.groups.video.name}}</span></h3>
+              <h3 data-tab="{{converts.groups.video.tab}}">{{groupicon.video}}<span>{{converts.groups.video.name}}</span></h3>
               <h4>{{converts.colInputs}}</h4>
-              <ul class="plates">{{plates.video.inputs}}</ul>
+              <ul class="chips">{{plates.video.inputs}}</ul>
               <h4>{{converts.colOutputs}}</h4>
               <ul class="plates">{{plates.video.outputs}}</ul>
             </li>
             <li class="group hue-3">
-              <h3>{{groupicon.audio}}<span>{{converts.groups.audio.name}}</span></h3>
+              <h3 data-tab="{{converts.groups.audio.tab}}">{{groupicon.audio}}<span>{{converts.groups.audio.name}}</span></h3>
               <h4>{{converts.colInputs}}</h4>
-              <ul class="plates">{{plates.audio.inputs}}</ul>
+              <ul class="chips">{{plates.audio.inputs}}</ul>
               <h4>{{converts.colOutputs}}</h4>
               <ul class="plates">{{plates.audio.outputs}}</ul>
             </li>
             <li class="group hue-4">
-              <h3>{{groupicon.subtitles}}<span>{{converts.groups.subtitles.name}}</span></h3>
+              <h3 data-tab="{{converts.groups.subtitles.tab}}">{{groupicon.subtitles}}<span>{{converts.groups.subtitles.name}}</span></h3>
               <h4>{{converts.colInputs}}</h4>
-              <ul class="plates">{{plates.subtitles.inputs}}</ul>
+              <ul class="chips">{{plates.subtitles.inputs}}</ul>
               <h4>{{converts.colOutputs}}</h4>
               <ul class="plates">{{plates.subtitles.outputs}}</ul>
             </li>
             <li class="group hue-5">
-              <h3>{{groupicon.docs}}<span>{{converts.groups.docs.name}}</span></h3>
+              <h3 data-tab="{{converts.groups.docs.tab}}">{{groupicon.docs}}<span>{{converts.groups.docs.name}}</span></h3>
               <h4>{{converts.colInputs}}</h4>
-              <ul class="plates">{{plates.docs.inputs}}</ul>
+              <ul class="chips">{{plates.docs.inputs}}</ul>
               <h4>{{converts.colOutputs}}</h4>
               <ul class="plates">{{plates.docs.outputs}}</ul>
             </li>
             <li class="group hue-6">
-              <h3>{{groupicon.sheets}}<span>{{converts.groups.sheets.name}}</span></h3>
+              <h3 data-tab="{{converts.groups.sheets.tab}}">{{groupicon.sheets}}<span>{{converts.groups.sheets.name}}</span></h3>
               <h4>{{converts.colInputs}}</h4>
-              <ul class="plates">{{plates.sheets.inputs}}</ul>
+              <ul class="chips">{{plates.sheets.inputs}}</ul>
               <h4>{{converts.colOutputs}}</h4>
               <ul class="plates">{{plates.sheets.outputs}}</ul>
             </li>
             <li class="group hue-7">
-              <h3>{{groupicon.archives}}<span>{{converts.groups.archives.name}}</span></h3>
+              <h3 data-tab="{{converts.groups.archives.tab}}">{{groupicon.archives}}<span>{{converts.groups.archives.name}}</span></h3>
               <h4>{{converts.colInputs}}</h4>
-              <ul class="plates">{{plates.archives.inputs}}</ul>
+              <ul class="chips">{{plates.archives.inputs}}</ul>
               <h4>{{converts.colOutputs}}</h4>
               <ul class="plates">{{plates.archives.outputs}}</ul>
             </li>
             <li class="group hue-8">
-              <h3>{{groupicon.ebooks}}<span>{{converts.groups.ebooks.name}}</span></h3>
+              <h3 data-tab="{{converts.groups.ebooks.tab}}">{{groupicon.ebooks}}<span>{{converts.groups.ebooks.name}}</span></h3>
               <h4>{{converts.colInputs}}</h4>
-              <ul class="plates">{{plates.ebooks.inputs}}</ul>
+              <ul class="chips">{{plates.ebooks.inputs}}</ul>
               <h4>{{converts.colOutputs}}</h4>
               <ul class="plates">{{plates.ebooks.outputs}}</ul>
             </li>
             <li class="group hue-9">
-              <h3>{{groupicon.more}}<span>{{converts.groups.more.name}}</span></h3>
+              <h3 data-tab="{{converts.groups.more.tab}}">{{groupicon.more}}<span>{{converts.groups.more.name}}</span></h3>
               <h4>{{converts.colInputs}}</h4>
-              <ul class="plates">{{plates.more.inputs}}</ul>
+              <ul class="chips">{{plates.more.inputs}}</ul>
               <h4>{{converts.colOutputs}}</h4>
               <ul class="plates">{{plates.more.outputs}}</ul>
             </li>
@@ -213,7 +212,7 @@
           <p class="small is-hidden" id="format-empty"></p>
           <div class="panel-foot">
             <p class="small">{{converts.limits}}</p>
-            {{release.headerAction}}
+            {{release.panelAction}}
           </div>
         </div>
       </div>
@@ -284,10 +283,10 @@
       </div>
       <div class="band-body">
         <dl class="metrics">
-          <div class="plate metric hue-0"><dt>{{light.installerLabel}}</dt><dd>{{facts.metrics.installer.value}}</dd></div>
-          <div class="plate metric hue-1"><dt>{{light.installedLabel}}</dt><dd>{{facts.metrics.installed.value}}</dd></div>
-          <div class="plate metric hue-2"><dt>{{light.memoryLabel}}</dt><dd>{{facts.metrics.memory.value}}</dd></div>
-          <div class="plate metric hue-3"><dt>{{light.openTimeLabel}}</dt><dd>{{facts.metrics.openTime.value}}</dd></div>
+          <div class="metric"><dt>{{light.installerLabel}}</dt><dd>{{facts.metrics.installer.value}}</dd></div>
+          <div class="metric"><dt>{{light.installedLabel}}</dt><dd>{{facts.metrics.installed.value}}</dd></div>
+          <div class="metric"><dt>{{light.memoryLabel}}</dt><dd>{{facts.metrics.memory.value}}</dd></div>
+          <div class="metric"><dt>{{light.openTimeLabel}}</dt><dd>{{facts.metrics.openTime.value}}</dd></div>
         </dl>
         <p class="small">{{light.measuredPrefix}} <code class="mono">{{facts.metrics.commit}}</code>{{light.measuredSuffix}}</p>
       </div>
@@ -315,24 +314,22 @@
         <p class="lead">{{install.lead}}</p>
       </div>
       <div class="band-body">
-        <div class="plate windows">
-          <div class="cta-actions">{{release.actions}}</div>
-          <ol class="install-steps">
-            <li><h3>{{install.step1Title}}</h3><p>{{install.step1Body}}</p></li>
-            <li><h3>{{install.step2Title}}</h3><p>{{install.step2Body}}</p>
-              <pre class="code-block"><code class="mono">{{install.step2CodePrefix}}{{release.installerName}}{{install.step2CodeSuffix}}</code></pre>
-              {{release.shaHtml}}</li>
-            <li><h3>{{install.step3Title}}</h3><p>{{install.step3Body}}</p></li>
-          </ol>
-        </div>
-        <div class="others">
-          <h3>{{install.otherHeading}}</h3>
-          <p class="small">{{install.otherNote}}</p>
-          <div class="other-cards">
-            <div class="plate"><p>{{install.macBody}}</p><a class="btn" href="{{facts.macUrl}}">{{install.macLink}}</a></div>
-            <div class="plate"><p>{{install.linuxBody}}</p><a class="btn" href="{{facts.linuxUrl}}">{{install.linuxLink}}</a></div>
+        <div class="install-cards">
+          <div class="plate windows">
+            <h3>{{install.windows}}</h3>
+            <div class="cta-actions">{{release.actions}}</div>
+            <ol class="install-steps">
+              <li><h4>{{install.step1Title}}</h4><p>{{install.step1Body}}</p></li>
+              <li><h4>{{install.step2Title}}</h4><p>{{install.step2Body}}</p>
+                <pre class="code-block"><code class="mono">{{install.step2CodePrefix}}{{release.installerName}}{{install.step2CodeSuffix}}</code></pre>
+                {{release.shaHtml}}</li>
+              <li><h4>{{install.step3Title}}</h4><p>{{install.step3Body}}</p></li>
+            </ol>
           </div>
+          <div class="plate"><h3>{{install.mac}}</h3><p>{{install.macBody}}</p><a class="btn" href="{{facts.macUrl}}">{{install.macLink}}</a></div>
+          <div class="plate"><h3>{{install.linux}}</h3><p>{{install.linuxBody}}</p><a class="btn" href="{{facts.linuxUrl}}">{{install.linuxLink}}</a></div>
         </div>
+        <p class="small">{{install.otherNote}}</p>
       </div>
     </section>
 

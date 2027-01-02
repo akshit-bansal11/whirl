@@ -39,29 +39,36 @@ function download(text) {
   }
 }
 
+// The outputs' drawings come in one file, after the page: each plate points at its own.
+async function drawings() {
+  const response = await fetch(new URL("icons.svg", import.meta.url));
+  if (!response.ok) throw new Error("icons.svg: " + response.status);
+  const sprite = new DOMParser().parseFromString(await response.text(), "image/svg+xml").documentElement;
+  sprite.setAttribute("class", "visually-hidden");
+  sprite.setAttribute("aria-hidden", "true");
+  document.body.append(sprite);
+  for (const li of document.querySelectorAll("li[data-icon]")) {
+    const icon = document.createElementNS(sprite.namespaceURI, "svg"), use = document.createElementNS(sprite.namespaceURI, "use");
+    icon.setAttribute("class", "icon");
+    icon.setAttribute("viewBox", "0 0 24 24");
+    use.setAttribute("href", "#" + li.dataset.icon);
+    icon.append(use);
+    li.prepend(icon);
+  }
+}
+
 // The shelf: one group in the panel, a tab for each. The filter dims what does not match.
 function formats(text) {
   const tabs = document.getElementById("tabs"), filter = document.getElementById("format-filter");
   const count = document.getElementById("format-count"), empty = document.getElementById("format-empty");
   const groups = [...document.querySelectorAll(".group")];
-  // Each plate gets its group's drawing here: the page is lighter than with one written in each.
-  for (const group of groups) {
-    const head = group.querySelector("h3 svg"), id = head.querySelector("[id]").id;
-    for (const li of group.querySelectorAll(".plates li")) {
-      const icon = head.cloneNode(false), use = document.createElementNS(head.namespaceURI, "use");
-      use.setAttribute("href", "#" + id);
-      icon.append(use);
-      li.prepend(icon);
-    }
-  }
   let on = 0;
   const buttons = groups.map((group, i) => {
     const b = document.createElement("button");
     b.type = "button";
     b.className = `hue-${i}`;
-    b.append(group.querySelector("h3 svg").cloneNode(true), group.querySelector("h3 span").textContent);
-    // The copy of the icon must not carry the id the plates point at.
-    b.querySelector("[id]")?.removeAttribute("id");
+    const head = group.querySelector("h3");
+    b.append(head.querySelector("svg").cloneNode(true), head.dataset.tab);
     b.addEventListener("click", () => show(i));
     tabs.append(b);
     return b;
@@ -75,7 +82,7 @@ function formats(text) {
     const raw = filter.value.trim(), q = raw.toLowerCase();
     const hits = groups.map((group, i) => {
       let any = !q || group.querySelector("h3").textContent.toLowerCase().includes(q);
-      for (const li of group.querySelectorAll(".plates li")) {
+      for (const li of group.querySelectorAll("li")) {
         const hit = li.textContent.toLowerCase().includes(q);
         any ||= hit;
         li.classList.toggle("is-match", Boolean(q) && hit);
@@ -134,6 +141,7 @@ export function interactions({ text, setLook }) {
   copy(text);
   download(text);
   formats(text);
+  drawings().catch((error) => console.warn(error));
   rise();
   look(setLook);
   lean();

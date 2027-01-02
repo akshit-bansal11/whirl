@@ -5,15 +5,16 @@ const clamp = (v) => Math.min(1, Math.max(0, v));
 const smooth = (w) => w * w * (3 - 2 * w);
 const STEPS = 5;
 const NAMES = ["everything", "more", "text", "code", "jpg", "pdf", "mp4", "png", "mix"];
-const COLS = 6, ROWS = 5, TILE = 440, PITCH = 476;
+// Tiles are cut to the disc (348 px of the 520 px picture) and packed like a honeycomb.
+const COLS = 8, ROWS = 8, BOX = 520, TILE = 348, PITCH = 376, ROW = 0.866 * PITCH;
 // The real wheel's place in the field.
-const SLOT = { c: 2, r: 1 };
+const SLOT = { c: 3, r: 4 };
 
 // The floor's pictures are fetched after the page has been painted.
 function lay(field) {
-  const x = SLOT.c * PITCH + TILE / 2, y = SLOT.r * PITCH + TILE / 2;
-  field.style.setProperty("--slot-x", `${x}px`);
-  field.style.setProperty("--slot-y", `${y}px`);
+  // Odd rows are moved by half a pitch.
+  const left = (c, r) => c * PITCH + (r % 2) * (PITCH / 2);
+  const x = left(SLOT.c, SLOT.r) + TILE / 2, y = SLOT.r * ROW + TILE / 2;
   field.style.transformOrigin = `${x}px ${y}px`;
   field.style.left = `${-x}px`;
   field.style.top = `${-y}px`;
@@ -25,16 +26,17 @@ function lay(field) {
   requestAnimationFrame(() => requestAnimationFrame(() => {
     for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
       if (r === SLOT.r && c === SLOT.c) continue;
-      const img = new Image(TILE, TILE);
+      const img = new Image(BOX, BOX);
       img.className = "floor";
       img.alt = "";
       img.decoding = "async";
       img.src = `${field.dataset.src}${NAMES[(c + r * 4) % NAMES.length]}.png`;
-      img.style.left = `${c * PITCH}px`;
-      img.style.top = `${r * PITCH}px`;
+      img.style.left = `${left(c, r)}px`;
+      img.style.top = `${r * ROW}px`;
       field.append(img);
     }
   }));
+  return place;
 }
 
 const put = (el, p) => {
@@ -50,29 +52,32 @@ export function startTrack({ onStep, onRest }) {
   const field = document.getElementById("field"), sheet = document.getElementById("sheet"), deck = document.getElementById("deck");
   const caps = [...stick.querySelectorAll(".cap")], parts = [...stick.querySelectorAll(".part-list li")];
   const layers = [...deck.children], veil = stick.querySelector(".veil"), hint = stick.querySelector(".scroll-hint");
-  lay(field);
+  const place = lay(field);
 
-  let wide, lying, side, floor, wheel, deckPose, gap;
+  let wide, side, floor, wheel, gap;
   // The poses of the five steps, for this window.
   function measure() {
     const w = stick.clientWidth, h = stick.clientHeight;
-    lying = h < 480;
-    wide = w >= 820 || lying;
-    side = 2 * Math.round((wide ? Math.min(0.74 * h, 0.46 * w) : Math.min(0.92 * w, 0.52 * h)) / 2);
+    wide = w >= 820 || h < 480;
+    // The box the wheel is drawn in; its disc is two thirds of it.
+    side = 2 * Math.round((wide ? Math.min(0.94 * h, 0.58 * w) : Math.min(1.28 * w, 0.68 * h)) / 2);
     stick.style.setProperty("--side", `${side}px`);
-    gap = lying ? 60 : 110;
-    const u = wide ? Math.min(1.9, Math.max(1, w / 1440)) * (lying ? 0.55 : 1) : w / (3 * PITCH);
-    const right = wide ? 0.24 * w : 0, low = wide ? 0.2 * h : 0.26 * h;
-    const lies = { x: right, y: low, z: 0, rx: 58, rz: -32, s: u };
-    const far = { x: right, y: 0.36 * h, z: -420, rx: 72, rz: -32, s: u };
-    const up = { x: wide ? 0.06 * w : 0, y: wide ? 0.06 * h : 0.12 * h, z: 0, rx: 40, rz: -32, s: u };
-    floor = [{ ...lies, o: 1 }, { ...far, o: 0.34 }, { ...far, o: 0.34 }, { ...far, o: 0.34 }, { ...up, o: 1 }];
-    const inField = (p) => ({ x: p.x, y: p.y, z: p.z, rx: p.rx, rz: p.rz, s: (p.s * TILE) / side, oz: (24 * side) / TILE });
-    const face = { x: Math.round(wide ? 0.23 * w : 0), y: Math.round(wide ? 0 : 0.18 * h), z: 0, rx: 0, rz: 0, s: 1, oz: 0 };
+    gap = 0.2 * side;
+    // A wheel of the floor: its box is .46 of the window, on a phone its disc 300 px.
+    const u = wide ? (0.46 * w) / BOX : 300 / TILE;
+    const lies = { x: wide ? Math.round(0.23 * w) : 0, y: (wide ? 0.12 : 0.22) * h, z: 0, rx: 52, rz: -24, s: u };
+    const far = { ...lies, z: -300, rx: 62 };
+    const up = { ...lies, x: 0, y: 0.22 * h, s: wide ? u * 1.1 : u };
+    floor = [{ ...lies, o: 1 }, { ...far, o: 0.29 }, { ...far, o: 0.29 }, { ...far, o: 0.29 }, { ...up, o: 1 }];
+    // The wheel in its place in the field, lifted 24 px off it.
+    const inField = (p) => ({ x: p.x, y: p.y, z: p.z, rx: p.rx, rz: p.rz, s: (p.s * BOX) / side, oz: (24 * side) / BOX });
+    const face = { x: wide ? Math.round(0.23 * w) : 0, y: Math.round(wide ? 0.02 * h : 0.2 * h), z: 0, rx: 0, rz: 0, s: 1, oz: 0 };
     // Room for the file plates under the wheel.
-    const holds = { ...face, y: face.y - Math.round(wide ? 0.07 * h : 0.04 * h), s: wide ? 0.9 : 0.86 };
-    deckPose = { x: wide ? 0.22 * w : 0, y: wide ? 0.1 * h : 0.22 * h, z: 0, rx: 58, rz: -32, s: wide ? 0.95 : 0.8, oz: 0 };
-    wheel = [inField(lies), face, deckPose, holds, inField(up)];
+    const holds = { ...face, y: Math.round(wide ? -0.05 * h : 0.1 * h), s: 0.8 };
+    // The middle of the three sheets' stack lies .17 of the side above the lowest one.
+    const s = wide ? 0.9 : 0.66;
+    const apart = { x: wide ? 0.23 * w : 0, y: (wide ? 0.03 : 0.2) * h + 0.17 * side * s, z: 0, rx: 58, rz: -32, s, oz: 0 };
+    wheel = [inField(lies), face, apart, holds, inField(up)];
   }
 
   let step = -1, rest = 0, queued = 0;
@@ -108,8 +113,12 @@ export function startTrack({ onStep, onRest }) {
       caps.forEach((cap) => cap.classList.toggle("is-on", cap.classList.contains(`cap-${now + 1}`)));
       onStep(now);
     }
-    veil.style.opacity = hint.style.opacity = clamp(1 - t * 2);
+    hint.style.opacity = clamp(1 - t * 2);
     hint.style.visibility = t < 0.5 ? "" : "hidden";
+    // The veil over the words goes as the floor comes up to fill the window.
+    veil.style.opacity = wide ? clamp((3.75 - t) * 2) : 1;
+    // The dashed place shows only while the wheel is lifted off it.
+    place.style.opacity = t < 0.5 || t > 3.5 ? 1 : 0;
     clearTimeout(rest);
     rest = setTimeout(() => onRest(step), 150);
   }

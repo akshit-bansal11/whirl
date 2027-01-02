@@ -244,7 +244,7 @@ try {
   }
 
   // Facing, the wheel is the app's own picture, pixel for pixel. At this window it is 520 wide.
-  await view(1200, 702);
+  await view(1200, 554);
   await open();
   await goStep(1);
   await mouse("mouseMoved", 5, 5);
@@ -259,19 +259,21 @@ try {
   check(bare.every(Number.isInteger) && bare[2] === 520 && bare[3] === 520, `facing, the wheel lies on whole pixels: ${bare}`);
   await capture();
   await sleep(200);
-  const shown = (await capture({ clip: { x: bare[0], y: bare[1], width: 520, height: 520, scale: 1 } })).toString("base64");
+  // Compared inside the page, through canvases: the policy allows no data: address.
   const differ = await js(`(async () => {
-    const pixels = async (src) => {
-      const img = new Image();
-      img.src = src;
-      await img.decode();
+    const img = new Image();
+    img.src = "./img/wheel.png";
+    await img.decode();
+    const pixels = (source) => {
       const c = Object.assign(document.createElement("canvas"), { width: 520, height: 520 }).getContext("2d");
       c.fillStyle = "#060607";
       c.fillRect(0, 0, 520, 520);
-      c.drawImage(img, 0, 0);
+      c.drawImage(source, 0, 0);
       return c.getImageData(0, 0, 520, 520).data;
     };
-    const a = await pixels("data:image/png;base64,${shown}"), b = await pixels("./img/wheel.png");
+    const wheel = document.getElementById("wheel");
+    if (wheel.width !== 520) return "the canvas is " + wheel.width + " wide";
+    const a = pixels(wheel), b = pixels(img);
     return a.reduce((n, v, i) => n + (Math.abs(v - b[i]) > 3), 0);
   })()`).catch((error) => error.message);
   check(differ === 0, `facing, the wheel is the app's picture (${differ} channels differ)`);

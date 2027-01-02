@@ -22,14 +22,30 @@ const sha = (s) => `'sha256-${createHash("sha256").update(s).digest("base64")}'`
 
 // The app's own line icons, read from its library, in the normal weight.
 const library = read("../crates/app/src/library_icons.rs");
-function icon(name, id) {
+function paths(name) {
   const found = library.match(new RegExp(`// ${name}\\n\\s*\\[([\\s\\S]*?)\\n\\s*\\],`));
   if (!found) throw new Error(`no icon "${name}" in the library`);
   const variants = [...found[1].matchAll(/\("([^"]*)",\s*&\[([^\]]*)\]\)/g)];
   const [, lines, fills] = variants[1] ?? variants[0];
-  const filled = [...fills.matchAll(/"([^"]*)"/g)].map((m) => `<path class="fill" d="${m[1]}"/>`).join("");
-  return `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><g${id ? ` id="${id}"` : ""}><path d="${lines}"/>${filled}</g></svg>`;
+  const filled = [...fills.matchAll(/"([^"]*)"/g)].map((m) => `<path fill="currentColor" fill-rule="evenodd" stroke="none" d="${m[1]}"/>`).join("");
+  return `<path d="${lines}"/>${filled}`;
 }
+const icon = (name) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${paths(name)}</svg>`;
+// The app's drawing for each output of the list, by its first word.
+const DRAWING = {
+  jpg: "file-image", png: "image", webp: "globe", pdf: "docs", gif: "image-play", bmp: "grid-2x2", tiff: "layers", ico: "app-window",
+  icns: "apple", jp2: "aperture", tga: "gamepad", qoi: "bolt", cbz: "book", resize: "resize", rotate: "rotate-screen", flip: "flip-horizontal",
+  greyscale: "greyscale", compress: "compress", remove: "eraser", trim: "crop", join: "combine", docx: "file-type", txt: "align-left",
+  html: "file-code", merge: "combine", split: "scissors", keep: "keep-pages", 2: "grid", mp4: "file-video", mp3: "file-music", mkv: "film",
+  webm: "globe", mov: "clapperboard", m4a: "file-audio", wav: "sound-wave", avi: "video", sound: "headphones", for: "share",
+  mute: "volume-mute", speed: "speedometer", pictures: "gallery", text: "captions", flac: "equalizer", ogg: "vinyl", opus: "broadcast",
+  m4r: "bell", aac: "music", aiff: "waveform", mono: "headphones", even: "equalizer", srt: "captions", vtt: "captions", ass: "captions",
+  smi: "captions", lrc: "captions", ttml: "captions", documents: "docs", slides: "gallery", data: "braces", format: "braces",
+  sheets: "table", xlsx: "file-spreadsheet", csv: "table", ods: "table", tsv: "table", json: "braces", extract: "folder-open",
+  zip: "archive", "7z": "file-archive", tar: "package", "tar.gz": "package", "tar.xz": "package", "tar.zst": "package", pack: "package",
+  "e-books": "book", fonts: "text", "3d": "box", maps: "map", "vcf/ics": "contact", dxf: "shapes",
+};
+const drawing = (label) => DRAWING[label.toLowerCase().split(" ")[0]] ?? "file";
 const ICONS = ["image", "docs", "video", "music", "captions", "file", "files", "table", "archive", "book", "box", "pencil-sparkle", "grid-list", "apps", "layers", "text", "expand", "link"];
 const GROUPS = { pictures: "image", pdf: "docs", video: "video", audio: "music", subtitles: "captions", docs: "file", sheets: "table", archives: "archive", ebooks: "book", more: "box" };
 
@@ -137,21 +153,33 @@ for (const lang of langs) {
     // Before the first release there is nothing to download: one button, to the repository.
     "release.actions": (rel ? `<a class="btn btn-primary" href="${esc(rel.url)}">${esc(L("release.downloadBtn"))}${arrow}</a>` : "") +
       `<a class="btn${rel ? "" : " btn-primary"}" href="${esc(facts.repo)}">${esc(L("hero.viewGithub"))}</a>`,
-    "release.headerAction": `<a class="btn btn-primary" href="${esc(rel ? rel.url : facts.repo)}">${esc(L(rel ? "release.downloadBtn" : "hero.viewGithub"))}</a>`,
+    // The header's is short to the eye; its accessible name is the whole one.
+    "release.headerAction": rel
+      ? `<a class="btn btn-primary" href="${esc(rel.url)}" aria-label="${esc(L("release.downloadBtn"))}">${esc(L("release.downloadShort"))}</a>`
+      : `<a class="btn btn-primary" href="${esc(facts.repo)}">${esc(L("hero.viewGithub"))}</a>`,
+    "release.panelAction": `<a class="btn btn-primary" href="${esc(rel ? rel.url : facts.repo)}">${esc(L(rel ? "release.downloadBtn" : "hero.viewGithub"))}</a>`,
     "release.metaHtml": metaHtml,
     "release.shaHtml": shaHtml,
     "release.installerName": esc(rel ? rel.name : L("release.installerGeneric")),
   };
   for (const name of ICONS) vars[`icon.${name}`] = icon(name);
+  const drawings = new Map();
   for (const [group, name] of Object.entries(GROUPS)) {
-    // The group's drawing is given once, beside its name; ui.js gives each plate a copy.
-    vars[`groupicon.${group}`] = icon(name, `i-${group}`);
+    vars[`groupicon.${group}`] = icon(name);
     for (const side of ["inputs", "outputs"]) {
       // Split at commas and semicolons that are not inside brackets.
-      vars[`plates.${group}.${side}`] = L(`converts.groups.${group}.${side}`).split(/[,;](?![^()]*\))/)
-        .map((s) => `<li>${esc(s.trim())}</li>`).join("");
+      vars[`plates.${group}.${side}`] = L(`converts.groups.${group}.${side}`).split(/[,;](?![^()]*\))/).map((s, i) => {
+        const label = s.trim();
+        if (side === "inputs") return `<li>${esc(label)}</li>`;
+        // The drawing the wheel gives the format, and the hue of its place there.
+        const drawn = drawing(label);
+        drawings.set(drawn, `<symbol id="o-${drawn}" viewBox="0 0 24 24">${paths(drawn)}</symbol>`);
+        return `<li class="place-${i % 10}" data-icon="o-${drawn}">${esc(label)}</li>`;
+      }).join("");
     }
   }
+  // The drawings of the outputs, fetched when the page has loaded: they are not of the first view.
+  writeFileSync(out + "icons.svg", `<svg xmlns="http://www.w3.org/2000/svg">${[...drawings.values()].join("")}</svg>\n`);
   const fill = (tpl) => tpl.replace(/\{\{([\w.-]+)\}\}/g, (_, key) => {
     if (key in vars) return vars[key];
     if (key.startsWith("facts.")) return esc(get(facts, key.slice(6)));
