@@ -144,12 +144,12 @@ for (const lang of langs) {
   };
   for (const name of ICONS) vars[`icon.${name}`] = icon(name);
   for (const [group, name] of Object.entries(GROUPS)) {
-    // The group's drawing is given once, beside its name; each plate points at it.
+    // The group's drawing is given once, beside its name; ui.js gives each plate a copy.
     vars[`groupicon.${group}`] = icon(name, `i-${group}`);
     for (const side of ["inputs", "outputs"]) {
       // Split at commas and semicolons that are not inside brackets.
       vars[`plates.${group}.${side}`] = L(`converts.groups.${group}.${side}`).split(/[,;](?![^()]*\))/)
-        .map((s) => `<li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-${group}"/></svg>${esc(s.trim())}</li>`).join("");
+        .map((s) => `<li>${esc(s.trim())}</li>`).join("");
     }
   }
   const fill = (tpl) => tpl.replace(/\{\{([\w.]+)\}\}/g, (_, key) => {

@@ -44,6 +44,16 @@ function formats(text) {
   const tabs = document.getElementById("tabs"), filter = document.getElementById("format-filter");
   const count = document.getElementById("format-count"), empty = document.getElementById("format-empty");
   const groups = [...document.querySelectorAll(".group")];
+  // Each plate gets its group's drawing here: the page is lighter than with one written in each.
+  for (const group of groups) {
+    const head = group.querySelector("h3 svg"), id = head.querySelector("[id]").id;
+    for (const li of group.querySelectorAll(".plates li")) {
+      const icon = head.cloneNode(false), use = document.createElementNS(head.namespaceURI, "use");
+      use.setAttribute("href", "#" + id);
+      icon.append(use);
+      li.prepend(icon);
+    }
+  }
   let on = 0;
   const buttons = groups.map((group, i) => {
     const b = document.createElement("button");
