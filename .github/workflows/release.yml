@@ -86,17 +86,16 @@ jobs:
         with:
           persist-credentials: false
 
-      # The version, targets and components of rust-toolchain.toml.
-      - run: rustup toolchain install
-
-      # The program that drives the check, built before the key is anywhere near.
-      - name: Build the driver
-        run: cargo build --locked --release -p whirl-desktop --features app --example poke
-
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: macos-stage
           path: stage
+
+      # The program that drives the check. build-macos built it: this job builds nothing.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-poke
+          path: driver
 
       - name: Sign and package
         env:
@@ -106,7 +105,9 @@ jobs:
 
       - name: Install, start, convert and quit
         timeout-minutes: 5
-        run: bash scripts/mac/check.sh dist/*.dmg target/release/examples/poke
+        run: |
+          chmod +x driver/poke
+          bash scripts/mac/check.sh dist/*.dmg driver/poke
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
