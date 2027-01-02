@@ -94,11 +94,7 @@ fn pages_rings_and_keys() {
     assert!(send(&mut wheel, json!({"t": "open", "index": 0}), now));
     assert!(!send(&mut wheel, json!({"t": "open", "index": 2}), now));
     // The first slot, straight up, is a ring: it opens under a pointer that rests on it.
-    send(
-        &mut wheel,
-        json!({"t": "pointer", "x": 260, "y": 142}),
-        now,
-    );
+    send(&mut wheel, json!({"t": "pointer", "x": 260, "y": 142}), now);
     now += Duration::from_secs(1);
     wheel.tick(now);
     assert_eq!(state(&mut wheel)["level"], 1);

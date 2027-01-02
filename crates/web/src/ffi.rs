@@ -123,9 +123,11 @@ pub extern "C" fn whirl_tick(handle: u32) -> i32 {
 /// changed.
 #[unsafe(no_mangle)]
 pub extern "C" fn whirl_draw(handle: u32, size: u32) -> *const u8 {
-    with(handle, |held| held.wheel.draw(size, Instant::now()).map(<[u8]>::as_ptr))
-        .flatten()
-        .unwrap_or(std::ptr::null())
+    with(handle, |held| {
+        held.wheel.draw(size, Instant::now()).map(<[u8]>::as_ptr)
+    })
+    .flatten()
+    .unwrap_or(std::ptr::null())
 }
 
 /// The state as JSON, [`whirl_state_len`] bytes, good until the next call.

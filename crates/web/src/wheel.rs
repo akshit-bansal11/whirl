@@ -401,8 +401,7 @@ impl Wheel {
                 self.show_page(set, now);
             }
             "page" => {
-                let Some(mark) =
-                    index().and_then(|i| page_marks(marks(&self.view.state)).nth(i))
+                let Some(mark) = index().and_then(|i| page_marks(marks(&self.view.state)).nth(i))
                 else {
                     return false;
                 };
@@ -485,9 +484,8 @@ impl Wheel {
     pub fn state(&mut self) -> String {
         let state = &self.view.state;
         let pages = state.model.as_ref().map_or(0, |m| m.sets.len());
-        let selected = current(state).map(|s| {
-            json!({"id": self.name(&s.item_ref, &s.item.label), "label": s.item.label})
-        });
+        let selected = current(state)
+            .map(|s| json!({"id": self.name(&s.item_ref, &s.item.label), "label": s.item.label}));
         let level = match (state.ring, state.sub) {
             (None, _) => 0,
             (Some(_), None) => 1,

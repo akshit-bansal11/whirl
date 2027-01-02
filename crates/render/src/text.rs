@@ -170,7 +170,10 @@ impl Fonts {
             db.load_font_source(source).first().copied()
         };
         let own = load(wheel).zip(load(ui)).map(|(wheel, ui)| [wheel, ui]);
-        Self { own, ..Self::of(db) }
+        Self {
+            own,
+            ..Self::of(db)
+        }
     }
 
     pub fn none() -> Self {
