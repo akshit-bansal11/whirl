@@ -16,7 +16,11 @@ use crate::paint::{Painter, Surface, rgb, swap_red_blue};
 /// One icon as a picture, in a GDI colour.
 pub fn glyph(painter: &mut Painter, name: &str, side: i32, ink: COLORREF) -> Option<Surface> {
     painter
-        .glyph(name, u32::try_from(side).unwrap_or(1), rgb(swap_red_blue(ink.0)))
+        .glyph(
+            name,
+            u32::try_from(side).unwrap_or(1),
+            rgb(swap_red_blue(ink.0)),
+        )
         .ok()
 }
 
