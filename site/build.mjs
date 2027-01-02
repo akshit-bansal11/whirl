@@ -152,7 +152,7 @@ for (const lang of langs) {
         .map((s) => `<li>${esc(s.trim())}</li>`).join("");
     }
   }
-  const fill = (tpl) => tpl.replace(/\{\{([\w.]+)\}\}/g, (_, key) => {
+  const fill = (tpl) => tpl.replace(/\{\{([\w.-]+)\}\}/g, (_, key) => {
     if (key in vars) return vars[key];
     if (key.startsWith("facts.")) return esc(get(facts, key.slice(6)));
     return esc(L(key));

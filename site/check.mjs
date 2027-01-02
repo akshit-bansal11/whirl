@@ -41,7 +41,7 @@ for (const [state, release, want] of [
 // Every text key exists in every language, and every key is used.
 const leaves = (o, p = "") => Object.entries(o).flatMap(([k, v]) => (typeof v === "object" ? leaves(v, p + k + ".") : [p + k]));
 const used = new Set([
-  ...[...all.matchAll(/\{\{([\w.]+)\}\}/g)].map((m) => m[1]).filter((k) => !/^(build|facts|release)\./.test(k)),
+  ...[...all.matchAll(/\{\{([\w.-]+)\}\}/g)].map((m) => m[1]).filter((k) => !/^(build|facts|release|icon|groupicon|plates)\./.test(k)),
   ...[...all.matchAll(/\bL\(([^()]*(?:\([^()]*\))?[^()]*)\)/g)].flatMap((m) => [...m[1].matchAll(/"([a-z]+\.[\w.]+)"/gi)].map((x) => x[1])),
   ...[...(read("app.js") + read("ui.js")).matchAll(/"(ui\.\w+)"/g)].map((m) => "app." + m[1]),
   // build.mjs picks these four by name.
@@ -60,7 +60,7 @@ for (const f of readdirSync(dir + "i18n")) {
 
 // No hard-coded text.
 for (const [name, src] of sources.slice(0, 2)) {
-  const bare = src.replace(/<!--[\s\S]*?-->/g, "").replace(/<(style|script)\b[\s\S]*?<\/\1>/g, "").replace(/\{\{[\w.]+\}\}/g, "");
+  const bare = src.replace(/<!--[\s\S]*?-->/g, "").replace(/<(style|script)\b[\s\S]*?<\/\1>/g, "").replace(/\{\{[\w.-]+\}\}/g, "");
   for (const m of bare.matchAll(/>([^<>]*\p{L}[^<>]*)</gu)) fail(`${name}: hard-coded text "${m[1].trim()}"`);
   for (const m of src.matchAll(/\s(aria-label|alt|title|placeholder)="(?!\{\{)([^"]+)"/g)) fail(`${name}: hard-coded ${m[1]} "${m[2]}"`);
 }
