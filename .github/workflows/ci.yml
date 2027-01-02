@@ -610,6 +610,10 @@ jobs:
       - name: cargo audit
         run: cargo audit
 
+      # KWin's input tool has a lock file of its own.
+      - name: cargo audit (kwin-input)
+        run: cargo audit --file crates/desktop/ci/kwin-input/Cargo.lock
+
   # The settings window test and everything else run side by side.
   shell:
     name: shell (${{ matrix.part }})
