@@ -90,7 +90,7 @@ try {
       const has3d = await js("document.documentElement.classList.contains('has-3d')");
       check(has3d === !reduced, `${name}: 3D is ${reduced ? "off" : "on"}`);
       for (const [i, scene] of SCENES.entries()) {
-        for (const [where, part] of [["top", 0], ["middle", 0.5]]) {
+        for (const [where, part] of [["a-top", 0], ["b-quarter", 0.25], ["c-half", 0.5], ["d-late", 0.75]]) {
           await goTo(i, part);
           await shot(`${name}-${i}-${scene}-${where}`);
         }

@@ -80,9 +80,12 @@ for (const lang of langs) {
     ? [[L("release.versionPrefix"), rel.version], [L("release.sizePrefix"), rel.size]]
     : [];
   const metaHtml = rel
-    ? `<div class="release-facts">${facts2.map(([k, v]) => `<span>${esc(k)} ${esc(v)}</span>`).join("")}</div>` +
-      `<div class="release-sha">${rel.sha ? `${esc(L("release.shaPrefix"))} <code class="mono">${rel.sha}</code>` : esc(L("release.shaFallback"))}</div>`
+    ? `<div class="release-facts">${facts2.map(([k, v]) => `<span>${esc(k)} ${esc(v)}</span>`).join("")}</div>`
     : `<div>${esc(L("release.notOutYet"))}</div>`;
+  // Beside the step that checks it.
+  const shaHtml = rel
+    ? `<div class="release-sha">${rel.sha ? `${esc(L("release.shaPrefix"))} <code class="mono">${rel.sha}</code>` : esc(L("release.shaFallback"))}</div>`
+    : "";
   const jsonLd = json({
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
@@ -115,6 +118,7 @@ for (const lang of langs) {
     "release.actions": (rel ? `<a class="btn btn-primary" href="${esc(rel.url)}">${esc(L("release.downloadBtn"))}</a>` : "") +
       `<a class="btn${rel ? "" : " btn-primary"}" href="${esc(facts.repo)}">${esc(L("hero.viewGithub"))}</a>`,
     "release.metaHtml": metaHtml,
+    "release.shaHtml": shaHtml,
     "release.installerName": esc(rel ? rel.name : L("release.installerGeneric")),
   };
   const fill = (tpl) => tpl.replace(/\{\{([\w.]+)\}\}/g, (_, key) => {

@@ -246,20 +246,12 @@ p {
     min-height: 250vh;
   }
 
-  /* One screen: the cards land on the way in, and a taller section left its words behind. */
-  .has-3d .convert {
-    min-height: 100vh;
-  }
 
   .has-3d .pinned {
     position: sticky;
     top: 22vh;
   }
 
-  .has-3d .demo-files {
-    position: sticky;
-    top: 13vh;
-  }
 }
 
 /* A pinned section hands its whole height down, or sticky has no room to hold. */
@@ -466,8 +458,10 @@ p {
   display: none;
 }
 
+/* On a line of its own, under the hash it copies. */
 .btn-copy {
-  margin-left: 8px;
+  display: flex;
+  margin-top: 8px;
 }
 
 .release-sha {
@@ -483,6 +477,11 @@ p {
 /* A hash is one word of 64 characters: it breaks rather than widen a phone's page. */
 .release-sha code {
   overflow-wrap: anywhere;
+}
+
+/* The wheel's announcements keep their place and are read aloud, unseen. */
+.status-line:not(.is-said) {
+  clip-path: inset(50%);
 }
 
 .status-line {
@@ -1120,6 +1119,7 @@ p {
   }
 
   .convert .demo-files {
+    align-self: center;
     grid-column: 2;
     grid-row: 1 / span 2;
   }
@@ -1146,4 +1146,39 @@ p {
   .release-sha {
     min-height: 6em;
   }
+}
+
+/* Cards and rows answer a pointer. */
+.feature-item,
+.privacy-item,
+.install-step,
+.metric-cell,
+.format-row {
+  transition: transform var(--enter-ms) var(--ease);
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .feature-item:hover,
+  .privacy-item:hover,
+  .install-step:hover {
+    transform: translateY(-4px);
+  }
+
+  .metric-cell:hover .metric-val {
+    transform: translateY(-3px);
+  }
+
+  .format-row:hover {
+    transform: translateX(6px);
+  }
+}
+
+.metric-val {
+  transition: transform var(--enter-ms) var(--ease);
+}
+
+.feature-item:active,
+.privacy-item:active,
+.install-step:active {
+  transform: scale(0.99);
 }

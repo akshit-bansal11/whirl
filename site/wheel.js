@@ -100,8 +100,9 @@ export async function createWheel(canvas, options = {}) {
     // A draw may have asked for a next picture.
     const wait = at ? wasm.whirl_tick(handle) : next;
     if (wait >= 0) timer = setTimeout(refresh, Math.max(wait, 1));
-    if (pick) options.onPick?.(pick);
     if (at) options.onChange?.(state);
+    // After onChange, so that what the page says of a pick is the last word.
+    if (pick) options.onPick?.(pick);
   }
 
   function send(command) {
@@ -224,6 +225,8 @@ export async function createWheel(canvas, options = {}) {
     page: (index) => void send({ t: "page", index }),
     reset: () => void send({ t: "reset" }),
     setFiles: (files) => void setFiles(files),
+    // Rests the pointer at a place of the wheel, in its 520 units.
+    point: (x, y) => void send({ t: "pointer", x, y }),
     // A place on the canvas, in CSS pixels from its top left.
     dropAt(x, y) {
       const scale = SIZE / canvas.getBoundingClientRect().width;

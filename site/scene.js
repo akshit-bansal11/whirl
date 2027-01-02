@@ -133,10 +133,12 @@ void main() {
 const FRAG = `#version 300 es
 precision mediump float;
 in vec3 n; in vec3 col; in vec2 uv; in float face; in vec2 flatPos;
-uniform sampler2D tex; uniform float lit; uniform float textured; uniform float shadow; uniform float fade;
+uniform sampler2D tex; uniform float lit; uniform float textured; uniform float shadow; uniform float fade; uniform float ring;
 out vec4 o;
 void main() {
   if (shadow > 0.5) { o = vec4(0.0, 0.0, 0.0, 0.6 * lit * fade * (1.0 - smoothstep(0.35, 1.0, length(flatPos) / 300.0))); return; }
+  // The outer ring is only where its picture has items: an arc, not the whole circle.
+  if (ring > 0.5 && texture(tex, normalize(flatPos) * (215.0 / 520.0) + 0.5).a < 0.5) discard;
   vec4 c = vec4(col, 1.0) * lit;
   if (face > 0.5) { vec4 t = texture(tex, uv) * textured; c = t + c * (1.0 - t.a); }
   vec3 m = normalize(n);
@@ -170,19 +172,30 @@ function renderer(canvas) {
     gl.enableVertexAttribArray(at);
     gl.vertexAttribPointer(at, 3, gl.FLOAT, false, 36, i * 12);
   });
-  const u = Object.fromEntries(["turn", "rect", "view", "lift", "lit", "textured", "shadow", "fade"].map((k) => [k, gl.getUniformLocation(program, k)]));
-  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-  for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  const u = Object.fromEntries(["turn", "rect", "view", "lift", "lit", "textured", "shadow", "fade", "ring"].map((k) => [k, gl.getUniformLocation(program, k)]));
+  // One picture for the wheel, one for its outer ring.
+  const textures = [0, 1].map(() => {
+    const texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    return texture;
+  });
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
   gl.enable(gl.DEPTH_TEST);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-  let uploaded = null;
+  const uploaded = [null, null];
+  const upload = (i, source) => {
+    gl.bindTexture(gl.TEXTURE_2D, textures[i]);
+    if (uploaded[i] === source || !source.width) return;
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    uploaded[i] = source;
+  };
   return {
-    stale() { uploaded = null; },
+    stale(source) { uploaded[uploaded[1] === source ? 1 : 0] = null; },
     clear() { gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); },
-    draw(p, rect, source) {
+    draw(p, rect, source, ring) {
       const dpr = Math.min(devicePixelRatio, 2), w = canvas.clientWidth, h = canvas.clientHeight;
       if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
         canvas.width = Math.round(w * dpr);
@@ -190,10 +203,6 @@ function renderer(canvas) {
       }
       gl.viewport(0, 0, canvas.width, canvas.height);
       this.clear();
-      if (uploaded !== source && source.width) {
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
-        uploaded = source;
-      }
       const rz = (p.rz * Math.PI) / 180, rx = (p.rx * Math.PI) / 180, lit = solidity(p);
       gl.uniform4f(u.turn, Math.cos(rz), Math.sin(rz), Math.cos(rx), Math.sin(rx));
       gl.uniform4f(u.rect, rect.x, rect.y, (rect.size / BOX) * p.s, h / 2 / TAN);
@@ -203,6 +212,7 @@ function renderer(canvas) {
       gl.depthMask(false);
       gl.uniform1f(u.shadow, 1);
       gl.uniform1f(u.lift, -70);
+      gl.uniform1f(u.ring, 0);
       gl.drawArrays(gl.TRIANGLES, ...m.shadow);
       gl.depthMask(true);
       gl.uniform1f(u.shadow, 0);
@@ -216,6 +226,9 @@ function renderer(canvas) {
         gl.uniform1f(u.fade, p.a * shown);
         gl.uniform1f(u.lift, p.lift[i]);
         gl.uniform1f(u.textured, i === 3 ? 0 : 1);
+        const ringed = i === 2 && ring.dataset.ready === "true";
+        upload(ringed ? 1 : 0, ringed ? ring : source);
+        gl.uniform1f(u.ring, ringed ? 1 : 0);
         gl.drawArrays(gl.TRIANGLES, ...range);
       });
     },
@@ -251,7 +264,7 @@ export function startScene(o) {
     if (show) {
       const a = rect(p.from), b = rect(p.to);
       const source = t < 1.8 ? o.slots.hero : t < 3 ? o.slots.files : o.slots.final;
-      gl.draw(p, { x: mix(a.x, b.x, p.w), y: mix(a.y, b.y, p.w), size: mix(a.size, b.size, p.w) }, source);
+      gl.draw(p, { x: mix(a.x, b.x, p.w), y: mix(a.y, b.y, p.w), size: mix(a.size, b.size, p.w) }, source, o.ring);
       o.canvas.dataset.frames = ++frames;
     }
     o.layers.forEach((line, i) => line.classList.toggle("is-on", t >= 0.9 && t < 2 && (i === 0 || p.lift[i] > 25)));
@@ -289,6 +302,18 @@ export function startScene(o) {
   return { touch(source) { gl?.stale(source); schedule(); } };
 }
 
+// Each number in the text runs up from zero, with as many decimals as it ends with.
+function countUp(el, duration) {
+  const whole = el.textContent, from = performance.now();
+  const step = (now) => {
+    const k = smooth(clamp((now - from) / duration));
+    el.textContent = whole.replace(/\d+(\.\d+)?/g, (n, dot) => (n * k).toFixed(dot ? dot.length - 1 : 0));
+    if (k < 1) requestAnimationFrame(step);
+    else el.textContent = whole;
+  };
+  requestAnimationFrame(step);
+}
+
 // The small interactions: none of them is needed to use the page.
 export function interactions({ text }) {
   const still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -319,6 +344,32 @@ export function interactions({ text }) {
       setTimeout(() => { b.textContent = text("ui.copyChecksum"); delete b.dataset.state; }, done ? 2000 : 6000);
     });
     code.after(b);
+  }
+
+  // What lies further down comes in as it is reached, and its numbers count up once. Without
+  // scripts or with reduced motion, all of it simply stands there.
+  if (!still.matches) {
+    const token = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    const duration = parseFloat(token("--reveal-ms")), easing = token("--ease");
+    const waiting = new Map();
+    const reach = new IntersectionObserver((list) => {
+      for (const e of list) {
+        if (!e.isIntersecting) continue;
+        reach.unobserve(e.target);
+        waiting.get(e.target).play();
+        const number = e.target.querySelector(".metric-val");
+        if (number) countUp(number, duration);
+      }
+    });
+    const parts = ".section-head, .filter-bar, .format-row, .feature-item, .metric-cell, .privacy-item, .install-step, .faq-item:not(.more)";
+    for (const el of document.querySelectorAll(parts)) {
+      if (el.getBoundingClientRect().top < innerHeight) continue;
+      const delay = ([...el.parentElement.children].indexOf(el) % 4) * 40;
+      const come = el.animate([{ opacity: 0, transform: "translateY(24px)" }, { opacity: 1, transform: "none" }], { duration, delay, easing, fill: "backwards" });
+      come.pause();
+      waiting.set(el, come);
+      reach.observe(el);
+    }
   }
 
   // The download button answers the press.

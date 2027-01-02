@@ -52,6 +52,23 @@ function picture(c) {
 poster.addEventListener("load", () => Object.values(canvases).forEach(picture));
 poster.src = document.querySelector(".poster").dataset.src;
 
+// A third wheel, never shown: its first item's ring is the face of the 3D wheel's outer ring.
+const ring = document.createElement("canvas");
+async function openRing() {
+  const { createWheel } = await import("./wheel.js");
+  const made = await createWheel(ring, {
+    kind: "everyday",
+    onChange(state) {
+      if (state.level < 1) return;
+      ring.dataset.ready = "true";
+      scene.touch(ring);
+    },
+  });
+  // The first slot, straight up.
+  made.point(260, 142);
+}
+openRing().catch((error) => console.warn(error));
+
 // A script that fails to load or to start leaves an ordinary page.
 import("./scene.js")
   .then(({ startScene, interactions }) => {
@@ -60,11 +77,17 @@ import("./scene.js")
       canvas: $("scene"),
       sections: ["top", "wheel", "convert", "formats", "customize", "light", "install"].map($),
       slots: { ...canvases, edge: $("edge-slot") },
+      ring,
       layers: [...document.querySelectorAll("[data-layer]")],
       cards: [...document.querySelectorAll(".fly-card")],
     });
   })
   .catch((error) => console.warn(error));
+
+function show(says, words) {
+  says.textContent = words;
+  says.classList.add("is-said");
+}
 
 // A wheel that cannot be loaded leaves the picture, and says so.
 async function wheel(canvas, says, options) {
@@ -74,7 +97,11 @@ async function wheel(canvas, says, options) {
     const made = await createWheel(canvas, {
       ...options,
       onChange(state) {
-        if (state.announcement) says.textContent = state.announcement;
+        // What the wheel announces is for screen readers; only the page's own answers are shown.
+        if (state.announcement) {
+          says.textContent = state.announcement;
+          says.classList.remove("is-said");
+        }
         options.onChange?.(state);
         scene.touch(canvas);
       },
@@ -86,7 +113,7 @@ async function wheel(canvas, says, options) {
   } catch (error) {
     live.delete(canvas);
     picture(canvas);
-    says.textContent = text("ui.noWheel");
+    show(says, text("ui.noWheel"));
     console.warn(error);
     return null;
   }
@@ -107,7 +134,7 @@ wheel(canvases.hero, heroSays, {
     toggle.setAttribute("aria-expanded", state.open);
     toggle.textContent = text(state.open ? "ui.closeWheelBtn" : "ui.openWheelBtn");
   },
-  onPick: (item) => (heroSays.textContent = said(item, "ui.picked")),
+  onPick: (item) => show(heroSays, said(item, "ui.picked")),
 }).then((w) => {
   hero = w;
   if (!w) return;
@@ -150,7 +177,7 @@ function filesChange(state) {
 function hand(preset) {
   // A press before the wheel is there is answered too.
   if (!files) {
-    filesSays.textContent = text(filesFailed ? "ui.noWheel" : "ui.loading");
+    show(filesSays, text(filesFailed ? "ui.noWheel" : "ui.loading"));
     return;
   }
   files.setFiles(PRESETS[preset]);
@@ -165,12 +192,12 @@ const ready = (node, start) => {
   near.observe(node);
 };
 ready($("convert"), async () => {
-  files = await wheel(canvases.files, filesSays, { kind: "files", onChange: filesChange, onPick: (item) => (filesSays.textContent = said(item, "ui.pickedFile")) });
+  files = await wheel(canvases.files, filesSays, { kind: "files", onChange: filesChange, onPick: (item) => show(filesSays, said(item, "ui.pickedFile")) });
   filesFailed = !files;
   if (files) hand("photo");
 });
 ready($("install"), async () => {
-  const w = await wheel(canvases.final, finalSays, { kind: "everyday", onPick: (item) => (finalSays.textContent = said(item, "ui.picked")) });
+  const w = await wheel(canvases.final, finalSays, { kind: "everyday", onPick: (item) => show(finalSays, said(item, "ui.picked")) });
   if (w && !w.state().open) w.open(0);
 });
 $("files-reset").addEventListener("click", () => {
