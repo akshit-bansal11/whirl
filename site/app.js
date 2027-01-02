@@ -91,26 +91,30 @@ function picked(item) {
   }, 900);
   if (!converting || !/^[A-Z0-9]{2,5}$/.test(item.label)) return;
   resultName.textContent = NAMES[held].replace(/\.\w+$/, "." + item.label.toLowerCase());
-  result.classList.remove("is-hidden");
+  result.classList.remove("is-empty");
 }
 // A press before the wheel is there is answered too.
 function ready() {
   if (!wheel) show(text(failed ? "ui.noWheel" : "ui.loading"));
   return Boolean(wheel);
 }
-function hold(preset) {
+// keep: the scene brings the file itself, and the last answer stays.
+function hold(preset, keep) {
   held = preset;
-  result.classList.add("is-hidden");
+  if (!keep) {
+    result.classList.add("is-empty");
+    resultName.textContent = "";
+  }
   press(preset);
 }
-function hand(preset) {
+function hand(preset, keep) {
   if (!ready()) return;
-  hold(preset);
+  hold(preset, keep);
   wheel.setFiles(PRESETS[preset]);
 }
 // The wheel of the shortcut again, as it was made.
-function home() {
-  hold(null);
+function home(keep) {
+  hold(null, keep);
   wheel?.home();
   pages.replaceChildren();
 }
@@ -130,7 +134,7 @@ const made = import("./wheel.js")
     root.classList.add("has-mono");
     toggle.classList.remove("is-waiting");
     if (!w.state().open) w.open(0);
-    if (at === "file") hand("photo");
+    if (at === "file") hand("photo", true);
     return w;
   })
   .catch((error) => {
@@ -179,14 +183,14 @@ const middle = new IntersectionObserver((list) => {
     const was = at;
     at = e.target.dataset.scene;
     if (was === at) continue;
-    if (was === "file") home();
+    if (was === "file") home(true);
     const slot = e.target.querySelector("[data-slot]");
     if (slot) {
       const focused = document.activeElement === canvas;
       slot.append(canvas);
       if (focused) canvas.focus({ preventScroll: true });
     }
-    if (at === "file" && wheel) hand("photo");
+    if (at === "file" && wheel) hand("photo", true);
     if (at === "install" && wheel && !wheel.state().open) wheel.open(0);
   }
 }, { rootMargin: "-50% 0px -49% 0px" });
@@ -207,7 +211,7 @@ addEventListener("keydown", (e) => {
     flip();
   } else if (e.key === "Escape" && !e.defaultPrevented && wheel?.state().open) wheel.close();
 });
-$("files-reset").addEventListener("click", home);
+$("files-reset").addEventListener("click", () => home());
 
 // A card is chosen by a press, or dragged onto the wheel. The model draws the card in the hand
 // and drops it itself; without the model, a flat one follows the pointer and tilts with its speed.

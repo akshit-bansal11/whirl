@@ -222,6 +222,17 @@ try {
     check(lcp === "hero-title", `${width}px: the largest paint is the headline (${lcp})`);
   }
 
+  // What must be inside the first screen is.
+  await view(844, 390);
+  await open();
+  const foot = await js("document.querySelector('.hero .btn-primary').getBoundingClientRect().bottom");
+  check(foot <= 390, `844x390: the download button is on the first screen (${foot})`);
+  await view(1440, 900);
+  await open();
+  await goTo(5);
+  const low = await js("document.querySelector('.measured').getBoundingClientRect().bottom");
+  check(low <= 900, `1440x900: the numbers fit under their heading (${low})`);
+
   // The stage covers the window wherever the page is scrolled: its box, what it has drawn, and
   // what the screen shows. Its darkest colour is not black, so a black row is a row not drawn.
   for (const [width, height] of [[1440, 900], [390, 844]]) {
@@ -320,9 +331,34 @@ try {
   for (let i = 1; i <= 10; i++) await mouse("mouseMoved", chip.x + ((over.x - chip.x) * i) / 10, chip.y + ((over.y - over.side * 0.27 - chip.y) * i) / 10, 1);
   await shot("state-file-held");
   check((await data("held")) === "photo", "the file card is in the hand over the wheel");
+  // The release, watched: the top row of the real screen over 30 frames, before and after.
+  const tall = () => js("document.querySelector('.file').offsetHeight");
+  const height = await tall(), gaps = [];
+  const look = async (when, i) => {
+    const picture = decode(await capture());
+    let black = 0;
+    for (let x = 0; x < picture.width; x++) {
+      const p = x * picture.n;
+      black += !(picture.out[p] || picture.out[p + 1] || picture.out[p + 2]);
+    }
+    if (black) gaps.push(`${when} ${i}: ${black} px, scrollY ${await js("scrollY")}`);
+  };
+  for (let i = 0; i < 5; i++) await look("held", i);
   await mouse("mouseReleased", over.x, over.y - over.side * 0.27);
+  for (let i = 0; i < 30; i++) await look("after", i);
+  check(gaps.length === 0, `the top row is drawn through a drop: ${gaps.length} frames not, ${gaps.slice(0, 4).join(" | ")}`);
   await sleep(1500);
   await shot("state-file-dropped");
+  const answer = () => js("document.querySelector('#result-card:not(.is-empty) #result-name')?.textContent ?? ''");
+  check((await answer()) === "photo.png", `the answer of a drop stays: "${await answer()}"`);
+  check((await tall()) === height, `the answer does not make the section grow (${height}, ${await tall()})`);
+  await goTo(3);
+  await settle();
+  await goTo(2);
+  await settle();
+  check((await answer()) === "photo.png", "the answer is there after leaving the scene and coming back");
+  await js("document.getElementById('files-reset').click()");
+  check((await answer()) === "", "reset takes the answer away");
 
   for (const places of [4, 10]) {
     await open();

@@ -171,7 +171,7 @@ export const SCENES = {
   file: { tilt: 22, turn: 0, apart: 0, glow: 0.9, groove: 0.6, a: 1, ly: -0.5, at: "mid" },
   formats: { tilt: 40, turn: 40, apart: 0, glow: 0.4, groove: 0.6, a: 0, ly: -0.5, at: "side" },
   settings: { tilt: 30, turn: 0, apart: 0, glow: 0.6, groove: 0.5, a: 1, ly: -1, at: "side" },
-  light: { tilt: 66, turn: 10, apart: 0, glow: 0.2, groove: 0.3, a: 1, ly: -0.2, at: "mid" },
+  light: { tilt: 52, turn: 10, apart: 0, glow: 0.8, groove: 0.7, a: 1, ly: -0.2, at: "mid" },
   install: { tilt: 0, turn: 0, apart: 0, glow: 1, groove: 0.8, a: 1, ly: -0.3, at: "mid" },
   questions: { tilt: 60, turn: -20, apart: 0, glow: 0.25, groove: 0.4, a: 0, ly: -0.4, at: "mid" },
 };
@@ -246,8 +246,13 @@ float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.545
 void main() {
   // part: outer radius, how lit the edge is, textured, brushed.
   vec4 face = texture(tex, local.xy * uvScale + 0.5) * part.z * smoothstep(0.5, 0.8, up);
-  // A card has only its picture: its round corners are cut out of it.
-  if (part.w < 0.0 && face.a < 0.5) discard;
+  // A card has only its picture.
+  if (part.w < 0.0) {
+    // The card: its picture as painted, with its soft shadow.
+    if (face.a < 0.02) discard;
+    o = face * fade;
+    return;
+  }
   float r = length(local.xy);
   vec3 N = normalize(n);
   // On the walls of a gap the brushing runs along the normal: any other tangent, or specks.
@@ -581,9 +586,10 @@ export function startStage({ canvas, wheel, sections }) {
     }
     if (held) {
       const vx = run("cardx", 0, 80), vy = run("cardy", 0, 80);
-      const flatView = { x: held.x, y: held.y, k: 1, d: h / 2 / TAN, m: rotation(clamp(vy, -35, 35) + 18, clamp(vx, -35, 35), 0) };
+      // Below and beside the pointer, so that the place under it can be read.
+      const flatView = { x: held.x + 72, y: held.y + 92, k: 1, d: h / 2 / TAN, m: rotation(clamp(vy, -35, 35) + 18, clamp(vx, -35, 35), 0) };
       const face = { id: "card", make: () => cardMesh(), lift: 0, albedo: [0.1, 0.1, 0.11], hue: colour.now, r1: 999, edge: 0, textured: 1, brushed: -1 };
-      gl.object(f, flatView, [face], gl.card, [1 / 112, 1 / 144], 1);
+      gl.object(f, flatView, [face], gl.card, [1 / 132, 1 / 164], 1);
     }
     // What stands out, for the browser test.
     canvas.dataset.raised = pieces.filter((p) => p.layer && p.z > 7 + 20 * apart).map((p) => `${p.layer}:${p.place}`).join();
@@ -593,22 +599,48 @@ export function startStage({ canvas, wheel, sections }) {
   }
 
   function cardMesh() {
-    const x = 56, y = 72, out = [];
+    const x = 66, y = 82, out = [];
     for (const [a, b] of [[-x, -y], [x, -y], [x, y], [-x, -y], [x, y], [-x, y]]) out.push(a, b, 0, 0, 0, 1);
     return new Float32Array(out);
   }
-  function paintCard(name) {
-    card.width = 224;
-    card.height = 288;
+  // The card in the hand looks like the cards under the wheel: dark face, its colour on the top
+  // edge, some thickness and a shadow. Twice its size on screen.
+  function paintCard(kind) {
+    const chip = document.querySelector(`[data-preset="${kind}"]`), look = getComputedStyle(chip);
+    card.width = 264;
+    card.height = 328;
     const c = card.getContext("2d");
-    c.fillStyle = "#f4f4f5";
-    c.beginPath();
-    c.roundRect(0, 0, 224, 288, 20);
+    const shape = (x, y) => {
+      c.beginPath();
+      c.roundRect(x, y, 224, 288, 20);
+    };
+    c.shadowColor = "rgb(0 0 0 / 55%)";
+    c.shadowBlur = 24;
+    c.shadowOffsetY = 10;
+    c.fillStyle = "#0c0c0e";
+    shape(20, 18);
     c.fill();
-    c.fillStyle = "#1d1d1f";
-    c.textAlign = "center";
-    c.font = `600 30px ${getComputedStyle(document.body).fontFamily}`;
-    c.fillText(name, 112, 250, 200);
+    c.shadowColor = "transparent";
+    c.save();
+    shape(12, 8);
+    c.fillStyle = look.backgroundColor;
+    c.fill();
+    c.clip();
+    c.fillStyle = look.borderTopColor;
+    c.fillRect(12, 8, 224, 18);
+    c.restore();
+    shape(12, 8);
+    c.strokeStyle = look.borderLeftColor;
+    c.lineWidth = 2;
+    c.stroke();
+    const words = (selector, y, font) => {
+      const part = chip.querySelector(selector), style = getComputedStyle(part);
+      c.fillStyle = style.color;
+      c.font = `${font} ${style.fontFamily}`;
+      c.fillText(part.textContent, 32, y, 188);
+    };
+    words(".chip-name", 236, "600 30px");
+    words(".chip-meta", 272, "400 24px");
     gl.upload(gl.card, card);
   }
 
@@ -768,8 +800,7 @@ export function startStage({ canvas, wheel, sections }) {
         if (held?.kind !== kind) {
           real?.setFiles(PRESETS[kind]);
           filed = true;
-          const files = PRESETS[kind];
-          paintCard(files.length > 1 ? `${files.length} × jpg` : files[0].name);
+          paintCard(kind);
         } else {
           // The card leans against the way it is carried.
           of("cardx").x = clamp(of("cardx").x + (at.x - held.x) * 0.6, -35, 35);

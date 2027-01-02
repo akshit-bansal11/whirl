@@ -629,6 +629,7 @@ a {
 
 /* Parts */
 .part-list li {
+  text-wrap: balance;
   padding-block: 0.75rem;
   border-top: 1px solid var(--rim);
   color: var(--sub);
@@ -707,10 +708,17 @@ a {
   font-size: var(--size-body);
 }
 
+.result-card.is-empty {
+  visibility: hidden;
+}
+
 .result-card {
   margin-top: var(--gap);
   max-width: 24rem;
-  min-height: 6rem;
+  min-height: 7.5rem;
+}
+
+.result-card:not(.is-empty) {
   animation: rise var(--reveal-ms) var(--ease);
 }
 
@@ -1330,6 +1338,18 @@ a {
 }
 
 @media (max-height: 520px) {
+  .hero h1 {
+    font-size: min(5vw, 11svh);
+  }
+
+  .hero .lead {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    margin-bottom: 0;
+  }
+
   .hero {
     padding-block: 4rem 1rem;
   }
@@ -1537,5 +1557,27 @@ a {
 
   .parts .anchor-cell {
     width: min(100%, 76svh);
+  }
+}
+
+/* Light: the numbers stand right under their heading, the wheel beside both. */
+@media (min-width: 900px) {
+  .light {
+    padding-block: 5rem;
+  }
+
+  .light .anchor-cell {
+    grid-column: 9 / -1;
+    grid-row: 1 / span 3;
+    align-self: center;
+  }
+
+  .light .metrics {
+    grid-column: 1 / 9;
+    margin-top: 1rem;
+  }
+
+  .light .measured {
+    grid-column: 1 / 9;
   }
 }
