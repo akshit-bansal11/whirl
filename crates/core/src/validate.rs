@@ -99,7 +99,7 @@ pub fn is_editing_shortcut(hotkey: &str) -> bool {
 
 /// Whether a program can be told by this name. Windows names programs by their .exe files; the
 /// other systems have no such rule.
-pub(crate) fn is_program(name: &str) -> bool {
+pub fn is_program(name: &str) -> bool {
     if cfg!(windows) {
         name.len() > ".exe".len() && name.ends_with(".exe")
     } else {

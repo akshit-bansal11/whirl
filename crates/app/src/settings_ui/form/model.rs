@@ -60,6 +60,13 @@ pub struct LookPage {
     pub fonts: Vec<String>,
 }
 
+/// Said after an item or a wheel is deleted.
+pub const DELETED: &str = if cfg!(target_os = "macos") {
+    "Deleted. Cmd+Z brings it back."
+} else {
+    "Deleted. Ctrl+Z brings it back."
+};
+
 /// Everything the window shows.
 pub struct Model {
     pub editor: Editor,
@@ -88,6 +95,8 @@ pub struct Model {
     /// The programs with a window, for a new wheel.
     pub programs: Vec<String>,
     pub apps: Vec<AppChoice>,
+    /// Why the installed apps could not be listed.
+    pub apps_error: Option<String>,
     pub own: Vec<Icon>,
     pub autostart: bool,
     pub autostart_error: Option<String>,
@@ -136,6 +145,7 @@ impl Model {
             new_wheel: None,
             programs: Vec::new(),
             apps: Vec::new(),
+            apps_error: None,
             own: Vec::new(),
             autostart: false,
             autostart_error: None,
@@ -444,9 +454,17 @@ impl Model {
         self.sel = next;
         self.icons = false;
         self.confirm_flat = false;
-        self.message = None;
         self.open(next, false);
         self.settle();
+        self.message = Some(DELETED.to_owned());
+    }
+
+    /// Deletes the wheel that is shown.
+    pub fn delete_wheel(&mut self) {
+        let wheel = self.wheel.clone();
+        self.editor.apply(None, |c| editor::remove_wheel(c, &wheel));
+        self.hub = false;
+        self.message = Some(DELETED.to_owned());
     }
 
     pub fn duplicate(&mut self) {
@@ -936,7 +954,8 @@ impl Model {
         match id {
             Some(id) => self.show_wheel(id),
             None => {
-                self.message = Some("That app has a wheel already, or there are 32.".to_owned());
+                let why = editor::app_wheel_refusal(self.editor.draft(), &program);
+                self.message = why.map(str::to_owned);
             }
         }
     }

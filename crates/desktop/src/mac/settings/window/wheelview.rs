@@ -307,7 +307,7 @@ fn bin(win: &Win, removing: bool) {
         return;
     };
     let (words, ink) = if removing {
-        ("Remove", 0xf4655d)
+        ("Delete", 0xf4655d)
     } else {
         ("Bin", 0x8a8f98)
     };

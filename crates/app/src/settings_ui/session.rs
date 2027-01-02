@@ -19,7 +19,7 @@ use whirl_core::convert::Setting;
 use whirl_core::editor::{self, Dest, Spot};
 use whirl_core::picture_icon::What;
 use whirl_core::store::CHANGED;
-use whirl_core::validate::validate;
+use whirl_core::validate::{is_program, validate};
 
 use super::addons_page::Addons;
 use super::drag::{Carried, Drag};
@@ -35,7 +35,7 @@ pub const AUTOSAVE_MS: u32 = 400;
 
 /// A result of a thread that does a slow thing.
 pub enum Work {
-    Apps(Vec<AppChoice>),
+    Apps(Result<Vec<AppChoice>, String>),
     Options(Result<Vec<Setting>, String>),
     /// With the load it was asked in: after another one it is dropped.
     Icon(u64, What, String, Result<String, String>),
@@ -108,8 +108,9 @@ pub enum Effect {
     RemoveIcon(String),
     /// Asks for [`App::downloads`], then [`Session::load`], then shows the view.
     Load,
-    /// Scrolls the panel to its top.
-    PanelTop,
+    /// The panel now shows another section: the window calls [`Session::panel_scrolled`] with
+    /// how far this one is scrolled, before it shows the view, and scrolls to the answer.
+    PanelLeft(Page),
     /// Shows the view, brings the window to the front and gives "Keep editing" the keyboard.
     FocusKeep,
     FocusWheel,
@@ -171,6 +172,8 @@ pub struct Session {
     /// What a screen reader was told last.
     said: String,
     saved: bool,
+    /// How far each section of the panel was scrolled when it was left, by [`Page`].
+    scrolls: [i32; 4],
     /// Counts the loads: an item of an earlier one may share its id with another of this one.
     generation: u64,
     download: Option<Download>,
@@ -191,6 +194,7 @@ impl Session {
             asking: false,
             said: String::new(),
             saved: false,
+            scrolls: [0; 4],
             generation: 0,
             download: None,
         }
@@ -248,7 +252,7 @@ impl Session {
                 self.problem = view.problem;
                 self.load_error.clear();
                 let app = self.app.clone();
-                self.slow(move || Work::Apps(app.apps().unwrap_or_default()));
+                self.slow(move || Work::Apps(app.apps()));
                 let app = self.app.clone();
                 self.slow(move || Work::Options(app.converter_options()));
             }
@@ -302,10 +306,14 @@ impl Session {
         };
         let before = model.config().clone();
         let waiting = model.wanted.clone();
+        let page = model.page;
         change(model);
         model.settle();
         let asks = model.wanted != waiting;
         let mut out = Vec::new();
+        if model.page != page {
+            out.push(Effect::PanelLeft(page));
+        }
         if *model.config() != before {
             self.schedule(&mut out);
         } else if asks {
@@ -313,6 +321,14 @@ impl Session {
         }
         out.push(Effect::Refresh);
         out
+    }
+
+    /// Keeps how far the section `left` was scrolled, and gives how far the one now shown was:
+    /// each keeps its own place. The window holds it to the length of what it shows now.
+    pub fn panel_scrolled(&mut self, left: Page, at: i32) -> i32 {
+        self.scrolls[left as usize] = at;
+        let page = self.model.as_ref().map_or(left, |m| m.page);
+        self.scrolls[page as usize]
     }
 
     /// Starts the wait before a save.
@@ -526,7 +542,8 @@ impl Session {
                 model.addons.finished(result);
                 self.pump();
             }
-            Work::Apps(apps) => model.apps = apps,
+            Work::Apps(Ok(apps)) => model.apps = apps,
+            Work::Apps(Err(why)) => model.apps_error = Some(why),
             Work::Options(options) => model.options = Some(options),
             Work::Icon(of, ..) if of != now => return out,
             Work::Icon(_, what, old, answer) => {
@@ -592,7 +609,7 @@ impl Session {
                 m.new_wheel = Some(Default::default());
             }),
             Cmd::General | Cmd::Converter | Cmd::Addons => {
-                let mut out = self.edit(|m| {
+                self.edit(|m| {
                     m.page = match cmd {
                         Cmd::General => Page::General,
                         Cmd::Converter => Page::Converter,
@@ -602,9 +619,7 @@ impl Session {
                     m.addons.scan();
                     m.confirm_reset = false;
                     m.new_wheel = None;
-                });
-                out.push(Effect::PanelTop);
-                out
+                })
             }
             Cmd::Add(tile) => self.edit(|m| m.add_at_end(tile)),
             Cmd::AddItem => self.edit(|m| m.add_at_end(form::Tile::App)),
@@ -622,11 +637,7 @@ impl Session {
             Cmd::More => self.edit(|m| m.more = !m.more),
             Cmd::Duplicate => self.edit(Model::duplicate),
             Cmd::Delete => self.edit(|m| m.delete(m.sel)),
-            Cmd::DeleteWheel => self.edit(|m| {
-                let wheel = m.wheel.clone();
-                m.editor.apply(None, |c| editor::remove_wheel(c, &wheel));
-                m.hub = false;
-            }),
+            Cmd::DeleteWheel => self.edit(Model::delete_wheel),
             Cmd::Icons => self.edit(|m| {
                 m.icons = !m.icons;
                 m.search.clear();
@@ -714,8 +725,16 @@ impl Session {
             }
             Pick::Folder => self.edit(|m| pages::set_folder(m, path)),
             Pick::Program => {
-                let Some(name) = self.app.program_name(&path) else {
-                    return Vec::new();
+                let name = self.app.program_name(&path);
+                let why = match &name {
+                    None => "no program name can be read from it",
+                    Some(name) if !is_program(name) => "an app wheel needs a file ending in .exe",
+                    Some(_) => "",
+                };
+                let Some(name) = name.filter(|_| why.is_empty()) else {
+                    let file = Path::new(&path).file_name().and_then(|f| f.to_str());
+                    let said = format!("{} cannot be used: {why}.", file.unwrap_or(&path));
+                    return self.edit(|m| m.message = Some(said));
                 };
                 self.edit(|m| {
                     if !m.programs.contains(&name) {
@@ -808,7 +827,7 @@ impl Session {
 
     pub fn icon_removed(&mut self, result: Result<(), String>) -> Vec<Effect> {
         self.said_of_an_icon(match result {
-            Ok(()) => "The icon is removed.".to_owned(),
+            Ok(()) => "The icon is deleted.".to_owned(),
             Err(e) => e,
         })
     }

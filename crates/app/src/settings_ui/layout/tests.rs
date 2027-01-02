@@ -94,7 +94,7 @@ fn a_check_and_a_title_have_a_text_beside_them() {
         text: "On".into(),
         on: true,
     }]);
-    assert_eq!(rects(&check), [rect(10, 10, 18, 22), rect(36, 11, 240, 22)]);
+    assert_eq!(rects(&check), [rect(10, 10, 24, 24), rect(42, 12, 234, 22)]);
     let title = panel(&[Item::Title {
         name: "Ab".to_owned(),
         size: "1 MB".to_owned(),

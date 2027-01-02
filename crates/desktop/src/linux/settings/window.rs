@@ -671,8 +671,11 @@ impl Win {
                     }
                 }
                 Effect::Load => self.load(),
-                Effect::PanelTop => {
-                    self.widgets[2].scroll_to(0);
+                Effect::PanelLeft(page) => {
+                    // The old column is still there: it is made again at the refresh.
+                    let left = self.widgets[2].scroll();
+                    let to = self.session.panel_scrolled(page, left);
+                    self.widgets[2].set_scroll(to);
                     self.stale = true;
                 }
                 Effect::FocusKeep => {

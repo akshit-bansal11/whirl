@@ -158,15 +158,37 @@ fn perform(win: &Rc<Win>, effect: Effect) {
             load(win);
             later(refresh);
         }
-        // After the refresh that was asked for before this.
-        Effect::PanelTop => later(|win| {
-            if let Ok(columns) = win.columns.try_borrow() {
-                // SAFETY: the top of our own view.
+        Effect::PanelLeft(page) => {
+            // Read now: the old column goes at the refresh.
+            let left = win.columns.try_borrow().ok().map(|columns| {
+                // SAFETY: plain queries of our own scroll view.
                 unsafe {
-                    let _: () = msg_send![&*columns[PANEL].document, scrollPoint: objc2_foundation::NSPoint::new(0.0, 0.0)];
+                    let clip: Id = msg_send![&*columns[PANEL].scroll, contentView];
+                    let bounds: NSRect = msg_send![clip, bounds];
+                    bounds.origin.y
                 }
-            }
-        }),
+            });
+            let to = match (left, win.session.try_borrow_mut()) {
+                (Some(left), Ok(mut session)) => session.panel_scrolled(page, left as i32),
+                _ => return,
+            };
+            // After the refresh that was asked for before this.
+            on_main(move || {
+                with(move |win| {
+                    if let Ok(columns) = win.columns.try_borrow() {
+                        // SAFETY: our own views. The place is held to the document's length.
+                        unsafe {
+                            let clip: Id = msg_send![&*columns[PANEL].scroll, contentView];
+                            let seen: NSRect = msg_send![clip, bounds];
+                            let all: NSRect = msg_send![&*columns[PANEL].document, frame];
+                            let most = (all.size.height - seen.size.height).max(0.0);
+                            let to = NSPoint::new(0.0, f64::from(to).min(most));
+                            let _: () = msg_send![&*columns[PANEL].document, scrollPoint: to];
+                        }
+                    }
+                });
+            });
+        }
         Effect::FocusKeep => {
             refresh(win);
             front(win);

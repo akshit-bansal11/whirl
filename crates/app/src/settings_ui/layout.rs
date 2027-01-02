@@ -202,10 +202,11 @@ pub fn column(kind: Kind, items: &[Item], width: i32, visible: i32, m: &dyn Meas
             }
             Item::Check { text, .. } => {
                 // Only as wide as the box and its focus frame: the text is beside it.
-                places.push(placed(at, rect(pad, y, px(18), px(22))));
-                let h = m.text(Font::Body, text, inner - px(26)).1.max(px(22));
-                places.push(beside(at, rect(pad + px(26), y + px(1), inner - px(26), h)));
-                y += h + if hint_next { px(2) } else { px(10) };
+                places.push(placed(at, rect(pad, y, px(24), px(24))));
+                let h = m.text(Font::Body, text, inner - px(32)).1.max(px(22));
+                // The text's first line is level with the middle of the box.
+                places.push(beside(at, rect(pad + px(32), y + px(2), inner - px(32), h)));
+                y += h.max(px(24)) + if hint_next { px(2) } else { px(10) };
             }
             Item::Steps { names, .. } => {
                 let h = px(28) * i32::try_from(names.len()).unwrap_or(0) + px(4);

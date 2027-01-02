@@ -70,9 +70,12 @@ pub(super) fn perform(win: &Win, effects: Vec<Effect>) {
                 load(win);
                 post(win.window, APP_REFRESH, 0, 0);
             }
-            Effect::PanelTop => {
+            Effect::PanelLeft(page) => {
+                // The old controls are still there: they are made again at the refresh.
                 if let Ok(mut state) = win.state.try_borrow_mut() {
-                    state.panel.top();
+                    let left = state.panel.scroll();
+                    let to = state.session.panel_scrolled(page, left);
+                    state.panel.set_scroll(to);
                 }
             }
             Effect::FocusKeep => {
