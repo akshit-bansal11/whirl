@@ -59,51 +59,53 @@
   </header>
 
   <main id="main">
-    <section class="hero-section" aria-labelledby="hero-title">
-      <div class="wrap hero-grid">
-        <div class="hero-copy">
+    <section class="scene hero" id="top" aria-labelledby="hero-title">
+      <div class="wrap split">
+        <div class="copy">
           <h1 id="hero-title">{{hero.h1}}</h1>
           <p class="lead">{{hero.subtitle}}</p>
-
           <div class="hero-actions">
             {{release.actions}}
           </div>
-
           <div class="release-meta">
             {{release.metaHtml}}
           </div>
-
         </div>
-
-        <div class="hero-demo">
-          <div class="wheel-stage" id="hero-stage" aria-label="{{hero.stageLabel}}">
-            <div class="stage-crosshair" aria-hidden="true"></div>
-            <div class="wheel-anchor" id="hero-anchor">
-              <div class="wheel-anim" id="hero-anim">
-                <svg class="wheel-svg" id="hero-wheel" viewBox="0 0 520 520" role="application" aria-label="{{hero.wheelAriaLabel}}" tabindex="0"></svg>
-              </div>
-            </div>
+        <div class="demo">
+          <div class="slot">
+            <noscript><img class="slot-still" src="{{build.prefix}}img/wheel.png" alt="{{hero.posterAlt}}" width="1040" height="1040"></noscript>
+            <canvas class="wheel" id="hero-wheel" width="1040" height="1040" tabindex="0" role="application" aria-label="{{hero.wheelAriaLabel}}"></canvas>
           </div>
-          <p class="status-line" id="hero-output" role="status" aria-live="polite">{{hero.actionDefault}}</p>
+          <p class="status-line" id="hero-output" role="status">{{hero.actionDefault}}</p>
           <div class="demo-foot">
             <p class="controls-hint">{{hero.controlsHint}}</p>
-            <button type="button" class="btn btn-quiet" id="hero-toggle" aria-expanded="true" aria-controls="hero-wheel">{{app.ui.closeWheelBtn}}</button>
+            <button type="button" class="btn btn-quiet" id="hero-toggle" aria-expanded="true" aria-controls="hero-wheel" hidden>{{app.ui.closeWheelBtn}}</button>
           </div>
         </div>
       </div>
     </section>
 
-    <section class="section" id="convert" aria-labelledby="convert-title">
-      <div class="wrap">
-        <div class="section-head">
+    <section class="scene parts" id="wheel" aria-labelledby="parts-title">
+      <div class="wrap split">
+        <div class="copy pinned">
+          <h2 id="parts-title">{{parts.heading}}</h2>
+          <ol class="layer-list">
+            <li data-layer="0">{{parts.hub}}</li>
+            <li data-layer="1">{{parts.ring1}}</li>
+            <li data-layer="2">{{parts.ring2}}</li>
+            <li data-layer="3">{{parts.ring3}}</li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <section class="scene convert" id="convert" aria-labelledby="convert-title">
+      <div class="wrap split">
+        <div class="copy">
           <h2 id="convert-title">{{drag.heading}}</h2>
           <p class="lead">{{drag.lead}}</p>
           <p class="subtext">{{drag.privacyNote}}</p>
-        </div>
-
-        <div class="convert-layout">
-          <div>
-            <div class="chip-rack" role="group" aria-label="{{drag.chipsLabel}}">
+          <div class="chip-rack" role="group" aria-label="{{drag.chipsLabel}}">
               <button type="button" class="file-chip" data-preset="photo" aria-pressed="false">
                 <span class="chip-main">
                   <span class="chip-bar chip-bar-0" aria-hidden="true"></span>
@@ -132,26 +134,17 @@
                 </span>
                 <span class="chip-meta">{{drag.chipThreeMeta}}</span>
               </button>
-            </div>
-            <p class="controls-hint">{{drag.dragHint}}</p>
           </div>
-
-          <div>
-            <div class="wheel-stage" id="convert-stage" aria-label="{{drag.stageLabel}}">
-              <div class="stage-crosshair" aria-hidden="true"></div>
-              <div class="wheel-anchor" id="convert-anchor">
-                <div class="wheel-anim" id="convert-anim">
-                  <svg class="wheel-svg" id="convert-wheel" viewBox="0 0 520 520" role="application" aria-label="{{drag.wheelAriaLabel}}" tabindex="0"></svg>
-                </div>
-              </div>
-            </div>
-
-            <div class="convert-controls">
-              <div class="page-pills" id="convert-pages" role="group" aria-label="{{drag.pagesLabel}}"></div>
-              <button type="button" class="btn" id="convert-reset">{{drag.clearBtn}}</button>
-            </div>
-
-            <p class="status-line" id="convert-result" role="status" aria-live="polite">{{drag.initialResult}}</p>
+          <p class="controls-hint">{{drag.dragHint}}</p>
+          <div class="convert-controls">
+            <div class="page-pills" id="files-pages"></div>
+            <button type="button" class="btn" id="files-reset">{{drag.clearBtn}}</button>
+          </div>
+          <p class="status-line" id="files-output" role="status">{{drag.initialResult}}</p>
+        </div>
+        <div class="demo demo-files">
+          <div class="slot">
+            <canvas class="wheel" id="files-wheel" width="1040" height="1040" tabindex="0" role="application" aria-label="{{drag.wheelAriaLabel}}"></canvas>
           </div>
         </div>
       </div>
@@ -335,6 +328,7 @@
 
     <section class="section" id="light" aria-labelledby="light-title">
       <div class="wrap">
+        <div class="edge-slot" id="edge-slot" aria-hidden="true"></div>
         <div class="section-head">
           <h2 id="light-title">{{light.heading}}</h2>
           <p class="lead">{{light.lead}}</p>
@@ -393,9 +387,18 @@
 
     <section class="section" id="install" aria-labelledby="install-title">
       <div class="wrap">
-        <div class="section-head">
-          <h2 id="install-title">{{install.heading}}</h2>
-          <p class="lead">{{install.lead}}</p>
+        <div class="split cta">
+          <div class="copy">
+            <h2 id="install-title">{{install.heading}}</h2>
+            <p class="lead">{{install.lead}}</p>
+            <div class="cta-actions">{{release.actions}}</div>
+          </div>
+          <div class="demo">
+            <div class="slot">
+              <canvas class="wheel" id="final-wheel" width="1040" height="1040" tabindex="0" role="application" aria-label="{{hero.wheelAriaLabel}}"></canvas>
+            </div>
+            <p class="status-line" id="final-output" role="status">{{hero.actionDefault}}</p>
+          </div>
         </div>
 
         <ol class="install-steps">
@@ -470,9 +473,13 @@
     </div>
   </footer>
 
+  <canvas class="scene-3d" id="scene" aria-hidden="true"></canvas>
+  <div class="fly-card chip-bar-0" aria-hidden="true">{{drag.chipPhoto}}</div>
+  <div class="fly-card chip-bar-6" aria-hidden="true">{{drag.chipPdf}}</div>
+  <div class="fly-card chip-bar-1" aria-hidden="true">{{drag.chipVideo}}</div>
   <div class="drag-ghost is-hidden" id="drag-ghost" aria-hidden="true"></div>
+  <span class="poster" data-src="{{build.prefix}}img/wheel.png" hidden></span>
   <script type="application/json" id="whirl-i18n">{{build.i18nJson}}</script>
-  <script type="application/json" id="whirl-data">{{build.dataJson}}</script>
-  <script src="{{build.prefix}}app.js" defer></script>
+  <script type="module" src="{{build.prefix}}app.js"></script>
 </body>
 </html>
