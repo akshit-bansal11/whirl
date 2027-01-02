@@ -7,6 +7,7 @@
   --text: #f4f4f5;
   --sub: #c4c4ca;
   --rim: rgba(255, 255, 255, 0.141);
+  --control: #6f6f75;
   --groove: rgba(255, 255, 255, 0.059);
   --h0: #f2b632;
   --h1: #35c3cf;
@@ -236,7 +237,7 @@ p {
   min-width: 44px;
   padding: 10px 18px;
   border-radius: 8px;
-  border: 1px solid var(--sub);
+  border: 1px solid var(--control);
   background: var(--disc);
   color: var(--text);
   font-family: var(--font-ui);
@@ -249,7 +250,7 @@ p {
 
 .btn:hover {
   background: var(--surface-hover);
-  border-color: var(--text);
+  border-color: var(--sub);
 }
 
 .btn-primary {
@@ -407,7 +408,7 @@ p {
   min-height: 48px;
   padding: 10px 18px 10px 14px;
   border-radius: 10px;
-  border: 1px solid var(--sub);
+  border: 1px solid var(--control);
   background: var(--disc);
   color: var(--text);
   font-family: var(--font-ui);
@@ -481,7 +482,7 @@ p {
   min-width: 44px;
   padding: 8px 14px;
   border-radius: 8px;
-  border: 1px solid var(--sub);
+  border: 1px solid var(--control);
   background: var(--disc);
   color: var(--sub);
   font-family: var(--font-ui);
@@ -535,7 +536,7 @@ p {
   min-height: 44px;
   padding: 10px 14px;
   border-radius: 8px;
-  border: 1px solid var(--sub);
+  border: 1px solid var(--control);
   background: var(--disc);
   color: var(--text);
   font-family: var(--font-ui);
