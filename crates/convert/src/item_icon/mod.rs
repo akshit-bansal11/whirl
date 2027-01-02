@@ -22,7 +22,7 @@ use crate::Error;
 use crate::picture::img::Img;
 #[cfg(any(windows, target_os = "macos"))]
 use crate::picture::read_webp_still;
-use crate::picture::{svg, system};
+use crate::picture::{icon_png, svg, system};
 
 /// The side of the picture that is written.
 const SIDE: u32 = 96;
@@ -89,7 +89,7 @@ fn make(ask: Ask, picture: &[u8]) -> Result<Vec<u8>, Error> {
         Ask::Site(address) => web::icon(&address, web::is_outside)?,
         Ask::Picture => picked(picture)?,
     };
-    png_of(&fit(&img))
+    icon_png(&fit(&img))
 }
 
 fn picked(file: &[u8]) -> Result<Img, Error> {
@@ -149,16 +149,4 @@ fn fit(img: &Img) -> Img {
         }
     }
     out
-}
-
-fn png_of(img: &Img) -> Result<Vec<u8>, Error> {
-    let failed = |_| Error::new("The icon could not be written");
-    let mut out = Vec::new();
-    let mut encoder = png::Encoder::new(&mut out, img.w, img.h);
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_depth(png::BitDepth::Eight);
-    let mut writer = encoder.write_header().map_err(failed)?;
-    writer.write_image_data(&img.px).map_err(failed)?;
-    writer.finish().map_err(failed)?;
-    Ok(out)
 }

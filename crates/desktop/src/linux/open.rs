@@ -1,5 +1,6 @@
 //! Opening and starting programs, the same under every display system.
 
+use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::thread;
@@ -35,9 +36,47 @@ const TERMINALS: [&str; 16] = [
 const NO_PASTE: [&str; 5] = ["xterm", "uxterm", "urxvt", "rxvt", "st-256color"];
 const CANNOT_PASTE: &str = "This terminal cannot take a paste from Whirl";
 
+/// Opens `target`, by name, address or path, as a double click would.
+pub fn open(target: &str) -> Result<Launched, String> {
+    if let Some(name) = target.strip_prefix("xdg:") {
+        return open_named(name);
+    }
+    if target.contains("://") || target.starts_with("mailto:") {
+        let scheme = target.split(':').next().unwrap_or_default();
+        let entry = desktop::handler(&format!("x-scheme-handler/{scheme}"));
+        let mut command = Command::new("xdg-open");
+        command.arg(target);
+        return start(command, entry.map(|entry| entry.names).unwrap_or_default());
+    }
+    let path = match (target.strip_prefix("~/"), std::env::var_os("HOME")) {
+        (Some(rest), Some(home)) => PathBuf::from(home).join(rest),
+        _ => PathBuf::from(target),
+    };
+    if path.extension().is_some_and(|e| e == "desktop") && path.is_file() {
+        return start_entry(desktop::from_file(&path).ok_or(NOT_HERE)?);
+    }
+    let runs = path
+        .metadata()
+        .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0);
+    if runs {
+        let names = desktop::file_name(target).into_iter().collect();
+        return start(Command::new(path), names);
+    }
+    open_path(path)
+}
+
+/// Runs `typed` as a command in a shell, as Win+R does.
+pub fn run_typed(typed: &str) -> Result<Launched, String> {
+    let first = typed.split_whitespace().next();
+    let names = first.and_then(desktop::file_name).into_iter().collect();
+    let mut command = Command::new("/bin/sh");
+    command.args(["-c", typed]);
+    start(command, names)
+}
+
 /// Starts `command` and reports only what fails at once. The program is waited for, so that none
 /// stays behind as a zombie. `names` are what its windows may be called.
-pub fn start(mut command: Command, names: Vec<String>) -> Result<Launched, String> {
+fn start(mut command: Command, names: Vec<String>) -> Result<Launched, String> {
     command
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -60,7 +99,7 @@ pub fn start(mut command: Command, names: Vec<String>) -> Result<Launched, Strin
     Ok(Launched::Done)
 }
 
-pub fn start_entry(entry: desktop::Entry) -> Result<Launched, String> {
+fn start_entry(entry: desktop::Entry) -> Result<Launched, String> {
     let (program, arguments) = entry.exec.split_first().ok_or(NOT_HERE)?;
     if entry.terminal {
         return terminal(&entry.exec, entry.directory);
@@ -112,7 +151,7 @@ fn terminal(words: &[String], directory: Option<PathBuf>) -> Result<Launched, St
 }
 
 /// A target of the default wheel that each desktop answers in its own way.
-pub fn open_named(name: &str) -> Result<Launched, String> {
+fn open_named(name: &str) -> Result<Launched, String> {
     let (key, fallback) = match name {
         "browser" => {
             return start_entry(desktop::handler("x-scheme-handler/https").ok_or(NOT_HERE)?);
@@ -127,7 +166,7 @@ pub fn open_named(name: &str) -> Result<Launched, String> {
     open_path(desktop::user_dir(key, fallback).ok_or(NOT_HERE)?)
 }
 
-pub fn open_path(path: PathBuf) -> Result<Launched, String> {
+fn open_path(path: PathBuf) -> Result<Launched, String> {
     let names = desktop::handler_of(&path).map(|entry| entry.names);
     let mut command = Command::new("xdg-open");
     command.arg(path);

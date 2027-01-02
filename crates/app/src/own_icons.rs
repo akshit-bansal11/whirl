@@ -154,7 +154,7 @@ pub fn load(dir: &Path, name: &str) -> Option<Icon> {
 }
 
 /// FNV-1a: the same name for the same content, in every version.
-fn hash(bytes: &[u8]) -> u64 {
+pub(crate) fn hash(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, &b| {
         (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3)
     })
@@ -204,7 +204,9 @@ pub fn import(
     }
     let failed = || FAILED.to_string();
     // No answer in time is what a drawing without end looks like.
-    let (out, errors) = converter::feed(system, helper, "icon", bytes.to_vec(), LIMIT, DRAW_LIMIT)
+    let memory = converter::memory_limit(system.physical_memory());
+    let input = bytes.to_vec();
+    let (out, errors) = converter::feed(system, helper, "icon", input, LIMIT, DRAW_LIMIT, memory)
         .ok_or_else(|| TOO_LARGE.to_string())?;
     let json = out.trim_ascii();
     if parse(json).is_none() {

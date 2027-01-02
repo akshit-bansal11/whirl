@@ -8,7 +8,7 @@ use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use whirl_app::places::Places;
-use whirl_app::video::{self, Tools};
+use whirl_app::video::{self, Tools, Wish};
 use whirl_core::links::{Container, Output, Plan};
 
 use super::{System, set_places};
@@ -71,10 +71,12 @@ fn a_link_is_downloaded_by_the_tools() {
     let outcome = video::fetch(
         &System,
         &tools,
-        "https://example.com/x",
-        "a title",
-        &plan,
-        &dest,
+        &Wish {
+            url: "https://example.com/x",
+            title: "a title",
+            plan: &plan,
+            dest: &dest,
+        },
         &AtomicBool::new(false),
         &mut |_, _| {},
     );
@@ -122,10 +124,12 @@ fn a_download_that_cannot_be_moved_is_kept() {
     let outcome = video::fetch(
         &System,
         &tools,
-        "https://example.com/x",
-        "a title",
-        &plan,
-        &dest,
+        &Wish {
+            url: "https://example.com/x",
+            title: "a title",
+            plan: &plan,
+            dest: &dest,
+        },
         &AtomicBool::new(false),
         &mut |_, _| {},
     );

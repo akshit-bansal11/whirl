@@ -15,12 +15,10 @@ use windows::Win32::System::ApplicationInstallationAndServicing::{
 };
 use windows::Win32::System::LibraryLoader::LoadLibraryW;
 use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
-use windows::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
 use windows::Win32::UI::Controls::SetWindowTheme;
-use windows::Win32::UI::WindowsAndMessaging::{
-    SPI_GETHIGHCONTRAST, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
-};
 use windows::core::{BOOL, HSTRING, PCWSTR, w};
+
+use crate::paint::swap_red_blue;
 
 /// The current Windows control styles for this thread. Without them the controls look like 1995,
 /// and only an exe with the right manifest gets them by itself.
@@ -73,29 +71,12 @@ impl Drop for Styles {
 
 /// `0xRRGGBB` as GDI wants it.
 pub fn colour(rgb: u32) -> COLORREF {
-    COLORREF(((rgb & 0xff) << 16) | (rgb & 0xff00) | ((rgb >> 16) & 0xff))
+    COLORREF(swap_red_blue(rgb))
 }
 
 fn system(index: SYS_COLOR_INDEX) -> COLORREF {
     // SAFETY: only reads a system setting.
     COLORREF(unsafe { GetSysColor(index) })
-}
-
-fn high_contrast() -> bool {
-    let mut info = HIGHCONTRASTW {
-        cbSize: size_of::<HIGHCONTRASTW>() as u32,
-        ..Default::default()
-    };
-    // SAFETY: the struct is as large as it says.
-    let read = unsafe {
-        SystemParametersInfoW(
-            SPI_GETHIGHCONTRAST,
-            info.cbSize,
-            Some((&raw mut info).cast()),
-            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
-        )
-    };
-    read.is_ok() && (info.dwFlags.0 & HCF_HIGHCONTRASTON.0) != 0
 }
 
 fn font(height: i32, weight: i32) -> HFONT {
@@ -161,7 +142,7 @@ fn delete(fonts: Fonts) {
 
 impl Look {
     pub fn new(dpi: u32) -> Self {
-        let contrast = high_contrast();
+        let contrast = crate::own_icons::high_contrast();
         let (background, card, text, hint, error) = if contrast {
             let text = system(COLOR_WINDOWTEXT);
             let window = system(COLOR_WINDOW);

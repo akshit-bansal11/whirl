@@ -12,7 +12,7 @@ use whirl_core::view::{Mode, Session, convert_session};
 use super::{bare, done, load_failed, loaded, loading, progress, replace, show_in};
 use crate::converter::Outcome;
 use crate::session::{AppState, DragStep, Job, OpenLink, close, current};
-use crate::video::{self, Unready};
+use crate::video::{self, Unready, Wish};
 
 const ASKING: &str = "Asking the site...";
 
@@ -190,10 +190,12 @@ fn run(
     video::fetch(
         &app.shell.system(),
         &tools,
-        url,
-        title,
-        plan,
-        &dest,
+        &Wish {
+            url,
+            title,
+            plan,
+            dest: &dest,
+        },
         cancel,
         &mut |fraction, amount| {
             if current(app) == Some(id) {

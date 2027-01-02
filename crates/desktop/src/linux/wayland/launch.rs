@@ -3,9 +3,6 @@
 //! cannot be seen.
 
 use std::cell::OnceCell;
-use std::os::unix::fs::PermissionsExt;
-use std::path::PathBuf;
-use std::process::Command;
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -16,9 +13,9 @@ use whirl_core::keys::Chord;
 
 use super::{OTHER, WAYLAND};
 use crate::linux::display::Display as _;
-use crate::linux::open::{open_named, open_path, paste_keys, start, start_entry};
+use crate::linux::open::{self, paste_keys};
 use crate::linux::remote::{self, Refused};
-use crate::linux::{desktop, portal, secret, system};
+use crate::linux::{portal, secret, system};
 
 /// For the program in front to read what was pasted.
 const PASTE_WAIT: Duration = Duration::from_millis(400);
@@ -33,39 +30,11 @@ fn not_here<T>() -> Result<T, String> {
 
 impl Launch for Apps {
     fn open(&self, target: &str) -> Result<Launched, String> {
-        if let Some(name) = target.strip_prefix("xdg:") {
-            return open_named(name);
-        }
-        if target.contains("://") || target.starts_with("mailto:") {
-            let scheme = target.split(':').next().unwrap_or_default();
-            let entry = desktop::handler(&format!("x-scheme-handler/{scheme}"));
-            let mut command = Command::new("xdg-open");
-            command.arg(target);
-            return start(command, entry.map(|entry| entry.names).unwrap_or_default());
-        }
-        let path = match (target.strip_prefix("~/"), std::env::var_os("HOME")) {
-            (Some(rest), Some(home)) => PathBuf::from(home).join(rest),
-            _ => PathBuf::from(target),
-        };
-        if path.extension().is_some_and(|e| e == "desktop") && path.is_file() {
-            return start_entry(desktop::from_file(&path).ok_or(NOT_HERE)?);
-        }
-        let runs = path
-            .metadata()
-            .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0);
-        if runs {
-            let names = desktop::file_name(target).into_iter().collect();
-            return start(Command::new(path), names);
-        }
-        open_path(path)
+        open::open(target)
     }
 
     fn run_typed(&self, typed: &str) -> Result<Launched, String> {
-        let first = typed.split_whitespace().next();
-        let names = first.and_then(desktop::file_name).into_iter().collect();
-        let mut command = Command::new("/bin/sh");
-        command.args(["-c", typed]);
-        start(command, names)
+        open::run_typed(typed)
     }
 
     fn snip(&self) -> Result<Launched, String> {

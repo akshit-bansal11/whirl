@@ -1,9 +1,6 @@
 //! What running an action needs of an X11 desktop: windows by the EWMH names, keys by
 //! XTEST and the clipboard.
 
-use std::os::unix::fs::PermissionsExt;
-use std::path::PathBuf;
-use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -15,8 +12,8 @@ use x11rb::protocol::xproto::*;
 use x11rb::protocol::xtest::ConnectionExt as _;
 use x11rb::{CURRENT_TIME, NONE};
 
-use super::super::open::{open_named, open_path, paste_keys, start, start_entry};
-use super::super::{desktop, launched, portal, secret, system};
+use super::super::open::{self, paste_keys};
+use super::super::{launched, portal, secret, system};
 use super::{keys, x};
 
 const NO_KEYS: &str = "Could not press the keys";
@@ -159,39 +156,11 @@ fn tap(mods: &[u16], key: u16) -> Result<(), String> {
 
 impl Launch for Apps {
     fn open(&self, target: &str) -> Result<Launched, String> {
-        if let Some(name) = target.strip_prefix("xdg:") {
-            return open_named(name);
-        }
-        if target.contains("://") || target.starts_with("mailto:") {
-            let scheme = target.split(':').next().unwrap_or_default();
-            let entry = desktop::handler(&format!("x-scheme-handler/{scheme}"));
-            let mut command = Command::new("xdg-open");
-            command.arg(target);
-            return start(command, entry.map(|entry| entry.names).unwrap_or_default());
-        }
-        let path = match (target.strip_prefix("~/"), std::env::var_os("HOME")) {
-            (Some(rest), Some(home)) => PathBuf::from(home).join(rest),
-            _ => PathBuf::from(target),
-        };
-        if path.extension().is_some_and(|e| e == "desktop") && path.is_file() {
-            return start_entry(desktop::from_file(&path).ok_or(NOT_HERE)?);
-        }
-        let runs = path
-            .metadata()
-            .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0);
-        if runs {
-            let names = desktop::file_name(target).into_iter().collect();
-            return start(Command::new(path), names);
-        }
-        open_path(path)
+        open::open(target)
     }
 
     fn run_typed(&self, typed: &str) -> Result<Launched, String> {
-        let first = typed.split_whitespace().next();
-        let names = first.and_then(desktop::file_name).into_iter().collect();
-        let mut command = Command::new("/bin/sh");
-        command.args(["-c", typed]);
-        start(command, names)
+        open::run_typed(typed)
     }
 
     fn snip(&self) -> Result<Launched, String> {
