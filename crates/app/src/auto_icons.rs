@@ -13,6 +13,7 @@ use whirl_core::picture_icon::{self, What};
 use whirl_core::store;
 
 use crate::converter::{self, Processes};
+use crate::own_icons::hash;
 
 /// The largest PNG the helper may give.
 const MAX_PNG: usize = 64 * 1024;
@@ -87,13 +88,6 @@ pub fn sound(png: &[u8], readable_picture: fn(&[u8]) -> bool) -> bool {
         && png.starts_with(b"\x89PNG\r\n\x1a\n")
         && png.get(16..24) == Some(SIZE.as_slice())
         && readable_picture(png)
-}
-
-/// FNV-1a: only to name a file by what is in it.
-fn hash(bytes: &[u8]) -> u64 {
-    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, &b| {
-        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
-    })
 }
 
 /// Stores a checked picture and gives its 16 hex digits.

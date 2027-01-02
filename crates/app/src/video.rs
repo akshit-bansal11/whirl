@@ -33,7 +33,6 @@ pub const SILENT: Duration = Duration::from_secs(120);
 /// The start of the name of a folder made to ask in.
 const ASKED: &str = "whirl-ask-";
 /// How many taken names are passed over.
-#[cfg(unix)]
 const TRIES: u32 = 100;
 const NO_FOLDER: &str = "Could not make a temporary folder";
 const NO_ANSWER: &str = "The site did not answer in time";
@@ -150,21 +149,31 @@ enum Ended {
     NotStarted,
 }
 
+/// How long a run may take and say nothing, how much it may say, and the file whose growth counts.
+struct Limits<'a> {
+    whole: Option<Duration>,
+    silent: Duration,
+    cap: u64,
+    watch: Option<&'a Path>,
+}
+
 /// Runs `program` in a job with `temp` as its temporary and working folder, and gives each line
 /// of its stdout to `on`.
-#[allow(clippy::too_many_arguments)]
 fn run(
     system: &impl Downloader,
     program: &Path,
     args: &[OsString],
     temp: &Path,
     cancelled: &AtomicBool,
-    whole: Option<Duration>,
-    silent: Duration,
-    cap: u64,
-    watch: Option<&Path>,
+    limits: Limits,
     on: &mut dyn FnMut(&str),
 ) -> Result<Ran, Ended> {
+    let Limits {
+        whole,
+        silent,
+        cap,
+        watch,
+    } = limits;
     let mut command: Command = converter::command(program);
     for (name, _) in std::env::vars_os() {
         if changes_the_tool(&name.to_string_lossy()) {
@@ -282,26 +291,23 @@ impl Scratch {
 /// A new folder `<parent>/<prefix><n>` for this user alone. Where others can write to `parent`, a
 /// name that is there already may be anyone's, so it is passed over and never used.
 fn own_folder(parent: &Path, prefix: &str, next: &AtomicU32) -> Option<PathBuf> {
-    let name = || parent.join(format!("{prefix}{}", next.fetch_add(1, Ordering::Relaxed)));
+    let builder = fs::DirBuilder::new();
     #[cfg(unix)]
-    {
+    let builder = {
         use std::os::unix::fs::DirBuilderExt as _;
-        for _ in 0..TRIES {
-            let dir = name();
-            match fs::DirBuilder::new().mode(0o700).create(&dir) {
-                Ok(()) => return Some(dir),
-                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-                Err(_) => return None,
-            }
+        let mut builder = builder;
+        builder.mode(0o700);
+        builder
+    };
+    for _ in 0..TRIES {
+        let dir = parent.join(format!("{prefix}{}", next.fetch_add(1, Ordering::Relaxed)));
+        match builder.create(&dir) {
+            Ok(()) => return Some(dir),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(_) => return None,
         }
-        None
     }
-    #[cfg(not(unix))]
-    {
-        let dir = name();
-        fs::create_dir_all(&dir).ok()?;
-        Some(dir)
-    }
+    None
 }
 
 impl Drop for Scratch {
@@ -336,10 +342,12 @@ pub fn ask(
         &list_args(&tools.qjs, url),
         &scratch.0,
         cancelled,
-        Some(ASK_LIMIT),
-        ASK_LIMIT,
-        MOST_JSON,
-        None,
+        Limits {
+            whole: Some(ASK_LIMIT),
+            silent: ASK_LIMIT,
+            cap: MOST_JSON,
+            watch: None,
+        },
         &mut |line| json.push_str(line),
     );
     match ran {
@@ -416,10 +424,12 @@ fn make(
             &media_args(&plan.output, &inputs, &out),
             &staging.join("tmp"),
             cancelled,
-            None,
-            tools.silent,
-            u64::MAX,
-            Some(&out),
+            Limits {
+                whole: None,
+                silent: tools.silent,
+                cap: u64::MAX,
+                watch: Some(&out),
+            },
             &mut |_| {},
         );
         match ran {
@@ -439,19 +449,33 @@ fn make(
     Err(said.to_owned())
 }
 
-#[allow(clippy::too_many_arguments)]
+/// What to download, and where to.
+pub struct Wish<'a> {
+    /// The address of the link.
+    pub url: &'a str,
+    /// What the file is named after.
+    pub title: &'a str,
+    /// Which streams to fetch and what to make of them.
+    pub plan: &'a Plan,
+    /// The folder the result goes into.
+    pub dest: &'a Path,
+}
+
 fn steps(
     system: &impl Downloader,
     tools: &Tools,
-    url: &str,
-    title: &str,
-    plan: &Plan,
+    wish: &Wish,
     staging: &Path,
-    dest: &Path,
     cancelled: &AtomicBool,
     on: &mut dyn FnMut(f64, String),
     kept: &mut bool,
 ) -> Result<PathBuf, String> {
+    let &Wish {
+        url,
+        title,
+        plan,
+        dest,
+    } = wish;
     let temp = staging.join("tmp");
     fs::create_dir(&temp).map_err(|_| links::message("errno 28").to_owned())?;
     let mut progress = Progress::new(plan);
@@ -462,10 +486,12 @@ fn steps(
         &fetch_args(&tools.qjs, url, plan, staging),
         &temp,
         cancelled,
-        None,
-        tools.silent,
-        u64::MAX,
-        None,
+        Limits {
+            whole: None,
+            silent: tools.silent,
+            cap: u64::MAX,
+            watch: None,
+        },
         &mut |line| {
             if let Some(path) = links::done_path(line) {
                 done.push(path.to_owned());
@@ -513,25 +539,19 @@ fn steps(
     ))
 }
 
-/// Downloads what `plan` says into `dest`, never over a file that is there. No half file stays; a
+/// Downloads what `wish` says, never over a file that is there. No half file stays; a
 /// finished one that could not be moved is kept and named.
-#[allow(clippy::too_many_arguments)]
 pub fn fetch(
     system: &impl Downloader,
     tools: &Tools,
-    url: &str,
-    title: &str,
-    plan: &Plan,
-    dest: &Path,
+    wish: &Wish,
     cancelled: &AtomicBool,
     on: &mut dyn FnMut(f64, String),
 ) -> Outcome {
     let mut outcome = Outcome::default();
-    let made = converter::create_staging(system, dest).and_then(|(staging, record)| {
+    let made = converter::create_staging(system, wish.dest).and_then(|(staging, record)| {
         let mut kept = false;
-        let made = steps(
-            system, tools, url, title, plan, &staging, dest, cancelled, on, &mut kept,
-        );
+        let made = steps(system, tools, wish, &staging, cancelled, on, &mut kept);
         if kept {
             // Without its record no later start touches it.
             let _ = fs::remove_file(record);
@@ -565,18 +585,23 @@ pub fn fetch(
 mod tests {
     use super::*;
 
-    #[cfg(unix)]
     #[test]
     fn a_folder_that_is_there_already_is_never_used() {
-        use std::os::unix::fs::PermissionsExt as _;
         let root = std::env::temp_dir().join(format!("whirl-taken-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(root.join("ask-0")).expect("folder");
+        #[cfg(unix)]
         std::os::unix::fs::symlink(root.join("ask-0"), root.join("ask-1")).expect("link");
+        #[cfg(not(unix))]
+        fs::write(root.join("ask-1"), "").expect("file");
         let made = own_folder(&root, "ask-", &AtomicU32::new(0)).expect("another name");
         assert_eq!(made, root.join("ask-2"));
-        let mode = fs::metadata(&made).expect("there").permissions().mode();
-        assert_eq!(mode & 0o777, 0o700);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = fs::metadata(&made).expect("there").permissions().mode();
+            assert_eq!(mode & 0o777, 0o700);
+        }
         for n in 3..TRIES {
             fs::create_dir(root.join(format!("ask-{n}"))).expect("folder");
         }

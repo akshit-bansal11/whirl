@@ -150,6 +150,11 @@ impl From<look::Colours> for Colours {
     }
 }
 
+/// GDI keeps red low, a picture keeps it high.
+pub(crate) const fn swap_red_blue(colour: u32) -> u32 {
+    ((colour & 0xff) << 16) | (colour & 0xff00) | ((colour >> 16) & 0xff)
+}
+
 impl Colours {
     pub fn slate() -> Self {
         look::Colours::slate().into()
@@ -159,7 +164,7 @@ impl Colours {
         let colour = |index: SYS_COLOR_INDEX| {
             // SAFETY: only reads a system setting.
             let bgr = unsafe { GetSysColor(index) };
-            look::rgb(((bgr & 0xff) << 16) | (bgr & 0xff00) | ((bgr >> 16) & 0xff))
+            look::rgb(swap_red_blue(bgr))
         };
         look::Colours::contrasting(
             colour(COLOR_WINDOW),

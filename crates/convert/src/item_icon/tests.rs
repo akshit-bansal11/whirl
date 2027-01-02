@@ -12,7 +12,7 @@ use super::*;
 
 #[test]
 fn a_picked_picture_keeps_its_shape_and_other_files_are_refused() {
-    let wide = png_of(&Img::new(200, 100, [0, 200, 0, 255])).unwrap();
+    let wide = icon_png(&Img::new(200, 100, [0, 200, 0, 255])).unwrap();
     let mut input = b"{\"picture\":null}\n".to_vec();
     input.extend_from_slice(&wide);
     let out = run(Cursor::new(input)).unwrap();

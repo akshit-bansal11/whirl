@@ -132,7 +132,8 @@ pub(crate) fn feed(
     limit: Duration,
     drawing: Duration,
 ) -> Option<(Vec<u8>, Vec<u8>)> {
-    app::feed(&Windows, program, what, input, limit, drawing)
+    let memory = memory_limit(Windows.physical_memory());
+    app::feed(&Windows, program, what, input, limit, drawing, memory)
 }
 
 pub fn sweep_leftovers() {

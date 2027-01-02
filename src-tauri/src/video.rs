@@ -67,7 +67,13 @@ pub(crate) fn fetch(
     cancelled: &AtomicBool,
     on: &mut dyn FnMut(f64, String),
 ) -> Outcome {
-    app::fetch(&Windows, tools, url, title, plan, dest, cancelled, on)
+    let wish = app::Wish {
+        url,
+        title,
+        plan,
+        dest,
+    };
+    app::fetch(&Windows, tools, &wish, cancelled, on)
 }
 
 #[cfg(test)]

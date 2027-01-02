@@ -243,13 +243,22 @@ const ICON_LIMIT: Duration = Duration::from_secs(15);
 
 /// What `item-icon` prints for `input`: a PNG, or a sentence that says why not.
 pub fn item_icon(system: &impl Processes, exe: &Path, input: Vec<u8>) -> Result<Vec<u8>, String> {
-    let (out, _) = feed(system, exe, "item-icon", input, ICON_LIMIT, ICON_LIMIT).ok_or(BROKEN)?;
+    let (out, _) = feed(
+        system,
+        exe,
+        "item-icon",
+        input,
+        ICON_LIMIT,
+        ICON_LIMIT,
+        ICON_MEMORY,
+    )
+    .ok_or(BROKEN)?;
     Ok(out)
 }
 
-/// Sends `input` to `program what`, started and limited like a conversion, and returns what it
-/// wrote to stdout and stderr. `None` if it did not start, did not end within `limit`, or did not
-/// end within `drawing` of saying that it has started to draw.
+/// Sends `input` to `program what`, started like a conversion and held to `memory` bytes, and
+/// returns what it wrote to stdout and stderr. `None` if it did not start, did not end within
+/// `limit`, or did not end within `drawing` of saying that it has started to draw.
 pub fn feed(
     system: &impl Processes,
     program: &Path,
@@ -257,14 +266,10 @@ pub fn feed(
     input: Vec<u8>,
     limit: Duration,
     drawing: Duration,
+    memory: u64,
 ) -> Option<(Vec<u8>, Vec<u8>)> {
     let mut run = command(program);
     run.arg(what).stdout(Stdio::piped()).stderr(Stdio::piped());
-    let memory = if what == "item-icon" {
-        ICON_MEMORY
-    } else {
-        memory_limit(system.physical_memory())
-    };
     let (mut child, job) = start(run, input, |child| system.hold(child, memory))?;
     let read = |pipe: Option<Box<dyn Read + Send>>| {
         let (send, got) = mpsc::channel();
