@@ -618,7 +618,16 @@ export function startStage({ canvas, wheel, sections }) {
         }
       }
       if (moving) schedule();
-      else last = 0;
+      else {
+        last = 0;
+        // At rest the picture is drawn once more, as sharp as the screen.
+        if (quality < 1) {
+          const slowed = quality;
+          quality = 1;
+          draw(0);
+          quality = slowed;
+        }
+      }
     } catch (error) {
       off();
       console.warn(error);
