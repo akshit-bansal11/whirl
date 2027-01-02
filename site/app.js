@@ -122,7 +122,7 @@ addEventListener("keydown", (e) => {
   if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === "KeyQ") {
     e.preventDefault();
     heroFlip();
-  } else if (e.key === "Escape" && hero?.state().open) hero.close();
+  } else if (e.key === "Escape" && !e.defaultPrevented && hero?.state().open) hero.close();
 });
 
 // The second wheel takes files; the last one comes back beside the download button.

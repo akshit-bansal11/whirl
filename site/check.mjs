@@ -87,7 +87,9 @@ for (const page of pages) {
     if (/^https:\/\//.test(link)) continue;
     if (link.startsWith("#")) { if (!ids.includes(link.slice(1))) fail(`${page}: no anchor ${link}`); continue; }
     if (ids.includes(link)) continue;
-    const local = link.startsWith("/") ? "out/" + link.slice(new URL(facts.base).pathname.length) : new URL(link, "file:///out/" + page).pathname.slice(1);
+    const [path, anchor] = link.split("#");
+    if (anchor && !read("out/index.html").includes(` id="${anchor}"`)) fail(`${page}: no anchor ${link}`);
+    const local = path.startsWith("/") ? "out/" + path.slice(new URL(facts.base).pathname.length) : new URL(path, "file:///out/" + page).pathname.slice(1);
     if (!existsSync(dir + (local.endsWith("/") || local === "" ? local + "index.html" : local))) fail(`${page}: broken link ${link}`);
   }
 }

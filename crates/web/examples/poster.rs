@@ -9,7 +9,10 @@ use whirl_web::{Kind, Wheel};
 
 fn main() -> Result<(), Box<dyn Error>> {
     let mut args = std::env::args_os().skip(1);
-    let mut next = || args.next().ok_or("usage: poster <wheel font> <note font> <out>");
+    let mut next = || {
+        args.next()
+            .ok_or("usage: poster <wheel font> <note font> <out>")
+    };
     let (mono, ui, out) = (next()?, next()?, next()?);
     let now = Instant::now();
     let mut wheel = Wheel::new(

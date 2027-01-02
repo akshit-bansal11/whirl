@@ -67,7 +67,11 @@ fn hovering_changes_the_picture_and_a_press_picks() {
     let mut wheel = wheel(Kind::Everyday, now);
     let before = resting(&mut wheel, &mut now);
     // Snip, the fifth of eight slots: straight down.
-    assert!(send(&mut wheel, json!({"t": "pointer", "x": 260, "y": 378}), now));
+    assert!(send(
+        &mut wheel,
+        json!({"t": "pointer", "x": 260, "y": 378}),
+        now,
+    ));
     assert_ne!(resting(&mut wheel, &mut now), before);
     assert_eq!(state(&mut wheel)["selected"]["label"], "Snip");
     send(&mut wheel, json!({"t": "press", "x": 260, "y": 378}), now);
@@ -90,7 +94,11 @@ fn pages_rings_and_keys() {
     assert!(send(&mut wheel, json!({"t": "open", "index": 0}), now));
     assert!(!send(&mut wheel, json!({"t": "open", "index": 2}), now));
     // The first slot, straight up, is a ring: it opens under a pointer that rests on it.
-    send(&mut wheel, json!({"t": "pointer", "x": 260, "y": 142}), now);
+    send(
+        &mut wheel,
+        json!({"t": "pointer", "x": 260, "y": 142}),
+        now,
+    );
     now += Duration::from_secs(1);
     wheel.tick(now);
     assert_eq!(state(&mut wheel)["level"], 1);
@@ -114,7 +122,8 @@ fn dropped_files_show_converter_items() {
     let now = Instant::now();
     let mut wheel = wheel(Kind::Files, now);
     assert_eq!(state(&mut wheel)["pages"], 0);
-    send(&mut wheel, json!({"t": "files", "files": [{"name": "Photo.JPEG", "size": 1}]}), now);
+    let photo = json!({"t": "files", "files": [{"name": "Photo.JPEG", "size": 1}]});
+    send(&mut wheel, photo, now);
     assert!(state(&mut wheel)["pages"].as_u64() > Some(0));
     send(&mut wheel, json!({"t": "key", "key": "ArrowRight"}), now);
     assert!(state(&mut wheel)["selected"].is_object());
