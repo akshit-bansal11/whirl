@@ -296,8 +296,8 @@ try {
     await sleep(800);
     return js("scrollY");
   };
-  const words = await swipe(".hero .lead"), over = await swipe(".hero [data-anchor]");
-  check(over > 100, `touch scrolls the page over the wheel (${over}, on the words ${words})`);
+  const words = await swipe(".hero .lead"), swiped = await swipe(".hero [data-anchor]");
+  check(swiped > 100, `touch scrolls the page over the wheel (${swiped}, on the words ${words})`);
 
   await view(1440, 900, true);
   await open();
