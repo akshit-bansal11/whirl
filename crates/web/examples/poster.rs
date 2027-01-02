@@ -3,7 +3,7 @@
 //! Usage: poster <wheel font> <note font> <out.png>
 
 use std::error::Error;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use whirl_web::{Kind, Wheel};
 
@@ -21,8 +21,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         std::fs::read(ui)?,
         now,
     );
-    // Past the opening.
-    wheel.draw(520, now + Duration::from_secs(1));
+    // At rest: the opening starts with the first picture, so a later time alone is not past it.
+    wheel.command(&serde_json::json!({"t": "animate", "on": false}), now);
+    wheel.draw(520, now);
     let pixels = wheel
         .surface()
         .and_then(|surface| surface.pixmap())
