@@ -1,4 +1,4 @@
-<!-- source: sha256:ebf32806f9a9 -->
+<!-- source: sha256:eed3b10c8cc1 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Круговое меню для Windows, macOS и Linux, которое открывается у указателя мыши: запускайте приложения и команды, работайте с выделенным текстом и преобразуйте файлы.</p>
@@ -176,6 +176,7 @@ Whirl бесплатен. Если он вам полезен и вы хотит
 ## Благодарности
 
 - Значки взяты из собственной библиотеки значков проекта и распространяются по лицензии MIT.
+- Текст сайта набран шрифтом [Archivo](https://github.com/Omnibus-Type/Archivo) по лицензии SIL Open Font License 1.1 ([текст](../../site/fonts/LICENSE-Archivo.txt)).
 - В конвертере используется неизменённый [FFmpeg](https://ffmpeg.org) по лицензии GNU Lesser General Public License версии 2.1 или новее. Его исходный код — [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz), а в каждом релизе исходники также лежат в `Whirl-<version>-media-sources.zip`.
 - Вместе с FFmpeg идут другие библиотеки, каждая под своей лицензией.
 - Дополнения не входят в установщик; вы скачиваете их в настройках. Это yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), модели Real-ESRGAN (BSD-3-Clause) и 4xHFA2k от Philip Hofmann (CC BY 4.0, преобразовано в ncnn).
