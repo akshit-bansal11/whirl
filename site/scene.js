@@ -209,7 +209,9 @@ function renderer(canvas) {
       m.layers.forEach((range, i) => {
         // The two outer rings are not part of the resting wheel: each shows as it lifts off
         // the one below, so the tilted wheel is the flat one.
-        const shown = i < 2 ? 1 : clamp((p.lift[i] - p.lift[i - 1]) / 30);
+        // The third level lies within the second: it shows only once it is clear of it.
+        const gone = i < 2 ? 0 : p.lift[i] - p.lift[i - 1];
+        const shown = i < 2 ? 1 : clamp(i === 3 ? (gone - THICK) / 4 : gone / 30);
         if (!shown) return;
         gl.uniform1f(u.fade, p.a * shown);
         gl.uniform1f(u.lift, p.lift[i]);
