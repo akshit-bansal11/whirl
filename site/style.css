@@ -811,6 +811,8 @@ p {
 .metric-cell {
   display: flex;
   flex-direction: column-reverse;
+  /* From the top: the numbers stay on one line where a name takes two. */
+  justify-content: flex-end;
   background: var(--disc);
   padding: 18px 20px;
   margin: 0;
@@ -1185,4 +1187,28 @@ p {
 
 #private .privacy-list + .subtext {
   margin-top: 16px;
+}
+
+/* Wide screens: less empty room under the convert demo, and above the install steps, where the
+   wheel's box is empty around the wheel. */
+@media (min-width: 900px) {
+  .convert {
+    padding-bottom: 0;
+  }
+
+  .convert + .section {
+    padding-top: 40px;
+  }
+
+  #install .cta {
+    margin-bottom: 0;
+  }
+
+  #install .slot {
+    margin-top: -70px;
+  }
+
+  #install .status-line {
+    margin-top: -54px;
+  }
 }

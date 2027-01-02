@@ -127,7 +127,9 @@ vec3 rot(vec3 p) {
 void main() {
   vec3 q = rot(pos + vec3(0.0, 0.0, lift)) * rect.z;
   float w = rect.w - q.z;
-  gl_Position = vec4(2.0 * (rect.x * w + q.x * rect.w) / view.x - w, w - 2.0 * (rect.y * w + q.y * rect.w) / view.y, -q.z / rect.w * w, w);
+  // Depth runs from half the camera distance to one and a half: it has to go with 1 / w, or it is
+  // interpolated wrongly across a face and the faces behind show through as teeth.
+  gl_Position = vec4(2.0 * (rect.x * w + q.x * rect.w) / view.x - w, w - 2.0 * (rect.y * w + q.y * rect.w) / view.y, 2.0 * w - 1.5 * rect.w, w);
   n = rot(normal); col = colour; face = step(0.5, normal.z); flatPos = pos.xy; uv = pos.xy / 520.0 + 0.5;
 }`;
 const FRAG = `#version 300 es
@@ -267,7 +269,8 @@ export function startScene(o) {
       gl.draw(p, { x: mix(a.x, b.x, p.w), y: mix(a.y, b.y, p.w), size: mix(a.size, b.size, p.w) }, source, o.ring);
       o.canvas.dataset.frames = ++frames;
     }
-    o.layers.forEach((line, i) => line.classList.toggle("is-on", t >= 0.9 && t < 2 && (i === 0 || p.lift[i] > 25)));
+    // The third level is not drawn, so its line is never lit.
+    o.layers.forEach((line, i) => line.classList.toggle("is-on", t >= 0.9 && t < 2 && i < 3 && (i === 0 || p.lift[i] > 25)));
     const target = rect("files");
     o.cards.forEach((card, i) => {
       const c = cardPose(i, t);
