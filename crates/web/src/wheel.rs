@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use whirl_app::look::{self, Colours};
 use whirl_app::swipe::Swipe;
 use whirl_app::view::{Effect, Input, TimerId, View};
-use whirl_core::config::Look;
+use whirl_core::config::{IconWeight, Look};
 use whirl_core::convert::{Menu, extension};
 use whirl_core::defaults::defaults;
 use whirl_core::geometry::{C, page_marks};
@@ -39,6 +39,11 @@ pub enum Kind {
 
 pub struct Wheel {
     kind: Kind,
+    /// The kind it was made as.
+    born: Kind,
+    /// The look the page chose, and how many places the shortcut's wheel has.
+    look: Look,
+    places: Option<usize>,
     view: View,
     renderer: Renderer,
     surface: Option<Surface>,
@@ -119,6 +124,9 @@ impl Wheel {
     pub fn new(kind: Kind, mono: Vec<u8>, ui: Vec<u8>, now: Instant) -> Self {
         let mut wheel = Self {
             kind,
+            born: kind,
+            look: defaults().look(),
+            places: None,
             view: View::default(),
             renderer: Renderer::with_font_data(mono, ui),
             surface: None,
@@ -135,9 +143,7 @@ impl Wheel {
             dirty: true,
             pixels: Vec::new(),
         };
-        let cfg = defaults();
-        let look: Look = cfg.look();
-        wheel.renderer.set_look(&look);
+        wheel.renderer.set_look(&wheel.look);
         wheel.reset(now);
         wheel
     }
@@ -160,7 +166,21 @@ impl Wheel {
         self.next += 1;
         let session = match self.kind {
             Kind::Everyday => {
-                config_session(&defaults(), Context::Everyday, self.next, Mode::Hotkey)
+                let mut cfg = defaults();
+                // The first set cut to the places asked for, or filled from the others.
+                if let Some(places) = self.places {
+                    let spare: Vec<_> = cfg
+                        .sets
+                        .iter()
+                        .skip(1)
+                        .flat_map(|s| s.slots.clone())
+                        .collect();
+                    if let Some(first) = cfg.sets.first_mut() {
+                        first.slots.extend(spare);
+                        first.slots.truncate(places);
+                    }
+                }
+                config_session(&cfg, Context::Everyday, self.next, Mode::Hotkey)
             }
             Kind::Files => self.converter(),
         };
@@ -374,6 +394,25 @@ impl Wheel {
                 self.reset(now);
             }
             "close" => self.close(),
+            "home" => {
+                self.kind = self.born;
+                self.files.clear();
+                self.reset(now);
+            }
+            "look" => {
+                if let Some(icon) = command["icon"].as_u64() {
+                    self.look.icon_size = u16::try_from(icon.clamp(75, 150)).unwrap_or(100);
+                }
+                if command["weight"].is_string() {
+                    self.look.icon_weight = IconWeight::from(command["weight"].clone());
+                }
+                self.renderer.set_look(&self.look);
+                self.dirty = true;
+                if let Some(places) = command["places"].as_u64() {
+                    self.places = usize::try_from(places.clamp(4, 10)).ok();
+                    self.reset(now);
+                }
+            }
             "animate" => self.animate = flag("on"),
             "files" => {
                 let Some(files) = command["files"].as_array() else {
@@ -492,12 +531,25 @@ impl Wheel {
             (Some(_), Some(_)) => 2,
         };
         let page = state.set;
+        // The pieces on screen, each `[layer, a0, a1, r0, r1, colour, selected]`: angles in
+        // degrees from up, clockwise. The page's model is built from them.
+        let sectors: Vec<Value> = if self.view.model_session().is_some() {
+            let (slots, kids) = look::sectors(state);
+            let slots = slots.iter().map(|d| (0, d));
+            slots
+                .chain(kids.iter().map(|d| (1, d)))
+                .map(|(layer, d)| json!([layer, d.a.0, d.a.1, d.r.0, d.r.1, d.hue, d.selected]))
+                .collect()
+        } else {
+            Vec::new()
+        };
         json!({
             "open": self.is_open(),
             "page": page,
             "pages": pages,
             "selected": selected,
             "level": level,
+            "sectors": sectors,
             "announcement": self.said,
             "pick": self.pick.take().map(|(id, label)| json!({"id": id, "label": label})),
         })

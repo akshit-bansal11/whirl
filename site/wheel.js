@@ -225,6 +225,18 @@ export async function createWheel(canvas, options = {}) {
     close: () => void send({ t: "close" }),
     page: (index) => void send({ t: "page", index }),
     reset: () => void send({ t: "reset" }),
+    // The wheel it was made as, after it has held files.
+    home: () => void send({ t: "home" }),
+    // { icon, weight, places }: the app's own settings. Any subset.
+    setLook: (look) => void send({ t: "look", ...look }),
+    // A press at a place in the wheel's 520 units, as a pointer on the canvas would.
+    press(x, y) {
+      if (!current.open) return void send({ t: "reset" });
+      send({ t: "pointer", x, y });
+      send({ t: "press", x, y });
+    },
+    release: () => void send({ t: "release" }),
+    leave: () => void send({ t: "left" }),
     setFiles: (files) => void setFiles(files),
     // Rests the pointer at a place of the wheel, in its 520 units.
     point: (x, y) => void send({ t: "pointer", x, y }),
