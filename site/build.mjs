@@ -30,7 +30,7 @@ function icon(name, id) {
   const filled = [...fills.matchAll(/"([^"]*)"/g)].map((m) => `<path class="fill" d="${m[1]}"/>`).join("");
   return `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><g${id ? ` id="${id}"` : ""}><path d="${lines}"/>${filled}</g></svg>`;
 }
-const ICONS = ["image", "docs", "video", "music", "captions", "file", "files", "table", "archive", "book", "box", "pencil", "grid-list", "apps", "layers", "text", "expand", "link"];
+const ICONS = ["image", "docs", "video", "music", "captions", "file", "files", "table", "archive", "book", "box", "pencil-sparkle", "grid-list", "apps", "layers", "text", "expand", "link"];
 const GROUPS = { pictures: "image", pdf: "docs", video: "video", audio: "music", subtitles: "captions", docs: "file", sheets: "table", archives: "archive", ebooks: "book", more: "box" };
 
 // The newest published release, or null. Never a made-up version.
