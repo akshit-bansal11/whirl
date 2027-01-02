@@ -485,9 +485,7 @@ fn point_elsewhere(data: &[u8], alias: &[u8]) -> Vec<u8> {
         let (one, after) = rest.split_at(size);
         let name = &one[4..8];
         let body = match name {
-            b"moov" | b"trak" | b"mdia" | b"minf" | b"dinf" => {
-                point_elsewhere(&one[8..], alias)
-            }
+            b"moov" | b"trak" | b"mdia" | b"minf" | b"dinf" => point_elsewhere(&one[8..], alias),
             // Version, flags and a count of one, then the entry.
             b"dref" => [&[0, 0, 0, 0, 0, 0, 0, 1][..], alias].concat(),
             _ => one[8..].to_vec(),

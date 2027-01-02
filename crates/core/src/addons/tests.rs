@@ -15,11 +15,7 @@ const fn pinned(url: &'static str, name: &'static str) -> Download {
     }
 }
 
-const fn entry(
-    id: &'static str,
-    needs: Option<&'static str>,
-    files: &'static [Download],
-) -> AddOn {
+const fn entry(id: &'static str, needs: Option<&'static str>, files: &'static [Download]) -> AddOn {
     AddOn {
         id,
         group: Group::Upscaling,

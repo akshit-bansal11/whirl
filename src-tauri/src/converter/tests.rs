@@ -7,8 +7,7 @@ use std::thread;
 use std::time::Instant;
 
 use whirl_app::converter::{
-    BROKEN, CANCELLED, EXE, LINE_LIMIT, Run, STAGING_PREFIX, STOPPED, Watch, groups, length,
-    owner,
+    BROKEN, CANCELLED, EXE, LINE_LIMIT, Run, STAGING_PREFIX, STOPPED, Watch, groups, length, owner,
 };
 use windows::Win32::Foundation::E_ABORT;
 
@@ -167,9 +166,7 @@ fn two_done_then(rest: &str) -> String {
 fn only_the_program_beside_this_one_is_found() {
     let beside = std::env::current_exe().ok();
     let beside = beside.as_deref().and_then(Path::parent);
-    assert!(
-        find().is_none_or(|exe| exe.parent() == beside && exe.ends_with(format!("{EXE}.exe")))
-    );
+    assert!(find().is_none_or(|exe| exe.parent() == beside && exe.ends_with(format!("{EXE}.exe"))));
 }
 
 fn assert_two_saved(dir: &Temp, outcome: &Outcome) {
@@ -353,9 +350,8 @@ fn staging_is_gone_after_cancel() {
 fn the_drawing_is_timed_from_when_the_fonts_are_read() {
     let dir = Temp::new("feed-times");
     // A script in place of the converter; a ping waits one second less than its count.
-    let script = |name: &str, lines: &str| {
-        dir.file(name, format!("@echo off\r\n{lines}\r\n").as_bytes())
-    };
+    let script =
+        |name: &str, lines: &str| dir.file(name, format!("@echo off\r\n{lines}\r\n").as_bytes());
     let wait = |seconds: u32| format!("ping -n {} 127.0.0.1 >nul", seconds + 1);
     let said = r#"echo {"event":"drawing"}>&2"#;
     let run = |program: &Path, limit: u64, drawing: u64| {
