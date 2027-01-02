@@ -78,7 +78,7 @@ only "the desktop manifest" crates/desktop/Cargo.toml "linux mac audit"
 only "upscaling" e2e/upscale-a.ps1 "upscale smoke"
 only "the converter" crates/convert/src/a.rs "core linux mac shell convert intel smoke"
 only "the media build" media-build/a.sh "convert intel macpack linpack"
-only "a shared crate" crates/app/src/a.rs "core linux mac shell smoke"
+only "a shared crate" crates/app/src/a.rs "core linux mac shell site smoke"
 mkdir -p crates/desktop/src/linux crates/desktop/src/mac scripts/mac src-tauri
 echo mixed >> crates/desktop/src/linux/b.rs
 echo mixed >> crates/desktop/src/mac/b.rs
