@@ -65,7 +65,8 @@ const ogSize = social ? `<meta property="og:image:width" content="${social.readU
   `<meta property="og:image:height" content="${social.readUInt32BE(20)}">` : "";
 const touchIcon = existsSync(dir + "img/apple-touch-icon.png");
 
-const url = (lang) => base + (lang === "en" ? "" : lang + "/");
+// The one address search engines are told, wherever this build is served.
+const url = (lang) => facts.canonical + (lang === "en" ? "" : lang + "/");
 const rel = release();
 // The host's build has asked GitHub: no release here is a wrong answer, not news.
 if (process.env.VERCEL && !rel) throw new Error("no release in GitHub's answer");
@@ -141,7 +142,7 @@ for (const lang of langs) {
   // The 404 page is served at any depth, so its links start at the base path.
   Object.assign(vars, styled(basePath));
   writeFileSync(out + "404.html", fill(read("404.template.html")).replace(/href="\.\//g, `href="${basePath}`));
-  writeFileSync(out + "robots.txt", `User-agent: *\nAllow: /\nSitemap: ${base}sitemap.xml\n`);
+  writeFileSync(out + "robots.txt", `User-agent: *\nAllow: /\nSitemap: ${facts.canonical}sitemap.xml\n`);
   writeFileSync(out + "sitemap.xml",
     `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
     langs.map((l) => `  <url><loc>${url(l)}</loc></url>\n`).join("") + "</urlset>\n");
