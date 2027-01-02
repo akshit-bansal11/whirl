@@ -3,8 +3,8 @@
 ## Tools
 
 - Windows 10 (version 1607 or later) or 11, 64-bit.
-- Rust, stable, with `rustfmt` and `clippy`. `rust-toolchain.toml` selects them.
-- Node 24 for `e2e/smoke.mjs` and for the website in `site/`.
+- Rust, with `rustfmt` and `clippy`. `rust-toolchain.toml` fixes the version and selects them.
+- Node 26 for `e2e/smoke.mjs` and for the website in `site/`.
 - The installer needs NSIS; `installer/get-nsis.ps1` fetches it.
 - `whirl-media.exe` is cross-compiled on Linux by `media-build/build.sh`. You can take the `whirl-media` artifact of a CI run instead of building it.
 

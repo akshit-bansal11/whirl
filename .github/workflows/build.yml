@@ -29,15 +29,14 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-        with:
-          components: clippy
+      # The version, targets and components of rust-toolchain.toml.
+      - run: rustup toolchain install
 
       # What ships from a tag is built from nothing.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         with:
-          save-if: ${{ github.ref == 'refs/heads/next' || github.ref == 'refs/heads/wheel-ten' }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.head_ref == 'dev' }}
           shared-key: smoke-release
           cache-on-failure: true
 

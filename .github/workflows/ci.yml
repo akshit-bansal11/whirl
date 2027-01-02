@@ -1,10 +1,11 @@
 name: CI
 
 on:
-  # next runs as a push, so that its caches are ones pull requests into it can read. The pull
-  # request from next into main then does nothing heavy: the push run of the same commit decides.
+  # Work is pushed to dev, which has a pull request into main: that run tests each push once, the
+  # whole of it, and reports ci-ok where main requires it. A push to dev alone starts nothing.
+  # A push to main saves the caches that pull requests into it start from.
   push:
-    branches: [main, next]
+    branches: [main]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   # release.yml runs all of this as its quality gate.
@@ -16,9 +17,9 @@ permissions:
 concurrency:
   # The caller's name keeps a release apart from CI, and a release is never cancelled.
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  # Nor is a running run of next or main: merges come faster than a run ends, and none would finish.
-  # Only the newest of the waiting ones is kept.
-  cancel-in-progress: ${{ github.workflow == 'CI' && github.ref != 'refs/heads/next' && github.ref != 'refs/heads/main' }}
+  # Nor is a running run of main or of dev's pull request: pushes come faster than a run ends, and
+  # none would finish. Only the newest of the waiting ones is kept.
+  cancel-in-progress: ${{ github.workflow == 'CI' && github.ref != 'refs/heads/main' && github.head_ref != 'dev' }}
 
 env:
   CARGO_PROFILE_DEV_DEBUG: "0"
@@ -27,9 +28,6 @@ env:
 jobs:
   changes:
     name: changes
-    # Skipped, and with it all that needs it, on the pull request from next into main.
-    # A draft of the branches of the new wheel has the lane of fast.yml instead.
-    if: ${{ !(github.event.pull_request.draft && contains('wheel-ten library-icons icon-motion wheel-editor', github.head_ref)) && !(github.event_name == 'pull_request' && github.head_ref == 'next' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -98,13 +96,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-        with:
-          components: clippy, rustfmt
+      # The version, targets and components of rust-toolchain.toml.
+      - run: rustup toolchain install
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/next' }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.head_ref == 'dev' }}
 
       - name: Format check
         if: matrix.os == 'ubuntu-latest'
@@ -135,13 +132,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-        with:
-          components: clippy
+      # The version, targets and components of rust-toolchain.toml.
+      - run: rustup toolchain install
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/next' }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.head_ref == 'dev' }}
           shared-key: macos
 
       - name: Clippy (whirl-core)
@@ -187,13 +183,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-        with:
-          components: clippy
+      # The version, targets and components of rust-toolchain.toml.
+      - run: rustup toolchain install
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/next' }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.head_ref == 'dev' }}
 
       - name: Clippy (whirl-desktop)
         if: ${{ !cancelled() && needs.changes.outputs.mac == 'true' }}
@@ -270,14 +265,11 @@ jobs:
         run: |
           cargo build --locked --release -p whirl-convert
           echo "converter bytes, this commit: $(stat -f %z target/release/whirl-convert)"
-          git fetch -q --depth=1 origin next
+          git fetch -q --depth=1 origin main
           git worktree add -q ../base FETCH_HEAD
+          cp rust-toolchain.toml ../base/
           (cd ../base && CARGO_TARGET_DIR="$PWD/../size-base" cargo build --locked --release -p whirl-convert)
-          echo "converter bytes, next $(git rev-parse --short FETCH_HEAD): $(stat -f %z ../size-base/release/whirl-convert)"
-          git fetch -q --depth=1 origin convert-mac
-          git -C ../base checkout -q --detach "$(git rev-parse FETCH_HEAD)"
-          (cd ../base && CARGO_TARGET_DIR="$PWD/../size-base" cargo build --locked --release -p whirl-convert)
-          echo "converter bytes, convert-mac $(git rev-parse --short FETCH_HEAD): $(stat -f %z ../size-base/release/whirl-convert)"
+          echo "converter bytes, main $(git rev-parse --short FETCH_HEAD): $(stat -f %z ../size-base/release/whirl-convert)"
 
   # The wheel painter of the other systems. Its run on macOS is in the macos job.
   render:
@@ -295,13 +287,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-        with:
-          components: clippy
+      # The version, targets and components of rust-toolchain.toml.
+      - run: rustup toolchain install
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/next' }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.head_ref == 'dev' }}
 
       # The languages the pictures are drawn in.
       - name: Fonts
@@ -374,13 +365,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-        with:
-          components: clippy
+      # The version, targets and components of rust-toolchain.toml.
+      - run: rustup toolchain install
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/next' }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.head_ref == 'dev' }}
           shared-key: convert
 
       - name: Clippy
@@ -425,13 +415,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-        with:
-          components: clippy
+      # The version, targets and components of rust-toolchain.toml.
+      - run: rustup toolchain install
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/next' }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.head_ref == 'dev' }}
           shared-key: convert
 
       - name: Fetch whirl-media.exe
@@ -482,13 +471,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-        with:
-          components: clippy
+      # The version, targets and components of rust-toolchain.toml.
+      - run: rustup toolchain install
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/next' }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.head_ref == 'dev' }}
           shared-key: convert-unix
 
       - name: Fetch whirl-media
@@ -590,10 +578,11 @@ jobs:
           size() { wc -c < "$1" | tr -d ' '; }
           cargo build --locked --release -p whirl-convert
           echo "converter bytes, this commit: $(size target/release/whirl-convert)"
-          git fetch -q --depth=1 origin next
+          git fetch -q --depth=1 origin main
           git worktree add -q ../base FETCH_HEAD
+          cp rust-toolchain.toml ../base/
           (cd ../base && CARGO_TARGET_DIR="$PWD/../size-base" cargo build --locked --release -p whirl-convert)
-          echo "converter bytes, next $(git rev-parse --short FETCH_HEAD): $(size ../size-base/release/whirl-convert)"
+          echo "converter bytes, main $(git rev-parse --short FETCH_HEAD): $(size ../size-base/release/whirl-convert)"
 
   audit:
     name: audit
@@ -606,12 +595,14 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      # The version, targets and components of rust-toolchain.toml.
+      - run: rustup toolchain install
 
       - name: Install cargo-deny and cargo-audit
         uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
-          tool: cargo-deny,cargo-audit
+          # Fixed, so that a new release cannot turn CI red by itself. To raise one, change it here.
+          tool: cargo-deny@0.22.3,cargo-audit@0.23.0
 
       - name: cargo deny check
         run: cargo deny check
@@ -643,13 +634,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-        with:
-          components: clippy, rustfmt
+      # The version, targets and components of rust-toolchain.toml.
+      - run: rustup toolchain install
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/next' }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.head_ref == 'dev' }}
 
       # The core job is skipped when only the shell changes.
       - name: Format check
@@ -742,11 +732,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      # The version, targets and components of rust-toolchain.toml.
+      - run: rustup toolchain install
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/next' }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.head_ref == 'dev' }}
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -790,11 +781,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      # The version, targets and components of rust-toolchain.toml.
+      - run: rustup toolchain install
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/next' }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.head_ref == 'dev' }}
 
       - name: Build
         run: cargo build --locked --release -p whirl-shell-test
@@ -821,11 +813,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      # The version, targets and components of rust-toolchain.toml.
+      - run: rustup toolchain install
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/next' }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.head_ref == 'dev' }}
           shared-key: upscale
           cache-on-failure: true
 
@@ -859,11 +852,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      # The version, targets and components of rust-toolchain.toml.
+      - run: rustup toolchain install
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/next' }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.head_ref == 'dev' }}
           shared-key: upscale-${{ matrix.os }}
           cache-on-failure: true
 
@@ -901,7 +895,12 @@ jobs:
       - name: Compiler
         run: dnf install -y -q gcc
 
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      # The image has no rustup. The toolchain is that of rust-toolchain.toml.
+      - name: Rust
+        run: |
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          "$HOME/.cargo/bin/rustup" toolchain install
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
       - name: Tests of what is offered
         run: cargo test --locked -p whirl-convert -- --nocapture exactly_when
@@ -923,13 +922,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-        with:
-          components: clippy
+      # The version, targets and components of rust-toolchain.toml.
+      - run: rustup toolchain install
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/next' }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.head_ref == 'dev' }}
 
       - name: Clippy (whirl-desktop)
         run: cargo clippy --locked -p whirl-desktop --all-targets --features e2e -- -D warnings
@@ -1012,8 +1010,9 @@ jobs:
 
       - name: Build
         run: |
-          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
           . "$HOME/.cargo/env"
+          rustup toolchain install
           cargo build --locked --release -p whirl-desktop -p whirl-convert --features whirl-desktop/e2e --bins
 
       - name: Build the mouse for KWin
@@ -1021,6 +1020,8 @@ jobs:
         working-directory: .tmp/trial/trials/linux
         run: |
           . "$HOME/.cargo/env"
+          # The trial's own file names another toolchain.
+          cp "$GITHUB_WORKSPACE/rust-toolchain.toml" "$GITHUB_WORKSPACE/.tmp/trial/"
           cargo build --release --bin wl
 
       - name: Drive the app
@@ -1101,22 +1102,12 @@ jobs:
           bash scripts/release.sh title "$title"
 
   ci-ok:
-    # On the pull request from next into main another name, so that the required "ci-ok" can only be
-    # the one of the push run.
-    name: ${{ (github.event_name == 'pull_request' && github.head_ref == 'next' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository) && 'NOT TESTED HERE, the push run of next decides' || 'ci-ok' }}
+    name: ci-ok
     if: always()
     needs: [changes, secrets, core, macos, mac-app, render, ffmpeg, media-unix, linux-app, linux-desktops, convert, convert-unix, convert-oldest, convert-media, audit, shell, link-media, links, shell-lite, site, smoke, installer, installer-macos, installer-linux, checks, upscale, upscale-unix]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      # So that the skipped jobs of this run are not read as a green next.
-      - name: The push run of next decides
-        if: github.event_name == 'pull_request' && github.head_ref == 'next' && github.base_ref == 'main'
-        run: |
-          text="Nothing was built or tested in this run. The result of next is in the push run of commit ${{ github.event.pull_request.head.sha }}."
-          echo "::notice::$text"
-          echo "## $text" >> "$GITHUB_STEP_SUMMARY"
-
       - name: Every job passed
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}

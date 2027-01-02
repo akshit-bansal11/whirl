@@ -16,7 +16,7 @@ permissions:
 concurrency:
   # A release calls this through ci.yml, and a release is never cancelled.
   group: smoke-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.workflow != 'Release' && github.ref != 'refs/heads/next' }}
+  cancel-in-progress: ${{ github.workflow != 'Release' && github.ref != 'refs/heads/main' && github.head_ref != 'dev' }}
 
 # The test jobs trade exe speed for build time. Cargo.toml keeps the real release profile.
 jobs:
@@ -31,11 +31,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      # The version, targets and components of rust-toolchain.toml.
+      - run: rustup toolchain install
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/next' }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.head_ref == 'dev' }}
           shared-key: smoke-test
           cache-on-failure: true
 
@@ -93,11 +94,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      # The version, targets and components of rust-toolchain.toml.
+      - run: rustup toolchain install
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/next' }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.head_ref == 'dev' }}
           shared-key: smoke-test
           cache-on-failure: true
 
@@ -136,11 +138,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      # The version, targets and components of rust-toolchain.toml.
+      - run: rustup toolchain install
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/next' }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.head_ref == 'dev' }}
           shared-key: smoke-test
           cache-on-failure: true
 
@@ -180,11 +183,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      # The version, targets and components of rust-toolchain.toml.
+      - run: rustup toolchain install
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/next' }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.head_ref == 'dev' }}
           shared-key: smoke-test
           cache-on-failure: true
 

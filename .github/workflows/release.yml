@@ -86,7 +86,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      # The version, targets and components of rust-toolchain.toml.
+      - run: rustup toolchain install
 
       # The program that drives the check, built before the key is anywhere near.
       - name: Build the driver

@@ -46,7 +46,7 @@ echo text > 'installer/é.nsi'
 commit name
 expect "a name that is not ASCII" build=true CI "$moved"
 expect "a release turns everything on" site=true Release HEAD
-HEAD_REF=next expect "next turns everything on" site=true CI HEAD
+HEAD_REF=dev expect "dev turns everything on" site=true CI HEAD
 mkdir -p crates/desktop
 echo text > crates/desktop/a.rs
 commit desktop

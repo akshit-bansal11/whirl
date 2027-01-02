@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Which parts of CI a change needs, as name=true|false lines. Usage: changes.sh <base commit>
 # WORKFLOW is the running workflow's name: any but CI (a release calls ci.yml as its gate) turns
-# every part on, as do next, main and a file no pattern knows.
+# every part on, as do dev, main and a file no pattern knows.
 set -euo pipefail
 
 # Plain names for non-ASCII files, and both names of a moved one.
@@ -9,10 +9,10 @@ if ! files=$(git -c core.quotePath=off diff --no-renames --name-only "${1:-}" HE
   files=$(git -c core.quotePath=off ls-files)
 fi
 
-# Every part runs on next and main, and for a file that nothing below knows.
+# Every part runs on dev and main, and for a file that nothing below knows.
 known='^(crates/(app|convert|core|desktop|render|shell-test)/|src-tauri/|media-build/|installer/|e2e/|site/|assets/brand/|docs/|scripts/|\.cargo/|\.github/|Cargo\.|deny\.toml|rust-toolchain|about\.(toml|hbs)$|LICENSE|[^/]*\.md$)'
 all=false
-case " ${GITHUB_HEAD_REF:-} ${GITHUB_REF_NAME:-} " in *' next '* | *' main '*) all=true ;; esac
+case " ${GITHUB_HEAD_REF:-} ${GITHUB_REF_NAME:-} " in *' dev '* | *' main '*) all=true ;; esac
 if [ "${WORKFLOW:-CI}" != CI ] || grep -qvE "$known|^$" <<<"$files"; then
   all=true
 fi
