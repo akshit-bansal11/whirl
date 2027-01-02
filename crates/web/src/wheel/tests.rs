@@ -157,3 +157,14 @@ fn the_kept_menus_are_the_converters() {
         panic!("crates/web/src/menus.json is not what the converter says");
     }
 }
+
+#[test]
+fn the_page_chooses_how_many_places() {
+    let now = Instant::now();
+    let mut wheel = wheel(Kind::Everyday, now);
+    for places in [4, 10] {
+        assert!(wheel.command(&json!({"t": "look", "places": places}), now));
+        let sectors = state(&mut wheel)["sectors"].as_array().map(Vec::len);
+        assert_eq!(sectors, Some(places));
+    }
+}

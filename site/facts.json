@@ -12,7 +12,10 @@
     "disc": "#1d1d1f",
     "hub": "#060607",
     "text": "#f4f4f5",
-    "sub": "#a5a5ab",
+    "sub": "#c4c4ca",
+    "paper": "#e9ebef",
+    "ink": "#141519",
+    "inkSub": "#43454d",
     "hues": [
       "#f2b632",
       "#35c3cf",

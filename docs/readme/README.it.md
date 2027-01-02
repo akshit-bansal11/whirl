@@ -1,4 +1,4 @@
-<!-- source: sha256:ebf32806f9a9 -->
+<!-- source: sha256:eed3b10c8cc1 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Un menu circolare per Windows, macOS e Linux che si apre al puntatore del mouse: apri app, esegui comandi, agisci sul testo selezionato e converti file.</p>
@@ -176,6 +176,7 @@ Una stella, una segnalazione di bug o parlarne con qualcuno aiuta altrettanto.
 ## Riconoscimenti
 
 - Le icone vengono dalla libreria di icone del progetto, con licenza MIT.
+- Il testo del sito è composto in [Archivo](https://github.com/Omnibus-Type/Archivo), con la SIL Open Font License 1.1 ([testo](../../site/fonts/LICENSE-Archivo.txt)).
 - Il convertitore usa [FFmpeg](https://ffmpeg.org), senza modifiche, sotto la GNU Lesser General Public License, versione 2.1 o successiva. Il codice sorgente è [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz) e ogni release include i sorgenti in `Whirl-<version>-media-sources.zip`.
 - FFmpeg include altre librerie, ognuna con la propria licenza.
 - I componenti aggiuntivi non fanno parte del programma di installazione; li scarichi in Impostazioni. Sono yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), i modelli Real-ESRGAN (BSD-3-Clause) e 4xHFA2k di Philip Hofmann (CC BY 4.0, convertito in ncnn).

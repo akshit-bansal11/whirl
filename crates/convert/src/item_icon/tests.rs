@@ -271,8 +271,9 @@ fn ask_app(target: &std::path::Path) -> Result<Vec<u8>, Error> {
 
 #[test]
 fn a_server_on_loopback_sees_no_connection() {
-    // A control first: a UNC path that is opened does show up.
-    let opened = std::fs::metadata(r"\\localhost\C$\Windows");
+    // A control first: a UNC path that is opened does show up. The file stays open while Windows
+    // is asked, or an idle connection can be dropped before PowerShell has started.
+    let opened = std::fs::File::open(r"\\localhost\C$\Windows\System32\notepad.exe");
     let servers = smb_servers();
     assert!(
         servers.contains("localhost"),

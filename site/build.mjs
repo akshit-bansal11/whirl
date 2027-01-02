@@ -45,7 +45,7 @@ mkdirSync(out + "img", { recursive: true });
 
 const css = read("style.css").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s+/gm, "");
 // The scripts have no multi-line strings, so trimming lines is safe.
-for (const name of ["app.js", "scene.js", "wheel.js"]) {
+for (const name of ["app.js", "ui.js", "stage.js", "wheel.js"]) {
   writeFileSync(out + name, read(name).split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("//")).join("\n") + "\n");
 }
 // The real wheel: scripts/site/wasm.sh builds it before this runs.
@@ -53,6 +53,8 @@ if (!existsSync(dir + ".wasm/wheel.wasm")) throw new Error("no site/.wasm/wheel.
 cpSync(dir + ".wasm/wheel.wasm", out + "wheel.wasm");
 cpSync(dir + ".wasm/wheel.png", out + "img/wheel.png");
 cpSync(dir + "fonts", out + "fonts", { recursive: true });
+// The fine grain of the ground, fixed by its seed, against banding in the light.
+writeFileSync(out + "grain.svg", `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="7" stitchTiles="stitch"/></filter><rect width="160" height="160" filter="url(#n)" opacity=".06"/></svg>\n`);
 const favicon = readFileSync(dir + "../assets/brand/whirl/icon.svg", "utf8");
 writeFileSync(out + "favicon.svg", favicon);
 for (const img of ["settings.png", "settings-narrow.png", "social.png", "apple-touch-icon.png"]) if (existsSync(dir + "img/" + img)) cpSync(dir + "img/" + img, out + "img/" + img);
@@ -98,12 +100,16 @@ for (const lang of langs) {
     offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
     ...(rel ? { softwareVersion: rel.version, downloadUrl: rel.url } : {}),
   });
-  const csp = () =>
-    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src ${sha(css)}; img-src 'self'; connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">`;
+  // The style names its fonts and grain from where the page is, so each place has its own hash.
+  const styled = (root) => {
+    const sheet = css.replaceAll("__ROOT__", root);
+    return { "build.css": sheet, "build.csp": csp(sheet) };
+  };
+  const csp = (sheet) =>
+    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src ${sha(sheet)}; img-src 'self'; connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">`;
   const vars = {
     "build.lang": lang,
-    "build.csp": csp(),
-    "build.css": css,
+    ...styled(prefix),
     "build.jsonLd": jsonLd,
     "build.canonical": url(lang),
     "build.hreflangs": langs.map((l) => `<link rel="alternate" hreflang="${l}" href="${url(l)}">`).join("") +
@@ -133,6 +139,7 @@ for (const lang of langs) {
 
   if (lang !== "en") continue;
   // The 404 page is served at any depth, so its links start at the base path.
+  Object.assign(vars, styled(basePath));
   writeFileSync(out + "404.html", fill(read("404.template.html")).replace(/href="\.\//g, `href="${basePath}`));
   writeFileSync(out + "robots.txt", `User-agent: *\nAllow: /\nSitemap: ${base}sitemap.xml\n`);
   writeFileSync(out + "sitemap.xml",

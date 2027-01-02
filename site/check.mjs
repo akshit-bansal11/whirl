@@ -10,7 +10,7 @@ const read = (p) => readFileSync(dir + p, "utf8");
 const problems = [];
 const fail = (m) => problems.push(m);
 const facts = JSON.parse(read("facts.json"));
-const sources = ["template.html", "404.template.html", "app.js", "scene.js", "build.mjs"].map((p) => [p, read(p)]);
+const sources = ["template.html", "404.template.html", "app.js", "ui.js", "stage.js", "build.mjs"].map((p) => [p, read(p)]);
 const all = sources.map(([, s]) => s).join("\n");
 
 // out/ is what gets uploaded and deployed: this check only reads it, and proves that at the end.
@@ -43,7 +43,7 @@ const leaves = (o, p = "") => Object.entries(o).flatMap(([k, v]) => (typeof v ==
 const used = new Set([
   ...[...all.matchAll(/\{\{([\w.]+)\}\}/g)].map((m) => m[1]).filter((k) => !/^(build|facts|release)\./.test(k)),
   ...[...all.matchAll(/\bL\(([^()]*(?:\([^()]*\))?[^()]*)\)/g)].flatMap((m) => [...m[1].matchAll(/"([a-z]+\.[\w.]+)"/gi)].map((x) => x[1])),
-  ...[...(read("app.js") + read("scene.js")).matchAll(/"(ui\.\w+)"/g)].map((m) => "app." + m[1]),
+  ...[...(read("app.js") + read("ui.js")).matchAll(/"(ui\.\w+)"/g)].map((m) => "app." + m[1]),
   // build.mjs picks these four by name.
   ...["installer", "installed", "memory", "openTime"].map((k) => `light.${k}Label`),
 ]);
@@ -61,9 +61,9 @@ for (const f of readdirSync(dir + "i18n")) {
 for (const [name, src] of sources.slice(0, 2)) {
   const bare = src.replace(/<!--[\s\S]*?-->/g, "").replace(/<(style|script)\b[\s\S]*?<\/\1>/g, "").replace(/\{\{[\w.]+\}\}/g, "");
   for (const m of bare.matchAll(/>([^<>]*\p{L}[^<>]*)</gu)) fail(`${name}: hard-coded text "${m[1].trim()}"`);
-  for (const m of src.matchAll(/\s(aria-label|alt|title|placeholder)="(?!\{\{)([^"]*)"/g)) fail(`${name}: hard-coded ${m[1]} "${m[2]}"`);
+  for (const m of src.matchAll(/\s(aria-label|alt|title|placeholder)="(?!\{\{)([^"]+)"/g)) fail(`${name}: hard-coded ${m[1]} "${m[2]}"`);
 }
-for (const name of ["app.js", "scene.js"]) for (const m of read(name).matchAll(/(textContent|placeholder|title|ariaLabel)\s*=\s*(["'`])[^"'`]*\p{L}[^"'`]*\2/gu)) fail(`${name}: hard-coded text: ${m[0]}`);
+for (const name of ["app.js", "ui.js", "stage.js"]) for (const m of read(name).matchAll(/(textContent|placeholder|title|ariaLabel)\s*=\s*(["'`])[^"'`]*\p{L}[^"'`]*\2/gu)) fail(`${name}: hard-coded text: ${m[0]}`);
 
 // The built pages: tags, ids, links, CSP hashes.
 const pages = readdirSync(dir + "out", { recursive: true }).map(String).filter((p) => p.endsWith(".html"));
@@ -101,43 +101,54 @@ for (const page of pages) {
   }
 }
 
+// The eight scenes and what the stage reads from the page.
+const index = read("out/index.html");
+const scenes = [...index.matchAll(/data-scene="(\w+)"/g)].map((m) => m[1]).join(" ");
+if (scenes !== "hero parts file formats settings light install questions") fail(`scenes: ${scenes}`);
+if ((index.match(/ data-anchor/g) ?? []).length < 6) fail("anchors are missing");
+if ([...index.matchAll(/data-part-line="(\d)"/g)].map((m) => m[1]).join("") !== "012") fail("part lines are not 0, 1, 2");
+
 // Budgets. The first view is what is loaded before the wheel's own program (wheel.wasm).
 const size = (p) => statSync(dir + "out/" + p).size;
 const scripts = readdirSync(dir + "out").filter((p) => p.endsWith(".js"));
-for (const p of ["app.js", "scene.js", "wheel.js"]) if (!scripts.includes(p)) fail(`not built: ${p}`);
+for (const p of ["app.js", "ui.js", "stage.js", "wheel.js"]) if (!scripts.includes(p)) fail(`not built: ${p}`);
 const own = scripts.reduce((n, p) => n + size(p), 0);
-const first = size("index.html") + size("favicon.svg") + own + (existsSync(dir + "out/img/wheel.png") ? size("img/wheel.png") : 0);
+const fontBytes = size("fonts/Archivo-latin.woff2");
+if (fontBytes > 90 * 1024) fail(`page fonts over 90 KB: ${fontBytes}`);
+const first = size("index.html") + size("favicon.svg") + size("grain.svg") + fontBytes + own + (existsSync(dir + "out/img/wheel.png") ? size("img/wheel.png") : 0);
 console.log(`first view ${first} bytes, scripts ${own} bytes, text strings ${en.length}`);
-if (first > 180 * 1024) fail(`first view over 180 KB: ${first}`);
-if (own > 60 * 1024) fail(`scripts over 60 KB: ${own}`);
+if (first > 250 * 1024) fail(`first view over 250 KB: ${first}`);
+if (own > 100 * 1024) fail(`scripts over 100 KB: ${own}`);
 
-// The 3D maths, which needs no browser.
-const { pose, project, mesh, sceneAt, flying, solidity } = await import("./scene.js");
-const rect = { x: 700, y: 450, size: 480 };
-for (const narrow of [false, true]) {
-  const rest = pose(0, narrow);
-  for (const [x, y] of [[-260, -260], [260, -260], [260, 260], [-260, 260]]) {
-    const [px, py] = project([x, y, 0], rest, rect, 900);
-    const off = Math.hypot(px - rect.x - (x / 520) * rect.size, py - rect.y - (y / 520) * rect.size);
-    if (off > 0.5) fail(`pose 0: corner ${x},${y} is ${off.toFixed(2)} px off the canvas`);
+// The stage's maths. A point on a piece, projected and hit by a ray through it, is that piece.
+const stage = await import("./stage.js");
+const piece = (layer, place, a0, a1, r0, r1, z) => ({ layer, place, a0, a1, r0, r1, z });
+for (let n = 0; n < 50; n++) {
+  const view = { x: 300 + n * 13, y: 200 + n * 7, k: 0.6 + (n % 7) * 0.2, d: 1800, m: stage.rotation((n % 11) * 7 - 10, (n % 9) * 12 - 48, n * 37) };
+  const places = 4 + (n % 7), width = 360 / places, place = n % places, z = (n % 5) * 20;
+  const ring = Array.from({ length: places }, (_, i) => piece(1, i, (i - 0.5) * width, (i + 0.5) * width, 66, 171, i === place ? z : 0));
+  const a = (place * width * Math.PI) / 180, want = [120 * Math.sin(a), -120 * Math.cos(a)];
+  const [sx, sy] = stage.project([...want, z], view);
+  const hit = stage.cast(stage.ray(sx, sy, view), ring);
+  if (!hit || hit.place !== place || Math.hypot(hit.u - 260 - want[0], hit.v - 260 - want[1]) > 0.01) {
+    fail(`ray casting: pose ${n} wants place ${place}, got ${JSON.stringify(hit)}`);
   }
-  // No jump anywhere, scene borders included.
-  const values = (p) => [p.rx, p.rz, p.s * 100, ...p.lift, p.a * 100];
-  for (let t = 0.001; t <= 7; t += 0.001) {
-    const was = values(pose(t - 0.001, narrow));
-    if (values(pose(t, narrow)).some((v, i) => Math.abs(v - was[i]) > 2)) { fail(`pose jumps at ${t.toFixed(3)}`); break; }
-  }
-  for (const border of [1, 2, 3, 4, 5, 6]) if (values(pose(border - 1e-7, narrow)).some((v, i) => Math.abs(v - values(pose(border + 1e-7, narrow))[i]) > 0.01)) fail(`pose jumps at scene ${border}`);
 }
-// The same scroll gives the same pose, whichever way it was reached.
-const down = [0, 0.5, 1.5, 4.7, 6].map((t) => JSON.stringify(pose(t)));
-const up = [6, 4.7, 1.5, 0.5, 0].map((t) => JSON.stringify(pose(t))).reverse();
-if (down.join() !== up.join()) fail("scrolling back gives another pose");
-// Where the flat canvas takes over, the wheel must be flat.
-for (const t of [0, 0.12, 2, 5.97, 6]) if (solidity(pose(t)) !== 0 || flying(t)) fail(`not the flat canvas at ${t}`);
-if (sceneAt(150, [0, 100, 200]) !== 1.5 || sceneAt(900, [0, 100, 200]) !== 2) fail("sceneAt counts wrongly");
-const built = mesh(Array(10).fill("#f2b632"), "#1d1d1f", "#6f6f75");
-if (built.data.some((v) => !Number.isFinite(v)) || built.shadow[0] + built.shadow[1] !== built.data.length / 9) fail("mesh is broken");
+const sp = { x: 0, v: 0 };
+let steps = 0, most = 0;
+while (stage.spring(sp, 1, 200, 1 / 120) && steps++ < 600) most = Math.max(most, sp.x);
+if (sp.x !== 1 || most > 1.0001 || steps >= 600) fail(`spring: at ${sp.x} after ${steps} steps, most ${most}`);
+for (const data of [stage.slab(66, 171, -18, 18), stage.lathe([[0, 0, 0, 1], [60, 0, 0, 1]])]) {
+  let bad = data.length === 0 || data.length % 18 !== 0;
+  for (let i = 0; i < data.length; i += 6) bad ||= !(Math.abs(Math.hypot(data[i + 3], data[i + 4], data[i + 5]) - 1) < 1e-3);
+  if (bad) fail("a mesh of the stage is broken");
+}
+const mixed = stage.mixColour([1, 0, 0], [0, 0, 1], 0);
+if (mixed.some((v, i) => Math.abs(v - [1, 0, 0][i]) > 0.01)) fail(`mixColour: ${mixed}`);
+if (stage.progress(150, [0, 100, 200]) !== 1.5) fail("progress counts wrongly");
+const [r, g] = stage.deepen([0xf2 / 255, 0xb6 / 255, 0x32 / 255]), [gr, gg] = stage.deepen([0x7a / 255, 0xc8 / 255, 0x3c / 255]);
+if (!(r > g * 1.4 && gg > gr)) fail("the dark end of a light has the wrong hue");
+if (stage.shape(844, 390) !== "lying" || stage.shape(390, 844) !== "upright") fail("shape is wrong");
 
 // Contrast (WCAG 2.2: 4.5 for text).
 const lum = (h) => {
@@ -146,10 +157,24 @@ const lum = (h) => {
 };
 const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 const c = facts.colors;
+// The light behind the text at its brightest: a fifth of a hue over the ground.
+const lit = (hue) => "#" + [1, 3, 5].map((i) => Math.round(0.2 * parseInt(hue.slice(i, i + 2), 16) + 0.8 * parseInt(c.hub.slice(i, i + 2), 16)).toString(16).padStart(2, "0")).join("");
 const pairs = [
-  [c.text, c.hub], [c.text, c.disc], [c.sub, c.hub], [c.sub, c.disc], [c.sub, "#252528"], ["#c4c4ca", "#1d1d1f"], ["#c4c4ca", "#252528"],
-  ...c.hues.map((h) => [h, c.disc]), [c.hub, c.hues[0]],
+  [c.text, c.hub], [c.text, c.disc], [c.sub, c.hub], [c.sub, c.disc], [c.text, "#252528"], [c.sub, "#252528"],
+  ...c.hues.flatMap((h) => [[h, c.disc], [c.text, lit(h)], [c.sub, lit(h)]]),
+  [c.hub, c.hues[0]], [c.ink, c.paper], [c.inkSub, c.paper], [c.paper, c.ink], [c.paper, c.inkSub], [c.ink, c.hues[0]],
 ];
+// Text over the stage's light, at its brightest.
+const byte = (v) => Math.round(Math.min(1, v) * 255).toString(16).padStart(2, "0");
+for (const h of c.hues) {
+  const lit = "#" + stage.BASE.map((b, i) => byte(b + (parseInt(h.slice(1 + i * 2, 3 + i * 2), 16) / 255) * stage.GLOW + stage.GROOVE)).join("");
+  pairs.push([c.text, lit], ["#c4c4ca", lit]);
+}
+// The pairs are those of the style sheet.
+const style = read("style.css");
+for (const [token, value] of [["bg", c.hub], ["text", c.text], ["sub", c.sub], ["paper", c.paper], ["ink", c.ink], ["ink-sub", c.inkSub]]) {
+  if (!style.includes(`--${token}: ${value};`)) fail(`style.css: --${token} is not ${value}`);
+}
 for (const [fg, bg] of pairs) if (ratio(fg, bg) < 4.5) fail(`contrast ${fg} on ${bg}: ${ratio(fg, bg).toFixed(2)}`);
 
 if (hashOut() !== before) fail("the check changed site/out");

@@ -1,0 +1,565 @@
+use std::ffi::OsString;
+use std::fs;
+use std::os::windows::process::CommandExt;
+use std::process::Stdio;
+use std::sync::atomic::Ordering;
+use std::thread;
+use std::time::Instant;
+
+use whirl_app::converter::{
+    BROKEN, CANCELLED, EXE, LINE_LIMIT, Run, STAGING_PREFIX, STOPPED, Watch, groups, length, owner,
+};
+use windows::Win32::Foundation::E_ABORT;
+
+use super::*;
+
+fn sweep(records: &Path) -> usize {
+    app::sweep(&Windows, records)
+}
+
+fn convert(
+    exe: &Path,
+    args: &[OsString],
+    settings: &[u8],
+    jobs: usize,
+    watch: &Watch,
+    cancelled: &AtomicBool,
+    on_fraction: &mut dyn FnMut(f64),
+) -> Run {
+    let program = app::program(exe, args);
+    app::convert(
+        &Windows,
+        program,
+        settings,
+        jobs,
+        watch,
+        cancelled,
+        on_fraction,
+    )
+}
+
+#[test]
+fn placed_results_replace_nothing_and_keep_their_mark_and_time() {
+    let dir = Temp::new("place");
+    let staging = dir.path().join("staging");
+    fs::create_dir(&staging).expect("staging");
+    fs::write(dir.path().join("a.txt"), "mine").expect("write");
+    let from = staging.join("a.txt");
+    fs::write(&from, "new").expect("write");
+    fs::write(staging.join("a.txt:Zone.Identifier"), "ZoneId=3").expect("mark");
+    let time = fs::metadata(&from)
+        .expect("metadata")
+        .modified()
+        .expect("time");
+    let placing = (from.clone(), dir.path().to_path_buf(), "a.txt".to_owned());
+    let placed = place(&[placing]).pop().flatten().expect("placed");
+    assert_eq!(placed, dir.path().join("a (2).txt"));
+    assert_eq!(fs::read(dir.path().join("a.txt")).expect("read"), b"mine");
+    assert_eq!(fs::read(&placed).expect("read"), b"new");
+    let mark = dir.path().join("a (2).txt:Zone.Identifier");
+    assert_eq!(fs::read(mark).expect("mark"), b"ZoneId=3");
+    assert_eq!(
+        fs::metadata(&placed)
+            .expect("metadata")
+            .modified()
+            .expect("time"),
+        time
+    );
+    assert!(!from.exists());
+}
+
+#[test]
+fn a_silent_converter_is_given_up_on() {
+    let cmd = |line: &str| {
+        let mut cmd = crate::shell::system_command("cmd.exe").expect("system folder");
+        cmd.raw_arg(line);
+        cmd
+    };
+    let limit = Duration::from_secs(10);
+    assert_eq!(
+        answer(cmd("/d /c echo hi"), limit).map(|s| s.trim().to_string()),
+        Ok("hi".to_string())
+    );
+    let started = std::time::Instant::now();
+    assert_eq!(
+        answer(cmd("/d /c ping -n 60 127.0.0.1"), Duration::from_secs(1)),
+        Err("The converter did not answer".to_string())
+    );
+    assert!(started.elapsed() < limit);
+}
+
+/// A temp folder that is removed with its contents.
+pub(crate) struct Temp(PathBuf);
+
+impl Temp {
+    pub(crate) fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("whirl-{name}-{}", std::process::id()));
+        fs::create_dir_all(&dir).expect("temp dir");
+        Self(dir)
+    }
+
+    pub(crate) fn path(&self) -> &Path {
+        &self.0
+    }
+
+    pub(crate) fn file(&self, name: &str, contents: &[u8]) -> PathBuf {
+        let path = self.0.join(name);
+        fs::write(&path, contents).expect("write");
+        path
+    }
+}
+
+impl Drop for Temp {
+    fn drop(&mut self) {
+        // Left for the runner to clear if something still holds it.
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn to_jpg() -> ConvertOp {
+    ConvertOp {
+        to: "jpg".to_string(),
+        ..ConvertOp::default()
+    }
+}
+
+fn one_pdf() -> ConvertOp {
+    ConvertOp {
+        to: "pdf".to_string(),
+        option: Some("one".to_string()),
+        join: true,
+    }
+}
+
+fn no_staging(dir: &Path) -> bool {
+    fs::read_dir(dir).expect("read_dir").all(|entry| {
+        let name = entry.expect("entry").file_name();
+        !name.to_string_lossy().starts_with(STAGING_PREFIX)
+    })
+}
+
+/// A stand-in converter. The fifth argument of a run is the output folder.
+pub(crate) fn fake(dir: &Temp, script: &str) -> PathBuf {
+    // Like the converter, it waits for its settings before it does anything.
+    let script = format!("@echo off\r\nset /p settings=\r\n{script}\r\n");
+    dir.file("fake.cmd", script.as_bytes())
+}
+
+/// Writes `name` into the output folder and says on stderr that it is finished.
+fn done_line(name: &str) -> String {
+    format!(
+        "echo {name}> \"%~5\\{name}\"\r\nset \"o=%~5\"\r\n\
+         echo {{\"event\":\"file\",\"source\":\"{name}\",\"state\":\"done\",\
+         \"outputs\":[\"%o:\\=\\\\%\\\\{name}\"]}} 1>&2"
+    )
+}
+
+fn two_done_then(rest: &str) -> String {
+    format!(
+        "{}\r\n{}\r\necho part> \"%~5\\half.jpg\"\r\n{rest}",
+        done_line("one.jpg"),
+        done_line("two.jpg")
+    )
+}
+
+#[test]
+fn only_the_program_beside_this_one_is_found() {
+    let beside = std::env::current_exe().ok();
+    let beside = beside.as_deref().and_then(Path::parent);
+    assert!(find().is_none_or(|exe| exe.parent() == beside && exe.ends_with(format!("{EXE}.exe"))));
+}
+
+fn assert_two_saved(dir: &Temp, outcome: &Outcome) {
+    assert_eq!(outcome.created.len(), 2);
+    assert!(dir.path().join("one.jpg").is_file());
+    assert!(dir.path().join("two.jpg").is_file());
+    assert!(!dir.path().join("half.jpg").exists());
+}
+
+#[test]
+fn finished_files_survive_a_death_and_a_broken_line() {
+    let dir = Temp::new("dies");
+    let exe = fake(&dir, &two_done_then("echo {broken 1>&2\r\nexit /b 1"));
+    assert_two_saved(&dir, &run(&dir, &exe, &AtomicBool::new(false)));
+}
+
+#[test]
+fn finished_files_survive_a_cancel() {
+    let dir = Temp::new("hangs");
+    let exe = fake(&dir, &two_done_then("ping -n 60 127.0.0.1 >nul"));
+    let cancelled = AtomicBool::new(false);
+    let outcome = thread::scope(|scope| {
+        scope.spawn(|| {
+            thread::sleep(Duration::from_secs(3));
+            cancelled.store(true, Ordering::SeqCst);
+        });
+        run(&dir, &exe, &cancelled)
+    });
+    assert_two_saved(&dir, &outcome);
+}
+
+#[test]
+fn an_engine_holding_the_pipe_does_not_hang_the_run() {
+    let dir = Temp::new("orphan");
+    let exe = fake(
+        &dir,
+        &two_done_then("start \"\" /b ping -n 60 127.0.0.1 1>&2\r\nexit /b 1"),
+    );
+    let start = std::time::Instant::now();
+    assert_two_saved(&dir, &run(&dir, &exe, &AtomicBool::new(false)));
+    assert!(start.elapsed() < Duration::from_secs(40));
+}
+
+#[test]
+fn only_finished_outputs_inside_the_staging_folder_move() {
+    let dir = Temp::new("outside");
+    let outside = dir.file("mine.txt", b"mine");
+    let json = outside.to_string_lossy().replace('\\', "\\\\");
+    let exe = fake(
+        &dir,
+        &format!(
+            "echo part> \"%~5\\bad.jpg\"\r\necho {{\"event\":\"file\",\"source\":\"a\",\
+             \"state\":\"done\",\"outputs\":[\"{json}\"]}} 1>&2\r\nexit /b 1"
+        ),
+    );
+    let outcome = run(&dir, &exe, &AtomicBool::new(false));
+    assert!(outcome.created.is_empty());
+    assert!(dir.path().join("mine.txt").is_file());
+    assert_eq!(fs::read(outside).expect("read"), b"mine");
+}
+
+/// `run`, without the checks that expect the staging folder to be gone.
+fn plain(exe: &Path, files: &[PathBuf], values: &Map<String, Value>) -> Outcome {
+    let go = AtomicBool::new(false);
+    run_conversion(exe, &to_jpg(), files, values, &go, &mut |_| {})
+}
+
+#[test]
+fn something_unexpected_is_kept_and_named() {
+    let dir = Temp::new("unexpected");
+    let exe = fake(
+        &dir,
+        &format!("echo x> \"%~5\\odd.txt\"\r\n{}", done_line("a.jpg")),
+    );
+    let source = dir.file("a.png", b"source");
+    let outcome = plain(&exe, &[source], &Map::new());
+    let note = outcome.leftover.expect("named");
+    assert!(note.contains(STAGING_PREFIX) && note.contains("whirl-unexpected-"));
+    assert!(!note.contains('\\'));
+}
+
+#[test]
+fn the_output_folder_and_name_pattern_are_kept_to() {
+    let dir = Temp::new("chosen");
+    let into = dir.path().join("into");
+    fs::create_dir_all(&into).expect("folder");
+    let exe = fake(&dir, &done_line("a.jpg"));
+    let source = dir.file("a.png", b"source");
+    let mut values = Map::new();
+    values.insert("output.folder".into(), into.to_string_lossy().into());
+    values.insert("output.pattern".into(), "{name} small".into());
+    let outcome = plain(&exe, std::slice::from_ref(&source), &values);
+    assert_eq!(outcome.created.len(), 1);
+    assert_eq!(outcome.created[0].path, into.join("a small.jpg"));
+    assert_eq!(fs::read(&source).expect("read"), b"source");
+
+    values.insert("output.folder".into(), "relative".into());
+    let outcome = plain(&exe, &[source], &values);
+    assert_eq!(outcome.failed, 1);
+    assert!(outcome.created.is_empty());
+}
+
+#[test]
+fn long_command_lines_split_and_a_long_join_is_refused() {
+    let files: Vec<PathBuf> = (0..200)
+        .map(|i| PathBuf::from(format!(r"C:\{}\{i}.png", "x".repeat(200))))
+        .collect();
+    assert!(!fits(&one_pdf(), &files));
+    assert!(fits(&one_pdf(), &files[..100]));
+    assert!(fits(&to_jpg(), &files));
+    let split = groups(&to_jpg(), &files, None);
+    assert_eq!(split.len(), 2);
+    assert_eq!(split.iter().map(|(_, g)| g.len()).sum::<usize>(), 200);
+    for (_, group) in split {
+        assert!(group.iter().map(|f| length(f)).sum::<usize>() < LINE_LIMIT);
+    }
+}
+
+fn run(dir: &Temp, exe: &Path, cancelled: &AtomicBool) -> Outcome {
+    let source = dir.file("a.png", b"source");
+    let outcome = run_conversion(
+        exe,
+        &to_jpg(),
+        std::slice::from_ref(&source),
+        &Map::new(),
+        cancelled,
+        &mut |_| {},
+    );
+    assert_eq!(fs::read(source).expect("read"), b"source");
+    assert!(no_staging(dir.path()));
+    assert_eq!(outcome.leftover, None);
+    outcome
+}
+
+#[test]
+fn staging_is_gone_after_success() {
+    let dir = Temp::new("success");
+    dir.file("a.jpg", b"older");
+    let exe = fake(&dir, &done_line("a.jpg"));
+    let outcome = run(&dir, &exe, &AtomicBool::new(false));
+    assert_eq!(outcome.failed, 0);
+    assert_eq!(outcome.created.len(), 1);
+    assert_eq!(outcome.created[0].path, dir.path().join("a (2).jpg"));
+    assert_eq!(fs::read(dir.path().join("a.jpg")).expect("read"), b"older");
+}
+
+#[test]
+fn staging_is_gone_after_failure() {
+    let dir = Temp::new("failure");
+    let exe = fake(
+        &dir,
+        "echo part> \"%~5\\a.jpg\"\r\necho {\"event\":\"error\",\"message\":\"Broke\"} 1>&2\r\nexit /b 1",
+    );
+    let outcome = run(&dir, &exe, &AtomicBool::new(false));
+    assert_eq!(outcome.failed, 1);
+    assert_eq!(outcome.error.as_deref(), Some("Broke"));
+    assert!(!dir.path().join("a.jpg").exists());
+    assert!(outcome.created.is_empty());
+}
+
+#[test]
+fn staging_is_gone_after_cancel() {
+    let dir = Temp::new("cancel");
+    let exe = fake(
+        &dir,
+        "echo part> \"%~5\\a.jpg\"\r\nping -n 60 127.0.0.1 >nul",
+    );
+    let cancelled = AtomicBool::new(false);
+    let outcome = thread::scope(|scope| {
+        scope.spawn(|| {
+            thread::sleep(Duration::from_secs(2));
+            cancelled.store(true, Ordering::SeqCst);
+        });
+        run(&dir, &exe, &cancelled)
+    });
+    assert_eq!(outcome.error.as_deref(), Some(CANCELLED));
+    assert!(outcome.created.is_empty());
+}
+
+#[test]
+fn the_drawing_is_timed_from_when_the_fonts_are_read() {
+    let dir = Temp::new("feed-times");
+    // A script in place of the converter; a ping waits one second less than its count.
+    let script =
+        |name: &str, lines: &str| dir.file(name, format!("@echo off\r\n{lines}\r\n").as_bytes());
+    let wait = |seconds: u32| format!("ping -n {} 127.0.0.1 >nul", seconds + 1);
+    let said = r#"echo {"event":"drawing"}>&2"#;
+    let run = |program: &Path, limit: u64, drawing: u64| {
+        let (limit, drawing) = (Duration::from_secs(limit), Duration::from_secs(drawing));
+        feed(program, "icon", Vec::new(), limit, drawing)
+    };
+    // Fonts slower than the drawing may take.
+    let fonts = script("fonts.cmd", &format!("{}\r\n{said}\r\necho done", wait(4)));
+    let (out, errors) = run(&fonts, 20, 2).expect("in time");
+    assert_eq!(out.trim_ascii(), b"done");
+    assert!(errors.trim_ascii().is_empty());
+    let drawing = script("drawing.cmd", &format!("{said}\r\n{}", wait(8)));
+    assert!(run(&drawing, 20, 2).is_none());
+    let silent = script("silent.cmd", &wait(8));
+    assert!(run(&silent, 2, 20).is_none());
+}
+
+#[test]
+fn nothing_runs_until_the_job_holds_the_converter() {
+    let dir = Temp::new("held");
+    let marker = dir.path().join("ran");
+    let exe = fake(&dir, &format!("echo x> \"{}\"", marker.display()));
+    let mut program = command(&exe);
+    program.stdout(Stdio::null()).stderr(Stdio::null());
+    let started = start(program, b"{}\n".to_vec(), |_| {
+        thread::sleep(Duration::from_secs(2));
+        assert!(!marker.exists(), "ran before the job held it");
+        // The job cannot be had: the converter must end without having done anything.
+        Err(E_ABORT.into())
+    });
+    assert!(started.is_none());
+    thread::sleep(Duration::from_secs(1));
+    assert!(!marker.exists());
+}
+
+#[test]
+fn the_settings_go_through_the_pipe() {
+    let dir = Temp::new("piped");
+    let said = dir.path().join("said");
+    let exe = fake(
+        &dir,
+        &format!(
+            "echo %settings%> \"{}\"\r\n{}",
+            said.display(),
+            done_line("a.jpg")
+        ),
+    );
+    let source = dir.file("a.png", b"source");
+    let mut values = Map::new();
+    values.insert("jpg.metadata".into(), "remove".into());
+    let outcome = plain(&exe, &[source], &values);
+    assert_eq!(outcome.failed, 0);
+    let said = fs::read_to_string(said).expect("read");
+    assert_eq!(said.trim(), r#"{"jpg.metadata":"remove"}"#);
+}
+
+fn watched(exe: &Path, silent: u64, memory: u64) -> Run {
+    let watch = Watch {
+        silent: Duration::from_secs(silent),
+        memory,
+    };
+    let args: Vec<OsString> = Vec::new();
+    let started = Instant::now();
+    let go = AtomicBool::new(false);
+    let run = convert(exe, &args, b"{}\n", 1, &watch, &go, &mut |_| {});
+    assert!(started.elapsed() < Duration::from_secs(40));
+    run
+}
+
+#[test]
+fn a_silent_run_is_ended() {
+    let dir = Temp::new("watched");
+    let exe = fake(&dir, "ping -n 60 127.0.0.1 >nul");
+    let run = watched(&exe, 3, 2 << 30);
+    assert_eq!(run.error.as_deref(), Some(STOPPED));
+    assert!(!run.success);
+}
+
+#[test]
+fn the_memory_limit_is_kept_and_said() {
+    assert_eq!(memory_limit(0), 2 << 30);
+    assert_eq!(memory_limit(6 << 30), 3 << 30);
+    assert_eq!(memory_limit(64 << 30), 4 << 30);
+    let dir = Temp::new("memory");
+    let exe = fake(
+        &dir,
+        "powershell -NoProfile -Command \"$a = New-Object byte[] 900MB\"\r\nexit /b 1",
+    );
+    let run = watched(&exe, 60, 400 << 20);
+    let error = run.error.expect("error");
+    assert!(error.contains("more memory"), "{error}");
+}
+
+/// Run by the next test in a process of its own, which it kills.
+#[test]
+fn killed_helper() {
+    let Some(dir) = std::env::var_os("WHIRL_TEST_KILLED") else {
+        return;
+    };
+    let dir = PathBuf::from(dir);
+    let go = AtomicBool::new(false);
+    let source = [dir.join("a.png")];
+    run_conversion(
+        &dir.join("fake.cmd"),
+        &to_jpg(),
+        &source,
+        &Map::new(),
+        &go,
+        &mut |_| {},
+    );
+}
+
+#[test]
+fn what_a_killed_whirl_left_is_recycled_at_the_next_start() {
+    let dir = Temp::new("killed");
+    let records = dir.path().join("records");
+    fake(
+        &dir,
+        "echo part> \"%~5\\half.jpg\"\r\nping -n 60 127.0.0.1 >nul",
+    );
+    let source = dir.file("a.png", b"source");
+    let this = std::env::current_exe().expect("test program");
+    let mut whirl = Command::new(this)
+        .args(["--exact", "converter::tests::killed_helper"])
+        .env("WHIRL_TEST_KILLED", dir.path())
+        .env("WHIRL_TEST_RECORDS", &records)
+        .stdout(Stdio::null())
+        .spawn()
+        .expect("helper");
+    let staging = dir.path().join(format!("{STAGING_PREFIX}{}-0", whirl.id()));
+    let until = Instant::now() + Duration::from_secs(30);
+    while !staging.join("half.jpg").exists() && Instant::now() < until {
+        thread::sleep(Duration::from_millis(100));
+    }
+    assert!(staging.join("half.jpg").exists());
+    // While it runs, its folder is left alone.
+    assert_eq!(sweep(&records), 0);
+    assert!(staging.exists());
+    whirl.kill().expect("kill");
+    whirl.wait().expect("wait");
+    // The converter goes with its job a moment later and lets go of the folder.
+    let until = Instant::now() + Duration::from_secs(30);
+    while sweep(&records) == 0 && Instant::now() < until {
+        thread::sleep(Duration::from_millis(500));
+    }
+    assert!(!staging.exists());
+    assert_eq!(fs::read_dir(&records).expect("records").count(), 0);
+    assert_eq!(fs::read(source).expect("read"), b"source");
+}
+
+#[test]
+fn only_a_dead_runs_own_folder_is_recycled() {
+    assert_eq!(owner(".whirl-tmp-12-3"), Some(12));
+    for name in [
+        ".whirl-tmp-12",
+        ".whirl-tmp-12-3 (2)",
+        ".whirl-tmp--3",
+        "x.whirl-tmp-1-2",
+    ] {
+        assert_eq!(owner(name), None, "{name}");
+    }
+    assert!(running(std::process::id()));
+    let dir = Temp::new("sweep");
+    let records = dir.path().join("records");
+    fs::create_dir(&records).expect("records");
+    // No process has this id: ids are multiples of four.
+    let dead = format!("{STAGING_PREFIX}4294967291");
+    let named = dir.path().join("keep-me");
+    let live = dir
+        .path()
+        .join(format!("{STAGING_PREFIX}{}-9", std::process::id()));
+    let target = dir.path().join("target");
+    for folder in [&named, &live, &target] {
+        fs::create_dir(folder).expect("folder");
+    }
+    fs::write(target.join("mine"), b"mine").expect("write");
+    let link = dir.path().join(format!("{dead}-1"));
+    let made = crate::shell::system_command("cmd.exe")
+        .expect("system folder")
+        .args(["/d", "/c", "mklink", "/J"])
+        .arg(&link)
+        .arg(&target)
+        .status()
+        .expect("mklink");
+    assert!(made.success());
+    for (i, folder) in [&named, &live, &link].into_iter().enumerate() {
+        let bytes: Vec<u8> = folder
+            .as_os_str()
+            .encode_wide()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        fs::write(records.join(i.to_string()), bytes).expect("record");
+    }
+    assert_eq!(sweep(&records), 0);
+    assert!(named.is_dir() && live.is_dir() && link.join("mine").is_file());
+    // Only the record of the running process is still wanted.
+    assert_eq!(fs::read_dir(&records).expect("records").count(), 1);
+    fs::remove_dir(&link).expect("unlink");
+}
+
+#[test]
+fn a_damaged_converter_says_so() {
+    let dir = Temp::new("damaged");
+    let exe = dir.file(&format!("{EXE}.exe"), b"not a program");
+    assert_eq!(
+        menu(&exe, &["png".to_string()], &[PathBuf::from("a.png")]).err(),
+        Some(BROKEN.to_string())
+    );
+    let outcome = run(&dir, &exe, &AtomicBool::new(false));
+    assert_eq!(outcome.error.as_deref(), Some(BROKEN));
+}

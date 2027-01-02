@@ -2,26 +2,14 @@
 // own. Run after build.mjs. No packages. Writes a picture to shots/.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
+import { serve } from "./serve.mjs";
 
 const dir = fileURLToPath(new URL(".", import.meta.url));
 const shots = dir + "shots/";
 mkdirSync(shots, { recursive: true });
-const types = { wasm: "application/wasm", ttf: "font/ttf", html: "text/html; charset=utf-8", js: "text/javascript", svg: "image/svg+xml", png: "image/png", txt: "text/plain", xml: "text/xml" };
-const server = createServer((req, res) => {
-  let path = req.url.split("?")[0];
-  if (!path.startsWith("/whirl/")) return res.writeHead(404).end();
-  path = path.slice(7);
-  let file = dir + "out/" + (path === "" || path.endsWith("/") ? path + "index.html" : path);
-  const ok = !path.includes("..") && existsSync(file);
-  if (!ok) file = dir + "out/404.html";
-  res.writeHead(ok ? 200 : 404, { "content-type": types[file.split(".").pop()] ?? "application/octet-stream" });
-  res.end(readFileSync(file));
-});
-await new Promise((r) => server.listen(0, "127.0.0.1", r));
-const site = `http://127.0.0.1:${server.address().port}/whirl/`;
+const { server, site } = await serve(dir);
 
 const profile = mkdtempSync(tmpdir() + "/whirl-");
 const chrome = spawn(process.env.CHROME ?? "google-chrome", ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--hide-scrollbars", "about:blank"], { stdio: "ignore" });
