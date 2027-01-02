@@ -11,6 +11,7 @@
   <meta property="og:description" content="{{meta.ogDescription}}">
   <meta property="og:url" content="{{build.canonical}}">
   <meta property="og:image" content="{{facts.base}}img/social.png">
+  {{build.ogSize}}
   <meta property="og:image:alt" content="{{meta.ogImageAlt}}">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="{{meta.ogTitle}}">
@@ -19,6 +20,7 @@
   <link rel="canonical" href="{{build.canonical}}">
   {{build.hreflangs}}
   <link rel="icon" href="{{build.prefix}}favicon.svg" type="image/svg+xml">
+  {{build.touchIcon}}
   <style>{{build.css}}</style>
   <script type="application/ld+json">{{build.jsonLd}}</script>
 </head>

@@ -192,9 +192,14 @@ try {
   await open("no/such/page");
   await shot("404");
 
-  await view(1280, 640);
+  await view(1200, 630);
   await open("social.svg");
   await shot("social");
+
+  // Not view(): a width under 600 would be laid out as a phone and scaled.
+  await send("Emulation.setDeviceMetricsOverride", { width: 180, height: 180, deviceScaleFactor: 1, mobile: false });
+  await open("touch.svg");
+  await shot("apple-touch-icon");
 } finally {
   ws.close();
   chrome.kill();

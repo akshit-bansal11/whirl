@@ -236,7 +236,7 @@ p {
   min-width: 44px;
   padding: 10px 18px;
   border-radius: 8px;
-  border: 1px solid var(--rim);
+  border: 1px solid var(--sub);
   background: var(--disc);
   color: var(--text);
   font-family: var(--font-ui);
@@ -249,7 +249,7 @@ p {
 
 .btn:hover {
   background: var(--surface-hover);
-  border-color: rgba(255, 255, 255, 0.28);
+  border-color: var(--text);
 }
 
 .btn-primary {
@@ -407,7 +407,7 @@ p {
   min-height: 48px;
   padding: 10px 18px 10px 14px;
   border-radius: 10px;
-  border: 1px solid var(--rim);
+  border: 1px solid var(--sub);
   background: var(--disc);
   color: var(--text);
   font-family: var(--font-ui);
@@ -481,7 +481,7 @@ p {
   min-width: 44px;
   padding: 8px 14px;
   border-radius: 8px;
-  border: 1px solid var(--rim);
+  border: 1px solid var(--sub);
   background: var(--disc);
   color: var(--sub);
   font-family: var(--font-ui);
@@ -535,7 +535,7 @@ p {
   min-height: 44px;
   padding: 10px 14px;
   border-radius: 8px;
-  border: 1px solid var(--rim);
+  border: 1px solid var(--sub);
   background: var(--disc);
   color: var(--text);
   font-family: var(--font-ui);

@@ -86,7 +86,13 @@ const script = read("app.js").split("\n").map((l) => l.trim()).filter((l) => l &
 writeFileSync(out + "app.js", script);
 const favicon = readFileSync(dir + "../assets/brand/whirl/icon.svg", "utf8");
 writeFileSync(out + "favicon.svg", favicon);
-for (const img of ["settings.png", "settings-narrow.png", "social.png"]) if (existsSync(dir + "img/" + img)) cpSync(dir + "img/" + img, out + "img/" + img);
+for (const img of ["settings.png", "settings-narrow.png", "social.png", "apple-touch-icon.png"]) if (existsSync(dir + "img/" + img)) cpSync(dir + "img/" + img, out + "img/" + img);
+
+// A PNG holds its width and height at bytes 16 and 20. Read from the file, so never declared wrong.
+const social = existsSync(dir + "img/social.png") ? readFileSync(dir + "img/social.png") : null;
+const ogSize = social ? `<meta property="og:image:width" content="${social.readUInt32BE(16)}">\n  ` +
+  `<meta property="og:image:height" content="${social.readUInt32BE(20)}">` : "";
+const touchIcon = existsSync(dir + "img/apple-touch-icon.png");
 
 const url = (lang) => base + (lang === "en" ? "" : lang + "/");
 const rel = release();
@@ -129,6 +135,8 @@ for (const lang of langs) {
     "build.hreflangs": langs.map((l) => `<link rel="alternate" hreflang="${l}" href="${url(l)}">`).join("") +
       `<link rel="alternate" hreflang="x-default" href="${url("en")}">`,
     "build.prefix": prefix,
+    "build.ogSize": ogSize,
+    "build.touchIcon": touchIcon ? `<link rel="apple-touch-icon" href="${prefix}img/apple-touch-icon.png">` : "",
     "build.langSwitcher": langs.length < 2 ? "" : `<span class="lang-nav" role="group" aria-label="${esc(L("meta.langSwitchLabel"))}">` +
       langs.map((l) => `<a class="nav-link" lang="${l}" href="${prefix}${l === "en" ? "" : l + "/"}">${l.toUpperCase()}</a>`).join("") + "</span>",
     "build.i18nJson": json(text.app),
@@ -179,11 +187,18 @@ for (const lang of langs) {
     else lines[lines.length - 1] = (lines.at(-1) + " " + w).trim();
   }
   writeFileSync(out + "social.svg",
-    `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" font-family="'Segoe UI Variable','Segoe UI',system-ui,sans-serif">` +
-    `<rect width="1280" height="640" fill="${facts.colors.hub}"/>` +
+    `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" font-family="'Segoe UI Variable','Segoe UI',system-ui,sans-serif">` +
+    `<rect width="1200" height="630" fill="${facts.colors.hub}"/>` +
     `<text x="80" y="150" font-size="44" font-weight="600" fill="${h[0]}">${esc(L("meta.appName"))}</text>` +
     lines.map((t, i) => `<text x="80" y="${270 + i * 84}" font-size="68" font-weight="600" fill="${facts.colors.text}">${esc(t)}</text>`).join("") +
-    favicon.replace("<svg ", `<svg x="740" y="90" width="460" height="460" `).replace(/<title>.*?<\/title>/, "") +
+    favicon.replace("<svg ", `<svg x="660" y="85" width="460" height="460" `).replace(/<title>.*?<\/title>/, "") +
+    "</svg>\n");
+
+  // The home screen icon, on an opaque ground. CI turns it into apple-touch-icon.png.
+  writeFileSync(out + "touch.svg",
+    `<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 512 512">` +
+    `<rect width="512" height="512" fill="${facts.colors.hub}"/>` +
+    favicon.replace("<svg ", `<svg width="512" height="512" `).replace(/<title>.*?<\/title>/, "") +
     "</svg>\n");
 }
 console.log(`built ${langs.join(", ")}; release: ${rel ? rel.version : "none"}`);
