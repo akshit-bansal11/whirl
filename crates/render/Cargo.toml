@@ -7,9 +7,9 @@ publish.workspace = true
 
 [dependencies]
 fontdb = { version = "0.24", default-features = false, features = ["std", "fs", "memmap", "fontconfig"] }
-harfrust = "0.12"
-resvg = { version = "0.48", default-features = false }
-skrifa = "0.44"
+harfrust = "0.16"
+resvg = { version = "0.51", default-features = false }
+skrifa = "0.50"
 tiny-skia = "0.12"
 tracing.workspace = true
 unicode-bidi = "0.3"
