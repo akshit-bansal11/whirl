@@ -87,7 +87,9 @@ export function mesh(hues, disc, hubColour) {
     // The two flat ends, seen only where a layer has gaps.
     for (const [a, turn] of [[a0, -1], [a1, 1]]) {
       const n = a + (turn * Math.PI) / 2, cap = (r, z) => [r, a, z, 1, 0, side, n];
-      quad(cap(r0, -THICK), cap(r1, -THICK), cap(r1, 0), cap(r0, 0));
+      // They follow the bevels: a square corner would stick out of the top as a small tooth.
+      quad(cap(r0, -THICK), cap(r1, -THICK), cap(r1, -BEVEL), cap(r0, -BEVEL));
+      quad(cap(r0, -BEVEL), cap(r1, -BEVEL), cap(r1 - BEVEL, 0), cap(in0, 0));
     }
   };
   const layers = [[0, HUB, 10, 36, 0], [HUB, SPLIT, 10, 36, 0], [SPLIT, OUT, 10, 36, 0], [SPLIT, LOW, 5, 36, 3]].map(([r0, r1, n, width, gap], layer) => {
@@ -127,8 +129,8 @@ vec3 rot(vec3 p) {
 void main() {
   vec3 q = rot(pos + vec3(0.0, 0.0, lift)) * rect.z;
   float w = rect.w - q.z;
-  // Depth runs from half the camera distance to one and a half: it has to go with 1 / w, or it is
-  // interpolated wrongly across a face and the faces behind show through as teeth.
+  // Depth runs from half the camera distance to one and a half. It has to go with 1 / w, or it is
+  // interpolated wrongly across a face.
   gl_Position = vec4(2.0 * (rect.x * w + q.x * rect.w) / view.x - w, w - 2.0 * (rect.y * w + q.y * rect.w) / view.y, 2.0 * w - 1.5 * rect.w, w);
   n = rot(normal); col = colour; face = step(0.5, normal.z); flatPos = pos.xy; uv = pos.xy / 520.0 + 0.5;
 }`;
@@ -185,6 +187,7 @@ function renderer(canvas) {
   });
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
   gl.enable(gl.DEPTH_TEST);
+  gl.depthFunc(gl.LEQUAL);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   const uploaded = [null, null];
@@ -231,6 +234,11 @@ function renderer(canvas) {
         const ringed = i === 2 && ring.dataset.ready === "true";
         upload(ringed ? 1 : 0, ringed ? ring : source);
         gl.uniform1f(u.ring, ringed ? 1 : 0);
+        // A layer still coming in is see-through. Its depth is laid down first, or the walls behind
+        // its top would be mixed into it as teeth.
+        gl.colorMask(false, false, false, false);
+        gl.drawArrays(gl.TRIANGLES, ...range);
+        gl.colorMask(true, true, true, true);
         gl.drawArrays(gl.TRIANGLES, ...range);
       });
     },
