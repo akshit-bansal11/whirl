@@ -91,23 +91,11 @@ jobs:
           name: macos-stage
           path: stage
 
-      # The program that drives the check. build-macos built it: this job builds nothing.
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: macos-poke
-          path: driver
-
       - name: Sign and package
         env:
           SIGN_P12: ${{ secrets.MACOS_SIGNING_P12 }}
           SIGN_P12_PASSWORD: ${{ secrets.MACOS_SIGNING_PASSWORD }}
         run: bash scripts/mac/package.sh stage dist
-
-      - name: Install, start, convert and quit
-        timeout-minutes: 5
-        run: |
-          chmod +x driver/poke
-          bash scripts/mac/check.sh dist/*.dmg driver/poke
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -117,9 +105,38 @@ jobs:
             dist/*.zip
             dist/SHA256SUMS
 
+  # The signed app installed and run, on a machine that never held the key: no environment and no
+  # secret.
+  check-macos:
+    needs: sign-macos
+    if: ${{ !cancelled() && needs.sign-macos.result == 'success' }}
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installer-macos-signed
+          path: dist
+
+      # The program that drives the check, as build-macos built it.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-poke
+          path: driver
+
+      - name: Install, start, convert and quit
+        timeout-minutes: 5
+        run: |
+          chmod +x driver/poke
+          bash scripts/mac/check.sh dist/*.dmg driver/poke
+
   publish:
-    needs: [build, sign-macos, build-linux]
-    if: ${{ !cancelled() && github.event_name == 'push' && needs.build.result == 'success' && needs.sign-macos.result == 'success' && needs.build-linux.result == 'success' }}
+    needs: [build, sign-macos, check-macos, build-linux]
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.build.result == 'success' && needs.sign-macos.result == 'success' && needs.check-macos.result == 'success' && needs.build-linux.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # Waits for the owner's approval.
