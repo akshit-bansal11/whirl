@@ -269,6 +269,11 @@ p {
   font-size: 0.9375rem;
 }
 
+/* A hash is one word of 64 characters: it breaks rather than widen a phone's page. */
+.release-sha code {
+  overflow-wrap: anywhere;
+}
+
 .status-line {
   height: 3.2em;
   margin: 12px 0 0;
