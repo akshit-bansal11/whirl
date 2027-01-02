@@ -174,6 +174,7 @@ A star, a bug report or telling someone about it helps as much.
 ## Credits
 
 - The icons are from the project's own icon library, under the MIT licence.
+- The website's text is set in [Archivo](https://github.com/Omnibus-Type/Archivo), under the SIL Open Font License 1.1 ([text](site/fonts/LICENSE-Archivo.txt)).
 - The converter uses [FFmpeg](https://ffmpeg.org), unmodified, under the GNU Lesser General Public License, version 2.1 or later. Its source is [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz), and each release has the sources in `Whirl-<version>-media-sources.zip`.
 - FFmpeg comes with other libraries, each under its own licence.
 - The add-ons are not part of the installer; you download them in Settings. They are yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), the Real-ESRGAN models (BSD-3-Clause) and 4xHFA2k by Philip Hofmann (CC BY 4.0, converted to ncnn).
