@@ -850,7 +850,7 @@ a {
 }
 
 .format-row[open] .format-peek {
-  visibility: hidden;
+  display: none;
 }
 
 .format-row summary::-webkit-details-marker {
@@ -1515,6 +1515,11 @@ a {
   .format-peek {
     grid-row: 1;
     grid-column: 2;
+  }
+
+  .parts h2 {
+    grid-column: 1 / 8;
+    grid-row: 1;
   }
 
   /* Each line stands large, beside its part of the wheel. */
