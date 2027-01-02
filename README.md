@@ -177,5 +177,6 @@ A star, a bug report or telling someone about it helps as much.
 - The converter uses [FFmpeg](https://ffmpeg.org), unmodified, under the GNU Lesser General Public License, version 2.1 or later. Its source is [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz), and each release has the sources in `Whirl-<version>-media-sources.zip`.
 - FFmpeg comes with other libraries, each under its own licence.
 - The add-ons are not part of the installer; you download them in Settings. They are yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), the Real-ESRGAN models (BSD-3-Clause) and 4xHFA2k by Philip Hofmann (CC BY 4.0, converted to ncnn).
+- On Linux, H.264 video is made with Cisco's OpenH264 library, an add-on you download on the **Add-ons** page. OpenH264 Video Codec provided by Cisco Systems, Inc. It is under the BSD licence, with Cisco's H.264 patent licence for personal and unpaid use.
 - All other licences are in `THIRD-PARTY-NOTICES.txt`, which is installed with Whirl. The tray menu item **Licences** opens it.
 - Whirl is inspired by Kando and Arc. It is not affiliated with or endorsed by either of them, or by Microsoft or Apple. Windows is a trademark of Microsoft, macOS of Apple, and Linux of Linus Torvalds.
