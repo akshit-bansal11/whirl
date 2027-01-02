@@ -604,13 +604,19 @@ fn recorded_path(bytes: &[u8]) -> PathBuf {
 }
 
 #[cfg(unix)]
+use std::os::unix::ffi as os_ffi;
+// The website's wheel builds this crate for wasm.
+#[cfg(target_os = "wasi")]
+use std::os::wasi::ffi as os_ffi;
+
+#[cfg(not(windows))]
 fn record_bytes(path: &Path) -> Vec<u8> {
-    std::os::unix::ffi::OsStrExt::as_bytes(path.as_os_str()).to_vec()
+    os_ffi::OsStrExt::as_bytes(path.as_os_str()).to_vec()
 }
 
-#[cfg(unix)]
+#[cfg(not(windows))]
 fn recorded_path(bytes: &[u8]) -> PathBuf {
-    let name: OsString = std::os::unix::ffi::OsStringExt::from_vec(bytes.to_vec());
+    let name: OsString = os_ffi::OsStringExt::from_vec(bytes.to_vec());
     PathBuf::from(name)
 }
 

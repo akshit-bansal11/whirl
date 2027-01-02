@@ -2644,6 +2644,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "whirl-web"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "whirl-app",
+ "whirl-convert",
+ "whirl-core",
+ "whirl-render",
+]
+
+[[package]]
 name = "win"
 version = "1.0.2"
 source = "git+https://github.com/akshit-bansal11/flick?tag=v1.0.2#bf428cbeac2c250f4ea0cdb5876cf7c797dbaa44"

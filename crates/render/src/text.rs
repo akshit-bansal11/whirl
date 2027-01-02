@@ -69,6 +69,8 @@ struct Run {
 
 pub(crate) struct Fonts {
     db: Database,
+    /// The two faces the app brought itself, regular and medium: before the system's.
+    own: Option<[ID; 2]>,
     /// The family the user chose for the wheel, when it is installed.
     chosen: Option<String>,
     primary: HashMap<(Role, bool), Option<ID>>,
@@ -160,6 +162,19 @@ impl Fonts {
         Self::of(db)
     }
 
+    /// These two font files and no other.
+    pub fn bytes(regular: Vec<u8>, medium: Vec<u8>) -> Self {
+        let mut db = Database::new();
+        let mut load = |data: Vec<u8>| {
+            let source = fontdb::Source::Binary(Arc::new(data));
+            db.load_font_source(source).first().copied()
+        };
+        let own = load(regular)
+            .zip(load(medium))
+            .map(|(regular, medium)| [regular, medium]);
+        Self { own, ..Self::of(db) }
+    }
+
     pub fn none() -> Self {
         Self::of(Database::new())
     }
@@ -167,6 +182,7 @@ impl Fonts {
     fn of(db: Database) -> Self {
         Self {
             db,
+            own: None,
             chosen: None,
             primary: HashMap::new(),
             covers: HashMap::new(),
@@ -260,6 +276,7 @@ impl Fonts {
         let chosen = self.chosen.as_deref().filter(|_| role == Role::Wheel);
         let found = chosen
             .and_then(|name| self.named(name, weight))
+            .or_else(|| self.own.map(|faces| faces[usize::from(medium)]))
             .or_else(|| generic.flatten())
             .or_else(|| families(role).iter().find_map(|f| self.named(f, weight)))
             .or_else(|| FALLBACKS.iter().find_map(|f| self.named(f, weight)))

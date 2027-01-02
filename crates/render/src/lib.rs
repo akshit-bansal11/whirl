@@ -618,6 +618,11 @@ impl Renderer {
         Self::with(Fonts::none())
     }
 
+    /// A renderer that draws with these two font files and reads none of the system's.
+    pub fn with_font_data(regular: Vec<u8>, medium: Vec<u8>) -> Self {
+        Self::with(Fonts::bytes(regular, medium))
+    }
+
     fn with(fonts: Fonts) -> Self {
         Self {
             fonts,
