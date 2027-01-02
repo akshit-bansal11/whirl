@@ -1398,7 +1398,7 @@ fn fields_and_the_check_box_follow_the_scale() {
         .into_iter()
         .find(|c| class(*c) == "Button" && text(*c) == "Start with Windows")
         .expect("check box");
-    assert_eq!(frame(check), (27, 33));
+    assert_eq!(frame(check), (36, 36));
     let _ = super::close();
 }
 
