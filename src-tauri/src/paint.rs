@@ -17,7 +17,8 @@ use whirl_app::look::{
 };
 use whirl_core::config::{IconWeight, Look, MAX_CHILDREN, SLOTS};
 use whirl_core::geometry::{
-    Arc, C, HUB, R, SIZE, hub_low_text, hub_name_sized, page_marks, pt, sector, text_width,
+    Arc, C, HUB, R, SIZE, hub_low_text, hub_name_sized, page_mark_half, page_marks, pt, sector,
+    text_width,
 };
 #[cfg(test)]
 use whirl_core::geometry::{OPTION_OUTER, OUTER};
@@ -36,9 +37,10 @@ use windows::Win32::Graphics::Direct2D::{
     D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, D2D1_CAP_STYLE_ROUND, D2D1_DRAW_TEXT_OPTIONS_NONE,
     D2D1_ELLIPSE, D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_FEATURE_LEVEL_DEFAULT,
     D2D1_LAYER_PARAMETERS, D2D1_LINE_JOIN_ROUND, D2D1_RENDER_TARGET_PROPERTIES,
-    D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1_RENDER_TARGET_USAGE_NONE, D2D1_STROKE_STYLE_PROPERTIES,
-    D2D1_SWEEP_DIRECTION_CLOCKWISE, D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE,
-    D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateFactory, ID2D1Bitmap, ID2D1DCRenderTarget,
+    D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1_RENDER_TARGET_USAGE_NONE, D2D1_ROUNDED_RECT,
+    D2D1_STROKE_STYLE_PROPERTIES, D2D1_SWEEP_DIRECTION_CLOCKWISE,
+    D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE,
+    D2D1CreateFactory, ID2D1Bitmap, ID2D1DCRenderTarget,
     ID2D1Factory, ID2D1PathGeometry, ID2D1SolidColorBrush, ID2D1StrokeStyle,
 };
 use windows::Win32::Graphics::DirectWrite::{
@@ -833,6 +835,20 @@ fn fan(
     Ok(())
 }
 
+/// A rectangle whose two ends are half circles. As wide as high, it is a circle.
+fn pill(x: f32, y: f32, half_width: f32, r: f32) -> D2D1_ROUNDED_RECT {
+    D2D1_ROUNDED_RECT {
+        rect: D2D_RECT_F {
+            left: x - half_width,
+            top: y - r,
+            right: x + half_width,
+            bottom: y + r,
+        },
+        radiusX: r,
+        radiusY: r,
+    }
+}
+
 fn circle(x: f32, y: f32, r: f32) -> D2D1_ELLIPSE {
     D2D1_ELLIPSE {
         point: point!(x, y),
@@ -1305,14 +1321,15 @@ fn paint(canvas: &mut Canvas<'_>, state: &State, frame: Frame, colours: &Colours
         } else {
             colours.dim
         };
+        let (w, h) = page_mark_half(i == state.set);
+        let (w, h) = (w as f32, h as f32);
         let brush = canvas.colour(colour, 1.0);
         // SAFETY: drawing on our own target.
         unsafe {
-            canvas.target.FillEllipse(&circle(x, y, 3.5), brush);
+            canvas.target.FillRoundedRectangle(&pill(x, y, w, h), brush);
             if state.mark == Some(i) {
-                canvas
-                    .target
-                    .DrawEllipse(&circle(x, y, 7.0), brush, 1.0, None);
+                let ring = pill(x, y, w + 3.5, h + 3.5);
+                canvas.target.DrawRoundedRectangle(&ring, brush, 1.0, None);
             }
         }
     }
