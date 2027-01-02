@@ -177,6 +177,11 @@ for (const [token, value] of [["bg", c.hub], ["text", c.text], ["sub", c.sub], [
 }
 for (const [fg, bg] of pairs) if (ratio(fg, bg) < 4.5) fail(`contrast ${fg} on ${bg}: ${ratio(fg, bg).toFixed(2)}`);
 
+// What the first screen asks for before the wheel's module, as sent without compression.
+const first = ["index.html", "app.js", "ui.js", "stage.js", "wheel.js", "favicon.svg", "grain.svg", "fonts/Archivo-latin.woff2", "img/wheel.png"].reduce((sum, p) => sum + statSync(dir + "out/" + p).size, 0);
+console.log(`first view: ${first} bytes`);
+if (first >= 250000) fail(`first view is ${first} bytes, the limit is 250,000`);
+
 if (hashOut() !== before) fail("the check changed site/out");
 
 if (problems.length) {

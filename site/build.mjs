@@ -135,7 +135,8 @@ for (const lang of langs) {
 
   const target = out + (lang === "en" ? "" : lang + "/");
   mkdirSync(target, { recursive: true });
-  writeFileSync(target + "index.html", fill(read("template.html")));
+  // No line of the page needs its indentation: less to send.
+  writeFileSync(target + "index.html", fill(read("template.html")).replace(/\n\s*/g, "\n"));
 
   if (lang !== "en") continue;
   // The 404 page is served at any depth, so its links start at the base path.
