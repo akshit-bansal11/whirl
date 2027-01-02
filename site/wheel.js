@@ -97,8 +97,9 @@ export async function createWheel(canvas, options = {}) {
     }
     const { pick, ...state } = read();
     current = state;
-    // A draw may have asked for a next picture.
-    const wait = at ? wasm.whirl_tick(handle) : next;
+    // After a picture, look again one frame later: it may have asked for a next one. A tick here
+    // could already carry that out, after a slow draw, and nothing would show it.
+    const wait = at ? 16 : next;
     if (wait >= 0) timer = setTimeout(refresh, Math.max(wait, 1));
     if (at) options.onChange?.(state);
     // After onChange, so that what the page says of a pick is the last word.
