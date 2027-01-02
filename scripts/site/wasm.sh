@@ -6,7 +6,15 @@ cd "$(dirname "$0")/../.."
 
 # A build host may come without Rust. The version is that of rust-toolchain.toml.
 if ! command -v rustup >/dev/null; then
-  curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+  # A fixed rustup-init, checked before it runs. For x86-64 Linux, which the build hosts are.
+  version=1.29.4
+  sha256=dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a0f363c13
+  init="$(mktemp -d)/rustup-init"
+  curl -sSfL --retry 5 --retry-all-errors --retry-delay 3 -o "$init" \
+    "https://static.rust-lang.org/rustup/archive/$version/x86_64-unknown-linux-gnu/rustup-init"
+  echo "$sha256  $init" | sha256sum -c --strict
+  chmod +x "$init"
+  "$init" -y --profile minimal --default-toolchain none
   . "$HOME/.cargo/env"
 fi
 rustup toolchain install

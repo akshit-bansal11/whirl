@@ -67,12 +67,19 @@ for (const name of ["app.js", "scene.js"]) for (const m of read(name).matchAll(/
 
 // The built pages: tags, ids, links, CSP hashes.
 const pages = readdirSync(dir + "out", { recursive: true }).map(String).filter((p) => p.endsWith(".html"));
+// The host's header and the page's own policy both apply, so what they let run and connect is one.
+const hosted = JSON.parse(read("../vercel.json")).headers.flatMap((h) => h.headers).find((h) => h.key === "Content-Security-Policy").value;
+const directive = (policy, name) => policy.split(";").map((d) => d.trim()).find((d) => d.startsWith(name + " "));
 const VOID = new Set("area base br col embed hr img input link meta source track wbr".split(" "));
 for (const page of pages) {
   const html = read("out/" + page);
   if (html.includes("{{")) fail(`${page}: unfilled placeholder`);
   const style = html.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? "";
   if (!html.includes(`'sha256-${createHash("sha256").update(style).digest("base64")}'`)) fail(`${page}: CSP hash does not match the style`);
+  const own = html.match(/http-equiv="Content-Security-Policy" content="([^"]*)"/)?.[1] ?? "";
+  for (const name of ["script-src", "connect-src"]) {
+    if (directive(own, name) !== directive(hosted, name)) fail(`${page}: ${name} is not that of vercel.json`);
+  }
   if (/\sstyle="|\son\w+="/.test(html)) fail(`${page}: inline style or handler`);
   const markup = html.replace(/<!--[\s\S]*?-->/g, "").replace(/(<(style|script)\b[^>]*>)[\s\S]*?(<\/\2>)/g, "$1$3");
   const stack = [];

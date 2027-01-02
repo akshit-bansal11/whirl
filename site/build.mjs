@@ -7,6 +7,9 @@ import { fileURLToPath } from "node:url";
 const dir = fileURLToPath(new URL(".", import.meta.url));
 const read = (p) => readFileSync(dir + p, "utf8");
 const facts = JSON.parse(read("facts.json"));
+// On Vercel the address is the project's production one.
+const host = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+if (host) facts.base = `https://${host}/`;
 const base = facts.base;
 const basePath = new URL(base).pathname;
 const langs = readdirSync(dir + "i18n").filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5));
@@ -62,6 +65,8 @@ const touchIcon = existsSync(dir + "img/apple-touch-icon.png");
 
 const url = (lang) => base + (lang === "en" ? "" : lang + "/");
 const rel = release();
+// The host's build has asked GitHub: no release here is a wrong answer, not news.
+if (process.env.VERCEL && !rel) throw new Error("no release in GitHub's answer");
 
 for (const lang of langs) {
   const text = JSON.parse(read(`i18n/${lang}.json`));
