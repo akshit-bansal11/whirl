@@ -176,7 +176,7 @@ Gwiazdka, zgłoszenie błędu albo polecenie programu komuś innemu pomagają ta
 ## Podziękowania
 
 - Ikony pochodzą z własnej biblioteki ikon projektu, na licencji MIT.
-- Tekst na stronie jest złożony krojem [Archivo](https://github.com/Omnibus-Type/Archivo) na licencji SIL Open Font License 1.1 ([treść](../../site/fonts/LICENSE-Archivo.txt)).
+- Tekst na stronie jest złożony krojem [Geist](https://github.com/vercel/geist-font) na licencji SIL Open Font License 1.1 ([treść](../../site/fonts/LICENSE-Geist.txt)).
 - Konwerter używa niezmodyfikowanego [FFmpeg](https://ffmpeg.org) na licencji GNU Lesser General Public License, wersja 2.1 lub nowsza. Jego kod źródłowy to [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz), a każde wydanie zawiera źródła w pliku `Whirl-<version>-media-sources.zip`.
 - FFmpeg zawiera inne biblioteki, każdą na własnej licencji.
 - Dodatki nie są częścią instalatora; pobierasz je w Ustawieniach. Są to yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), modele Real-ESRGAN (BSD-3-Clause) oraz 4xHFA2k, którego autorem jest Philip Hofmann (CC BY 4.0, przekonwertowany do ncnn).

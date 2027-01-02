@@ -176,7 +176,7 @@ Una estrella, un informe de error o contárselo a alguien ayuda igual.
 ## Créditos
 
 - Los iconos son de la biblioteca de iconos propia del proyecto, con licencia MIT.
-- El texto del sitio web usa [Archivo](https://github.com/Omnibus-Type/Archivo), bajo la SIL Open Font License 1.1 ([texto](../../site/fonts/LICENSE-Archivo.txt)).
+- El texto del sitio web usa [Geist](https://github.com/vercel/geist-font), bajo la SIL Open Font License 1.1 ([texto](../../site/fonts/LICENSE-Geist.txt)).
 - El conversor usa [FFmpeg](https://ffmpeg.org), sin modificar, bajo la GNU Lesser General Public License, versión 2.1 o posterior. Su código fuente es [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz), y cada versión incluye el código fuente en `Whirl-<version>-media-sources.zip`.
 - FFmpeg incluye otras bibliotecas, cada una con su propia licencia.
 - Los complementos no forman parte del instalador; los descargas en Ajustes. Son yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), los modelos Real-ESRGAN (BSD-3-Clause) y 4xHFA2k de Philip Hofmann (CC BY 4.0, convertido a ncnn).

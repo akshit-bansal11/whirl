@@ -10,13 +10,10 @@
   "linuxUrl": "https://github.com/akshit-bansal11/whirl/blob/main/docs/INSTALL-LINUX.md",
   "assetsNote": "site/img/settings.png and settings-narrow.png are crops of pictures of the real settings window taken in CI. site/img/social.png is copied to site/out/img/social.png if it exists.",
   "colors": {
-    "disc": "#1d1d1f",
-    "hub": "#060607",
+    "ground": "#060607",
+    "panel": "#1d1d1f",
     "text": "#f4f4f5",
-    "sub": "#c4c4ca",
-    "paper": "#e9ebef",
-    "ink": "#141519",
-    "inkSub": "#43454d",
+    "sub": "#a5a5ab",
     "hues": [
       "#f2b632",
       "#35c3cf",

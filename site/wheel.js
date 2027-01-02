@@ -67,7 +67,8 @@ function lend(wasm, data, call) {
   }
 }
 
-// Loads wheel.wasm once, whatever the number of wheels.
+// Loads wheel.wasm once, whatever the number of wheels. options.surface takes the pointer and the
+// keys in place of the canvas: an element whose children lie exactly over it.
 export async function createWheel(canvas, options = {}) {
   loading ??= load().catch((error) => {
     loading = undefined;
@@ -76,10 +77,11 @@ export async function createWheel(canvas, options = {}) {
   const { wasm, fonts } = await loading;
   const handle = lend(wasm, fonts[0], (a, an) => lend(wasm, fonts[1], (b, bn) => wasm.whirl_new(options.kind === "files" ? 1 : 0, a, an, b, bn)));
   const context = canvas.getContext("2d");
+  const surface = options.surface ?? canvas;
   const events = new AbortController();
   const decoder = new TextDecoder(), encoder = new TextEncoder();
-  let size = 0, timer = 0, current, gone = false, touch = null;
-  let queued = 0, picked = null;
+  let size = 0, timer = 0, current, gone = false, press = null;
+  let queued = 0, waiting = [], picked = null;
 
   const read = () => {
     const at = wasm.whirl_state(handle);
@@ -98,12 +100,25 @@ export async function createWheel(canvas, options = {}) {
     if (!gone) queued ||= requestAnimationFrame(refresh);
   }
 
-  // Carries out what is due, paints, and tells the page.
+  // A handler only notes what happened. Of several moves of the pointer the last one counts.
+  function send(command) {
+    if (gone) return;
+    if (command.t === "pointer" && waiting.at(-1)?.t === "pointer") waiting.pop();
+    waiting.push(command);
+    soon();
+  }
+
+  // Sends what is waiting, carries out what is due, paints once, and tells the page.
   function refresh() {
     queued = 0;
     if (gone) return;
     clearTimeout(timer);
+    for (const command of waiting.splice(0)) {
+      lend(wasm, encoder.encode(JSON.stringify(command)), (at, length) => wasm.whirl_send(handle, at, length));
+      take();
+    }
     const next = wasm.whirl_tick(handle);
+    const from = performance.now();
     // Nothing is drawn when the picture would be what it was.
     const at = wasm.whirl_draw(handle, size);
     if (at) {
@@ -111,6 +126,8 @@ export async function createWheel(canvas, options = {}) {
       if (canvas.width !== size) canvas.width = canvas.height = size;
       const pixels = new Uint8ClampedArray(wasm.memory.buffer, at, size * size * 4);
       context.putImageData(new ImageData(pixels, size, size), 0, 0);
+      canvas.dataset.draws = 1 + Number(canvas.dataset.draws ?? 0);
+      canvas.dataset.ms = (performance.now() - from).toFixed(1);
     }
     take();
     // After a picture, look again in the next frame: it may have asked for another.
@@ -123,66 +140,67 @@ export async function createWheel(canvas, options = {}) {
     if (pick) options.onPick?.(pick);
   }
 
-  function send(command) {
-    if (gone) return false;
-    const taken = lend(wasm, encoder.encode(JSON.stringify(command)), (at, length) => wasm.whirl_send(handle, at, length)) === 1;
-    take();
-    soon();
-    return taken;
-  }
-
   function fit() {
-    const side = Math.round((canvas.clientWidth || SIZE) * Math.min(devicePixelRatio || 1, 2) * (canvas.dataset.zoom || 1));
+    const side = Math.round((canvas.clientWidth || SIZE) * Math.min(devicePixelRatio || 1, 2));
     if (side === size || side < 1) return;
     size = Math.min(side, 4096);
     soon();
   }
 
-  // A place on the screen in the wheel's units.
-  function point(x, y) {
-    const box = canvas.getBoundingClientRect();
-    return { x: ((x - box.left) * SIZE) / box.width, y: ((y - box.top) * SIZE) / box.height };
-  }
-  const at = (event) => point(event.clientX, event.clientY);
-  const on = (name, then, more) => canvas.addEventListener(name, then, { signal: events.signal, ...more });
-  const setFiles = (files) => send({ t: "files", files: Array.from(files, ({ name, size: bytes }) => ({ name, size: bytes })) });
-  const press = (event) => {
-    send({ t: "pointer", ...at(event) });
-    send({ t: "press", ...at(event) });
+  // The event's place in the wheel's units. offsetX and offsetY are in the element's own flat
+  // coordinates, whatever its angle in space.
+  const at = (event) => {
+    const scale = SIZE / (event.target.clientWidth || SIZE);
+    return { x: event.offsetX * scale, y: event.offsetY * scale };
   };
+  const on = (name, then, more) => surface.addEventListener(name, then, { signal: events.signal, ...more });
+  const setFiles = (files) => send({ t: "files", files: Array.from(files, ({ name, size: bytes }) => ({ name, size: bytes })) });
+  const tap = (place) => {
+    send({ t: "pointer", ...place });
+    send({ t: "press", ...place });
+  };
+  // Further than this is a drag or a swipe, and neither picks a place.
+  const moved = (event) => Math.hypot(event.clientX - press.x, event.clientY - press.y) >= 10;
 
   on("pointermove", (event) => {
-    if (event.pointerType !== "touch") send({ t: "pointer", ...at(event) });
-    else if (touch) {
-      const moved = event.clientX - touch.x;
-      if (Math.abs(moved) < 10) return;
-      touch.swiped = true;
-      // Fingers to the left bring the next page.
-      send({ t: "swipe", ...point(touch.x, touch.y), notches: -moved / NOTCH });
+    if (press && !press.gone && moved(event)) {
+      press.gone = true;
+      if (event.pointerType !== "touch") {
+        send({ t: "left" });
+        send({ t: "release" });
+      }
     }
+    if (event.pointerType === "touch") {
+      if (!press?.gone) return;
+      // Fingers to the left bring the next page.
+      send({ t: "swipe", ...press.place, notches: (press.x - event.clientX) / NOTCH });
+    } else if (!press?.gone) send({ t: "pointer", ...at(event) });
   });
   on("pointerleave", (event) => {
     if (event.pointerType !== "touch") send({ t: "left" });
   });
   on("pointerdown", (event) => {
     if (event.button !== 0) return;
+    press = { x: event.clientX, y: event.clientY, place: at(event), gone: false };
     // A finger picks when it is lifted: until then it may be a swipe or a scroll.
-    if (event.pointerType === "touch") touch = { x: event.clientX, y: event.clientY, swiped: false };
-    else if (!current.open) send({ t: "reset" });
-    else press(event);
+    if (event.pointerType === "touch") return;
+    if (!current.open) send({ t: "reset" });
+    else tap(press.place);
   });
   on("pointerup", (event) => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || !press) return;
+    const was = press;
+    press = null;
+    if (was.gone) return;
     if (event.pointerType === "touch") {
-      if (!touch || touch.swiped) return void (touch = null);
-      touch = null;
       if (!current.open) return void send({ t: "reset" });
-      press(event);
+      tap(was.place);
     }
     send({ t: "release" });
   });
   on("pointercancel", () => {
-    touch = null;
+    press = null;
+    send({ t: "left" });
     send({ t: "release" });
   });
   on("contextmenu", (event) => {
@@ -192,9 +210,9 @@ export async function createWheel(canvas, options = {}) {
   });
   on("wheel", (event) => {
     // Up and down always scroll the page.
-    if (event.ctrlKey || Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
-    const notches = event.deltaX / (event.deltaMode === 0 ? NOTCH : 3);
-    if (send({ t: "swipe", ...at(event), notches })) event.preventDefault();
+    if (!current.open || event.ctrlKey || Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
+    event.preventDefault();
+    send({ t: "swipe", ...at(event), notches: event.deltaX / (event.deltaMode === 0 ? NOTCH : 3) });
   }, { passive: false });
   on("keydown", (event) => {
     const { key, repeat } = event;
@@ -209,15 +227,15 @@ export async function createWheel(canvas, options = {}) {
     send({ t: "key", key, repeat });
   });
   on("keyup", (event) => send({ t: "keyup", key: event.key }));
-  on("focus", () => send({ t: "focus", on: true }));
-  on("blur", () => send({ t: "focus", on: false }));
+  on("focusin", () => send({ t: "focus", on: true }));
+  on("focusout", () => send({ t: "focus", on: false }));
   on("dragover", (event) => {
     event.preventDefault();
     send({ t: "pointer", ...at(event) });
   });
   on("dragleave", () => send({ t: "left" }));
   // Files from the system: only their names and sizes are looked at. Anything else that is dragged
-  // is the page's, which calls dropAt.
+  // is the page's, which calls point and drop.
   on("drop", (event) => {
     const files = event.dataTransfer?.files;
     if (!files?.length) return;
@@ -225,7 +243,7 @@ export async function createWheel(canvas, options = {}) {
     setFiles(files);
   });
 
-  canvas.tabIndex = Math.max(canvas.tabIndex, 0);
+  canvas.tabIndex = 0;
   canvas.style.touchAction = "pan-y";
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) send({ t: "animate", on: false });
   const resized = new ResizeObserver(fit);
@@ -238,36 +256,20 @@ export async function createWheel(canvas, options = {}) {
 
   return {
     canvas,
-    // Paints what is on the canvas once more.
-    draw() {
-      size = 0;
-      fit();
-    },
-    open: (index) => void send({ t: "open", index }),
-    close: () => void send({ t: "close" }),
-    page: (index) => void send({ t: "page", index }),
-    reset: () => void send({ t: "reset" }),
+    units: at,
+    open: (index) => send({ t: "open", index }),
+    reset: () => send({ t: "reset" }),
     // The wheel it was made as, after it has held files.
-    home: () => void send({ t: "home" }),
+    home: () => send({ t: "home" }),
     // { icon, weight, places }: the app's own settings. Any subset.
-    setLook: (look) => void send({ t: "look", ...look }),
-    // A press at a place in the wheel's 520 units, as a pointer on the canvas would.
-    press(x, y) {
-      if (!current.open) return void send({ t: "reset" });
-      send({ t: "pointer", x, y });
-      send({ t: "press", x, y });
-    },
-    release: () => void send({ t: "release" }),
-    leave: () => void send({ t: "left" }),
-    setFiles: (files) => void setFiles(files),
+    setLook: (look) => send({ t: "look", ...look }),
+    setFiles,
     // Rests the pointer at a place of the wheel, in its 520 units.
-    point: (x, y) => void send({ t: "pointer", x, y }),
-    // A place on the canvas, in CSS pixels from its top left.
-    dropAt(x, y) {
-      const scale = SIZE / canvas.getBoundingClientRect().width;
-      const place = { x: x * scale, y: y * scale };
-      send({ t: "pointer", ...place });
-      send({ t: "drop", ...place });
+    point: (x, y) => send({ t: "pointer", x, y }),
+    // Lets a dragged file go at a place, in the same units.
+    drop(x, y) {
+      send({ t: "pointer", x, y });
+      send({ t: "drop", x, y });
     },
     state: () => ({ ...current }),
     destroy() {

@@ -27,7 +27,7 @@ mkdir -p "$out"
 RUSTFLAGS="-C target-feature=+simd128" cargo rustc --locked --profile web --target wasm32-wasip1 -p whirl-web --lib --crate-type cdylib
 cp target/wasm32-wasip1/web/whirl_web.wasm "$out/wheel.wasm"
 cargo run --locked --release -p whirl-web --example poster -- \
-  site/fonts/CascadiaMono.ttf site/fonts/selawk.ttf "$out/wheel.png"
+  site/fonts/CascadiaMono.ttf site/fonts/selawk.ttf "$out/wheel.png" "$out/floor"
 
 raw=$(wc -c < "$out/wheel.wasm")
 zipped=$(gzip -9 -c "$out/wheel.wasm" | wc -c)

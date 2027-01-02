@@ -14,7 +14,6 @@
   "nav": {
     "ariaLabel": "Main navigation",
     "brand": "Whirl",
-    "convert": "Convert",
     "formats": "Formats",
     "customize": "Make it yours",
     "light": "Light",
@@ -28,14 +27,21 @@
     "viewGithub": "View on GitHub",
     "wheelAriaLabel": "Whirl wheel, live in the page",
     "posterAlt": "The Whirl wheel at rest",
-    "viewLabel": "How the wheel is shown",
-    "viewTurn": "Turn it",
-    "viewFlat": "Look straight on",
-    "controlsHint": "Try it: point and click, or use the arrows and Enter. 1 to 9 and 0 pick a place. Alt+Q opens it, Esc closes it.",
-    "actionDefault": "Pick any item to see what Whirl does."
+    "actionDefault": "Pick any item to see what Whirl does.",
+    "scroll": "Scroll"
+  },
+  "use": {
+    "heading": "Go on, use it.",
+    "lead": "This is the real menu, running here. Point, click, or use the arrow keys.",
+    "enter": "Enter",
+    "esc": "Esc"
+  },
+  "closing": {
+    "heading": "One key, everything on it."
   },
   "parts": {
-    "heading": "What is in it",
+    "heading": "Three levels, one circle.",
+    "lead": "Up to 10 items. Each can open a ring of up to 10, and each of those 5 more.",
     "hub": "A hub that names the set and what you point at.",
     "ring1": "Up to 10 items, which fill the circle.",
     "ring2": "Any item can open a ring of up to 10, and each of those a third level of up to 5."
@@ -50,13 +56,12 @@
     "installerGeneric": "Whirl-*-x64-setup.exe"
   },
   "drag": {
-    "heading": "Drag to convert",
+    "heading": "Drop a file. Pick a format.",
+    "linksTitle": "Saving from links",
     "lead": "Drag a file, press Alt+Q, and pick a format. Nothing is uploaded, here or in the app.",
-    "moreLabel": "Where files go, and saving from links",
     "links": "You can also drag a link, press Alt+Q and save its video, sound or subtitles with yt-dlp, which you download in Settings. Only download what you have the right to; many sites forbid it in their terms.",
     "privacyNote": "Files are read locally on your PC, and new files are saved next to the originals, or in a folder you choose, without overwriting anything.",
     "chipsLabel": "Sample files to drag or tap",
-    "clearBtn": "Reset wheel",
     "chipPhoto": "photo.jpg",
     "chipPdf": "report.pdf",
     "chipVideo": "video.mp4",
@@ -65,7 +70,6 @@
     "chipPdfMeta": "Document",
     "chipVideoMeta": "Video",
     "chipThreeMeta": "3 x JPG",
-    "dragHint": "Drag a card onto the wheel, or press one.",
     "initialResult": "Drag a file card onto the wheel, or press one.",
     "resultNote": "An example name. Nothing is converted here."
   },
@@ -77,7 +81,8 @@
     "filterLabel": "Filter file types or output formats",
     "filterPlaceholder": "For example jpg or pdf",
     "colInputs": "Reads",
-    "colOutputs": "Converts to and tools",
+    "colOutputs": "Turns into",
+    "tabsLabel": "File groups",
     "limits": "Limits: PDFs made from documents use a clean layout rather than an exact copy of Word; old DOC and PPT files, DWG, STEP, and e-books with DRM are not read; AVIF is read-only. HEIC, AVIF, and camera RAW inputs have not been tried on real files yet.",
     "groups": {
       "pictures": {
@@ -139,7 +144,10 @@
     "weightThin": "Thin",
     "weightNormal": "Normal",
     "weightBold": "Bold",
-    "placesLabel": "Places",
+    "placesLabel": "Items",
+    "small": "Small",
+    "normal": "Normal",
+    "large": "Large",
     "editTitle": "Drag to edit",
     "editBody": "Open the menu of the tray icon (the menu bar icon on a Mac) and choose Settings. Drag a tile onto the wheel to add an item, drag items to move them, and drop one on the Bin to remove it.",
     "lookTitle": "Look",
@@ -158,7 +166,6 @@
     "caption": "The settings window, where the wheel itself is the editor."
   },
   "light": {
-    "moreLabel": "What the installer leaves out",
     "more": "Whirl draws its own wheel. The models and tools for upscaling and link downloads are not part of the installer; you download them in Settings if you want them.",
     "heading": "Light",
     "lead": "Written in Rust, with no web engine inside. The converter runs only while it converts.",
@@ -246,11 +253,8 @@
   },
   "app": {
     "ui": {
-      "openWheelBtn": "Open wheel",
-      "closeWheelBtn": "Close wheel",
       "picked": "In Whirl, this runs {label}.",
       "pickedFile": "In Whirl, this converts the file: {label}. Nothing is uploaded.",
-      "page": "Page {n}",
       "loading": "The wheel is loading.",
       "noWheel": "The live wheel could not load. This is a picture of it.",
       "copyFailed": "Copy failed. Select the checksum and copy it.",

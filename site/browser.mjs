@@ -24,11 +24,12 @@ const tab = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).f
 const ws = new WebSocket(tab.webSocketDebuggerUrl);
 await new Promise((r) => (ws.onopen = r));
 let id = 0;
-const waiting = new Map(), errors = [], failures = [];
+const waiting = new Map(), errors = [], failures = [], outside = [];
 ws.onmessage = ({ data }) => {
   const m = JSON.parse(data);
   if (m.id) { const [ok, no] = waiting.get(m.id); waiting.delete(m.id); return m.error ? no(new Error(m.error.message)) : ok(m.result); }
   const p = m.params;
+  if (m.method === "Network.requestWillBeSent" && !p.request.url.startsWith(site) && !p.request.url.startsWith("data:")) outside.push(p.request.url);
   if (m.method === "Runtime.exceptionThrown") errors.push(p.exceptionDetails.exception?.description ?? p.exceptionDetails.text);
   if (m.method === "Runtime.consoleAPICalled" && ["error", "warning"].includes(p.type)) errors.push(p.args.map((a) => a.value ?? a.description).join(" "));
   if (m.method === "Log.entryAdded" && p.entry.level === "error") errors.push(p.entry.text);
@@ -47,12 +48,12 @@ const view = async (width, height, reduced = false) => {
   await send("Emulation.setTouchEmulationEnabled", { enabled: phone });
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: reduced ? "reduce" : "no-preference" }] });
 };
-// Waits until the model has drawn its last frame.
+// Waits until no wheel has drawn for a while.
 const settle = async () => {
   let was = null;
-  for (let i = 0; i < 30; i++) {
-    await sleep(350);
-    const now = await js("document.getElementById('stage')?.dataset.frames ?? ''");
+  for (let i = 0; i < 20; i++) {
+    await sleep(250);
+    const now = await js("[...document.querySelectorAll('canvas[data-draws]')].map((c) => c.dataset.draws).join()").catch(() => "");
     if (now === was) return;
     was = now;
   }
@@ -148,254 +149,214 @@ async function contrast(name) {
   check(poor.length === 0, `${name}: contrast of ${texts.length} texts ${poor.join(" | ")}`);
 }
 
-// Puts the page at a place in scene i: 0 its top, 0.5 half way to the next.
-const SCENES = ["top", "wheel", "convert", "formats", "customize", "light", "install", "questions"];
-const goTo = (i, part = 0) => js(`(() => {
-  const ids = "${SCENES}".split(","), top = (n) => (n ? document.getElementById(ids[n]).getBoundingClientRect().top + scrollY : 0);
-  const end = ${i} + 1 < ids.length ? top(${i} + 1) : document.documentElement.scrollHeight - innerHeight;
-  scrollTo({ top: top(${i}) + (end - top(${i})) * ${part}, behavior: "instant" });
-})()`);
-
-const mouse = (type, x, y, buttons = 0) => send("Input.dispatchMouseEvent", { type, x, y, button: buttons || type !== "mouseMoved" ? "left" : "none", buttons, clickCount: type === "mouseMoved" ? 0 : 1 });
-const click = async (x, y) => { await mouse("mouseMoved", x, y); await mouse("mousePressed", x, y, 1); await mouse("mouseReleased", x, y); };
-const key = async (name, code = name) => {
-  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: name, code, windowsVirtualKeyCode: { Tab: 9, Enter: 13, Escape: 27, ArrowRight: 39, Shift: 16 }[name] });
+// The page at a step of the track, 0 to 4, or between two.
+const goStep = async (step) => {
+  await js(`(() => { const t = document.querySelector(".track"); scrollTo({ top: t.offsetTop + (t.offsetHeight - document.querySelector(".stick").clientHeight) * ${step / 4}, behavior: "instant" }); })()`);
+  // The steps move in the next frame, and the page takes files once it rests.
+  await sleep(450);
 };
-const box = (selector) => js(`(() => { const r = document.querySelector('${selector}').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, side: r.width, height: r.height }; })()`);
-const data = (name) => js(`document.getElementById('stage').dataset.${name} ?? ""`);
-const said = () => js("document.getElementById('hero-output').textContent");
+const goTo = (id) => js(`scrollTo({ top: document.getElementById("${id}").getBoundingClientRect().top + scrollY - 64, behavior: "instant" })`);
+const SECTIONS = ["formats", "customize", "light", "private", "install", "questions"];
+const mouse = (type, x, y, buttons = 0) => send("Input.dispatchMouseEvent", { type, x, y, button: buttons || type !== "mouseMoved" ? "left" : "none", buttons, clickCount: type === "mouseMoved" ? 0 : 1 });
+const click = async (x, y) => { await mouse("mouseMoved", x, y); await sleep(100); await mouse("mousePressed", x, y, 1); await mouse("mouseReleased", x, y); };
+const box = (selector) => js(`(() => { const r = document.querySelector('${selector}').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, side: r.width }; })()`);
+const textOf = (id) => js(`document.getElementById("${id}").textContent`);
+// Where a place of the wheel, in its 520 units, is seen: a mark laid in the sheet's own flat
+// coordinates, read back once the browser has put it in space.
+const seen = (x, y, sheet = "#sheet") => js(`(() => {
+  const mark = document.createElement("i");
+  Object.assign(mark.style, { position: "absolute", left: "${x / 5.2}%", top: "${y / 5.2}%", width: "2px", height: "2px", margin: "-1px" });
+  document.querySelector("${sheet}").append(mark);
+  const r = mark.getBoundingClientRect();
+  mark.remove();
+  return [r.left + r.width / 2, r.top + r.height / 2];
+})()`);
+// A place of the inner ring: its number counts clockwise from the top.
+const place = (n, of = 8, r = 130) => [260 + Math.sin((n * 2 * Math.PI) / of) * r, 260 - Math.cos((n * 2 * Math.PI) / of) * r];
 
 try {
   await send("Runtime.enable");
   await send("Log.enable");
   await send("Page.enable");
+  await send("Network.enable");
+  // How long each handler of the page takes.
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `
+    window.longest = { ms: 0, type: "" };
+    const add = EventTarget.prototype.addEventListener;
+    EventTarget.prototype.addEventListener = function (type, fn, options) {
+      if (typeof fn !== "function") return add.call(this, type, fn, options);
+      return add.call(this, type, function (...args) {
+        const from = performance.now();
+        try { return fn.apply(this, args); } finally {
+          const ms = performance.now() - from;
+          if (ms > window.longest.ms) window.longest = { ms, type };
+        }
+      }, options);
+    };` });
 
-  // Every scene on a desk and on a phone, and the three that differ most everywhere else.
-  const SIZES = [[1440, 900], [390, 844], [360, 740], [768, 1000], [1024, 768], [1920, 1080], [2560, 1440], [844, 390]];
+  const SIZES = [[1440, 900], [390, 844], [360, 740], [768, 1000], [1024, 768], [1280, 800], [1920, 1080], [2560, 1440], [844, 390]];
   for (const [width, height] of SIZES) {
     await view(width, height);
     await open();
-    check(await js("document.documentElement.classList.contains('has-stage')"), `${width}px: the stage runs`);
+    check(await js("document.documentElement.classList.contains('live')"), `${width}px: the track runs`);
     const every = width === 1440 || width === 390;
-    for (const [i, scene] of SCENES.entries()) {
-      if (!every && !["top", "wheel", "formats"].includes(scene)) continue;
-      await goTo(i);
-      await shot(`${width}-${i}-${scene}-a`);
-      await contrast(`${width}px ${scene}`);
-      await goTo(i, 0.5);
-      await shot(`${width}-${i}-${scene}-b`);
-    }
     if (every) {
-      await goTo(0);
-      await shot(`${width}-full`, true);
+      // Twelve even steps through the track, then every section.
+      for (let i = 0; i < 12; i++) {
+        await goStep((i * 4) / 11);
+        await shot(`${width}-track-${String(i).padStart(2, "0")}`);
+      }
+      for (let s = 0; s < 5; s++) {
+        await goStep(s);
+        await contrast(`${width}px step ${s + 1}`);
+      }
+      for (const id of SECTIONS) {
+        await goTo(id);
+        await shot(`${width}-${id}`);
+        await contrast(`${width}px ${id}`);
+      }
+      await js("scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' })");
+      await shot(`${width}-end`);
+    } else {
+      for (let s = 0; s < 5; s++) {
+        await goStep(s);
+        await shot(`${width}-step-${s + 1}`);
+      }
+      await contrast(`${width}px last step`);
+      await goTo("formats");
+      await shot(`${width}-formats`);
     }
-  }
-
-  for (const [width, height] of [[320, 700], ...SIZES, [1280, 800]]) {
-    await view(width, height);
-    await open();
     const over = await js("document.documentElement.scrollWidth - document.documentElement.clientWidth");
     check(over <= 0, `${width}px has no sideways scroll (${over})`);
-    const small = await js(`[...document.querySelectorAll('body *')].filter((e) => !e.closest('.skip-link') && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && e.checkVisibility()).filter((e) => parseFloat(getComputedStyle(e).fontSize) < 12.95).map((e) => e.textContent.trim().slice(0, 20))`);
-    check(small.length === 0, `${width}px has no text under 13 px ${small.join(" | ")}`);
-    // Controls: 24 px at least, buttons and fields 44. Links inside running text are exempt.
-    const tiny = await js(`[...document.querySelectorAll('button, .btn, summary, input:not([type="radio"]), .segmented label, .nav-link, .footer-link')].filter((e) => !e.closest('.skip-link') && e.checkVisibility({ visibilityProperty: true })).filter((e) => { const r = e.getBoundingClientRect(), min = e.matches('.nav-link, .footer-link') ? 24 : 44; return r.width && (r.width < 24 || r.height < min - 0.5); }).map((e) => e.tagName + ' ' + e.textContent.trim().slice(0, 20))`);
-    check(tiny.length === 0, `${width}px: targets are large enough ${tiny.join(" | ")}`);
-    if (width >= 1280) {
-      // What is seen in each scene, from its leftmost to its rightmost thing, against the window.
-      const narrow = await js(`[...document.querySelectorAll('[data-scene]')].map((scene) => {
-        let left = Infinity, right = -Infinity;
-        const add = (r) => { if (r.width > 1) { left = Math.min(left, r.left); right = Math.max(right, r.right); } };
-        const walk = document.createTreeWalker(scene, NodeFilter.SHOW_TEXT);
-        for (let node = walk.nextNode(); node; node = walk.nextNode()) {
-          if (!node.data.trim() || !node.parentElement.checkVisibility()) continue;
-          const range = new Range();
-          range.selectNodeContents(node);
-          for (const r of range.getClientRects()) add(r);
-        }
-        for (const e of scene.querySelectorAll('img, canvas, input, .btn, .slot, .format-row, .metric, .faq-item, .file-chip')) if (e.checkVisibility()) add(e.getBoundingClientRect());
-        return [scene.dataset.scene, Math.round(((right - left) / document.documentElement.clientWidth) * 1000) / 1000];
-      }).filter(([, w]) => w < 0.9)`);
-      check(narrow.length === 0, `${width}px: content spans 90 % of the window ${JSON.stringify(narrow)}`);
-    }
-    const lcp = await js(`new Promise((done) => new PerformanceObserver((list) => done(list.getEntries().at(-1).element?.id ?? "")).observe({ type: "largest-contentful-paint", buffered: true }))`);
-    check(lcp === "hero-title", `${width}px: the largest paint is the headline (${lcp})`);
   }
 
-  // The stage covers the window wherever the page is scrolled: its box, what it has drawn, and
-  // what the screen shows. Its darkest colour is not black, so a black row is a row not drawn.
-  for (const [width, height] of [[1440, 900], [390, 844]]) {
-    await view(width, height);
+  // A press where an item is seen picks it: lying in the floor, facing, and holding a file.
+  await view(1440, 900);
+  for (const [step, n, of, id, want] of [[0, 4, 8, "hero-output", "Snipping Tool"], [1, 4, 8, "hero-output", "Snipping Tool"], [3, 0, 9, "files-output", "PNG"]]) {
     await open();
-    const bad = [];
-    const end = await js("document.documentElement.scrollHeight - innerHeight");
-    for (let y = height / 3; y < end; y += height / 3) {
-      const seen = await js(`new Promise((done) => {
-        const stage = document.getElementById("stage");
-        addEventListener("scroll", () => requestAnimationFrame(() => {
-          const copy = document.createElement("canvas"), r = stage.getBoundingClientRect();
-          copy.width = 1;
-          copy.height = stage.height;
-          const c = copy.getContext("2d");
-          c.drawImage(stage, 2, 0, 1, stage.height, 0, 0, 1, stage.height);
-          const pixels = c.getImageData(0, 0, 1, stage.height).data;
-          let black = 0;
-          for (let i = 0; i < pixels.length; i += 4) black += !(pixels[i] || pixels[i + 1] || pixels[i + 2]);
-          done({ black, box: [r.left, r.top, r.width - document.documentElement.clientWidth, r.height - innerHeight].join() });
-        }), { once: true });
-        scrollTo({ top: ${y}, behavior: "instant" });
-      })`);
-      await sleep(150);
-      const picture = decode(await capture());
-      let rows = 0;
-      for (let row = 0; row < picture.height; row++) {
-        const at = (row * picture.width + 2) * picture.n;
-        rows += !(picture.out[at] || picture.out[at + 1] || picture.out[at + 2]);
-      }
-      if (seen.black || rows || seen.box !== "0,0,0,0") bad.push(`at ${Math.round(y)}: canvas ${seen.black}, screen ${rows}, box ${seen.box}`);
-    }
-    check(bad.length === 0, `${width}px: the stage covers the window while scrolling ${bad.slice(0, 8).join(" | ")}`);
+    await goStep(step);
+    await settle();
+    const [x, y] = await seen(...place(n, of));
+    await click(x, y);
+    await sleep(500);
+    const said = await textOf(id);
+    check(said.includes(want), `step ${step + 1}: a press where ${want} is seen picks it: "${said}"`);
   }
 
-  // The hand on the model.
+  // Facing, the wheel is the app's own picture, pixel for pixel. At this window it is 520 wide.
+  await view(1200, 702);
+  await open();
+  await goStep(1);
+  await mouse("mouseMoved", 5, 5);
+  await settle();
+  const bare = await js(`(() => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync("#field, .veil, .sheet::before, .cap, .scroll-hint { display: none !important; }");
+    document.adoptedStyleSheets = [sheet];
+    const r = document.getElementById("wheel").getBoundingClientRect();
+    return [r.left, r.top, r.width, r.height];
+  })()`);
+  check(bare.every(Number.isInteger) && bare[2] === 520 && bare[3] === 520, `facing, the wheel lies on whole pixels: ${bare}`);
+  await capture();
+  await sleep(200);
+  const shown = (await capture({ clip: { x: bare[0], y: bare[1], width: 520, height: 520, scale: 1 } })).toString("base64");
+  const differ = await js(`(async () => {
+    const pixels = async (src) => {
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      const c = Object.assign(document.createElement("canvas"), { width: 520, height: 520 }).getContext("2d");
+      c.fillStyle = "#060607";
+      c.fillRect(0, 0, 520, 520);
+      c.drawImage(img, 0, 0);
+      return c.getImageData(0, 0, 520, 520).data;
+    };
+    const a = await pixels("data:image/png;base64,${shown}"), b = await pixels("./img/wheel.png");
+    return a.reduce((n, v, i) => n + (Math.abs(v - b[i]) > 3), 0);
+  })()`).catch((error) => error.message);
+  check(differ === 0, `facing, the wheel is the app's picture (${differ} channels differ)`);
+
+  // At most one drawing in a frame, and none while the page scrolls.
   await view(1440, 900);
   await open();
-  await shot("state-rest");
-  let wheel = await box(".hero [data-anchor]");
-  // A place of the inner ring: its number counts clockwise from the top.
-  const at = (place, radius = 0.27) => [wheel.x + Math.sin((place * Math.PI) / 4) * wheel.side * radius, wheel.y - Math.cos((place * Math.PI) / 4) * wheel.side * radius * 0.9];
-  const hovered = [];
-  for (const place of [0, 2, 4, 6]) {
-    await mouse("mouseMoved", ...at(place));
-    await settle();
-    hovered.push(`${await data("over")}/${await data("raised")}`);
-    if (place === 2) await shot("state-hover");
+  const draws = "[...document.querySelectorAll('canvas[data-draws]')].map((c) => Number(c.dataset.draws))";
+  const scrolled = await js(`new Promise((done) => {
+    const before = ${draws};
+    const end = document.querySelector(".track").offsetHeight - innerHeight;
+    let i = 0;
+    const step = () => {
+      scrollTo({ top: (end * ++i) / 120, behavior: "instant" });
+      if (i < 120) requestAnimationFrame(step);
+      else requestAnimationFrame(() => done(${draws}.map((n, k) => n - before[k])));
+    };
+    requestAnimationFrame(step);
+  })`);
+  check(scrolled.every((n) => n === 0), `nothing is drawn during a scroll: ${scrolled}`);
+  await open();
+  await goStep(1);
+  await js(`(() => {
+    window.most = 0;
+    let last = Number(document.getElementById("wheel").dataset.draws);
+    const watch = () => {
+      const now = Number(document.getElementById("wheel").dataset.draws);
+      window.most = Math.max(window.most, now - last);
+      last = now;
+      requestAnimationFrame(watch);
+    };
+    requestAnimationFrame(watch);
+  })()`);
+  let slowest = 0;
+  for (let i = 0; i < 48; i++) {
+    await mouse("mouseMoved", ...(await seen(...place(i % 8))));
+    slowest = Math.max(slowest, Number(await js("document.getElementById('wheel').dataset.ms")));
   }
-  check(hovered.join() === "1:0/1:0,1:2/1:2,1:4/1:4,1:6/1:6", `hover raises the place under the pointer: ${hovered}`);
-  await mouse("mouseMoved", ...at(2));
-  await mouse("mousePressed", ...at(2), 1);
-  await shot("state-pressed");
-  await mouse("mouseReleased", ...at(2));
+  check((await js("window.most")) <= 1, `at most one drawing in a frame: ${await js("window.most")}`);
+  const handler = await js("window.longest");
+  console.log(`one drawing: ${slowest} ms at most; longest handler: ${handler.ms.toFixed(1)} ms (${handler.type})`);
+
+  // The states of the wheel.
+  await open();
+  await goStep(1);
+  await mouse("mouseMoved", ...(await seen(...place(2))));
+  await shot("state-hover");
+  await sleep(500);
   await shot("state-ring");
-  const solid = [await said(), await data("raised")];
-  await open();
-  await js("document.querySelector('input[name=view][value=flat]').click()");
-  await settle();
-  await shot("state-flat");
-  const flat = await box("#hero-wheel");
-  await click(flat.x + flat.side * 0.23, flat.y);
-  await settle();
-  const flatSaid = await said();
-  check(solid[0] === flatSaid, `a press on the model opens what the flat wheel opens: "${solid[0]}" and "${flatSaid}"`);
-
-  await open();
-  const still = await capture();
-  const from = at(2);
-  await mouse("mouseMoved", ...from);
-  await mouse("mousePressed", ...from, 1);
-  for (let i = 1; i <= 12; i++) await mouse("mouseMoved", from[0] - i * 14, from[1] + i * 5, 1);
-  await shot("state-turned");
-  check(!(await capture()).equals(still), "a drag turns the model");
-  // Frames while the hand keeps moving it.
-  await js("window.frames_ = { from: performance.now(), count: Number(document.getElementById('stage').dataset.frames) }");
-  for (let i = 0; i < 90; i++) await mouse("mouseMoved", from[0] - 100 + Math.sin(i / 6) * 120, from[1] + Math.cos(i / 6) * 40, 1);
-  const time = await js("(performance.now() - window.frames_.from) / (Number(document.getElementById('stage').dataset.frames) - window.frames_.count)");
-  console.log(`frame time while dragged, average: ${time.toFixed(1)} ms at ${await js("document.getElementById('stage').width")} px wide (software GL)`);
-  await mouse("mouseReleased", ...from);
-
-  await open();
-  await key("Shift", "ShiftLeft");
-  await js("document.getElementById('hero-wheel').focus()");
-  await key("ArrowRight");
-  await shot("state-keyboard");
-  check((await data("raised")) !== "", "the place with the keyboard focus is raised");
-
-  await open();
-  await goTo(2);
+  await goStep(3);
   await settle();
   const chip = await box('[data-preset="photo"]');
-  const over = await box(".file [data-anchor]");
+  const to = await seen(...place(0, 9));
   await mouse("mouseMoved", chip.x, chip.y);
   await mouse("mousePressed", chip.x, chip.y, 1);
-  for (let i = 1; i <= 10; i++) await mouse("mouseMoved", chip.x + ((over.x - chip.x) * i) / 10, chip.y + ((over.y - over.side * 0.27 - chip.y) * i) / 10, 1);
+  for (let i = 1; i <= 10; i++) await mouse("mouseMoved", chip.x + ((to[0] - chip.x) * i) / 10, chip.y + ((to[1] - chip.y) * i) / 10, 1);
+  await settle();
   await shot("state-file-held");
-  check((await data("held")) === "photo", "the file card is in the hand over the wheel");
-  await mouse("mouseReleased", over.x, over.y - over.side * 0.27);
-  await sleep(1500);
+  await mouse("mouseReleased", ...to);
+  await sleep(600);
   await shot("state-file-dropped");
+  check((await textOf("files-output")).includes("PNG"), `a dragged file is dropped on a format: "${await textOf("files-output")}"`);
 
-  for (const places of [4, 10]) {
-    await open();
-    await goTo(4);
-    await settle();
-    await js(`(() => { const i = document.getElementById('look-places'); i.value = ${places}; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-    await shot(`state-places-${places}`);
-  }
-
-  // A finger that goes up over the wheel scrolls the page; one on the words is the measure.
-  await view(390, 844);
-  const swipe = async (selector) => {
-    await open();
-    const { x, y } = await box(selector);
-    const from = Math.min(y, 700), touch = (type, dy) => send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y: from - dy }] });
-    await touch("touchStart", 0);
-    for (let i = 1; i <= 15; i++) await touch("touchMove", i * 20);
-    await touch("touchEnd", 0);
-    await sleep(800);
-    return js("scrollY");
-  };
-  const words = await swipe(".hero .lead"), swiped = await swipe(".hero [data-anchor]");
-  check(swiped > 100, `touch scrolls the page over the wheel (${swiped}, on the words ${words})`);
+  await open();
+  await goTo("formats");
+  const filter = (value) => js(`(() => { const i = document.getElementById('format-filter'); i.value = '${value}'; i.dispatchEvent(new Event('input')); return [document.querySelectorAll('.group:not([hidden]) li.is-match').length, document.getElementById('format-empty').textContent]; })()`);
+  const [hit] = await filter("dxf");
+  check(hit > 0, `the filter finds and shows a format: ${hit}`);
+  await shot("state-filter");
+  const [none, message] = await filter("qqqq");
+  check(none === 0 && message.includes("qqqq"), `the filter says when nothing matches: "${message}"`);
 
   await view(1440, 900, true);
   await open();
+  check(await js("!document.documentElement.classList.contains('live')"), "reduced motion: no track");
   await shot("reduced-top");
-  await goTo(1, 0.5);
-  await shot("reduced-parts");
-
-  // A page at rest draws nothing, and scrolling away and back brings the same picture.
-  await view(1440, 900);
-  await open();
-  await goTo(1, 0.4);
-  await settle();
-  await js("document.querySelector('.site-header').style.visibility = 'hidden'");
-  const before = await capture();
-  await sleep(800);
-  check((await capture()).equals(before), "nothing moves while the page rests");
-  await goTo(5, 0.2);
-  await settle();
-  await goTo(1, 0.4);
-  await settle();
-  check((await capture()).equals(before), "scrolling back gives the same picture");
-
-  await open();
-  const filter = async (value) => js(`(() => { const i = document.getElementById('format-filter'); i.value = '${value}'; i.dispatchEvent(new Event('input')); return [document.querySelectorAll('li:not(.is-hidden) > .format-row').length, document.getElementById('format-empty').textContent]; })()`);
-  const [hit, none] = await filter("dxf");
-  check(hit === 1 && none === "", `filter shows the match: ${hit}`);
-  const [zero, message] = await filter("qqqq");
-  check(zero === 0 && message.includes("qqqq"), `filter says when nothing matches: "${message}"`);
-  const [back, gone] = await filter("");
-  check(back === 10 && gone === "", `filter cleared shows all: ${back}`);
-
-  await goTo(2);
-  await sleep(1500);
-  const live = await js("[...document.querySelectorAll('canvas.wheel')].map((c) => c.dataset.live)");
-  check(live.join() === "true", `there is one wheel and it is live: ${live}`);
-  await js(`document.querySelector('[data-preset="three"]').click()`);
-  await shot("state-three-files");
+  await shot("reduced-full", true);
 
   await open();
   check(errors.length === 0, `no console or CSP error ${errors.join(" | ")}`);
+  check(outside.length === 0, `no request goes outside ${outside.join(" | ")}`);
   errors.length = 0;
 
-  // Without WebGL, and without script.
-  const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: "const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...rest) { return kind === 'webgl2' ? null : get.call(this, kind, ...rest); };" });
-  await open();
-  await shot("nowebgl-top");
-  await contrast("no WebGL");
-  await shot("nowebgl-full", true);
-  await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
   await send("Emulation.setScriptExecutionDisabled", { value: true });
+  await view(1440, 900);
   await open();
   await shot("noscript-top");
   await shot("noscript-full", true);

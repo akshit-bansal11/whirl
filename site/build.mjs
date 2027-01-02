@@ -20,6 +20,19 @@ const json = (o) => JSON.stringify(o).replace(/</g, "\\u003c");
 const get = (o, key) => key.split(".").reduce((v, k) => v?.[k], o);
 const sha = (s) => `'sha256-${createHash("sha256").update(s).digest("base64")}'`;
 
+// The app's own line icons, read from its library, in the normal weight.
+const library = read("../crates/app/src/library_icons.rs");
+function icon(name, id) {
+  const found = library.match(new RegExp(`// ${name}\\n\\s*\\[([\\s\\S]*?)\\n\\s*\\],`));
+  if (!found) throw new Error(`no icon "${name}" in the library`);
+  const variants = [...found[1].matchAll(/\("([^"]*)",\s*&\[([^\]]*)\]\)/g)];
+  const [, lines, fills] = variants[1] ?? variants[0];
+  const filled = [...fills.matchAll(/"([^"]*)"/g)].map((m) => `<path class="fill" d="${m[1]}"/>`).join("");
+  return `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><g${id ? ` id="${id}"` : ""}><path d="${lines}"/>${filled}</g></svg>`;
+}
+const ICONS = ["image", "docs", "video", "music", "captions", "file", "files", "table", "archive", "book", "box", "pencil", "grid-list", "apps", "layers", "text", "expand", "link"];
+const GROUPS = { pictures: "image", pdf: "docs", video: "video", audio: "music", subtitles: "captions", docs: "file", sheets: "table", archives: "archive", ebooks: "book", more: "box" };
+
 // The newest published release, or null. Never a made-up version.
 function release() {
   const path = process.env.RELEASE_JSON;
@@ -45,16 +58,15 @@ mkdirSync(out + "img", { recursive: true });
 
 const css = read("style.css").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s+/gm, "");
 // The scripts have no multi-line strings, so trimming lines is safe.
-for (const name of ["app.js", "ui.js", "stage.js", "wheel.js"]) {
+for (const name of ["app.js", "ui.js", "track.js", "wheel.js"]) {
   writeFileSync(out + name, read(name).split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("//")).join("\n") + "\n");
 }
 // The real wheel: scripts/site/wasm.sh builds it before this runs.
 if (!existsSync(dir + ".wasm/wheel.wasm")) throw new Error("no site/.wasm/wheel.wasm: run scripts/site/wasm.sh first");
 cpSync(dir + ".wasm/wheel.wasm", out + "wheel.wasm");
 cpSync(dir + ".wasm/wheel.png", out + "img/wheel.png");
+cpSync(dir + ".wasm/floor", out + "img/floor", { recursive: true });
 cpSync(dir + "fonts", out + "fonts", { recursive: true });
-// The fine grain of the ground, fixed by its seed, against banding in the light.
-writeFileSync(out + "grain.svg", `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="7" stitchTiles="stitch"/></filter><rect width="160" height="160" filter="url(#n)" opacity=".06"/></svg>\n`);
 const favicon = readFileSync(dir + "../assets/brand/whirl/icon.svg", "utf8");
 writeFileSync(out + "favicon.svg", favicon);
 for (const img of ["settings.png", "settings-narrow.png", "social.png", "apple-touch-icon.png"]) if (existsSync(dir + "img/" + img)) cpSync(dir + "img/" + img, out + "img/" + img);
@@ -82,6 +94,7 @@ for (const lang of langs) {
   const facts2 = rel
     ? [[L("release.versionPrefix"), rel.version], [L("release.sizePrefix"), rel.size]]
     : [];
+  const arrow = `<span class="arrow" aria-hidden="true">&rarr;</span>`;
   const metaHtml = rel
     ? `<div class="release-facts">${facts2.map(([k, v]) => `<span>${esc(k)} ${esc(v)}</span>`).join("")}</div>`
     : `<div>${esc(L("release.notOutYet"))}</div>`;
@@ -122,12 +135,23 @@ for (const lang of langs) {
       langs.map((l) => `<a class="nav-link" lang="${l}" href="${prefix}${l === "en" ? "" : l + "/"}">${l.toUpperCase()}</a>`).join("") + "</span>",
     "build.i18nJson": json(text.app),
     // Before the first release there is nothing to download: one button, to the repository.
-    "release.actions": (rel ? `<a class="btn btn-primary" href="${esc(rel.url)}">${esc(L("release.downloadBtn"))}</a>` : "") +
+    "release.actions": (rel ? `<a class="btn btn-primary" href="${esc(rel.url)}">${esc(L("release.downloadBtn"))}${arrow}</a>` : "") +
       `<a class="btn${rel ? "" : " btn-primary"}" href="${esc(facts.repo)}">${esc(L("hero.viewGithub"))}</a>`,
+    "release.headerAction": `<a class="btn btn-primary" href="${esc(rel ? rel.url : facts.repo)}">${esc(L(rel ? "release.downloadBtn" : "hero.viewGithub"))}</a>`,
     "release.metaHtml": metaHtml,
     "release.shaHtml": shaHtml,
     "release.installerName": esc(rel ? rel.name : L("release.installerGeneric")),
   };
+  for (const name of ICONS) vars[`icon.${name}`] = icon(name);
+  for (const [group, name] of Object.entries(GROUPS)) {
+    // The group's drawing is given once, beside its name; each plate points at it.
+    vars[`groupicon.${group}`] = icon(name, `i-${group}`);
+    for (const side of ["inputs", "outputs"]) {
+      // Split at commas and semicolons that are not inside brackets.
+      vars[`plates.${group}.${side}`] = L(`converts.groups.${group}.${side}`).split(/[,;](?![^()]*\))/)
+        .map((s) => `<li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-${group}"/></svg>${esc(s.trim())}</li>`).join("");
+    }
+  }
   const fill = (tpl) => tpl.replace(/\{\{([\w.]+)\}\}/g, (_, key) => {
     if (key in vars) return vars[key];
     if (key.startsWith("facts.")) return esc(get(facts, key.slice(6)));
@@ -170,7 +194,7 @@ for (const lang of langs) {
   }
   writeFileSync(out + "social.svg",
     `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" font-family="'Segoe UI Variable','Segoe UI',system-ui,sans-serif">` +
-    `<rect width="1200" height="630" fill="${facts.colors.hub}"/>` +
+    `<rect width="1200" height="630" fill="${facts.colors.ground}"/>` +
     `<text x="80" y="150" font-size="44" font-weight="600" fill="${h[0]}">${esc(L("meta.appName"))}</text>` +
     lines.map((t, i) => `<text x="80" y="${270 + i * 84}" font-size="68" font-weight="600" fill="${facts.colors.text}">${esc(t)}</text>`).join("") +
     favicon.replace("<svg ", `<svg x="660" y="85" width="460" height="460" `).replace(/<title>.*?<\/title>/, "") +
@@ -179,7 +203,7 @@ for (const lang of langs) {
   // The home screen icon, on an opaque ground. CI turns it into apple-touch-icon.png.
   writeFileSync(out + "touch.svg",
     `<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 512 512">` +
-    `<rect width="512" height="512" fill="${facts.colors.hub}"/>` +
+    `<rect width="512" height="512" fill="${facts.colors.ground}"/>` +
     favicon.replace("<svg ", `<svg width="512" height="512" `).replace(/<title>.*?<\/title>/, "") +
     "</svg>\n");
 }
