@@ -23,7 +23,7 @@ cargo run -p whirl
 
 ## Where to start
 
-Whirl needs no device and no account. `crates/core` (the config, the wheel's geometry and state, keys, drag rules, undo) uses nothing from Windows, and its tests run on any system. Most of `crates/convert` is plain Rust too, but the crate builds and is tested on Windows. The shell in `src-tauri` needs Windows.
+Whirl needs no device and no account. `crates/core` (the config, the wheel's geometry and state, keys, drag rules, undo) uses nothing from Windows, and its tests run on any system. `crates/app` is plain Rust as well. `crates/convert` builds and is tested on Windows, macOS and Linux. The shell in `src-tauri` needs Windows; `crates/desktop` needs macOS or Linux.
 
 ## Making a change
 
