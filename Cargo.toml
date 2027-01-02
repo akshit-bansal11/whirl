@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/app", "crates/convert", "crates/core", "crates/desktop", "crates/render", "crates/shell-test", "src-tauri"]
+members = ["crates/app", "crates/convert", "crates/core", "crates/desktop", "crates/render", "crates/shell-test", "crates/web", "src-tauri"]
 
 [workspace.package]
 version = "0.1.0"
@@ -38,3 +38,8 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.tiny-skia-path]
 opt-level = 3
+
+# The wheel of the website, fetched by every visitor: `scripts/site/wasm.sh`.
+[profile.web]
+inherits = "release"
+panic = "abort"

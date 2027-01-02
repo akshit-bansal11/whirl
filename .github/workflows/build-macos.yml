@@ -3,7 +3,8 @@ name: Build (macOS)
 # Builds, packages and checks the macOS app. Called by ci.yml and release.yml, after media-unix.yml
 # in the same run. It reads no secret and publishes nothing: the package is signed with a
 # certificate made in the run. The artifact "installer-macos" holds the .dmg, the sources of
-# whirl-media and SHA256SUMS; "macos-stage" holds what release.yml signs again.
+# whirl-media and SHA256SUMS; "macos-stage" holds what release.yml signs again, and "macos-poke"
+# the program that drives its check of the signed app.
 on:
   workflow_call:
 
@@ -22,7 +23,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      # The version, targets and components of rust-toolchain.toml.
+      - run: rustup toolchain install
 
       # What ships from a tag is built from nothing.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
@@ -130,3 +132,9 @@ jobs:
         with:
           name: macos-stage
           path: stage/
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-poke
+          path: target/aarch64-apple-darwin/release/examples/poke
+          if-no-files-found: error

@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 const dir = fileURLToPath(new URL(".", import.meta.url));
 const shots = dir + "shots/";
 mkdirSync(shots, { recursive: true });
-const types = { html: "text/html; charset=utf-8", js: "text/javascript", svg: "image/svg+xml", png: "image/png", txt: "text/plain", xml: "text/xml" };
+const types = { wasm: "application/wasm", ttf: "font/ttf", webp: "image/webp", html: "text/html; charset=utf-8", js: "text/javascript", svg: "image/svg+xml", png: "image/png", txt: "text/plain", xml: "text/xml" };
 const server = createServer((req, res) => {
   let path = req.url.split("?")[0];
   if (!path.startsWith("/whirl/")) return res.writeHead(404).end();
@@ -23,7 +23,7 @@ await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const site = `http://127.0.0.1:${server.address().port}/whirl/`;
 
 const profile = mkdtempSync(tmpdir() + "/whirl-");
-const chrome = spawn(process.env.CHROME ?? "google-chrome", ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--hide-scrollbars", "about:blank"], { stdio: "ignore" });
+const chrome = spawn(process.env.CHROME ?? "google-chrome", ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--hide-scrollbars", "--enable-unsafe-swiftshader", "about:blank"], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let port;
 for (let i = 0; i < 300 && !port; i++) {
@@ -67,59 +67,69 @@ const shot = async (name, full = false) => {
   const { data } = await send("Page.captureScreenshot", size ? { captureBeyondViewport: true, clip: { x: 0, y: 0, width: size.width, height: size.height, scale: 1 } } : {});
   writeFileSync(shots + name + ".png", Buffer.from(data, "base64"));
 };
-const mouse = (type, x, y) => send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? "none" : "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
-const key = async (name, code, vk, modifiers = 0) => {
-  const text = name === "Enter" ? "\r" : undefined;
-  await send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", key: name, code, windowsVirtualKeyCode: vk, modifiers, text });
-  await send("Input.dispatchKeyEvent", { type: "keyUp", key: name, code, windowsVirtualKeyCode: vk, modifiers });
-  await sleep(100);
-};
-const box = (selector) => js(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`);
-const isOpen = () => js("document.getElementById('hero-wheel').dataset.open === 'true'");
-const said = (which) => js(`document.getElementById('${which}').textContent`);
-const into = (selector) => js(`document.querySelector('${selector}').scrollIntoView({ behavior: 'instant', block: 'start' })`);
+
+// Puts the page at a place in scene i: 0 its top, 0.5 half way to the next.
+const SCENES = ["top", "wheel", "convert", "formats", "customize", "light", "install"];
+const goTo = (i, part) => js(`(() => {
+  const ids = ${JSON.stringify(SCENES)}, top = (n) => (n ? document.getElementById(ids[n]).getBoundingClientRect().top + scrollY : 0);
+  const end = ${i} + 1 < ids.length ? top(${i} + 1) : document.documentElement.scrollHeight - innerHeight;
+  scrollTo({ top: top(${i}) + (end - top(${i})) * ${part}, behavior: "instant" });
+})()`);
+const frames = () => js("Number(document.getElementById('scene').dataset.frames ?? 0)");
 
 try {
   await send("Runtime.enable");
   await send("Log.enable");
   await send("Page.enable");
 
+  for (const [width, height] of [[1440, 900], [390, 844]]) {
+    for (const reduced of [false, true]) {
+      const name = `${width}${reduced ? "-reduced" : ""}`;
+      await view(width, height, reduced);
+      await open();
+      const has3d = await js("document.documentElement.classList.contains('has-3d')");
+      check(has3d === !reduced, `${name}: 3D is ${reduced ? "off" : "on"}`);
+      for (const [i, scene] of SCENES.entries()) {
+        for (const [where, part] of [["a-top", 0], ["b-quarter", 0.25], ["c-half", 0.5], ["d-late", 0.75]]) {
+          await goTo(i, part);
+          await shot(`${name}-${i}-${scene}-${where}`);
+        }
+      }
+      // A page at rest draws nothing.
+      await goTo(1, 0.5);
+      await sleep(600);
+      const still = await frames();
+      await sleep(800);
+      check((await frames()) === still, `${name}: nothing is drawn while the page rests`);
+      await shot(`${name}-full`, true);
+    }
+  }
+
   await view(1440, 900);
   await open();
-  check(await isOpen(), "wheel is visible on load");
-  await key("Escape", "Escape", 27);
-  check(!(await isOpen()), "Escape closes");
-  const stage = await box("#hero-stage");
-  await mouse("mousePressed", stage.x + 40, stage.y + 40);
-  await mouse("mouseReleased", stage.x + 40, stage.y + 40);
-  await sleep(200);
-  check(await isOpen(), "wheel opens by click");
-  await key("Escape", "Escape", 27);
-  await key("q", "KeyQ", 81, 1);
-  check(await isOpen(), "wheel opens by Alt+Q");
-  const start = await said("hero-output");
-  await key("ArrowRight", "ArrowRight", 39);
-  await key("Enter", "Enter", 13);
-  const ring = await said("hero-output");
-  await shot("1440-ring");
-  await key("Enter", "Enter", 13);
-  const picked = await said("hero-output");
-  check(ring !== start && picked !== ring && picked.includes("Notepad"), `keyboard selects a slot: "${picked}"`);
-  await key("Escape", "Escape", 27);
-  check(!(await isOpen()), "Escape closes after a pick");
+  // Scrolling away and back brings the same picture of the 3D wheel.
+  const pixels = () => send("Page.captureScreenshot").then((r) => r.data);
+  await goTo(1, 0.4);
+  await sleep(500);
+  const before = await pixels();
+  await goTo(5, 0.2);
+  await goTo(1, 0.4);
+  await sleep(500);
+  check((await pixels()) === before, "scrolling back gives the same picture");
 
-  // Opening, fan-out, highlight and page change use the app's times.
-  const times = () => js("document.getAnimations().map((a) => a.effect.getTiming().duration)");
-  await js("document.getElementById('hero-toggle').click()");
-  check((await times()).includes(160), "opening is animated (160 ms)");
-  const press = (k) => `document.getElementById('hero-wheel').dispatchEvent(new KeyboardEvent('keydown', { key: '${k}', bubbles: true }));`;
-  const ran = await js(press("ArrowRight") + press("ArrowUp") + "document.getAnimations().map((a) => a.effect.getTiming().duration)");
-  check(ran.includes(130) && ran.includes(80), `submenu 130 ms and highlight 80 ms: ${ran}`);
-  const paged = await js(press("PageDown") + "document.getAnimations().map((a) => a.effect.getTiming().duration)");
-  check(paged.includes(150), `page 150 ms: ${paged}`);
-  await key("Escape", "Escape", 27);
-  check(!(await isOpen()), "Escape closes during an animation");
+  for (const [width, height] of [[320, 700], [768, 1000], [1440, 900]]) {
+    await view(width, height);
+    await open();
+    const over = await js("document.documentElement.scrollWidth - document.documentElement.clientWidth");
+    check(over <= 0, `${width}px has no sideways scroll (${over})`);
+    const small = await js(`[...document.querySelectorAll('body *')].filter((e) => !e.closest('.skip-link, .fly-card') && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && e.checkVisibility()).filter((e) => parseFloat(getComputedStyle(e).fontSize) < 12.95).map((e) => e.textContent.trim().slice(0, 20))`);
+    check(small.length === 0, `${width}px has no text under 13 px ${small.join(" | ")}`);
+    const lcp = await js(`new Promise((done) => new PerformanceObserver((list) => done(list.getEntries().at(-1).element?.id ?? "")).observe({ type: "largest-contentful-paint", buffered: true }))`);
+    check(lcp === "hero-title", `${width}px: the largest paint is the headline (${lcp})`);
+  }
 
+  await view(1440, 900);
+  await open();
   const filter = async (value) => js(`(() => { const i = document.getElementById('format-filter'); i.value = '${value}'; i.dispatchEvent(new Event('input')); return [document.querySelectorAll('.format-row:not(.is-hidden)').length, document.getElementById('format-empty').textContent]; })()`);
   const [hit, none] = await filter("dxf");
   check(hit === 1 && none === "", `filter shows the match: ${hit}`);
@@ -128,73 +138,27 @@ try {
   const [back, gone] = await filter("");
   check(back === 10 && gone === "", `filter cleared shows all: ${back}`);
 
-  await into("#convert");
-  const chip = await box('[data-preset="photo"]');
-  await mouse("mousePressed", chip.x + 30, chip.y + chip.h / 2);
-  await mouse("mouseMoved", chip.x + 60, chip.y + chip.h / 2);
-  await sleep(300);
-  const wheel = await box("#convert-wheel");
-  const tx = wheel.x + wheel.w / 2, ty = wheel.y + wheel.h / 2 - (118 / 520) * wheel.h;
-  await mouse("mouseMoved", tx, ty);
-  await mouse("mouseReleased", tx, ty);
-  await sleep(300);
-  const dropped = await said("convert-result");
-  check(dropped.includes("photo.png"), `dropping a file shows a result: "${dropped}"`);
-  await shot("1440-convert");
+  await goTo(2, 0);
+  await sleep(1500);
+  const live = await js("[...document.querySelectorAll('#hero-wheel, #files-wheel')].map((c) => c.dataset.live)");
+  check(live.join() === "true,true", `the wheels are live: ${live}`);
   await js(`document.querySelector('[data-preset="three"]').click()`);
   await shot("1440-convert-three");
 
-  for (const [width, height] of [[320, 700], [360, 740], [768, 1000], [1440, 900]]) {
-    await view(width, height);
-    await open();
-    const over = await js("document.documentElement.scrollWidth - document.documentElement.clientWidth");
-    check(over <= 0, `${width}px has no sideways scroll (${over})`);
-    // No text under 13 px outside the two live wheels; text in the drawing counts at its drawn size.
-    const small = await js(`[...document.querySelectorAll('body *')].filter((e) => !e.closest('.wheel-svg, .skip-link') && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && e.checkVisibility()).filter((e) => {
-      const svg = e.closest('svg');
-      let scale = 1;
-      if (svg) {
-        const a = e.getBoundingClientRect(), f = svg.parentElement.getBoundingClientRect();
-        if (a.right < f.left || a.left > f.right || a.bottom < f.top || a.top > f.bottom) return false;
-        scale = e.getScreenCTM().a;
-      }
-      return parseFloat(getComputedStyle(e).fontSize) * scale < 12.95;
-    }).map((e) => e.textContent.trim().slice(0, 20))`);
-    check(small.length === 0, `${width}px has no text under 13 px ${small.join(" | ")}`);
-    await shot(`${width}-first`);
-    await shot(`${width}-full`, true);
-    await into("#hero-stage");
-    await shot(`${width}-wheel`);
-    await js("document.getElementById('hero-wheel').focus()");
-    await key("ArrowRight", "ArrowRight", 39);
-    await key("ArrowUp", "ArrowUp", 38);
-    await shot(`${width}-submenu`);
-    await key("Escape", "Escape", 27);
-    await shot(`${width}-closed`);
-    await into("#customize");
-    const picture = await js(`(async () => { const i = document.querySelector(".settings-shot"); i.scrollIntoView({ behavior: "instant", block: "center" }); await i.decode(); return i.currentSrc.split("/").pop() + " " + i.naturalWidth; })()`);
-    check(picture === (width < 900 ? "settings-narrow.png 616" : "settings.png 1440"), `${width}px shows the settings picture: ${picture}`);
-    await shot(`${width}-settings`);
-    for (const part of ["formats", "customize", "install"]) { await into("#" + part); await shot(`${width}-${part}`); }
-    await js(`document.querySelector('[data-preset="pdf"]').click()`);
-    await into("#convert-stage");
-    await shot(`${width}-converter`);
-  }
-
-  await view(1440, 900, true);
   await open();
-  await key("Escape", "Escape", 27);
-  await key("q", "KeyQ", 81, 1);
-  check((await js("document.getAnimations().length")) === 0, "reduced motion: no animation");
   check(errors.length === 0, `no console or CSP error ${errors.join(" | ")}`);
-
   errors.length = 0;
   await open("no/such/page");
   await shot("404");
 
-  await view(1280, 640);
+  await view(1200, 630);
   await open("social.svg");
   await shot("social");
+
+  // Not view(): a width under 600 would be laid out as a phone and scaled.
+  await send("Emulation.setDeviceMetricsOverride", { width: 180, height: 180, deviceScaleFactor: 1, mobile: false });
+  await open("touch.svg");
+  await shot("apple-touch-icon");
 } finally {
   ws.close();
   chrome.kill();

@@ -254,7 +254,7 @@ pub(super) fn paint(win: &Win, draw: &NMCUSTOMDRAW) {
             icon(win, dc, face.icon, (x, area.top + px(7)), side, tint);
             area.top += px(28);
             let (words, rgb) = if drag.is_some() {
-                ("Remove", look.text)
+                ("Delete", look.text)
             } else {
                 (label.as_str(), look.hint)
             };

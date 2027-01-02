@@ -28,7 +28,7 @@ use whirl_app::look::{
 use whirl_app::motion::{Lit, Pose};
 use whirl_core::config::{IconWeight, Look, MAX_CHILDREN, SLOTS};
 use whirl_core::geometry::{
-    C, CHAR, HUB, R, SIZE, hub_low_text, hub_name_sized, page_marks, pt, sector,
+    C, CHAR, HUB, R, SIZE, hub_low_text, hub_name_sized, page_mark_half, page_marks, pt, sector,
 };
 use whirl_core::picture_icon;
 use whirl_core::view::WheelModel;
@@ -107,8 +107,21 @@ fn circle(r: f64) -> Option<Path> {
     PathBuilder::from_circle(C as f32, C as f32, r as f32)
 }
 
-fn circle_at(x: f32, y: f32, r: f32) -> Option<Path> {
-    PathBuilder::from_circle(x, y, r)
+/// A rectangle whose two ends are half circles. As wide as high, it is a circle.
+fn pill(x: f32, y: f32, half_width: f32, r: f32) -> Option<Path> {
+    // How far a cubic's handle reaches for a quarter circle.
+    let k = r * 0.552_285;
+    let (left, right) = (x - half_width + r, x + half_width - r);
+    let mut out = PathBuilder::new();
+    out.move_to(left, y - r);
+    out.line_to(right, y - r);
+    out.cubic_to(right + k, y - r, right + r, y - k, right + r, y);
+    out.cubic_to(right + r, y + k, right + k, y + r, right, y + r);
+    out.line_to(left, y + r);
+    out.cubic_to(left - k, y + r, left - r, y + k, left - r, y);
+    out.cubic_to(left - r, y - k, left - k, y - r, left, y - r);
+    out.close();
+    out.finish()
 }
 
 fn transform([a, b, c, d, e, f]: Matrix) -> Transform {
@@ -570,9 +583,12 @@ impl Scene<'_> {
             } else {
                 colours.dim
             };
-            self.fill(circle_at(x, y, 3.5), colour, 1.0, STILL);
+            let (w, h) = page_mark_half(i == state.set);
+            let (w, h) = (w as f32, h as f32);
+            self.fill(pill(x, y, w, h), colour, 1.0, STILL);
             if state.mark == Some(i) {
-                self.stroke(circle_at(x, y, 7.0), 1.0, colour, 1.0, STILL);
+                let ring = pill(x, y, w + 3.5, h + 3.5);
+                self.stroke(ring, 1.0, colour, 1.0, STILL);
             }
         }
     }
@@ -600,6 +616,12 @@ impl Renderer {
     /// A renderer that knows no font.
     pub fn without_fonts() -> Self {
         Self::with(Fonts::none())
+    }
+
+    /// A renderer that draws the wheel's words and its notes with these two font files, and
+    /// reads none of the system's.
+    pub fn with_font_data(wheel: Vec<u8>, ui: Vec<u8>) -> Self {
+        Self::with(Fonts::bytes(wheel, ui))
     }
 
     fn with(fonts: Fonts) -> Self {

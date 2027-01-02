@@ -737,7 +737,7 @@ impl Painter<'_> {
                             h: r.h - self.px(30),
                             ..r
                         };
-                        let text = if removing { "Remove" } else { text };
+                        let text = if removing { "Delete" } else { text };
                         self.label(Font::Small, text, words, ink, Align::Centre);
                     }
                     Style::Icon => {

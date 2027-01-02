@@ -20,7 +20,7 @@ const INSIDE: (IpAddr, &str) = (
 const INSIDE: (IpAddr, &str) = (IpAddr::V6(std::net::Ipv6Addr::LOCALHOST), "[::1]");
 
 pub(super) fn png(side: u32) -> Vec<u8> {
-    png_of(&Img::new(side, side, [200, 30, 30, 255])).unwrap()
+    icon_png(&Img::new(side, side, [200, 30, 30, 255])).unwrap()
 }
 
 pub(super) fn size_of_png(file: &[u8]) -> (u32, u32) {

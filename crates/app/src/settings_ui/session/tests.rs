@@ -18,6 +18,7 @@ use super::*;
 use crate::places::Places;
 use crate::settings::{Icon, TAKEN};
 use crate::settings_ui::drag::{Moved, REST_MS, Rest, SLOP};
+use crate::settings_ui::form::DELETED;
 use crate::settings_ui::form::Tile;
 use crate::testing::Temp;
 
@@ -810,4 +811,47 @@ fn a_place_with_nothing_carries_nothing_and_a_tile_is_added_at_the_end() {
     let tile = Drag::new(Carried::New(Tile::Text), (0, 0));
     w.session.released(tile, None);
     assert_eq!(places(&w), ["Website", "Submenu", "Text"]);
+}
+
+#[test]
+fn a_list_of_apps_that_cannot_be_read_is_said_with_its_reason() {
+    let mut w = open("no-apps");
+    w.session.work(Work::Apps(Err("Not allowed".to_owned())));
+    let model = w.session.model().expect("model");
+    assert_eq!(model.apps_error.as_deref(), Some("Not allowed"));
+}
+
+#[test]
+fn a_chosen_program_that_cannot_be_used_is_said() {
+    let mut w = open("bad-program");
+    w.session.picked(Pick::Program, Some("/".to_owned()));
+    assert_eq!(
+        w.session.view().hint,
+        "/ cannot be used: no program name can be read from it."
+    );
+}
+
+#[test]
+fn a_deleted_item_and_wheel_say_how_to_get_them_back() {
+    let mut w = open("deleted");
+    w.session.press(Cmd::Delete);
+    assert_eq!(w.session.view().hint, DELETED);
+    w.session.undo();
+    assert_ne!(w.session.view().hint, DELETED);
+    w.session.press(Cmd::DeleteWheel);
+    assert_eq!(w.session.view().hint, DELETED);
+}
+
+#[test]
+fn each_section_keeps_how_far_it_was_scrolled() {
+    let mut w = open("scroll");
+    let left = Effect::PanelLeft(Page::Wheels);
+    assert_eq!(w.session.press(Cmd::General), [left, Effect::Refresh]);
+    assert_eq!(w.session.panel_scrolled(Page::Wheels, 40), 0);
+    w.session.press(Cmd::Converter);
+    assert_eq!(w.session.panel_scrolled(Page::General, 70), 0);
+    w.session.press(Cmd::General);
+    assert_eq!(w.session.panel_scrolled(Page::Converter, 0), 70);
+    // The same section again is not left.
+    assert_eq!(w.session.press(Cmd::General), [Effect::Refresh]);
 }

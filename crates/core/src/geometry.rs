@@ -142,8 +142,9 @@ pub fn hit_fan(x: f32, y: f32, slot_count: usize, fan: Option<(ChildArc, usize)>
 }
 
 const MARK_Y: f64 = 46.0;
-const MARK_BAND: f64 = 34.0;
-const MARK_GAP: f64 = 18.0;
+/// How high the band is, around the marks, in which one of them is hit.
+const MARK_HIT: f64 = 24.0;
+const MARK_GAP: f64 = 24.0;
 const MARK_SPAN: f64 = 84.0;
 
 /// The centres of `count` page marks, low in the hub. Nothing for fewer than two.
@@ -158,13 +159,20 @@ pub fn page_marks(count: usize) -> impl Iterator<Item = (f64, f64)> {
     (0..shown).map(move |i| (first + i as f64 * gap, C + MARK_Y))
 }
 
-/// The page mark under `(x, y)`: inside the hub's low band, the one nearest in `x`.
+/// Half the width and half the height of a page mark. The open page's is a pill, twice as wide
+/// as the others, so that it differs in shape as well as in colour.
+pub fn page_mark_half(open: bool) -> (f64, f64) {
+    (if open { 7.0 } else { 3.5 }, 3.5)
+}
+
+/// The page mark under `(x, y)`: inside the hub, in the band around the marks, the one nearest
+/// in `x`.
 pub fn page_at(count: usize, x: f32, y: f32) -> Option<usize> {
     if count < 2 {
         return None;
     }
     let (x, y) = (f64::from(x), f64::from(y));
-    if (x - C).hypot(y - C) >= HUB || y < C + MARK_BAND {
+    if (x - C).hypot(y - C) >= HUB || (y - C - MARK_Y).abs() > MARK_HIT / 2.0 {
         return None;
     }
     page_marks(count)
@@ -1421,11 +1429,16 @@ mod tests {
             }
             let mid = (dots[0].0 + dots[count - 1].0) / 2.0;
             assert!((mid - C).abs() < 1e-9, "{count}: {mid}");
-            let gap = 18.0_f64.min(84.0 / (count - 1) as f64);
+            let gap = 24.0_f64.min(84.0 / (count - 1) as f64);
             assert!((dots[1].0 - dots[0].0 - gap).abs() < 1e-9);
         }
         assert_eq!(page_at(2, C as f32, (C + 33.9) as f32), None);
         assert_eq!(page_at(2, C as f32, (C + 34.0) as f32), Some(0));
+        assert_eq!(page_at(2, C as f32, (C + 58.0) as f32), Some(0));
+        assert_eq!(page_at(2, C as f32, (C + 58.1) as f32), None);
+        // Between two marks there is no gap.
+        assert_eq!(page_at(2, (C - 0.1) as f32, (C + 46.0) as f32), Some(0));
+        assert_eq!(page_at(2, (C + 0.1) as f32, (C + 46.0) as f32), Some(1));
         assert_eq!(page_at(2, (C + 20.0) as f32, (C + 40.0) as f32), Some(1));
         assert_eq!(page_at(2, (C + HUB) as f32, (C + 46.0) as f32), None);
         assert_eq!(page_at(1, C as f32, (C + 46.0) as f32), None);

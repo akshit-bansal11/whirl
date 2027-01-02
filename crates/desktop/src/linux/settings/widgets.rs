@@ -340,6 +340,11 @@ impl Widgets {
         self.scroll
     }
 
+    /// For other items than those there: the next [`Widgets::sync`] holds `to` to their length.
+    pub fn set_scroll(&mut self, to: i32) {
+        self.scroll = to;
+    }
+
     pub fn scroll_to(&mut self, to: i32) {
         self.scroll = to.clamp(0, (self.height - self.visible).max(0));
     }

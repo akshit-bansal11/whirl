@@ -86,12 +86,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-
-      # The program that drives the check, built before the key is anywhere near.
-      - name: Build the driver
-        run: cargo build --locked --release -p whirl-desktop --features app --example poke
-
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: macos-stage
@@ -103,10 +97,6 @@ jobs:
           SIGN_P12_PASSWORD: ${{ secrets.MACOS_SIGNING_PASSWORD }}
         run: bash scripts/mac/package.sh stage dist
 
-      - name: Install, start, convert and quit
-        timeout-minutes: 5
-        run: bash scripts/mac/check.sh dist/*.dmg target/release/examples/poke
-
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: installer-macos-signed
@@ -115,9 +105,38 @@ jobs:
             dist/*.zip
             dist/SHA256SUMS
 
+  # The signed app installed and run, on a machine that never held the key: no environment and no
+  # secret.
+  check-macos:
+    needs: sign-macos
+    if: ${{ !cancelled() && needs.sign-macos.result == 'success' }}
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installer-macos-signed
+          path: dist
+
+      # The program that drives the check, as build-macos built it.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-poke
+          path: driver
+
+      - name: Install, start, convert and quit
+        timeout-minutes: 5
+        run: |
+          chmod +x driver/poke
+          bash scripts/mac/check.sh dist/*.dmg driver/poke
+
   publish:
-    needs: [build, sign-macos, build-linux]
-    if: ${{ !cancelled() && github.event_name == 'push' && needs.build.result == 'success' && needs.sign-macos.result == 'success' && needs.build-linux.result == 'success' }}
+    needs: [build, sign-macos, check-macos, build-linux]
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.build.result == 'success' && needs.sign-macos.result == 'success' && needs.check-macos.result == 'success' && needs.build-linux.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # Waits for the owner's approval.
@@ -136,7 +155,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: installer
-          path: installer
+          path: dist
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -146,8 +165,8 @@ jobs:
       - name: Add the macOS files and their checksums
         run: |
           (cd installer-macos && sha256sum -c --strict SHA256SUMS)
-          cat installer-macos/SHA256SUMS >> installer/SHA256SUMS
-          mv installer-macos/Whirl-* installer/
+          cat installer-macos/SHA256SUMS >> dist/SHA256SUMS
+          mv installer-macos/Whirl-* dist/
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -158,20 +177,21 @@ jobs:
         run: |
           for processor in x64 arm64; do
             (cd "installer-linux/installer-linux-$processor" && sha256sum -c --strict SHA256SUMS)
-            cat "installer-linux/installer-linux-$processor/SHA256SUMS" >> installer/SHA256SUMS
-            mv "installer-linux/installer-linux-$processor"/Whirl-* installer/
+            cat "installer-linux/installer-linux-$processor/SHA256SUMS" >> dist/SHA256SUMS
+            mv "installer-linux/installer-linux-$processor"/Whirl-* dist/
           done
+          bash scripts/release.sh files dist
 
       # After the approval, so that nothing is attested which the owner did not let through.
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: installer/*
+          subject-path: dist/*
 
       - name: The files match their checksums and their attestation
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cd installer
+          cd dist
           sha256sum -c --strict SHA256SUMS
           for f in *; do
             gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" \
@@ -186,7 +206,7 @@ jobs:
           printf '\nUnsigned build. Windows may warn before it runs.\n' >> notes.md
           printf 'macOS: not notarized, checked in CI only. See docs/INSTALL-MACOS.md for the first start.\n' >> notes.md
           printf 'Linux: not signed, checked in CI only. See docs/INSTALL-LINUX.md.\n' >> notes.md
-          gh release create "$GITHUB_REF_NAME" installer/* --verify-tag --title "Whirl ${GITHUB_REF_NAME#v}" --notes-file notes.md
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "Whirl ${GITHUB_REF_NAME#v}" --notes-file notes.md
 
       # A release made with the workflow's token starts no other workflow, and the Pages environment
       # takes main only, so the site is asked to rebuild from main.
@@ -210,7 +230,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: installer
-          path: installer
+          path: dist
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -220,8 +240,8 @@ jobs:
       - name: Add the macOS files and their checksums
         run: |
           (cd installer-macos && sha256sum -c --strict SHA256SUMS)
-          cat installer-macos/SHA256SUMS >> installer/SHA256SUMS
-          mv installer-macos/Whirl-* installer/
+          cat installer-macos/SHA256SUMS >> dist/SHA256SUMS
+          mv installer-macos/Whirl-* dist/
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -232,15 +252,16 @@ jobs:
         run: |
           for processor in x64 arm64; do
             (cd "installer-linux/installer-linux-$processor" && sha256sum -c --strict SHA256SUMS)
-            cat "installer-linux/installer-linux-$processor/SHA256SUMS" >> installer/SHA256SUMS
-            mv "installer-linux/installer-linux-$processor"/Whirl-* installer/
+            cat "installer-linux/installer-linux-$processor/SHA256SUMS" >> dist/SHA256SUMS
+            mv "installer-linux/installer-linux-$processor"/Whirl-* dist/
           done
+          bash scripts/release.sh files dist
 
       - name: Create the draft
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          (cd installer && sha256sum -c --strict SHA256SUMS)
+          (cd dist && sha256sum -c --strict SHA256SUMS)
           bash scripts/release.sh notes Unreleased > notes.md
-          gh release create "test-$GITHUB_RUN_NUMBER" installer/* --draft --target "$GITHUB_SHA" \
+          gh release create "test-$GITHUB_RUN_NUMBER" dist/* --draft --target "$GITHUB_SHA" \
             --title "Test build $GITHUB_RUN_NUMBER" --notes-file notes.md

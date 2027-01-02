@@ -84,7 +84,7 @@ Pick a wheel on the left. **Everyday** wheels are the normal ones, **Selected te
 1. Drag a tile from under the wheel onto the wheel, or press **Add item**. The tiles are **App**, **File or folder**, **Website**, **Command**, **Shortcut**, **Text** and **Submenu**. **More** shows **Windows**, **Convert**, **Snip**, **Open windows**, **Several steps**, **Text action** and **Switch to app**.
 2. Click an item to change its name, icon and what it does, in the panel on the right.
 3. To move an item, drag it between two others; the rest make room. Dropped on a submenu with room, it goes inside. For a third level, put a **Submenu** into a submenu.
-4. To remove an item, drag it onto the **Bin**. It reads **Remove** while you drag. The **Delete** button does the same.
+4. To delete an item, drag it onto the **Bin**. It reads **Delete** while you drag. The **Delete** button does the same. **Ctrl+Z** (**Cmd+Z** on a Mac) brings it back.
 5. To take a change back, press **Undo** or **Ctrl+Z**. It goes back one change at a time.
 
 You can also drop files, folders, programs, shortcuts and web links from Windows onto the wheel. A submenu opens its ring when you click it. Click the middle of the wheel to rename or delete the wheel.
@@ -96,7 +96,7 @@ With the keyboard, on the wheel:
 | Arrow left and right | Move around the wheel |
 | Enter or Arrow up | Open a submenu |
 | Arrow down | Close the submenu |
-| Delete | Remove the item |
+| Delete | Delete the item |
 | Ctrl+D | Duplicate the item |
 | Ctrl+arrow keys | Move the item one place, round the end |
 | Ctrl+Page Up | Take the item out of its submenu |

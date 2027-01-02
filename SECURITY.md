@@ -6,7 +6,9 @@ Only the latest release receives security fixes.
 
 ## What Whirl touches
 
-This section and the next one describe Windows. On macOS and Linux the settings are in `~/Library/Application Support/Whirl` and `~/.config/whirl`, and text is not typed into a field known to be a password field; on Linux only programs that report it to the accessibility service are known.
+The three systems differ, so each has its own list.
+
+### Windows
 
 - It installs for your user only, in `%LOCALAPPDATA%\Whirl`, with a Start menu shortcut. It does not ask for an administrator.
 - It keeps its settings, log and icons in `%APPDATA%\Whirl`. Icons of apps and websites, and your own pictures, are in `%APPDATA%\Whirl\icons`. Ones no item uses are moved to the Recycle Bin.
@@ -18,6 +20,29 @@ This section and the next one describe Windows. On macOS and Linux the settings 
 - Its actions can open programs, run commands, switch windows, lock, sleep, restart or shut down the PC, change dark mode, sound and Wi-Fi, and clear the clipboard history. They run when you pick them.
 - While files are dragged it watches the mouse button, and while a wheel is shown without the keyboard it watches the Escape key. While the shortcut holds a wheel open (Quick mode) it checks whether the keys of the shortcut, and the Windows keys, are still down. It installs no keyboard hook. When a wheel opens during a drag, it moves the pointer to the wheel and releases the primary mouse button there, only while that wheel is what lies under the pointer, so that the drag ends as a copy or a link on Whirl and never as a move.
 - Before it sends keys, and when such a wheel closes with Alt or Win still down, it presses an unused key so that no menu opens.
+
+### macOS
+
+- It is the app you copy to **Applications**. It keeps its settings, log, icons, add-ons and the records of unfinished conversions (`staging`) in `~/Library/Application Support/Whirl`.
+- Removed icons of your own go to the Trash.
+- **Start at login** is a login item; on macOS 11 and 12 it is the file `~/Library/LaunchAgents/io.github.akshit-bansal11.whirl.plist`.
+- It registers one global shortcut.
+- It asks for one permission, Accessibility, the first time it needs it, to type and to reach windows. With it, it reads the selected text of the program in front when you open the wheel; a password field is not read, and nothing is typed into one.
+- It reads the clipboard for **Copied** files, and writes it to copy and to paste. What a password manager marks as concealed is not kept.
+- While a wheel is open it may read the state of the mouse buttons and modifier keys, and it takes Escape while the wheel is shown without the keyboard. It cannot end a drag by itself: you let go.
+
+### Linux
+
+- The `.tar.gz` installs for your user only, under `~/.local`; the `.deb` and `.rpm` install for all users.
+- Settings are in `~/.config/whirl`. The log, icons, add-ons, a lock file and the records of unfinished conversions (`staging`) are in `~/.local/share/whirl`. `XDG_CONFIG_HOME` and `XDG_DATA_HOME` move them.
+- Removed icons of your own go to your home folder's Trash.
+- **Start at login** is the file `autostart/whirl.desktop` in `~/.config`.
+- The shortcut is registered with the X server or, on Wayland, asked of the desktop's portal.
+- Selected text: on X11 the primary selection, only when the program in front holds it; on Wayland on sway and KDE only.
+- Nothing is typed into a field that the accessibility service (AT-SPI) reports as a password field. Not every program reports it.
+- KDE and GNOME on Wayland ask once whether Whirl may type. The token that saves asking again is kept in `typing-permission` in the data folder, readable only by you.
+- To paste, it writes the clipboard. On GNOME some pasted text stays there afterwards.
+- A second start sends the running Whirl one word (open, release or settings) over a socket in your session's run folder, or in the data folder.
 
 ## What leaves your PC
 
@@ -52,20 +77,20 @@ Known limit: while Windows checks a site's certificate, Windows itself may fetch
 
 Add-ons are optional tools on the **Add-ons** page of Settings. Nothing is fetched, and no version is looked up, before you press a button.
 
-- Only over HTTPS, with Windows' certificate checks, and only from the hosts built into Whirl (`HOSTS` in `crates/core/src/addons.rs`), also after a redirect. No cookies, logins, Windows logon or referrer are sent. The request names itself `Whirl`.
-- The proxy set in Windows is used, as a browser uses it. A proxy that asks for a sign-in is not supported.
+- Only over HTTPS, with the certificate checks of Windows, or on macOS and Linux of the system's libcurl, and only from the hosts built into Whirl (`HOSTS` in `crates/core/src/addons.rs`), also after a redirect. No cookies, logins, Windows logon or referrer are sent. The request names itself `Whirl`.
+- On Windows the proxy set in Windows is used, as a browser uses it; a proxy that asks for a sign-in is not supported. On macOS and Linux the proxy named in the environment is used.
 - Each file has a size limit, a temporary name until its size and SHA-256 are right, and is removed when they are not.
 - Addresses, sizes and checksums are built into Whirl. The one exception is a program that is always taken at its newest, from the official releases of its project: it is checked against the `SHA2-256SUMS` of that release. That finds a damaged file, not a taken-over project account.
-- The files are kept in `%LOCALAPPDATA%\Whirl\addons` and checked again before their first use after Whirl starts. A program or library there that is not part of an add-on stops their use.
-- Upscaling runs a downloaded program, Real-ESRGAN-ncnn-vulkan, and reads downloaded model files. Both have built-in checksums. The program is started by its full path, without a shell, as a child of the converter and so inside its job with the memory limit. It is given a PNG that the converter wrote itself, not your file. It is not sandboxed: it runs with your rights, and Whirl cannot check what it does.
+- The files are kept in `%LOCALAPPDATA%\Whirl\addons`, `~/Library/Application Support/Whirl/addons` or `~/.local/share/whirl/addons`, and checked again before their first use after Whirl starts. A program or library there that is not part of an add-on stops their use.
+- Upscaling runs a downloaded program, Real-ESRGAN-ncnn-vulkan, and reads downloaded model files. Both have built-in checksums. The program is started by its full path, without a shell, as a child of the converter and on Windows so inside its job with the memory limit; macOS and Linux set no memory limit. It is given a PNG that the converter wrote itself, not your file. It is not sandboxed: it runs with your rights, and Whirl cannot check what it does.
 - Not covered: another program running as you can change these files, or Whirl itself, after the check.
 
 ### Links
 
 - Nothing is asked while you drag. A drop sends the address to `yt-dlp.exe`, which you downloaded on the **Add-ons** page, and it asks that site and whatever the site's page leads it to: its media hosts, and the hosts it redirects to. A pick asks again and downloads. yt-dlp runs the site's JavaScript in QuickJS-NG when a site needs it.
 - Only one `http` or `https` address is taken. Typed addresses of this PC or the local network are refused. **A site's redirects, and what a name resolves to, cannot be checked**, so a public link can still make yt-dlp ask a local address.
-- yt-dlp is given no configuration, plugins, cookies, logins or outside programs, fetches no code of its own, and uses the proxy settings it finds. It runs without a shell, in a Windows job with a memory limit that ends its children with it. It is not a sandbox: it runs with your rights.
-- What it answers is untrusted: it is limited in size, only plain format ids go back to it, and only a file in the folder made for the download is taken. The file is marked as from the internet, as a browser marks one.
+- yt-dlp is given no configuration, plugins, cookies, logins or outside programs, fetches no code of its own, and uses the proxy settings it finds. It runs without a shell: on Windows in a job with a memory limit that ends its children with it; on macOS and Linux in a process group of its own, with no memory limit, and if Whirl itself dies it runs on until it ends. It is not a sandbox: it runs with your rights.
+- What it answers is untrusted: it is limited in size, only plain format ids go back to it, and only a file in the folder made for the download is taken. On Windows and macOS the file is marked as from the internet, as a browser marks one; Linux has no such mark.
 - Addresses, titles and file names are not logged.
 
 ## What it never does
@@ -76,10 +101,10 @@ Add-ons are optional tools on the **Add-ons** page of Settings. Nothing is fetch
 
 ## Known limits
 
-- The installer is not code-signed.
+- The Windows installer is not code-signed. The macOS app is signed with a self-signed certificate and is not notarized. The Linux packages are not signed.
 - `config.json` holds commands that run when you pick them. Anyone who can write to it can make Whirl run what they like, as you.
-- The converter reads files that may come from strangers. It is a separate program, started only by its full path from Whirl's own folder, inside a Windows job with a memory limit. It is not a sandbox: it runs with your rights. It converts without any network. It never goes online while converting.
-- Only one Whirl runs per user session. A second start sends the first a message with no data, which opens the wheel.
+- The converter reads files that may come from strangers. It is a separate program, started only by its full path from Whirl's own folder, on Windows inside a job with a memory limit; macOS and Linux set no such limit. It is not a sandbox: it runs with your rights. It converts without any network. It never goes online while converting.
+- Only one Whirl runs per user session. On Windows a second start sends the first a message with no data, which opens the wheel.
 
 ## Check a download
 
@@ -90,7 +115,7 @@ Get-FileHash .\Whirl-<version>-x64-setup.exe -Algorithm SHA256
 gh attestation verify .\Whirl-<version>-x64-setup.exe --repo akshit-bansal11/whirl
 ```
 
-The first line must show the same value as `SHA256SUMS`. The second needs the [GitHub CLI](https://cli.github.com) and checks that this repository's release workflow built the file. On Linux, `sha256sum -c SHA256SUMS` checks the downloaded files.
+The first line must show the same value as `SHA256SUMS`. The second needs the [GitHub CLI](https://cli.github.com) and checks that this repository's release workflow built the file. On Linux, `sha256sum -c SHA256SUMS` checks the downloaded files; on macOS, `shasum -a 256 -c SHA256SUMS`.
 
 ## Reporting a vulnerability
 

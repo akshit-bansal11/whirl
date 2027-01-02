@@ -1135,10 +1135,10 @@ fn the_selection_follows_a_moved_item() {
     wheel_key(window, 0x25, true);
     add(window, &app, "Several steps");
     click(window, "Add step");
-    until("three steps", || button(window, "Remove step 3").is_some());
+    until("three steps", || button(window, "Delete step 3").is_some());
     // A step dragged from the third place to the first stays selected.
     post(window, APP_STEP, 2, 0);
-    until("the step", || button(window, "Remove step 1").is_some());
+    until("the step", || button(window, "Delete step 1").is_some());
     // The new step is empty, so closing would ask.
     discard();
 }
@@ -1398,7 +1398,7 @@ fn fields_and_the_check_box_follow_the_scale() {
         .into_iter()
         .find(|c| class(*c) == "Button" && text(*c) == "Start with Windows")
         .expect("check box");
-    assert_eq!(frame(check), (27, 33));
+    assert_eq!(frame(check), (36, 36));
     let _ = super::close();
 }
 
@@ -1683,6 +1683,11 @@ fn pictures(app: &Arc<Fake>) {
                 picture(window, &format!("{name}-{width}x{height}-{percent}.png"));
             };
             shot("wheel");
+            click_wheel(window, slot_at(window, 3));
+            click(window, "Delete");
+            shot("deleted");
+            send(window, APP_CHORD, 1, 0x2c);
+            sleep(Duration::from_millis(300));
             click(window, "More");
             shot("more");
             click(window, "More");

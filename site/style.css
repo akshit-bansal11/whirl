@@ -7,6 +7,7 @@
   --text: #f4f4f5;
   --sub: #c4c4ca;
   --rim: rgba(255, 255, 255, 0.141);
+  --control: #6f6f75;
   --groove: rgba(255, 255, 255, 0.059);
   --h0: #f2b632;
   --h1: #35c3cf;
@@ -20,7 +21,17 @@
   --font-mono: "Cascadia Code", "Cascadia Mono", Consolas, monospace;
   --ease: cubic-bezier(0.23, 1, 0.32, 1);
   --enter-ms: 160ms;
+  --radius-s: 6px;
+  --radius-m: 8px;
   --radius: 10px;
+  --h8: #f277c6;
+  --h9: #4fa8f0;
+  --h0-hover: #f5c352;
+  --text-s: 0.875rem;
+  --text-m: 0.9375rem;
+  --reveal-ms: 260ms;
+  --wheel-max: 460px;
+  --stage: 55svh;
 }
 
 *,
@@ -71,7 +82,7 @@ a {
   background: var(--h0);
   color: var(--bg);
   font-weight: 600;
-  border-radius: 6px;
+  border-radius: var(--radius-s);
   text-decoration: none;
 }
 
@@ -131,10 +142,10 @@ a {
   align-items: center;
   min-height: 44px;
   padding: 6px 10px;
-  border-radius: 6px;
+  border-radius: var(--radius-s);
   color: var(--sub);
   text-decoration: none;
-  font-size: 0.9375rem;
+  font-size: var(--text-m);
   transition: color var(--enter-ms) var(--ease), background-color var(--enter-ms) var(--ease);
 }
 
@@ -192,39 +203,205 @@ p {
 
 .subtext {
   color: var(--sub);
-  font-size: 0.9375rem;
+  font-size: var(--text-m);
 }
 
 .mono {
   font-family: var(--font-mono);
 }
 
-/* Hero */
-.hero-section {
-  padding-block: clamp(28px, 5vw, 56px);
-  border-bottom: 1px solid var(--rim);
+/* Scenes: text on one side, the wheel on the other. Without 3D each is an ordinary section. */
+.scene {
+  position: relative;
+  padding-block: clamp(48px, 8vw, 96px);
 }
 
-.hero-grid {
+.split {
   display: grid;
-  grid-template-columns: 1fr;
-  gap: 28px;
+  gap: 32px;
   align-items: center;
 }
 
-@media (min-width: 920px) {
-  .hero-grid {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 520px);
-    gap: 40px;
-  }
+.hero {
+  min-height: 100vh;
+  min-height: 100svh;
+  display: grid;
+  align-items: center;
+  padding-block: 24px 48px;
 }
 
-.hero-actions {
+.hero h1 {
+  font-size: clamp(2.75rem, 5vw, 4.25rem);
+  line-height: 1.02;
+  letter-spacing: -0.04em;
+}
+
+@media (min-width: 900px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 48px;
+  }
+
+  .has-3d .parts {
+    min-height: 250vh;
+  }
+
+
+  .has-3d .pinned {
+    position: sticky;
+    top: 22vh;
+  }
+
+}
+
+/* A pinned section hands its whole height down, or sticky has no room to hold. */
+.has-3d .parts,
+.has-3d .convert,
+.has-3d .parts > .wrap,
+.has-3d .convert > .wrap {
+  display: flex;
+  flex-direction: column;
+}
+
+.has-3d .scene > .wrap {
+  flex: 1;
+}
+
+.has-3d .parts .split,
+.has-3d .convert .split {
+  flex: 1;
+  align-items: start;
+}
+
+.hero-actions,
+.cta-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  margin-top: 24px;
-  margin-bottom: 12px;
+  margin-block: 24px 12px;
+}
+
+.slot {
+  display: grid;
+  width: min(100%, var(--wheel-max));
+  margin-inline: auto;
+  aspect-ratio: 1;
+}
+
+.slot > * {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+}
+
+.wheel {
+  z-index: 1;
+  border-radius: 50%;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.wheel.is-flying {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The words under a wheel leave with it: the 3D wheel passes over them. */
+.demo:has(.wheel.is-flying):not(:focus-within) :is(.status-line, .demo-foot) {
+  opacity: 0;
+}
+
+.scene-3d {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100vh;
+  height: 100lvh;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.scene-3d.is-on {
+  visibility: visible;
+}
+
+/* On a phone the wheel has the upper part to itself; the text passes under it. */
+.scene-3d.is-stage {
+  background: linear-gradient(var(--bg) 0 54%, transparent 54%);
+}
+
+.scene-3d.is-behind {
+  z-index: 0;
+}
+
+.fly-card {
+  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 4;
+  width: 128px;
+  aspect-ratio: 3 / 4;
+  align-items: flex-end;
+  padding: 12px;
+  border-radius: var(--radius);
+  color: var(--bg);
+  font: 600 var(--text-s) var(--font-ui);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.has-3d .fly-card {
+  display: flex;
+}
+
+/* What is in it */
+.layer-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: clamp(1rem, 2vw, 1.375rem);
+  color: var(--sub);
+}
+
+.layer-list li {
+  padding: 12px 0 12px 16px;
+  border-left: 3px solid var(--rim);
+  transition: color var(--enter-ms) var(--ease), border-color var(--enter-ms) var(--ease);
+}
+
+.layer-list li.is-on {
+  color: var(--text);
+  border-color: var(--h0);
+}
+
+/* Light and private: the small wheel turns behind the numbers. */
+#light .wrap,
+#private {
+  position: relative;
+}
+
+#light .section-head,
+#light .metrics-strip,
+#light .wrap > p,
+#private > .wrap {
+  position: relative;
+  z-index: 1;
+}
+
+.edge-slot {
+  position: absolute;
+  top: 0;
+  right: 0;
+  /* Small enough to lie above the numbers, not behind them. */
+  width: min(100%, 280px);
+  aspect-ratio: 1;
+  pointer-events: none;
+}
+
+.cta {
+  margin-bottom: 40px;
 }
 
 .btn {
@@ -235,21 +412,21 @@ p {
   min-height: 44px;
   min-width: 44px;
   padding: 10px 18px;
-  border-radius: 8px;
-  border: 1px solid var(--rim);
+  border-radius: var(--radius-m);
+  border: 1px solid var(--control);
   background: var(--disc);
   color: var(--text);
   font-family: var(--font-ui);
-  font-size: 0.9375rem;
+  font-size: var(--text-m);
   font-weight: 600;
   text-decoration: none;
   cursor: pointer;
-  transition: background-color var(--enter-ms) var(--ease), border-color var(--enter-ms) var(--ease);
+  transition: background-color var(--enter-ms) var(--ease), border-color var(--enter-ms) var(--ease), transform var(--enter-ms) var(--ease);
 }
 
 .btn:hover {
   background: var(--surface-hover);
-  border-color: rgba(255, 255, 255, 0.28);
+  border-color: var(--sub);
 }
 
 .btn-primary {
@@ -259,93 +436,76 @@ p {
 }
 
 .btn-primary:hover {
-  background: #f5c352;
-  border-color: #f5c352;
+  background: var(--h0-hover);
+  border-color: var(--h0-hover);
+}
+
+.btn:active {
+  transform: scale(0.97);
+}
+
+/* An answered button: a dashed edge beside its new words. */
+.btn[data-state="done"] {
+  border-style: dashed;
+}
+
+.btn[aria-pressed="true"] {
+  border-color: var(--text);
+  background: var(--surface-hover);
+}
+
+.btn[hidden] {
+  display: none;
+}
+
+/* On a line of its own, under the hash it copies. */
+.btn-copy {
+  display: flex;
+  margin-top: 8px;
+}
+
+.release-sha {
+  overflow-wrap: anywhere;
+}
+
+.nav-link[aria-current] {
+  color: var(--text);
+  text-decoration: underline 2px var(--h0);
+  text-underline-offset: 8px;
+}
+
+/* A hash is one word of 64 characters: it breaks rather than widen a phone's page. */
+.release-sha code {
+  overflow-wrap: anywhere;
+}
+
+/* The wheel's announcements keep their place and are read aloud, unseen. */
+.status-line:not(.is-said) {
+  clip-path: inset(50%);
+}
+
+.status-line {
+  height: 4.8em;
+  margin: 12px 0 0;
+  overflow: hidden;
+  text-align: center;
+}
+
+.release-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
 }
 
 .release-meta {
   color: var(--sub);
-  font-size: 0.9375rem;
-}
-
-.status-line {
-  height: 3.2em;
-  margin: 12px 0 0;
-  overflow: hidden;
-  color: var(--text);
-  text-align: center;
-}
-
-/* Wheel stage */
-.wheel-stage {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--surface);
-  border: 1px solid var(--rim);
-  border-radius: 14px;
-  overflow: hidden;
-  padding: 20px;
-  cursor: crosshair;
-  touch-action: manipulation;
-}
-
-.wheel-stage.is-drop-ready {
-  border-color: var(--h1);
-}
-
-.wheel-anchor {
-  position: relative;
-  width: min(100%, 480px);
-  aspect-ratio: 1 / 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.wheel-anchor.is-closed {
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-}
-
-.wheel-anim {
-  width: 100%;
-  height: 100%;
-}
-
-.wheel-svg {
-  width: 100%;
-  height: 100%;
-  user-select: none;
-  border-radius: 50%;
-}
-
-.wheel-sector {
-  cursor: pointer;
-}
-
-.wheel-hub {
-  cursor: pointer;
-}
-
-.wheel-label {
-  font-family: var(--font-mono);
-  pointer-events: none;
-}
-
-.hub-top,
-.hub-mid,
-.hub-low {
-  font-family: var(--font-ui);
-  pointer-events: none;
+  font-size: var(--text-m);
 }
 
 .controls-hint {
   margin-top: 10px;
   color: var(--sub);
-  font-size: 0.875rem;
+  font-size: var(--text-s);
 }
 
 .demo-foot {
@@ -377,21 +537,6 @@ p {
   text-wrap: pretty;
 }
 
-/* Drag to convert */
-.convert-layout {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 24px;
-  align-items: start;
-}
-
-@media (min-width: 880px) {
-  .convert-layout {
-    grid-template-columns: minmax(0, 280px) minmax(0, 1fr);
-    gap: 32px;
-  }
-}
-
 .chip-rack {
   display: flex;
   flex-direction: column;
@@ -406,16 +551,16 @@ p {
   width: 100%;
   min-height: 48px;
   padding: 10px 18px 10px 14px;
-  border-radius: 10px;
-  border: 1px solid var(--rim);
+  border-radius: var(--radius);
+  border: 1px solid var(--control);
   background: var(--disc);
   color: var(--text);
   font-family: var(--font-ui);
-  font-size: 0.9375rem;
+  font-size: var(--text-m);
   text-align: left;
   cursor: grab;
   touch-action: none;
-  transition: background-color var(--enter-ms) var(--ease), border-color var(--enter-ms) var(--ease);
+  transition: background-color var(--enter-ms) var(--ease), border-color var(--enter-ms) var(--ease), transform var(--enter-ms) var(--ease);
 }
 
 .file-chip:hover {
@@ -476,25 +621,7 @@ p {
   gap: 8px;
 }
 
-.page-pill {
-  min-height: 44px;
-  min-width: 44px;
-  padding: 8px 14px;
-  border-radius: 8px;
-  border: 1px solid var(--rim);
-  background: var(--disc);
-  color: var(--sub);
-  font-family: var(--font-ui);
-  font-size: 0.875rem;
-  font-weight: 500;
-  cursor: pointer;
-}
 
-.page-pill[aria-pressed="true"] {
-  color: var(--text);
-  border-color: var(--text);
-  background: var(--surface-hover);
-}
 
 .drag-ghost {
   position: fixed;
@@ -503,13 +630,12 @@ p {
   z-index: 999;
   pointer-events: none;
   padding: 8px 14px;
-  border-radius: 8px;
+  border-radius: var(--radius-m);
   border: 1px solid var(--h0);
   background: var(--disc);
   color: var(--text);
   font-family: var(--font-mono);
-  font-size: 0.875rem;
-  transform: translate(-50%, -50%);
+  font-size: var(--text-s);
 }
 
 .is-hidden {
@@ -526,7 +652,7 @@ p {
 }
 
 .filter-label {
-  font-size: 0.9375rem;
+  font-size: var(--text-m);
   font-weight: 500;
 }
 
@@ -534,8 +660,8 @@ p {
   width: 100%;
   min-height: 44px;
   padding: 10px 14px;
-  border-radius: 8px;
-  border: 1px solid var(--rim);
+  border-radius: var(--radius-m);
+  border: 1px solid var(--control);
   background: var(--disc);
   color: var(--text);
   font-family: var(--font-ui);
@@ -577,7 +703,7 @@ p {
 
 .format-inputs,
 .format-outputs {
-  font-size: 0.9375rem;
+  font-size: var(--text-m);
   line-height: 1.6;
   color: var(--sub);
 }
@@ -605,7 +731,7 @@ p {
 .limits-note {
   margin-top: 16px;
   color: var(--sub);
-  font-size: 0.9375rem;
+  font-size: var(--text-m);
 }
 
 /* Make it yours */
@@ -631,7 +757,7 @@ p {
 .feature-item p {
   margin: 0;
   color: var(--sub);
-  font-size: 0.9375rem;
+  font-size: var(--text-m);
 }
 
 .settings-figure {
@@ -639,8 +765,9 @@ p {
 }
 
 .settings-frame {
+  transform-origin: 50% 100%;
   border: 1px solid var(--rim);
-  border-radius: 10px;
+  border-radius: var(--radius);
   overflow: hidden;
   background: var(--bg);
 }
@@ -654,7 +781,7 @@ p {
 .settings-caption {
   margin-top: 8px;
   color: var(--sub);
-  font-size: 0.875rem;
+  font-size: var(--text-s);
 }
 
 /* Light metrics */
@@ -664,7 +791,7 @@ p {
   gap: 1px;
   background: var(--rim);
   border: 1px solid var(--rim);
-  border-radius: 10px;
+  border-radius: var(--radius);
   overflow: hidden;
   margin: 20px 0 14px;
 }
@@ -692,7 +819,7 @@ p {
 .metric-val {
   margin: 0 0 6px;
   font-family: var(--font-mono);
-  font-size: clamp(1.35rem, 2.5vw, 1.75rem);
+  font-size: clamp(1.35rem, 1.9vw, 1.5rem);
   font-weight: 600;
   color: var(--text);
 }
@@ -700,7 +827,7 @@ p {
 .metric-name {
   margin: 0;
   color: var(--sub);
-  font-size: 0.9375rem;
+  font-size: var(--text-m);
 }
 
 /* Private */
@@ -723,13 +850,13 @@ p {
   padding: 16px 18px;
   background: var(--disc);
   border: 1px solid var(--rim);
-  border-radius: 10px;
+  border-radius: var(--radius);
 }
 
 .privacy-item p {
   margin: 0;
   color: var(--sub);
-  font-size: 0.9375rem;
+  font-size: var(--text-m);
 }
 
 /* Install */
@@ -756,13 +883,13 @@ p {
   padding: 18px;
   background: var(--disc);
   border: 1px solid var(--rim);
-  border-radius: 10px;
+  border-radius: var(--radius);
 }
 
 .install-step p {
   margin: 0 0 10px;
   color: var(--sub);
-  font-size: 0.9375rem;
+  font-size: var(--text-m);
 }
 
 .install-step p:last-child {
@@ -772,11 +899,11 @@ p {
 .code-block {
   margin: 8px 0 0;
   padding: 10px 12px;
-  border-radius: 6px;
+  border-radius: var(--radius-s);
   background: var(--bg);
   border: 1px solid var(--rim);
   font-family: var(--font-mono);
-  font-size: 0.875rem;
+  font-size: var(--text-s);
   color: var(--text);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -809,22 +936,37 @@ p {
 }
 
 .faq-summary::after {
-  content: "+";
-  font-family: var(--font-mono);
-  font-size: 1.25rem;
-  color: var(--sub);
+  content: "";
   flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  background:
+    linear-gradient(currentColor 0 0) center / 100% 2px no-repeat,
+    linear-gradient(currentColor 0 0) center / 2px 100% no-repeat;
 }
 
 .faq-item[open] .faq-summary::after {
-  content: "-";
-  color: var(--text);
+  background-size: 100% 2px, 2px 0;
+}
+
+/* A question opens from its own line. */
+.faq-item[open] .faq-answer {
+  animation: unfold var(--reveal-ms) var(--ease);
+}
+
+@keyframes unfold {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
 }
 
 .faq-answer {
   margin: 0 0 16px;
   color: var(--sub);
-  font-size: 0.9375rem;
+  font-size: var(--text-m);
 }
 
 /* Footer */
@@ -844,12 +986,12 @@ p {
   align-items: center;
   min-height: 44px;
   color: var(--text);
-  font-size: 0.9375rem;
+  font-size: var(--text-m);
 }
 
 .footer-notes {
   color: var(--sub);
-  font-size: 0.875rem;
+  font-size: var(--text-s);
 }
 
 .footer-notes p {
@@ -882,17 +1024,6 @@ p {
   }
 }
 
-/* A closed wheel leaves its hub as a mark, so the stage does not look broken. */
-.wheel-stage:has(.is-closed)::after {
-  content: "";
-  position: absolute;
-  width: 96px;
-  aspect-ratio: 1;
-  border: 2px dashed var(--sub);
-  border-radius: 50%;
-  opacity: 0.5;
-}
-
 /* Grid and flex children may shrink, so long code never widens the page. */
 *,
 *::before,
@@ -900,30 +1031,69 @@ p {
   min-width: 0;
 }
 
-.wheel-svg:focus-visible {
-  outline: none;
-}
-
-.wheel-stage:has(.wheel-svg:focus-visible) {
-  outline: 2px solid var(--text);
-  outline-offset: 2px;
-}
-
 @media (max-width: 599px) {
   .nav-link[href^="#"] {
     display: none;
   }
+}
 
-  .wheel-stage {
-    padding: 8px;
+@media (max-width: 899px) {
+  .has-3d .parts {
+    min-height: 200svh;
+    padding-block: var(--stage) 0;
   }
 
-  .status-line {
-    height: 6.4em;
+  .has-3d .pinned {
+    position: sticky;
+    top: var(--stage);
   }
 
-  #hero-output {
-    height: 4.8em;
+
+  .has-3d .parts .layer-list li {
+    padding-block: 4px;
+    font-size: var(--text-m);
+  }
+
+  .has-3d .convert .split {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .has-3d .demo-files {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--bg);
+    padding-block: 8px;
+  }
+
+  .has-3d .demo-files .slot {
+    width: min(84vw, 44svh);
+  }
+
+  .has-3d .convert button,
+  .has-3d .convert summary {
+    scroll-margin-top: 60svh;
+  }
+}
+
+/* A phone shows the wheel right after the buttons, not below the checksum. */
+@media (max-width: 899px) {
+  .hero .split {
+    gap: 12px;
+  }
+
+  .hero .copy {
+    display: contents;
+  }
+
+  .hero .demo {
+    order: 1;
+  }
+
+  .hero .release-meta {
+    order: 2;
   }
 }
 
@@ -933,4 +1103,86 @@ p {
     max-width: 520px;
     margin-inline: auto;
   }
+}
+
+/* Convert: the words and the controls on the left, the wheel beside both. */
+@media (min-width: 900px) {
+  .convert .split {
+    grid-template-rows: auto 1fr;
+    align-items: start;
+    row-gap: 16px;
+  }
+
+  /* Two columns again, where the pinning rule above made one. */
+  .has-3d .convert > .wrap {
+    display: grid;
+  }
+
+  .convert .demo-files {
+    align-self: center;
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+
+.more {
+  max-width: 65ch;
+}
+
+.page-pills {
+  min-height: 44px;
+}
+
+.btn.is-waiting {
+  visibility: hidden;
+}
+
+#hero-toggle {
+  min-width: 8.5em;
+}
+
+/* Room for the copy button that scripts add, so that nothing moves when it comes. */
+@media (scripting: enabled) {
+  .release-sha {
+    min-height: 6em;
+  }
+}
+
+/* Cards and rows answer a pointer. */
+.feature-item,
+.privacy-item,
+.install-step,
+.metric-cell,
+.format-row {
+  transition: transform var(--enter-ms) var(--ease);
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .feature-item:hover,
+  .privacy-item:hover,
+  .install-step:hover {
+    transform: translateY(-4px);
+  }
+
+  .metric-cell:hover .metric-val {
+    transform: translateY(-3px);
+  }
+
+  .format-row:hover {
+    transform: translateX(6px);
+  }
+}
+
+.metric-val {
+  transition: transform var(--enter-ms) var(--ease);
+}
+
+.feature-item:active,
+.privacy-item:active,
+.install-step:active {
+  transform: scale(0.99);
+}
+
+#private .privacy-list + .subtext {
+  margin-top: 16px;
 }

@@ -46,7 +46,7 @@ echo text > 'installer/é.nsi'
 commit name
 expect "a name that is not ASCII" build=true CI "$moved"
 expect "a release turns everything on" site=true Release HEAD
-HEAD_REF=next expect "next turns everything on" site=true CI HEAD
+HEAD_REF=dev expect "dev turns everything on" site=true CI HEAD
 mkdir -p crates/desktop
 echo text > crates/desktop/a.rs
 commit desktop
@@ -78,7 +78,8 @@ only "the desktop manifest" crates/desktop/Cargo.toml "linux mac audit"
 only "upscaling" e2e/upscale-a.ps1 "upscale smoke"
 only "the converter" crates/convert/src/a.rs "core linux mac shell convert intel smoke"
 only "the media build" media-build/a.sh "convert intel macpack linpack"
-only "a shared crate" crates/app/src/a.rs "core linux mac shell smoke"
+only "the site's host" vercel.json "site"
+only "a shared crate" crates/app/src/a.rs "core linux mac shell site smoke"
 mkdir -p crates/desktop/src/linux crates/desktop/src/mac scripts/mac src-tauri
 echo mixed >> crates/desktop/src/linux/b.rs
 echo mixed >> crates/desktop/src/mac/b.rs

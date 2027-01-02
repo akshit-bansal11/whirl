@@ -463,8 +463,14 @@ impl Column {
         self.scroll = 0;
     }
 
-    pub fn top(&mut self) {
-        self.scroll = 0;
+    pub fn scroll(&self) -> i32 {
+        self.scroll
+    }
+
+    /// For other controls than those there: the next layout holds `to` to their length.
+    pub fn set_scroll(&mut self, to: i32) {
+        self.scroll = to;
+        self.height = 0;
     }
 
     /// Places the controls, `width` wide with `visible` of them showing.

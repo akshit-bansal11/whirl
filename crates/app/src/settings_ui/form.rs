@@ -13,7 +13,7 @@ use super::{builtin_icons, search, words};
 use crate::settings::Icon;
 mod model;
 
-pub use model::{ItemKey, LookPage, Model, NewWheel};
+pub use model::{DELETED, ItemKey, LookPage, Model, NewWheel};
 
 use super::pages;
 use crate::settings::AppChoice;
@@ -577,6 +577,10 @@ fn action_items(out: &mut Vec<Item>, model: &Model, action: &Action, step: Optio
                     selected: Some(found.map_or(0, |i| i + 1)),
                 });
                 out.push(button(Cmd::BrowseFile(step), "Browse..."));
+                let why = model.apps_error.as_ref().map(|e| {
+                    format!("The installed apps could not be listed: {e}. Use Browse instead.")
+                });
+                push_error(out, why);
                 out.push(Item::Label("Program or shortcut".into()));
                 out.push(line(Field::Value(step), typed.unwrap_or(target)));
             }
@@ -651,7 +655,7 @@ fn steps_items(out: &mut Vec<Item>, model: &Model, steps: &[Action]) {
         selected: Some(at),
     });
     let mut add = button(Cmd::AddStep, "Add step");
-    let mut remove = button(Cmd::RemoveStep, format!("Remove step {}", at + 1));
+    let mut remove = button(Cmd::RemoveStep, format!("Delete step {}", at + 1));
     if let Item::Button { enabled, .. } = &mut add {
         *enabled = steps.len() < editor::MAX_STEPS;
     }
@@ -688,7 +692,7 @@ fn icon_items(out: &mut Vec<Item>, model: &Model, tile: Option<Tile>, current: &
             icons: model.own.clone(),
         });
         out.push(Item::Hint(
-            "Delete or a right click removes one of yours.".to_owned(),
+            "Delete or a right click deletes one of yours.".to_owned(),
         ));
     }
     out.push(button(Cmd::ChooseIcon, "Choose file..."));
@@ -840,9 +844,9 @@ fn panel_items(model: &Model) -> Vec<Item> {
     if face.count.is_some() {
         if model.confirm_flat {
             out.push(Item::Hint(
-                "Only its first action stays. The rest of this submenu is removed.".to_owned(),
+                "Only its first action stays. The rest of this submenu is deleted.".to_owned(),
             ));
-            out.push(button(Cmd::SingleYes, "Remove the rest"));
+            out.push(button(Cmd::SingleYes, "Delete the rest"));
             out.push(button(Cmd::SingleNo, "Keep the submenu"));
         } else {
             out.push(button(Cmd::Single, "Make it a single item"));

@@ -1,4 +1,4 @@
-<!-- source: sha256:28aea40d63a9 -->
+<!-- source: sha256:ebf32806f9a9 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Windows, macOS ve Linux için fare imlecinde açılan yuvarlak bir menü: uygulama açın, komut çalıştırın, seçili metin üzerinde işlem yapın ve dosya dönüştürün.</p>
@@ -179,5 +179,6 @@ Bir yıldız vermek, bir hata bildirmek veya başkalarına anlatmak da aynı öl
 - Dönüştürücü, değiştirilmemiş [FFmpeg](https://ffmpeg.org) yazılımını GNU Lesser General Public License, sürüm 2.1 veya sonrası altında kullanır. Kaynak kodu [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz) dosyasındadır ve her sürümde kaynaklar `Whirl-<version>-media-sources.zip` içinde yer alır.
 - FFmpeg, her biri kendi lisansına sahip başka kitaplıklarla gelir.
 - Eklentiler yükleyicinin parçası değildir; onları Ayarlar'dan indirirsiniz. Bunlar yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), Real-ESRGAN modelleri (BSD-3-Clause) ve Philip Hofmann'dan 4xHFA2k (CC BY 4.0, ncnn biçimine dönüştürülmüş) şeklindedir.
+- Linux'ta H.264 video, **Add-ons** sayfasından indirdiğiniz bir eklenti olan Cisco'nun OpenH264 kitaplığıyla oluşturulur. OpenH264 Video Codec provided by Cisco Systems, Inc. BSD lisansı altındadır; kişisel ve ücretsiz kullanım için Cisco'nun H.264 patent lisansı da geçerlidir.
 - Diğer tüm lisanslar Whirl ile birlikte kurulan `THIRD-PARTY-NOTICES.txt` dosyasındadır. Sistem tepsisi menüsündeki **Licences** (Lisanslar) öğesi bu dosyayı açar.
 - Whirl, Kando ve Arc'tan esinlenmiştir. Onlarla, Microsoft veya Apple ile bağlantılı değildir ve onlarca desteklenmez. Windows Microsoft'un, macOS Apple'ın, Linux Linus Torvalds'ın ticari markasıdır.

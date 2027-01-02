@@ -1,4 +1,4 @@
-<!-- source: sha256:28aea40d63a9 -->
+<!-- source: sha256:ebf32806f9a9 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Un menú circular para Windows, macOS y Linux que se abre donde está el puntero del ratón: abre aplicaciones, ejecuta comandos, actúa sobre el texto seleccionado y convierte archivos.</p>
@@ -179,5 +179,6 @@ Una estrella, un informe de error o contárselo a alguien ayuda igual.
 - El conversor usa [FFmpeg](https://ffmpeg.org), sin modificar, bajo la GNU Lesser General Public License, versión 2.1 o posterior. Su código fuente es [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz), y cada versión incluye el código fuente en `Whirl-<version>-media-sources.zip`.
 - FFmpeg incluye otras bibliotecas, cada una con su propia licencia.
 - Los complementos no forman parte del instalador; los descargas en Ajustes. Son yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), los modelos Real-ESRGAN (BSD-3-Clause) y 4xHFA2k de Philip Hofmann (CC BY 4.0, convertido a ncnn).
+- En Linux, el vídeo H.264 se crea con la biblioteca OpenH264 de Cisco, un complemento que descargas en la página **Add-ons**. OpenH264 Video Codec provided by Cisco Systems, Inc. Tiene licencia BSD, con la licencia de patentes H.264 de Cisco para uso personal y no remunerado.
 - Todas las demás licencias están en `THIRD-PARTY-NOTICES.txt`, que se instala con Whirl. La opción **Licences** (Licencias) del menú de la bandeja lo abre.
 - Whirl se inspira en Kando y Arc. No está afiliado a ellos, ni a Microsoft ni a Apple, ni cuenta con su respaldo. Windows es una marca de Microsoft, macOS de Apple y Linux de Linus Torvalds.

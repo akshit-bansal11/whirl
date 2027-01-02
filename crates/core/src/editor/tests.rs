@@ -628,3 +628,21 @@ fn a_long_program_name_is_shortened_for_the_wheel_only() {
     assert_eq!(added.set.name, format!("{}é", "x".repeat(23)));
     assert_eq!(crate::validate::validate(&config), Ok(()));
 }
+
+#[test]
+fn a_refused_app_wheel_says_which_of_its_reasons() {
+    let mut config = crate::defaults::defaults();
+    config.apps.clear();
+    assert_eq!(app_wheel_refusal(&config, "a.exe"), None);
+    add_app_wheel(&mut config, "a.exe").expect("added");
+    let taken = Some("That app has a wheel already.");
+    assert_eq!(app_wheel_refusal(&config, " A.EXE "), taken);
+    for i in 1..MAX_APPS {
+        add_app_wheel(&mut config, &format!("{i}.exe")).expect("added");
+    }
+    let full = app_wheel_refusal(&config, "b.exe").expect("full");
+    assert!(full.starts_with("There are 32 app wheels"), "{full}");
+    assert_eq!(app_wheel_refusal(&config, "a.exe"), taken);
+    let no = app_wheel_refusal(&config, "  ").expect("no program");
+    assert!(no.starts_with("That is not a program"), "{no}");
+}

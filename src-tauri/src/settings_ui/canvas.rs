@@ -11,14 +11,16 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use super::controls::{LB_GETCURSEL, own_procedure, post, send};
 use super::window::{APP_PRESS, APP_STEP};
-use crate::paint::{Painter, Surface, rgb};
+use crate::paint::{Painter, Surface, rgb, swap_red_blue};
 
 /// One icon as a picture, in a GDI colour.
 pub fn glyph(painter: &mut Painter, name: &str, side: i32, ink: COLORREF) -> Option<Surface> {
-    // GDI keeps red low, `rgb` wants it high.
-    let ink = ((ink.0 & 0xff) << 16) | (ink.0 & 0xff00) | ((ink.0 >> 16) & 0xff);
     painter
-        .glyph(name, u32::try_from(side).unwrap_or(1), rgb(ink))
+        .glyph(
+            name,
+            u32::try_from(side).unwrap_or(1),
+            rgb(swap_red_blue(ink.0)),
+        )
         .ok()
 }
 

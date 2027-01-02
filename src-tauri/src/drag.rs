@@ -7,8 +7,7 @@ use std::time::{Duration, Instant};
 
 use whirl_app::drag::Drag;
 use whirl_core::drag::{DragEffect, DragEvent};
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
-use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_SWAPBUTTON};
+use windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
 
 use crate::drop_target::Dragged;
 use crate::wheel::{self, AppState};
@@ -31,15 +30,8 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 /// Whether the primary mouse button is held right now.
 pub fn primary_button_down() -> bool {
-    // SAFETY: both calls only read system state.
-    unsafe {
-        let key = if GetSystemMetrics(SM_SWAPBUTTON) != 0 {
-            VK_RBUTTON
-        } else {
-            VK_LBUTTON
-        };
-        GetAsyncKeyState(i32::from(key.0)) < 0
-    }
+    // SAFETY: only reads system state.
+    unsafe { GetAsyncKeyState(i32::from(wheel::mouse_button())) < 0 }
 }
 
 /// Whether the open wheel is a drag wheel.

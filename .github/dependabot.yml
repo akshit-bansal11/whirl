@@ -3,7 +3,8 @@ version: 2
 # Conventional Commit, which CI checks.
 updates:
   - package-ecosystem: cargo
-    directory: /
+    # The second has its own lock file: a CI tool, apart from the app's crates.
+    directories: ["/", "/crates/desktop/ci/kwin-input"]
     schedule:
       interval: weekly
     commit-message:

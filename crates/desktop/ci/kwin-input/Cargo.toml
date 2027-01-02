@@ -1,0 +1,14 @@
+# Moves KWin's mouse and presses its keys for `../desktops.sh`. A package of its own with its own
+# lock file, so that the app takes on no crate for it.
+[workspace]
+
+[package]
+name = "kwin-input"
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[dependencies]
+wayland-client = "0.31"
+wayland-protocols-plasma = { version = "0.3", features = ["client"] }

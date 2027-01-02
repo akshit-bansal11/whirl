@@ -1,4 +1,4 @@
-<!-- source: sha256:28aea40d63a9 -->
+<!-- source: sha256:ebf32806f9a9 -->
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/whirl/whirl-wordmark-dark.svg"><img src="../../assets/brand/whirl/whirl-wordmark-light.svg" width="300" alt="Whirl"></picture></h1>
 
 <p align="center">Een rond menu voor Windows, macOS en Linux dat opent bij je muisaanwijzer: open apps, voer opdrachten uit, doe iets met geselecteerde tekst en converteer bestanden.</p>
@@ -179,5 +179,6 @@ Een ster, een bugmelding of het aan iemand vertellen helpt net zo goed.
 - De converter gebruikt [FFmpeg](https://ffmpeg.org), ongewijzigd, onder de GNU Lesser General Public License, versie 2.1 of later. De broncode is [ffmpeg-9.1.tar.xz](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz) en elke release bevat de broncode in `Whirl-<version>-media-sources.zip`.
 - FFmpeg komt met andere bibliotheken, elk onder een eigen licentie.
 - De add-ons maken geen deel uit van het installatiebestand; je downloadt ze in Instellingen. Het zijn yt-dlp (GPL-3.0-or-later), QuickJS-NG (MIT), Real-ESRGAN-ncnn-vulkan (MIT), de modellen van Real-ESRGAN (BSD-3-Clause) en 4xHFA2k van Philip Hofmann (CC BY 4.0, omgezet naar ncnn).
+- Op Linux wordt H.264-video gemaakt met de OpenH264-bibliotheek van Cisco, een add-on die je op de pagina **Add-ons** downloadt. OpenH264 Video Codec provided by Cisco Systems, Inc. Ze valt onder de BSD-licentie, met de H.264-patentlicentie van Cisco voor persoonlijk en onbetaald gebruik.
 - Alle andere licenties staan in `THIRD-PARTY-NOTICES.txt`, dat met Whirl wordt meegeïnstalleerd. Het menu-item **Licences** (Licenties) in het systeemvak opent dit bestand.
 - Whirl is geïnspireerd door Kando en Arc. Het is niet verbonden aan of goedgekeurd door hen, Microsoft of Apple. Windows is een handelsmerk van Microsoft, macOS van Apple, Linux van Linus Torvalds.

@@ -10,6 +10,19 @@ use crate::addons::{claim_change, fault, forget_fault};
 
 use super::form::{Cmd, Item, Style, button};
 
+/// Why a removal failed, with what the system said, without its error number.
+fn not_removed(error: &std::io::Error) -> String {
+    let said = error.to_string();
+    let said = said.split(" (os error").next().unwrap_or_default();
+    let said = said.trim_end_matches('.');
+    // Only the system's own refusals have a number: ours already say what to do.
+    let help = match error.raw_os_error() {
+        Some(_) => " Close what uses it and try again.",
+        None => "",
+    };
+    format!("It could not be removed: {said}.{help}")
+}
+
 const VULKAN: &str = "Needs a graphics card with Vulkan.";
 const CISCO: &str = "OpenH264 Video Codec provided by Cisco Systems, Inc.";
 const RIGHTS: &str = "Only download what you have the right to. Many sites, YouTube among them, \
@@ -138,10 +151,10 @@ impl Addons {
                 self.errors.remove(&i);
                 self.said = format!("{}: removed", addon.name);
             }
-            Err(_) => {
-                let why = "It could not be removed. Close what uses it and try again.";
-                self.errors.insert(i, why.to_owned());
+            Err(e) => {
+                let why = not_removed(&e);
                 self.said = format!("{}: {why}", addon.name);
+                self.errors.insert(i, why);
             }
         }
         self.scan();
@@ -267,5 +280,26 @@ impl Addons {
             out.push(Item::Hint(note.to_owned()));
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_removal_says_what_the_system_said() {
+        let ours = std::io::Error::other("It is a link. Delete the link and try again.");
+        assert_eq!(
+            not_removed(&ours),
+            "It could not be removed: It is a link. Delete the link and try again."
+        );
+        // 5 is a system error everywhere, each with its own words.
+        let theirs = not_removed(&std::io::Error::from_raw_os_error(5));
+        assert!(!theirs.contains("os error"), "{theirs}");
+        assert!(
+            theirs.ends_with(". Close what uses it and try again."),
+            "{theirs}"
+        );
     }
 }

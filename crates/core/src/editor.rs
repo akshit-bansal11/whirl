@@ -243,11 +243,24 @@ pub fn remove_set(c: &mut Config, id: &str) {
     }
 }
 
+/// Why no app wheel can be added for the typed program, if none can.
+pub fn app_wheel_refusal(c: &Config, typed: &str) -> Option<&'static str> {
+    let exe = typed.trim().to_lowercase();
+    if !is_program(&exe) {
+        Some("That is not a program an app wheel can open for.")
+    } else if c.apps.iter().any(|a| a.exe.to_lowercase() == exe) {
+        Some("That app has a wheel already.")
+    } else if c.apps.len() >= MAX_APPS {
+        Some("There are 32 app wheels already. Delete one to add another.")
+    } else {
+        None
+    }
+}
+
 /// The program name an app wheel can be added for, if it can.
 pub fn new_app_exe(c: &Config, typed: &str) -> Option<String> {
-    let exe = typed.trim().to_lowercase();
-    let free = c.apps.len() < MAX_APPS && !c.apps.iter().any(|a| a.exe.to_lowercase() == exe);
-    (is_program(&exe) && free).then_some(exe)
+    let free = app_wheel_refusal(c, typed).is_none();
+    free.then(|| typed.trim().to_lowercase())
 }
 
 /// The new wheel's id.

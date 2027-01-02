@@ -4,6 +4,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- The dot of the open page is a pill, so it differs in shape as well as in colour. The dots are further apart and easier to hit.
+- Each section of Settings keeps its own scroll position.
+- Tick boxes in Settings are larger to hit.
+- "Delete" is the word for items, wheels, icons and steps. Add-ons keep "Remove".
+- After an item or a wheel is deleted, Settings says that Ctrl+Z (Cmd+Z on a Mac) brings it back.
+
+### Fixed
+
+- Settings says why when the installed apps cannot be listed, when a chosen program cannot be used and when an add-on cannot be removed.
+- A wheel for one app that cannot be added now says which of the two reasons it is.
+
 ## [0.1.0] - 2027-01-02
 
 The macOS and Linux versions were checked only by automatic tests, not by people on real machines.

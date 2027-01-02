@@ -22,3 +22,9 @@ DECISIONS.md
 OPEN_ITEMS.md
 TECH-STACK.md
 DIRECTORY-STRUCTURE.md
+
+# The Vercel CLI's link to the project.
+.vercel/
+
+# The website's wheel, built by scripts/site/wasm.sh.
+site/.wasm/

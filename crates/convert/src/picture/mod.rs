@@ -613,7 +613,7 @@ struct Write<'a> {
 
 /// A PNG for an icon. It has to have 32 bits a pixel, also when nothing is clear: Windows does
 /// not open an icon otherwise.
-fn icon_png(img: &Img) -> Result<Vec<u8>, Error> {
+pub(crate) fn icon_png(img: &Img) -> Result<Vec<u8>, Error> {
     let failed = |_| Error::new("The icon could not be written");
     let mut out = Vec::new();
     let mut encoder = png::Encoder::new(&mut out, img.w, img.h);

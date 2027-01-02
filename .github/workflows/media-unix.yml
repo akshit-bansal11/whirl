@@ -89,7 +89,7 @@ jobs:
       - name: Check, on the runner's own glibc
         run: OPENH264_BZ2="$PWD/cisco/openh264.bz2" bash media-build/check.sh media-out/whirl-media
 
-      - if: ${{ github.ref == 'refs/heads/next' && steps.cache.outputs.cache-hit != 'true' }}
+      - if: ${{ (github.ref == 'refs/heads/main' || github.head_ref == 'dev') && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: media-out
@@ -151,7 +151,7 @@ jobs:
           cat media-arm64/sizes.txt media-arm64/needed.txt
           bash media-build/check.sh media-arm64/whirl-media
 
-      - if: ${{ !cancelled() && steps.check_arm64.outcome == 'success' && github.ref == 'refs/heads/next' && steps.cache_arm64.outputs.cache-hit != 'true' }}
+      - if: ${{ !cancelled() && steps.check_arm64.outcome == 'success' && (github.ref == 'refs/heads/main' || github.head_ref == 'dev') && steps.cache_arm64.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: media-arm64
@@ -183,7 +183,7 @@ jobs:
           cat media-x64/sizes.txt media-x64/needed.txt
           bash media-build/check.sh media-x64/whirl-media
 
-      - if: ${{ !cancelled() && steps.check_x64.outcome == 'success' && github.ref == 'refs/heads/next' && steps.cache_x64.outputs.cache-hit != 'true' }}
+      - if: ${{ !cancelled() && steps.check_x64.outcome == 'success' && (github.ref == 'refs/heads/main' || github.head_ref == 'dev') && steps.cache_x64.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: media-x64

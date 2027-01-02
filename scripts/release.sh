@@ -6,6 +6,7 @@
 #   release.sh notes <version|Unreleased> [changelog]
 #                                      prints that section; a version's must be dated and not empty
 #   release.sh title <title>           fails unless it is a Conventional Commit subject
+#   release.sh files <folder>          fails unless it holds exactly SHA256SUMS and what that lists
 set -euo pipefail
 
 die() {
@@ -48,6 +49,14 @@ case "${1:-}" in
   title)
     re='^(feat|fix|build|chore|ci|docs|style|refactor|perf|test)(\([^()]+\))?!?: [^ ].*$'
     [[ $2 =~ $re ]] || die "The title is not a Conventional Commit, such as 'fix(wheel): close on Escape'."
+    ;;
+  files)
+    [ -f "$2/SHA256SUMS" ] || die "$2 has no SHA256SUMS."
+    # A line is the hash, two characters and the name.
+    listed=$({ cut -c67- "$2/SHA256SUMS"; echo SHA256SUMS; } | LC_ALL=C sort)
+    there=$(ls -A "$2" | LC_ALL=C sort)
+    [ "$listed" = "$there" ] ||
+      die "$2 is not what SHA256SUMS lists: $(diff <(echo "$listed") <(echo "$there") | grep '^[<>]' | tr '\n' ' ')"
     ;;
   *) die "Unknown command ${1:-}." ;;
 esac
