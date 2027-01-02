@@ -162,7 +162,7 @@ export const SCENES = {
   file: { tilt: 22, turn: 0, apart: 0, glow: 0.9, groove: 0.6, a: 1, ly: -0.5, at: "mid" },
   formats: { tilt: 40, turn: 40, apart: 0, glow: 0.4, groove: 0.6, a: 0, ly: -0.5, at: "side" },
   settings: { tilt: 30, turn: 0, apart: 0, glow: 0.6, groove: 0.5, a: 1, ly: -1, at: "side" },
-  light: { tilt: 74, turn: 10, apart: 0, glow: 0.12, groove: 0.3, a: 0.35, ly: -0.2, at: "mid" },
+  light: { tilt: 66, turn: 10, apart: 0, glow: 0.2, groove: 0.3, a: 1, ly: -0.2, at: "mid" },
   install: { tilt: 0, turn: 0, apart: 0, glow: 1, groove: 0.8, a: 1, ly: -0.3, at: "mid" },
   questions: { tilt: 60, turn: -20, apart: 0, glow: 0.25, groove: 0.4, a: 0, ly: -0.4, at: "mid" },
 };
@@ -212,10 +212,10 @@ void main() {
 
 const BODY_VERT = `#version 300 es
 in vec3 pos; in vec3 normal;
-uniform mat3 turn; uniform vec4 rect; uniform vec2 view; uniform float lift;
+uniform mat3 turn; uniform vec4 rect; uniform vec2 view; uniform float lift; uniform float wide;
 out vec3 n; out vec3 along; out vec3 local; out float up;
 void main() {
-  vec3 q = turn * (pos + vec3(0.0, 0.0, lift)) * rect.z;
+  vec3 q = turn * (pos * vec3(wide, wide, 1.0) + vec3(0.0, 0.0, lift)) * rect.z;
   float w = rect.w - q.z;
   // Depth has to go with 1 / w, or it is interpolated wrongly across a face.
   gl_Position = vec4(2.0 * (rect.x * w + q.x * rect.w) / view.x - w, w - 2.0 * (rect.y * w + q.y * rect.w) / view.y, 2.0 * w - 1.5 * rect.w, w);
@@ -241,7 +241,9 @@ void main() {
   if (part.w < 0.0 && face.a < 0.5) discard;
   float r = length(local.xy);
   vec3 N = normalize(n);
-  vec3 T = normalize(along - N * dot(N, along));
+  // On the walls of a gap the brushing runs along the normal: any other tangent, or specks.
+  vec3 t = along - N * dot(N, along);
+  vec3 T = normalize(dot(t, t) > 0.001 ? t : cross(N, vec3(0.0, 0.0, 1.0)) + vec3(0.001, 0.0, 0.0));
   vec3 B = cross(N, T);
   float groove = sin(r * 1.9) * clamp(1.0 - fwidth(r) * 0.6, 0.0, 1.0) * max(part.w, 0.0);
   N = normalize(N + B * groove * 0.07);
@@ -286,7 +288,7 @@ function renderer(canvas) {
   };
   const ground = program(`#version 300 es
 void main() { gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, 0.0, 1.0); }`, GROUND, ["view", "scale", "wheel", "light", "paper", "look", "band", "from"]);
-  const body = program(BODY_VERT, BODY_FRAG, ["turn", "rect", "view", "lift", "tex", "albedo", "hue", "light", "key", "part", "uvScale", "fade"]);
+  const body = program(BODY_VERT, BODY_FRAG, ["turn", "rect", "view", "lift", "wide", "tex", "albedo", "hue", "light", "key", "part", "uvScale", "fade"]);
   const empty = gl.createVertexArray();
   const meshes = new Map();
   const mesh = (id, make) => {
@@ -371,6 +373,7 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2
           const m = mesh(p.id, p.make);
           gl.bindVertexArray(m.vao);
           gl.uniform1f(body.u.lift, p.lift);
+          gl.uniform1f(body.u.wide, p.wide ?? 1);
           gl.uniform3fv(body.u.albedo, p.albedo);
           gl.uniform3fv(body.u.hue, p.hue);
           gl.uniform4f(body.u.part, p.r1, p.edge, p.textured, p.brushed);
@@ -418,6 +421,11 @@ export function startStage({ canvas, wheel, sections }) {
     if (!source) return;
     source.style.opacity = hidden ? "0" : "";
     source.style.pointerEvents = hidden ? "none" : "";
+    // The model shows the picture larger than the flat canvas is: it is drawn finer for that.
+    if (Boolean(source.dataset.zoom) === hidden) return;
+    if (hidden) source.dataset.zoom = "1.5";
+    else delete source.dataset.zoom;
+    real?.draw();
   };
   const adopt = (next) => {
     if (next === source) return;
@@ -496,7 +504,10 @@ export function startStage({ canvas, wheel, sections }) {
     const apart = run("apart", s.apart, 90), scale = run("size", size, 120, 1);
     const lx = run("lx", still.matches || !pointer ? -0.4 : clamp((pointer.x - s.x) / w * 2, -1, 1), 60, -0.4);
     const ly = run("ly", still.matches || !pointer ? s.ly : clamp((pointer.y - s.y) / h * 2, -1, 1), 60, -0.5);
-    view = { x: s.x, y: s.y, k: (s.size / 520) * scale, d: h / 2 / TAN, m: rotation(s.tilt + pitch, yaw, s.turn) };
+    // The rim closes in on the outermost ring that is open, and the wheel fills its place.
+    const outer = sectors.length ? Math.max(...sectors.map((p) => p[4])) : 171;
+    const wide = run("rim", (outer + 10) / 259, 120, (outer + 10) / 259);
+    view = { x: s.x, y: s.y, k: (s.size / (2 * (RIM * wide + 6))) * scale, d: h / 2 / TAN, m: rotation(s.tilt + pitch, yaw, s.turn) };
     alpha = s.a;
 
     // The colour of the place pointed at; the install scene is always amber.
@@ -532,9 +543,9 @@ export function startStage({ canvas, wheel, sections }) {
       const part = (id, make, lift, albedo, hue = dim, r1 = RIM, edge = 0, textured = 0, brushed = 1) => ({ id, make, lift, albedo, hue, r1, edge, textured, brushed });
       const dark = metal.map((c) => c * 0.5);
       const parts = [
-        part("back", () => lathe([[0, -40, 0, -1], [RIM - 6, -40, 0, -1]]), -30 * apart, dark),
-        part("floor", () => lathe([[0, -24, 0, 1], [260, -24, 0, 1]]), -30 * apart, dark),
-        part("rim", () => lathe(rimProfile(), 240, 2.4), 0, steel.map((c) => c * 0.6), colour.now, RIM, focused ? 0.9 : 0.06),
+        { ...part("back", () => lathe([[0, -40, 0, -1], [RIM - 6, -40, 0, -1]]), -30 * apart, dark), wide },
+        { ...part("floor", () => lathe([[0, -24, 0, 1], [260, -24, 0, 1]]), -30 * apart, dark), wide },
+        { ...part("rim", () => lathe(rimProfile(), 180), 0, steel.map((c) => c * 0.6), colour.now, RIM, focused ? 0.9 : 0.06), wide },
         part("hub", () => lathe(hubProfile()), 130 * apart, steel.map((c) => c * 0.4), colour.now, HUB - 3, 0.2, 1),
       ];
       pieces.push({ layer: 0, place: 0, r0: 0, r1: HUB, a0: 0, a1: 360, z: 4 + 130 * apart });
@@ -563,7 +574,8 @@ export function startStage({ canvas, wheel, sections }) {
     }
     // What stands out, for the browser test.
     canvas.dataset.raised = pieces.filter((p) => p.layer && p.z > 7 + 20 * apart).map((p) => `${p.layer}:${p.place}`).join();
-    lines(w, apart, on);
+    canvas.dataset.held = held?.kind ?? "";
+    lines(w, apart, on, wide);
     return moving;
   }
 
@@ -588,8 +600,8 @@ export function startStage({ canvas, wheel, sections }) {
   }
 
   // The line of text of each part ends on that part. --px and --py are from the element's corner.
-  function lines(w, apart, on) {
-    const ends = [[HUB - 10, 4 + 130 * apart], [150, 65 * apart], [RIM - 4, -4]];
+  function lines(w, apart, on, wide) {
+    const ends = [[HUB - 10, 4 + 130 * apart], [150, 65 * apart], [(RIM - 4) * wide, -4]];
     [...document.querySelectorAll("[data-part-line]")].forEach((line, order) => {
       const i = Number(line.dataset.partLine || order), end = ends[i];
       if (!end || !on || apart < 0.6) return void delete line.dataset.part;
@@ -698,7 +710,8 @@ export function startStage({ canvas, wheel, sections }) {
     // A hand that rested before letting go gives no speed.
     if (turning && event.timeStamp - at > 80) of("yaw").v = of("pitch").v = 0;
     if (!turning && !cancelled) {
-      source?.focus({ preventScroll: true });
+      // Not a keyboard's focus: no ring round the wheel.
+      source?.focus({ preventScroll: true, focusVisible: false });
       real?.press(hit.u, hit.v);
       real?.release();
     }

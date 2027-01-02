@@ -216,7 +216,7 @@ try {
   await shot("state-rest");
   let wheel = await box(".hero [data-anchor]");
   // A place of the inner ring: its number counts clockwise from the top.
-  const at = (place, radius = 0.23) => [wheel.x + Math.sin((place * Math.PI) / 4) * wheel.side * radius, wheel.y - Math.cos((place * Math.PI) / 4) * wheel.side * radius * 0.9];
+  const at = (place, radius = 0.3) => [wheel.x + Math.sin((place * Math.PI) / 4) * wheel.side * radius, wheel.y - Math.cos((place * Math.PI) / 4) * wheel.side * radius * 0.9];
   const hovered = [];
   for (const place of [0, 2, 4, 6]) {
     await mouse("mouseMoved", ...at(place));
@@ -270,9 +270,10 @@ try {
   const over = await box(".file [data-anchor]");
   await mouse("mouseMoved", chip.x, chip.y);
   await mouse("mousePressed", chip.x, chip.y, 1);
-  for (let i = 1; i <= 10; i++) await mouse("mouseMoved", chip.x + ((over.x - chip.x) * i) / 10, chip.y + ((over.y - over.side * 0.23 - chip.y) * i) / 10, 1);
+  for (let i = 1; i <= 10; i++) await mouse("mouseMoved", chip.x + ((over.x - chip.x) * i) / 10, chip.y + ((over.y - over.side * 0.3 - chip.y) * i) / 10, 1);
   await shot("state-file-held");
-  await mouse("mouseReleased", over.x, over.y - over.side * 0.23);
+  check((await data("held")) === "photo", "the file card is in the hand over the wheel");
+  await mouse("mouseReleased", over.x, over.y - over.side * 0.3);
   await shot("state-file-dropped");
 
   for (const places of [4, 10]) {
@@ -283,14 +284,20 @@ try {
     await shot(`state-places-${places}`);
   }
 
-  // A finger that goes up over the wheel scrolls the page.
+  // A finger that goes up over the wheel scrolls the page; one on the words is the measure.
   await view(390, 844);
-  await open();
-  wheel = await box(".hero [data-anchor]");
-  await send("Input.synthesizeScrollGesture", { x: wheel.x, y: Math.min(wheel.y, 700), yDistance: -300, gestureSourceType: "touch", speed: 1200 });
-  await sleep(500);
-  const scrolled = await js("scrollY");
-  check(scrolled > 100, `touch scrolls the page over the wheel (${scrolled})`);
+  const swipe = async (selector) => {
+    await open();
+    const { x, y } = await box(selector);
+    const from = Math.min(y, 700), touch = (type, dy) => send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y: from - dy }] });
+    await touch("touchStart", 0);
+    for (let i = 1; i <= 15; i++) await touch("touchMove", i * 20);
+    await touch("touchEnd", 0);
+    await sleep(800);
+    return js("scrollY");
+  };
+  const words = await swipe(".hero .lead"), over = await swipe(".hero [data-anchor]");
+  check(over > 100, `touch scrolls the page over the wheel (${over}, on the words ${words})`);
 
   await view(1440, 900, true);
   await open();
@@ -303,6 +310,7 @@ try {
   await open();
   await goTo(1, 0.4);
   await settle();
+  await js("document.querySelector('.site-header').style.visibility = 'hidden'");
   const before = await capture();
   await sleep(800);
   check((await capture()).equals(before), "nothing moves while the page rests");

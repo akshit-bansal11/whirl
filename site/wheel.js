@@ -114,7 +114,7 @@ export async function createWheel(canvas, options = {}) {
   }
 
   function fit() {
-    const side = Math.round((canvas.clientWidth || SIZE) * Math.min(devicePixelRatio || 1, 2));
+    const side = Math.round((canvas.clientWidth || SIZE) * Math.min(devicePixelRatio || 1, 2) * (canvas.dataset.zoom || 1));
     if (side === size || side < 1) return;
     size = canvas.width = canvas.height = Math.min(side, 4096);
     refresh();
