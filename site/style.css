@@ -320,6 +320,7 @@ a {
 }
 
 .site-header.is-away:not(:focus-within) {
+  box-shadow: none;
   transform: translateY(-100%);
 }
 
@@ -1255,7 +1256,7 @@ a {
 
   .hero .slot {
     width: min(122%, 78svh);
-    margin: 0 0 0 calc(100% - min(122%, 78svh));
+    margin: 0 0 0 calc(100% - min(122%, 78svh) - 2vw);
   }
 
   .demo-foot,
@@ -1298,6 +1299,10 @@ a {
 @media (max-height: 520px) {
   .hero {
     padding-block: 4rem 1rem;
+  }
+
+  .hero-demo {
+    align-self: start;
   }
 
   .hero .hero-actions {
@@ -1439,6 +1444,10 @@ a {
 }
 
 @media (min-width: 900px) {
+  .privacy-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .settings-head {
     grid-column: 1 / 8;
   }

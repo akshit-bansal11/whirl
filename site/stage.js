@@ -505,9 +505,9 @@ export function startStage({ canvas, wheel, sections }) {
     const apart = run("apart", s.apart, 90), scale = run("size", size, 120, 1);
     const lx = run("lx", still.matches || !pointer ? -0.4 : clamp((pointer.x - s.x) / w * 2, -1, 1), 60, -0.4);
     const ly = run("ly", still.matches || !pointer ? s.ly : clamp((pointer.y - s.y) / h * 2, -1, 1), 60, -0.5);
-    // The rim closes in on the outermost ring that is open. The scale never follows it: what is
-    // under the pointer stays there while a ring opens.
-    const outer = sectors.length ? Math.max(...sectors.map((p) => p[4])) : 171;
+    // The rim closes round the inner ring; an opened ring fans out beyond it. The scale never
+    // changes with it: what is under the pointer stays there.
+    const outer = sectors.length ? Math.max(...sectors.filter((p) => !p[0]).map((p) => p[4])) : 171;
     const wide = run("rim", (outer + 10) / 259, 120, (outer + 10) / 259);
     view = { x: s.x, y: s.y, k: (s.size / 440) * scale, d: h / 2 / TAN, m: rotation(s.tilt + pitch, yaw, s.turn) };
     alpha = s.a;
@@ -684,7 +684,7 @@ export function startStage({ canvas, wheel, sections }) {
       if (!drag.turning && Math.hypot(pointer.x - drag.x0, pointer.y - drag.y0) > 6) drag.turning = !still.matches;
       if (drag.turning) {
         const yaw = of("yaw"), pitch = of("pitch"), dt = Math.max(event.timeStamp - drag.at, 8) / 1000;
-        const ny = clamp(yaw.x + dx * 0.35, -70, 70), np = clamp(pitch.x - (event.pointerType === "touch" ? 0 : dy * 0.35), -45, 45);
+        const ny = clamp(yaw.x + dx * 0.3, -50, 50), np = clamp(pitch.x - (event.pointerType === "touch" ? 0 : dy * 0.35), -45, 45);
         // The speed of the hand is what the spring is let go with.
         yaw.v = (ny - yaw.x) / dt;
         pitch.v = (np - pitch.x) / dt;

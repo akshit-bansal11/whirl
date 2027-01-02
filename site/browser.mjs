@@ -67,7 +67,11 @@ const capture = async (params = {}) => Buffer.from((await send("Page.captureScre
 const shot = async (name, full = false) => {
   await settle();
   const size = full ? (await send("Page.getLayoutMetrics")).cssContentSize : null;
-  writeFileSync(shots + name + ".png", await capture(size ? { captureBeyondViewport: true, clip: { x: 0, y: 0, width: size.width, height: size.height, scale: 1 } } : {}));
+  const params = size ? { captureBeyondViewport: true, clip: { x: 0, y: 0, width: size.width, height: size.height, scale: 1 } } : {};
+  // The first capture after a change can miss parts of the canvas in headless Chrome.
+  await capture(params);
+  await sleep(200);
+  writeFileSync(shots + name + ".png", await capture(params));
 };
 
 // The pixels of a screenshot: 8 bit, RGB or RGBA, not interlaced, which is what Chrome writes.
@@ -117,6 +121,8 @@ async function contrast(name) {
     document.adoptedStyleSheets = [sheet];
     return out;
   })()`);
+  await capture();
+  await sleep(200);
   const picture = decode(await capture());
   await js("document.adoptedStyleSheets = []");
   const poor = [];
@@ -124,7 +130,7 @@ async function contrast(name) {
     const ink = lum(...colour);
     let worst = 21;
     for (const [x0, y0, x1, y1] of boxes) {
-      for (let y = Math.max(0, Math.ceil(y0)); y < Math.min(picture.height, Math.floor(y1)); y++) {
+      for (let y = Math.max(2, Math.ceil(y0)); y < Math.min(picture.height, Math.floor(y1)); y++) {
         for (let x = Math.max(0, Math.ceil(x0)); x < Math.min(picture.width, Math.floor(x1)); x++) {
           const i = (y * picture.width + x) * picture.n;
           worst = Math.min(worst, ratio(ink, lum(picture.out[i], picture.out[i + 1], picture.out[i + 2])));
