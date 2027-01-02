@@ -35,6 +35,16 @@ expect fail "dots are not wildcards" bash "$sh" notes 1x2x3
 expect pass "an empty Unreleased for a draft" bash "$sh" notes Unreleased
 expect pass "the notes are the section and no more" test "$(bash "$sh" notes 1.2.3 | tr -d '\n')" = "- A thing."
 
+mkdir out
+echo a > out/a
+(cd out && sha256sum a > SHA256SUMS)
+expect pass "exactly the listed files" bash "$sh" files out
+echo b > out/get-nsis.ps1
+expect fail "a file that is not listed" bash "$sh" files out
+mv out/get-nsis.ps1 .
+mv out/a .
+expect fail "a listed file that is not there" bash "$sh" files out
+
 git init -q -b main repo
 cd repo
 commit() { git -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m "$1"; }
