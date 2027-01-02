@@ -112,6 +112,9 @@ try {
     return a.reduce((count, value, i) => count + (Math.abs(value - b[i]) > 2), 0);
   })()`);
   check(differ === 0, `the wasm picture is the native one (${differ} channels differ by more than 2)`);
+  // Both pictures, to be looked at when they differ.
+  if (differ) writeFileSync(shots + "wheel-live.png", Buffer.from((await js("document.getElementById(\x27wheel-test\x27).toDataURL()")).split(",")[1], "base64"));
+  if (differ) writeFileSync(shots + "wheel-poster.png", readFileSync(dir + "out/img/wheel.png"));
   const wheelState = () => js("window.testWheel.state()");
   const resting = await js("window.digest()");
   // The fifth slot, straight down; then the second page mark in the hub.

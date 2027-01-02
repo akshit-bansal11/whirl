@@ -11,13 +11,13 @@ const FLAT = [0, 0, 0, 0];
 const TABLE = [
   [0, "hero", 0, 0, 1, FLAT, 1],
   [0.12, "hero", 0, 0, 1, FLAT, 1],
-  [0.85, "stage", 58, 40, 0.86, FLAT, 1],
-  [1, "stage", 58, 40, 0.84, FLAT, 1],
-  [1.2, "stage", 58, 40, 0.8, [0, 55, 55, 55], 1],
-  [1.4, "stage", 58, 40, 0.78, [0, 55, 110, 110], 1],
-  [1.6, "stage", 58, 40, 0.76, [0, 55, 110, 165], 1],
-  [1.75, "stage", 58, 40, 0.76, [0, 55, 110, 165], 1],
-  [1.9, "stage", 40, 16, 0.9, FLAT, 1],
+  [0.85, "stage", 46, 30, 1, FLAT, 1],
+  [1, "stage", 46, 30, 1, FLAT, 1],
+  [1.2, "stage", 46, 30, 0.95, [0, 40, 40, 40], 1],
+  [1.4, "stage", 46, 30, 0.9, [0, 40, 70, 70], 1],
+  [1.6, "stage", 46, 30, 0.88, [0, 40, 70, 100], 1],
+  [1.75, "stage", 46, 30, 0.88, [0, 40, 70, 100], 1],
+  [1.9, "stage", 30, 12, 0.96, FLAT, 1],
   [2, "files", 0, 0, 1, FLAT, 1],
   [4.4, "edge", 80, 0, 1, FLAT, 0],
   [4.9, "edge", 80, 10, 1, FLAT, 1],
@@ -107,11 +107,12 @@ export function mesh(hues, disc, hubColour) {
 
 // A file card on its way from the depth onto the wheel: offsets in px from the wheel's centre.
 export function cardPose(i, t) {
-  const k = smooth(clamp((t - 1.7 - i * 0.04) / 0.22)), far = 1 - k;
+  const k = smooth(clamp((t - 1.66 - i * 0.03) / 0.2)), far = 1 - k;
   return {
     x: (i - 1) * mix(280, 62, k), y: mix(-260, (i - 1) * 18, k) - Math.sin(Math.PI * k) * 150,
     z: -900 * far, rx: -55 * far, rz: (i - 1) * 14 * (1 + far),
-    a: Math.min(1, k * 3) * (1 - clamp((t - 2.02) / 0.12)),
+    // Gone before the section rests: nothing covers the wheel there.
+    a: Math.min(1, k * 3) * (1 - clamp((t - 1.9) / 0.08)),
   };
 }
 
@@ -206,8 +207,11 @@ function renderer(canvas) {
       gl.depthMask(true);
       gl.uniform1f(u.shadow, 0);
       m.layers.forEach((range, i) => {
-        // The third ring lies inside the second until it lifts off it.
-        if (i === 3 && p.lift[3] - p.lift[2] < 1) return;
+        // The two outer rings are not part of the resting wheel: each shows as it lifts off
+        // the one below, so the tilted wheel is the flat one.
+        const shown = i < 2 ? 1 : clamp((p.lift[i] - p.lift[i - 1]) / 30);
+        if (!shown) return;
+        gl.uniform1f(u.fade, p.a * shown);
         gl.uniform1f(u.lift, p.lift[i]);
         gl.uniform1f(u.textured, i === 3 ? 0 : 1);
         gl.drawArrays(gl.TRIANGLES, ...range);

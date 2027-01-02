@@ -231,8 +231,8 @@ p {
 }
 
 .hero h1 {
-  font-size: clamp(2.75rem, 7vw, 6rem);
-  line-height: 0.96;
+  font-size: clamp(2.25rem, 5vw, 4.25rem);
+  line-height: 1.02;
   letter-spacing: -0.04em;
 }
 
@@ -312,6 +312,11 @@ p {
 .wheel.is-flying {
   opacity: 0;
   pointer-events: none;
+}
+
+/* The words under a wheel leave with it: the 3D wheel passes over them. */
+.demo:has(.wheel.is-flying):not(:focus-within) :is(.status-line, .demo-foot) {
+  opacity: 0;
 }
 
 .scene-3d {
@@ -397,7 +402,8 @@ p {
   position: absolute;
   top: 0;
   right: 0;
-  width: min(100%, var(--wheel-max));
+  /* Small enough to lie above the numbers, not behind them. */
+  width: min(100%, 320px);
   aspect-ratio: 1;
   pointer-events: none;
 }
@@ -484,6 +490,12 @@ p {
   margin: 12px 0 0;
   overflow: hidden;
   text-align: center;
+}
+
+.release-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
 }
 
 .release-meta {
@@ -1067,6 +1079,25 @@ p {
   }
 }
 
+/* A phone shows the wheel right after the buttons, not below the checksum. */
+@media (max-width: 899px) {
+  .hero .split {
+    gap: 12px;
+  }
+
+  .hero .copy {
+    display: contents;
+  }
+
+  .hero .demo {
+    order: 1;
+  }
+
+  .hero .release-meta {
+    order: 2;
+  }
+}
+
 /* Below 900 px the settings picture is the narrow crop: the wheel and the tiles. */
 @media (max-width: 899px) {
   .settings-frame {
@@ -1081,6 +1112,11 @@ p {
     grid-template-rows: auto 1fr;
     align-items: start;
     row-gap: 16px;
+  }
+
+  /* Two columns again, where the pinning rule above made one. */
+  .has-3d .convert > .wrap {
+    display: grid;
   }
 
   .convert .demo-files {
