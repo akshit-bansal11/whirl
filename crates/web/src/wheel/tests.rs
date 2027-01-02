@@ -164,7 +164,12 @@ fn the_page_chooses_how_many_places() {
     let mut wheel = wheel(Kind::Everyday, now);
     for places in [2, 10] {
         assert!(wheel.command(&json!({"t": "look", "places": places}), now));
-        let items = wheel.view.state.model.as_ref().map(|m| m.sets[0].slots.len());
+        let items = wheel
+            .view
+            .state
+            .model
+            .as_ref()
+            .map(|m| m.sets[0].slots.len());
         assert_eq!(items, Some(places));
     }
 }
