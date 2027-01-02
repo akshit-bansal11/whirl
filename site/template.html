@@ -74,8 +74,11 @@
           <p class="visually-hidden" id="hero-output" role="status">{{hero.actionDefault}}</p>
         </div>
 
-        <div class="world">
+        <div class="world under">
           <div class="field" id="field" aria-hidden="true" data-src="{{build.prefix}}img/floor/"></div>
+        </div>
+        <!-- The wheel stands in a space of its own, so that the floor can never cut into it. -->
+        <div class="world">
           <div class="sheet" id="sheet">
             <img class="still" src="{{build.prefix}}img/wheel.png" alt="" width="520" height="520">
             <noscript><img class="slot-still" src="{{build.prefix}}img/wheel.png" alt="{{hero.posterAlt}}" width="520" height="520"></noscript>

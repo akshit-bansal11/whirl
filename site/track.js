@@ -65,8 +65,9 @@ export function startTrack({ onStep, onRest }) {
     gap = 0.2 * side;
     // A wheel of the floor: its box is .46 of the window, on a phone its disc 300 px.
     const u = wide ? (0.46 * w) / BOX : 300 / TILE;
-    const lies = { x: wide ? Math.round(0.23 * w) : 0, y: (wide ? 0.12 : 0.22) * h, z: 0, rx: 52, rz: -24, s: u };
-    const far = { ...lies, z: -300, rx: 62 };
+    // On a phone the first step lies lower, under the words.
+    const lies = { x: wide ? Math.round(0.23 * w) : 0, y: (wide ? 0.12 : 0.29) * h, z: 0, rx: 52, rz: -24, s: u };
+    const far = { ...lies, y: (wide ? 0.12 : 0.22) * h, z: -300, rx: 62 };
     const up = { ...lies, x: 0, y: 0.22 * h, s: wide ? u * 1.1 : u };
     floor = [{ ...lies, o: 1 }, { ...far, o: 0.29 }, { ...far, o: 0.29 }, { ...far, o: 0.29 }, { ...up, o: 1 }];
     // The wheel in its place in the field, lifted 24 px off it.
@@ -75,9 +76,15 @@ export function startTrack({ onStep, onRest }) {
     // Room for the file plates under the wheel.
     const holds = { ...face, y: Math.round(wide ? -0.05 * h : 0.1 * h), s: 0.8 };
     // The middle of the three sheets' stack lies .17 of the side above the lowest one.
-    const s = wide ? 0.9 : 0.66;
-    const apart = { x: wide ? 0.23 * w : 0, y: (wide ? 0.03 : 0.2) * h + 0.17 * side * s, z: 0, rx: 58, rz: -32, s, oz: 0 };
+    // The outer sheet (257 of 520 units) stays a gutter inside the window, as the perspective widens it.
+    const x = wide ? 0.2 * w : 0;
+    const room = 0.5 * w - Math.min(64, Math.max(16, 0.032 * w));
+    const fits = (room - x) / (Math.hypot(1, (0.848 * room) / 1400) * 0.4943 * side);
+    const s = Math.min(wide ? 0.9 : 0.66, fits);
+    const apart = { x, y: (wide ? 0.03 : 0.2) * h + 0.17 * side * s, z: 0, rx: 58, rz: -32, s, oz: 0 };
     wheel = [inField(lies), face, apart, holds, inField(up)];
+    // Where the first step's words end: on a phone the floor starts below.
+    stick.style.setProperty("--words", `${caps[0].offsetTop + caps[0].offsetHeight}px`);
   }
 
   let step = -1, rest = 0, queued = 0;
@@ -117,6 +124,7 @@ export function startTrack({ onStep, onRest }) {
     hint.style.visibility = t < 0.5 ? "" : "hidden";
     // The veil over the words goes as the floor comes up to fill the window.
     veil.style.opacity = wide ? clamp((3.75 - t) * 2) : 1;
+    veil.classList.toggle("is-first", t < 0.5);
     // The dashed place shows only while the wheel is lifted off it.
     place.style.opacity = t < 0.5 || t > 3.5 ? 1 : 0;
     clearTimeout(rest);
@@ -124,7 +132,9 @@ export function startTrack({ onStep, onRest }) {
   }
   const soon = () => (queued ||= requestAnimationFrame(frame));
   addEventListener("scroll", soon, { passive: true });
-  new ResizeObserver(() => { measure(); soon(); }).observe(stick);
+  const sizes = new ResizeObserver(() => { measure(); soon(); });
+  sizes.observe(stick);
+  sizes.observe(caps[0]);
   measure();
   frame();
 }

@@ -194,11 +194,34 @@ try {
       }, options);
     };` });
 
-  const SIZES = [[1440, 900], [390, 844], [360, 740], [768, 1000], [1024, 768], [1280, 800], [1920, 1080], [2560, 1440], [844, 390]];
+  const SIZES = [[1440, 900], [390, 844], [360, 740], [430, 932], [768, 1000], [1024, 768], [1280, 800], [1920, 1080], [2560, 1440], [844, 390]];
   for (const [width, height] of SIZES) {
     await view(width, height);
     await open();
     check(await js("document.documentElement.classList.contains('live')"), `${width}px: the track runs`);
+    // The whole disc is on the window and painted, in the two steps where it faces.
+    for (const step of [1, 3]) {
+      await goStep(step);
+      await settle();
+      const points = await js(`(() => {
+        const r = document.getElementById("wheel").getBoundingClientRect();
+        const x = r.left + r.width / 2, y = r.top + r.height / 2, disc = r.width * 172.19 / 520;
+        return [[-1, 0], [1, 0], [0, -1], [0, 1]].map(([i, j]) => [x + i * disc, y + j * disc, x + i * (disc - 10), y + j * (disc - 10)]);
+      })()`);
+      await capture();
+      await sleep(200);
+      const picture = decode(await capture());
+      const whole = points.every(([x, y, inX, inY]) => x >= 0 && x <= width && y >= 0 && y <= height
+        // Just inside the rim the disc's grey is seen, not the ground or the floor.
+        && picture.out[(Math.round(inY) * picture.width + Math.round(inX)) * picture.n] >= 20);
+      check(whole, `${width}px step ${step + 1}: the whole disc is seen`);
+    }
+    // The three sheets stay inside the window with a gutter.
+    await goStep(2);
+    await settle();
+    const round = [];
+    for (let i = 0; i < 12; i++) round.push((await seen(...place(i, 12, 257), ".layer-outer"))[0]);
+    check(Math.min(...round) >= 8 && Math.max(...round) <= width - 8, `${width}px step 3: the sheets are inside the window (${Math.round(Math.min(...round))} to ${Math.round(Math.max(...round))})`);
     const every = width === 1440 || width === 390;
     if (every) {
       // Twelve even steps through the track, then every section.

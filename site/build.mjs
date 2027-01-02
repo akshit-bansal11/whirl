@@ -31,7 +31,7 @@ function paths(name) {
   return `<path d="${lines}"/>${filled}`;
 }
 const icon = (name) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${paths(name)}</svg>`;
-// The app's drawing for each output of the list, by its first word.
+// The app's drawing for each output of the list, by its first word: as the converter offers it.
 const DRAWING = {
   jpg: "file-image", png: "image", webp: "globe", pdf: "docs", gif: "image-play", bmp: "grid-2x2", tiff: "layers", ico: "app-window",
   icns: "apple", jp2: "aperture", tga: "gamepad", qoi: "bolt", cbz: "book", resize: "resize", rotate: "rotate-screen", flip: "flip-horizontal",
@@ -39,13 +39,23 @@ const DRAWING = {
   html: "file-code", merge: "combine", split: "scissors", keep: "keep-pages", 2: "grid", mp4: "file-video", mp3: "file-music", mkv: "film",
   webm: "globe", mov: "clapperboard", m4a: "file-audio", wav: "sound-wave", avi: "video", sound: "headphones", for: "share",
   mute: "volume-mute", speed: "speedometer", pictures: "gallery", text: "captions", flac: "equalizer", ogg: "vinyl", opus: "broadcast",
-  m4r: "bell", aac: "music", aiff: "waveform", mono: "headphones", even: "equalizer", srt: "captions", vtt: "captions", ass: "captions",
-  smi: "captions", lrc: "captions", ttml: "captions", documents: "docs", slides: "gallery", data: "braces", format: "braces",
-  sheets: "table", xlsx: "file-spreadsheet", csv: "table", ods: "table", tsv: "table", json: "braces", extract: "folder-open",
-  zip: "archive", "7z": "file-archive", tar: "package", "tar.gz": "package", "tar.xz": "package", "tar.zst": "package", pack: "package",
-  "e-books": "book", fonts: "text", "3d": "box", maps: "map", "vcf/ics": "contact", dxf: "shapes",
+  m4r: "bell", aac: "music", aiff: "waveform", mono: "mono", even: "volume-up", srt: "captions", vtt: "captions", ass: "captions",
+  smi: "captions", lrc: "captions", ttml: "captions", documents: "docs", slides: "docs", data: "braces", format: "braces",
+  sheets: "docs", xlsx: "file-spreadsheet", csv: "table", ods: "grid", tsv: "rows", json: "braces", extract: "folder-open",
+  zip: "archive", "7z": "file-archive", tar: "package", "tar.gz": "box", "tar.xz": "boxes", "tar.zst": "container", pack: "package",
+  "e-books": "docs", fonts: "text", "3d": "box", maps: "map", "vcf/ics": "contact", dxf: "shapes",
 };
-const drawing = (label) => DRAWING[label.toLowerCase().split(" ")[0]] ?? "file";
+// Where one format is drawn otherwise for another kind of file.
+const IN_GROUP = {
+  video: { webp: "file-image" },
+  subtitles: { vtt: "globe", ass: "palette", txt: "docs", smi: "message-square", lrc: "music", ttml: "file-code" },
+  sheets: { format: "indent" },
+  ebooks: { fonts: "text", woff: "globe" },
+};
+const drawing = (group, label) => {
+  const word = label.toLowerCase().split(" ")[0];
+  return IN_GROUP[group]?.[word] ?? DRAWING[word] ?? "file";
+};
 const ICONS = ["image", "docs", "video", "music", "captions", "file", "files", "table", "archive", "book", "box", "pencil-sparkle", "grid-list", "apps", "layers", "text", "expand", "link"];
 const GROUPS = { pictures: "image", pdf: "docs", video: "video", audio: "music", subtitles: "captions", docs: "file", sheets: "table", archives: "archive", ebooks: "book", more: "box" };
 
@@ -137,6 +147,10 @@ for (const lang of langs) {
   };
   const csp = (sheet) =>
     `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src ${sha(sheet)}; img-src 'self'; connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">`;
+  // Both lengths are written; the style shows the short one on a phone's first step.
+  const both = (long, short) => `<span class="long">${esc(long)}</span><span class="short">${esc(short)}</span>`;
+  // The first opening after a start is said in the name, so that the figure stays on one line.
+  const openLabel = L("light.openTimeLabel").replace("{first}", facts.metrics.openTime.first);
   const vars = {
     "build.lang": lang,
     ...styled(prefix),
@@ -151,14 +165,15 @@ for (const lang of langs) {
       langs.map((l) => `<a class="nav-link" lang="${l}" href="${prefix}${l === "en" ? "" : l + "/"}">${l.toUpperCase()}</a>`).join("") + "</span>",
     "build.i18nJson": json(text.app),
     // Before the first release there is nothing to download: one button, to the repository.
-    "release.actions": (rel ? `<a class="btn btn-primary" href="${esc(rel.url)}">${esc(L("release.downloadBtn"))}${arrow}</a>` : "") +
-      `<a class="btn${rel ? "" : " btn-primary"}" href="${esc(facts.repo)}">${esc(L("hero.viewGithub"))}</a>`,
+    "release.actions": (rel ? `<a class="btn btn-primary" href="${esc(rel.url)}" aria-label="${esc(L("release.downloadBtn"))}">${both(L("release.downloadBtn"), L("release.downloadShort"))}${arrow}</a>` : "") +
+      `<a class="btn${rel ? "" : " btn-primary"}" href="${esc(facts.repo)}" aria-label="${esc(L("hero.viewGithub"))}">${both(L("hero.viewGithub"), L("hero.githubShort"))}</a>`,
     // The header's is short to the eye; its accessible name is the whole one.
     "release.headerAction": rel
       ? `<a class="btn btn-primary" href="${esc(rel.url)}" aria-label="${esc(L("release.downloadBtn"))}">${esc(L("release.downloadShort"))}</a>`
       : `<a class="btn btn-primary" href="${esc(facts.repo)}">${esc(L("hero.viewGithub"))}</a>`,
     "release.panelAction": `<a class="btn btn-primary" href="${esc(rel ? rel.url : facts.repo)}">${esc(L(rel ? "release.downloadBtn" : "hero.viewGithub"))}</a>`,
     "release.metaHtml": metaHtml,
+    "light.openTimeLabel": esc(openLabel),
     "release.shaHtml": shaHtml,
     "release.installerName": esc(rel ? rel.name : L("release.installerGeneric")),
   };
@@ -171,8 +186,9 @@ for (const lang of langs) {
       vars[`plates.${group}.${side}`] = L(`converts.groups.${group}.${side}`).split(/[,;](?![^()]*\))/).map((s, i) => {
         const label = s.trim();
         if (side === "inputs") return `<li>${esc(label)}</li>`;
-        // The drawing the wheel gives the format, and the hue of its place there.
-        const drawn = drawing(label);
+        // The drawing the wheel gives the format. The app has no fixed hue for one (a hue goes by the
+        // place on the wheel), so the places of this list are counted the same way.
+        const drawn = drawing(group, label);
         drawings.set(drawn, `<symbol id="o-${drawn}" viewBox="0 0 24 24">${paths(drawn)}</symbol>`);
         return `<li class="place-${i % 10}" data-icon="o-${drawn}">${esc(label)}</li>`;
       }).join("");
@@ -205,7 +221,7 @@ for (const lang of langs) {
     `## ${L("llms.sectionConvert")}`, L("llms.sectionConvertBody"),
     `## ${L("llms.sectionNumbers")}`,
     [["installerLabel", m.installer], ["installedLabel", m.installed], ["memoryLabel", m.memory], ["openTimeLabel", m.openTime]]
-      .map(([k, v]) => `- ${L("light." + k)}: ${v.value}`).join("\n"),
+      .map(([k, v]) => `- ${L("light." + k).replace("{first}", v.first)}: ${v.value}`).join("\n"),
     `${L("light.measuredPrefix")} ${m.commit}${L("light.measuredSuffix")}`,
     `## ${L("llms.sectionPrivacy")}`, `${L("private.lead")} ${L("private.item4Body")}`,
     `## ${L("llms.sectionInstall")}`, `${L("install.lead")} ${L("install.step3Body")}`,

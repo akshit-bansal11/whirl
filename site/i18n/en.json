@@ -25,6 +25,7 @@
     "h1": "A round menu that opens at your pointer.",
     "subtitle": "Hold Alt+Q (Option+Q on a Mac) to open apps, run commands, act on selected text, and convert files you drag onto it. For Windows, macOS and Linux.",
     "viewGithub": "View on GitHub",
+    "githubShort": "GitHub",
     "wheelAriaLabel": "Whirl wheel, live in the page",
     "posterAlt": "The Whirl wheel at rest",
     "actionDefault": "Pick any item to see what Whirl does.",
@@ -182,7 +183,7 @@
     "installerLabel": "Installer",
     "installedLabel": "Installed on disk",
     "memoryLabel": "Idle private memory",
-    "openTimeLabel": "Time to open (median / first after start)",
+    "openTimeLabel": "To open, median. {first} the first time after start."
     "measuredPrefix": "The Windows version, measured on GitHub's Windows machines at commit",
     "measuredSuffix": "."
   },

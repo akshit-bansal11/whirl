@@ -32,6 +32,6 @@
     "installer": { "value": "8.5 MB", "commit": "4739d12" },
     "installed": { "value": "30.3 MB", "commit": "4739d12" },
     "memory": { "value": "5.1 MB", "commit": "4739d12" },
-    "openTime": { "value": "17.6 / 85.5 ms", "commit": "4739d12" }
+    "openTime": { "value": "17.6 ms", "first": "85.5 ms", "commit": "4739d12" }
   }
 }

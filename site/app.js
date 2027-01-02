@@ -23,7 +23,8 @@ const PRESETS = {
 };
 // The place of Run on the everyday wheel, and one of its items: its ring is the outer one of the
 // three sheets.
-const RUN = [378, 260];
+// Clips: its ring lies low and to the left, where the sheets above cover none of it.
+const CLIPS = [142, 260];
 let wheel = null, failed = false, held = null;
 
 const press = (preset) => {
@@ -66,7 +67,7 @@ function home() {
   wheel?.home();
 }
 
-// The second wheel is the one of the three sheets, with Run open; the other two are copies of it.
+// The second wheel is the one of the three sheets, with Clips open; the other two are copies of it.
 function split(createWheel) {
   const deck = $("deck"), outer = $("deck-outer");
   const copies = [...deck.querySelectorAll("canvas")].filter((c) => c !== outer);
@@ -88,9 +89,9 @@ function split(createWheel) {
   new ResizeObserver(cut).observe(outer);
   return createWheel(outer, { surface: deck, onChange: copy, onPick: (item) => { heroSays.textContent = words.actions?.[item.id] ?? ""; } })
     .then((w) => {
-      w.point(...RUN);
-      deck.addEventListener("pointerleave", () => w.point(...RUN));
-      deck.addEventListener("click", () => setTimeout(() => { if (!w.state().open) { w.open(0); w.point(...RUN); } }, 900));
+      w.point(...CLIPS);
+      deck.addEventListener("pointerleave", () => w.point(...CLIPS));
+      deck.addEventListener("click", () => setTimeout(() => { if (!w.state().open) { w.open(0); w.point(...CLIPS); } }, 900));
       return w;
     });
 }
