@@ -561,6 +561,8 @@ export function startStage({ canvas, wheel, sections }) {
       const face = { id: "card", make: () => cardMesh(), lift: 0, albedo: [0.1, 0.1, 0.11], hue: colour.now, r1: 999, edge: 0, textured: 1, brushed: -1 };
       gl.object(f, flatView, [face], gl.card, [1 / 112, 1 / 144], 1);
     }
+    // What stands out, for the browser test.
+    canvas.dataset.raised = pieces.filter((p) => p.layer && p.z > 7 + 20 * apart).map((p) => `${p.layer}:${p.place}`).join();
     lines(w, apart, on);
     return moving;
   }
@@ -645,6 +647,7 @@ export function startStage({ canvas, wheel, sections }) {
   function tell(hit) {
     const was = over;
     over = hit;
+    canvas.dataset.over = hit ? `${hit.layer}:${hit.place}` : "";
     if (hit) real?.point(hit.u, hit.v);
     else if (was) real?.leave();
     if (hit?.place !== was?.place || hit?.layer !== was?.layer) onPlace(hit ? hit.place : null);
