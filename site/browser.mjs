@@ -65,7 +65,8 @@ const open = async (path = "") => {
 };
 const frames = () => js("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))");
 const capture = async (params = {}) => {
-  await frames();
+  // Two frames; a page with script switched off never answers, so the wait has an end.
+  await Promise.race([frames(), sleep(1000)]);
   return Buffer.from((await send("Page.captureScreenshot", params)).data, "base64");
 };
 const shot = async (name, full = false) => {
@@ -114,7 +115,8 @@ async function contrast(name) {
       const boxes = [...range.getClientRects()].filter((r) => {
         const x = r.left + r.width / 2, y = r.top + r.height / 2, top = document.elementFromPoint(x, y);
         return r.width > 1 && top && (el.contains(top) || top.contains(el));
-      }).map((r) => [r.left, r.top, r.right, r.bottom]);
+      // Text cut off by its box is not there to be read.
+      }).map((r) => { const cut = css.overflow === "hidden" ? el.getBoundingClientRect() : r; return [Math.max(r.left, cut.left), r.top, Math.min(r.right, cut.right), r.bottom]; });
       if (!boxes.length) continue;
       const size = parseFloat(css.fontSize);
       out.push({ text: node.data.trim().slice(0, 30), colour: css.color.match(/[\\d.]+/g).map(Number), large: size >= 24 || (size >= 18.66 && Number(css.fontWeight) >= 700), boxes });
