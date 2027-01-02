@@ -120,6 +120,7 @@ svg.icon { width: 24px; height: 24px; flex: none; color: var(--h); fill: none; s
 html:not(.live) .deck, html:not(.live) .under, html:not(.live) .scroll-hint, html:not(.live) .veil { display: none; }
 .slot-still { position: absolute; }
 .hero-actions, .closing-actions, .cta-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1.5rem; }
+.closing-actions { justify-content: center; }
 .release-facts { display: flex; flex-wrap: wrap; gap: 1rem; }
 .keys { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 kbd { min-width: 2.25rem; padding: 0.25rem 0.5rem; border: 1px solid var(--edge); border-bottom-width: 3px; border-radius: 8px; background: var(--panel); text-align: center; }
