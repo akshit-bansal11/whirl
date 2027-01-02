@@ -115,12 +115,12 @@ fn place(item: &ItemRef) -> String {
 }
 
 impl Wheel {
-    /// A wheel drawn with these two font files, open.
-    pub fn new(kind: Kind, regular: Vec<u8>, semibold: Vec<u8>, now: Instant) -> Self {
+    /// A wheel drawn with these two font files, open: the wheel's, and that of its notes.
+    pub fn new(kind: Kind, mono: Vec<u8>, ui: Vec<u8>, now: Instant) -> Self {
         let mut wheel = Self {
             kind,
             view: View::default(),
-            renderer: Renderer::with_font_data(regular, semibold),
+            renderer: Renderer::with_font_data(mono, ui),
             surface: None,
             session: None,
             timers: [None; 4],

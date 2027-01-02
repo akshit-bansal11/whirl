@@ -9,12 +9,12 @@ use whirl_render::Renderer;
 
 use super::{Kind, Wheel};
 
-const REGULAR: &[u8] = include_bytes!("../../../../site/fonts/selawk.ttf");
-const SEMIBOLD: &[u8] = include_bytes!("../../../../site/fonts/selawksb.ttf");
+const MONO: &[u8] = include_bytes!("../../../../site/fonts/CascadiaMono.ttf");
+const UI: &[u8] = include_bytes!("../../../../site/fonts/selawk.ttf");
 const SIDE: u32 = 520;
 
 fn wheel(kind: Kind, now: Instant) -> Wheel {
-    Wheel::new(kind, REGULAR.to_vec(), SEMIBOLD.to_vec(), now)
+    Wheel::new(kind, MONO.to_vec(), UI.to_vec(), now)
 }
 
 /// The picture once everything has come to rest.
@@ -39,7 +39,7 @@ fn state(wheel: &mut Wheel) -> Value {
 fn the_picture_is_that_of_the_renderer() {
     let mut now = Instant::now();
     let web = resting(&mut wheel(Kind::Everyday, now), &mut now);
-    let mut renderer = Renderer::with_font_data(REGULAR.to_vec(), SEMIBOLD.to_vec());
+    let mut renderer = Renderer::with_font_data(MONO.to_vec(), UI.to_vec());
     let look: Look = defaults().look();
     renderer.set_look(&look);
     let model = config_session(&defaults(), Context::Everyday, 1, Mode::Hotkey).model;

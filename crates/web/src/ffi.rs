@@ -55,20 +55,19 @@ pub unsafe extern "C" fn whirl_free(ptr: *mut u8, len: usize) {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn whirl_new(
     kind: u32,
-    regular: *const u8,
-    regular_len: usize,
-    semibold: *const u8,
-    semibold_len: usize,
+    mono: *const u8,
+    mono_len: usize,
+    ui: *const u8,
+    ui_len: usize,
 ) -> u32 {
     // SAFETY: the caller's promise.
-    let (regular, semibold) =
-        unsafe { (bytes(regular, regular_len), bytes(semibold, semibold_len)) };
+    let (mono, ui) = unsafe { (bytes(mono, mono_len), bytes(ui, ui_len)) };
     let kind = if kind == 1 {
         Kind::Files
     } else {
         Kind::Everyday
     };
-    let wheel = Wheel::new(kind, regular.to_vec(), semibold.to_vec(), Instant::now());
+    let wheel = Wheel::new(kind, mono.to_vec(), ui.to_vec(), Instant::now());
     let held = Held {
         wheel,
         state: String::new(),

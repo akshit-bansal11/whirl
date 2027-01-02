@@ -80,8 +80,8 @@ try {
   await send("Log.enable");
   await send("Page.enable");
 
-  // The real wheel, on a canvas of the test's own. 520 CSS pixels at 2 is the poster's size.
-  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
+  // The real wheel, on a canvas of the test's own. 520 CSS pixels at 1 is the poster's size.
+  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
   await open();
   await js(`(async () => {
@@ -95,20 +95,20 @@ try {
       window.testWheel?.destroy();
       window.testWheel = await createWheel(canvas, { kind });
     };
-    window.pixels = () => document.getElementById("wheel-test").getContext("2d").getImageData(0, 0, 1040, 1040).data;
+    window.pixels = () => document.getElementById("wheel-test").getContext("2d").getImageData(0, 0, 520, 520).data;
     window.digest = () => window.pixels().reduce((sum, value) => (Math.imul(sum, 31) + value) | 0, 0);
     await window.wheelTest("everyday");
   })()`);
   await sleep(500);
   const drawn = await js("window.pixels().filter((v, i) => i % 4 === 3 && v > 200).length");
-  check(drawn > 200000, `the wheel is drawn: ${drawn} solid pixels`);
+  check(drawn > 50000, `the wheel is drawn: ${drawn} solid pixels`);
   const differ = await js(`(async () => {
     const poster = new Image();
     poster.src = "./img/wheel.png";
     await poster.decode();
-    const other = Object.assign(document.createElement("canvas"), { width: 1040, height: 1040 }).getContext("2d");
+    const other = Object.assign(document.createElement("canvas"), { width: 520, height: 520 }).getContext("2d");
     other.drawImage(poster, 0, 0);
-    const a = window.pixels(), b = other.getImageData(0, 0, 1040, 1040).data;
+    const a = window.pixels(), b = other.getImageData(0, 0, 520, 520).data;
     return a.reduce((count, value, i) => count + (Math.abs(value - b[i]) > 2), 0);
   })()`);
   check(differ === 0, `the wasm picture is the native one (${differ} channels differ by more than 2)`);

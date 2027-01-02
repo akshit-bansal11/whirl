@@ -48,12 +48,12 @@ async function load() {
     if (!response.ok) throw new Error(path + ": " + response.status);
     return response.arrayBuffer();
   };
-  const [code, regular, semibold] = await Promise.all([get("wheel.wasm"), get("fonts/selawk.ttf"), get("fonts/selawksb.ttf")]);
+  const [code, mono, ui] = await Promise.all([get("wheel.wasm"), get("fonts/CascadiaMono.ttf"), get("fonts/selawk.ttf")]);
   let wasm;
   const { instance } = await WebAssembly.instantiate(code, imports(() => wasm.memory));
   wasm = instance.exports;
   wasm._initialize?.();
-  return { wasm, fonts: [new Uint8Array(regular), new Uint8Array(semibold)] };
+  return { wasm, fonts: [new Uint8Array(mono), new Uint8Array(ui)] };
 }
 
 // Hands `data` to the module for the length of one call.
